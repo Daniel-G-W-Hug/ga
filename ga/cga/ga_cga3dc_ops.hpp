@@ -402,13 +402,19 @@ inline MVec3dc_U<T> get_transversion(T tx, T ty, T tz)
 // loxodromic motor about the two surface points of the (unitized) dipole d:
 // rotation by phi about the carrier line combined with the hyperbolic motion
 // of rapidity delta that flows from one dipole point to the other (both fix
-// the two points; delta > 0 flows towards the point at center + r * axis). The generator
-// phi/2 * l + delta * h is NON-simple, but its two parts commute, so the motor is the
-// product of the two SIMPLE exponentials:
+// the two points). The generator phi/2 * l - delta * h is NON-simple, but its
+// two parts commute, so the motor is the product of the two SIMPLE
+// exponentials:
 //
-//     M = rexp( (phi/2) * l ) (v) rexp( delta * h )
+//     M = rexp( (phi/2) * l ) (v) rexp( -delta * h )
 //
-// with l the unit carrier line, h = antidual(d) normalized to rgpr(h,h) = +I.
+// with l the unit carrier line and h = antidual(d) normalized to rgpr(h,h) = +I.
+// The minus sign makes a POSITIVE delta flow towards the dipole point
+// center + r * direction (the names of dipole3dc): for the dipole with the
+// points (0, 0, +-1) the equator point (1, 0, 0) moves to
+// (sech(2 delta), 0, tanh(2 delta)). Equivalently, the hyperbolic factor is
+// rexp(+delta * h') with h' = dual(d) normalized the same way, since
+// antidual = -dual in cga3dc.
 template <typename T>
     requires(numeric_type<T>)
 inline MVec3dc_U<T> get_loxodromic(BiVec3dc<T> const& d, T phi, T delta)

@@ -1178,16 +1178,44 @@ TEST_SUITE("PGA contracts")
         // formulas without its switch to -M, as until 2026-10-27 -- the rounding of the
         // motor's components (~1e-16) reaches the result multiplied by phi / sin(phi),
         // phi the half angle, which grows as 2 pi / d. rlog reads -M once 1 + cos(phi) <=
-        // 64 eps (a full angle within 7.5e-7 of a full turn) and keeps its error below
-        // ~1e-9 outside that band -- at the band's edge the factor is ~8e6, so a few ulps
-        // of rounding, which differ between math libraries, give 1e-10 to 1e-9 (3.8e-10
-        // with MSVC at d = 8e-7); rlog_shortest reads the shortest representative, half
-        // angle <= pi / 2, factor <= pi / 2, at every angle.
+        // 64 eps (a full angle within 7.5e-7 of a full turn), so its own factor is at
+        // most 8.33e6, reached at the band's edge (the documentation's 8.3e6);
+        // rlog_shortest reads the shortest representative, half angle <= pi / 2, factor
+        // <= pi / 2, at every angle.
+        //
+        // THE GATE is the documented bound: a rounding of about 1e-16 relative to size,
+        // passed on multiplied by the factor of the representative that is read. The
+        // rounding the factor amplifies is that of the motor's BULK -- the displacement
+        // terms (delta / 2) cos(phi), whose difference rlog takes to find the axis -- so
+        // its size is the bulk norm, ~delta / 2 near a full turn, and the error grows
+        // with the displacement; the rest of the reading carries a rounding of size ~1
+        // that is not amplified:
+        //
+        //     error < 32 * 1e-16 * (factor * |bulk(M)| + 1)
+        //
+        // Measured: up to 16 such roundings (4000 angles outside the band, displacements
+        // 0.3 to 10; 1.5e-9 for this screw, 1.6e-8 for a displacement of 3). The factor
+        // 32 leaves room for another math library's rounding (MSVC gives 3.8e-10 at d =
+        // 8e-7, where this one gives 1.8e-10).
         bivec3dp const l =
             unitize(wdg(vec3dp{0.3, -0.2, 0.0, 1.0}, vec3dp{0.5, 0.4, 1.0, 1.0}));
         auto err = [](mvec3dp_e const& M, bivec3dp const& B) { // the motion read back
             bivec3dp const e = motion_error_body(M, rexp(B));
             return std::sqrt(value_t(bulk_nrm_sq(e) + weight_nrm_sq(e)));
+        };
+        value_t const rounding = 1.0e-16; // relative to size, as documented
+        value_t const roundings = 32.0;   // measured: up to 16
+        auto bound = [=](value_t factor, value_t bulk) {
+            return roundings * rounding * (factor * bulk + value_t(1.0));
+        };
+        // the factor phi / sin(phi) of the representative a reading divides: M, or -M
+        auto factor_of = [](mvec3dp_e const& M, bool negated) {
+            auto const g = gr2(M);
+            value_t const s = std::sqrt(g.vx * g.vx + g.vy * g.vy + g.vz * g.vz);
+            return std::atan2(s, negated ? -value_t(M.c7) : value_t(M.c7)) / s;
+        };
+        auto bulk_of = [](mvec3dp_e const& M) {
+            return std::sqrt(value_t(bulk_nrm_sq(M)));
         };
         auto far_sheet = [](mvec3dp_e const& M) { // rlog without the switch to -M
             auto const Bm = gr2(M);
@@ -1218,17 +1246,55 @@ TEST_SUITE("PGA contracts")
             value_t const e_far = err(M, far_sheet(M));
             value_t const e_rlog = err(M, rlog(M));
             value_t const e_short = err(M, rlog_shortest(M));
-            CHECK(switched == (d < 7.5e-7));         // the band
-            CHECK(e_rlog < 1.0e-9);                  // rlog, both sides of it
-            CHECK(e_short < 1.0e-15);                // the shortest, everywhere
-            if (d <= 1.0e-6) CHECK(e_far > 1.0e-11); // the far sheet loses digits
-            if (switched) CHECK(e_rlog < 1.0e-15);   // inside the band: none
+            value_t const f_rlog = factor_of(M, switched);
+            CHECK(switched == (d < 7.5e-7));           // the band
+            CHECK(f_rlog < 8.4e6);                     // rlog's factor: <= 8.33e6
+            CHECK(e_rlog < bound(f_rlog, bulk_of(M))); // rlog, both sides of it
+            CHECK(e_short < 1.0e-15);                  // the shortest, everywhere
+            if (d <= 1.0e-6) CHECK(e_far > 1.0e-11);   // the far sheet loses digits
+            if (switched) CHECK(e_rlog < 1.0e-15);     // inside the band: none
             // inside the band rlog reads the short remainder, not nearly a full turn
             bivec3dp const B = 2.0 * rlog(M);
             value_t const angle = std::sqrt(B.vx * B.vx + B.vy * B.vy + B.vz * B.vz);
             CHECK(std::abs(angle - (switched ? d : 2.0 * pi - d)) < 1.0e-9);
             fmt::println("    {:18.1e} {:10.2e} {:10.2e} {:>8s} {:10.2e} {:14.2e}", d,
                          phi / s, e_far, switched ? "yes" : "no", e_rlog, e_short);
+        }
+        // the band's edge, where rlog's factor is largest: 48 angles just outside it, for
+        // this screw, for a pure rotation (nothing to amplify: read to 1e-14) and for a
+        // displacement of 3. The sweep has to SEE the amplification -- its worst error at
+        // least one rounding times the factor and the bulk -- or the gate above it would
+        // be checking a floor
+        fmt::println(
+            "    the band's edge, 48 angles from 7.6e-7 to 1.16e-6 short of 2 pi:");
+        fmt::println("    {:>18s} {:>10s} {:>10s} {:>10s} {:>10s}", "displacement",
+                     "|bulk|", "rlog", "roundings", "gate");
+        for (value_t const disp : {0.0, 0.3, 3.0}) {
+            CAPTURE(disp);
+            value_t worst = 0.0, worst_roundings = 0.0, gate = 0.0, bulk = 0.0;
+            for (int k = 0; k < 48; ++k) {
+                value_t const d = value_t(7.6e-7 + 4.0e-7 * k / 47.0);
+                CAPTURE(d);
+                auto const M = get_motor(l, 2.0 * pi - d, disp);
+                CHECK_FALSE(value_t(M.c7) <= -1.0 + 64.0 * eps); // outside the band
+                value_t const f_rlog = factor_of(M, false);
+                value_t const e_rlog = err(M, rlog(M));
+                bulk = bulk_of(M);
+                CHECK(f_rlog < 8.4e6);
+                CHECK(e_rlog < bound(f_rlog, bulk));
+                CHECK(err(M, rlog_shortest(M)) < bound(factor_of(M, true), bulk));
+                if (disp == 0.0) CHECK(e_rlog < 1.0e-14);
+                worst = std::max(worst, e_rlog);
+                gate = std::max(gate, bound(f_rlog, bulk));
+                if (disp > 0.0) {
+                    worst_roundings =
+                        std::max(worst_roundings, e_rlog / (f_rlog * rounding * bulk));
+                }
+            }
+            if (disp > 0.0)
+                CHECK(worst_roundings > 1.0); // the sweep sees the amplification
+            fmt::println("    {:18.1f} {:10.2e} {:10.2e} {:10.1f} {:10.2e}", disp, bulk,
+                         worst, worst_roundings, gate);
         }
         // the shortest representative's worst case: a half turn, factor pi / 2
         auto const H = get_motor(l, pi, 0.3);

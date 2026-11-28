@@ -232,9 +232,10 @@ EXPECTED: list[tuple[str, str, str, tuple[float, ...]]] = [
 # Written out as the basis ORDER rather than as 127 literal tuples: each named
 # blade constant must be the unit vector at its own position, so a reordering in
 # C++ shows up as a failure here. The orders are those of ga/ga_usr_consts.hpp
-# and ga_docu 1.2.1; the even/odd layouts are grade-blocked (2dc even = scalar +
-# 6 bivectors + pseudoscalar, odd = 4 vectors + 4 trivectors; 3dc even = scalar +
-# 10 bivectors + 5 quadvectors, odd = 5 vectors + 10 trivectors + pseudoscalar).
+# and of ga_docu.pdf, "Basis vectors for each modeled algebra"; the even/odd
+# layouts are grade-blocked (2dc even = scalar + 6 bivectors + pseudoscalar,
+# odd = 4 vectors + 4 trivectors; 3dc even = scalar + 10 bivectors +
+# 5 quadvectors, odd = 5 vectors + 10 trivectors + pseudoscalar).
 # --------------------------------------------------------------------------- #
 
 _CGA = {

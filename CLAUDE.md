@@ -417,7 +417,7 @@ So e.g. `exp`/`log` (and `rexp`/`rlog`) live in `ga_<alg>_ops.hpp` (not basics/p
 
 A quantity belongs in EGA when its position is merely where it is evaluated (a field
 value, an energy density) and in PGA when its position is part of what it is (a force on
-its line of action, a pose) — ga_docu §7 states the doctrine. Both directions are one
+its line of action, a pose) — ga_docu, "Choosing the algebra", states the doctrine. Both directions are one
 call:
 
 | direction | how |
