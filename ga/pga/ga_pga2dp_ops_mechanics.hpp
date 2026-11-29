@@ -104,18 +104,17 @@ class closed_loop_system2dp;
 // force and torque"): its weight carries f, its bulk (the e12 component) the moment
 // about the origin. The moment about an arbitrary point R is
 //
-//     M_F(R) = bulk[(Q - R) ^ f]           Q any point on F      (eq.
-//     action_line_moment_simple)
-//            = bulk(F) - r ^ att(F)        r = the direction O -> R
+//     tau_F(R) = bulk[(Q - R) ^ f]      Q any point on F (eq. action_line_moment_simple)
+//              = bulk(F) - r ^ att(F)   r = the direction O -> R
 //
 // since bulk(F) = q ^ f and the wedge is linear -- so no point on the line has to be
 // found. The result is a FREE bivector (weight zero) whose e12 component (.z) is the
 // scalar torque of F at R, with the physical sign (r x f). The planar incidence R ^ F
 // (eq. action_line_moment_planar) is the same quantity up to the orientation of the
-// pseudoscalar: wdg(R, F) returns -M in this algebra's e321, so use this function when
-// the sign matters. Force lines add, so moment_about(R, sum of force lines)
-// is the resultant torque about R, and a body pivoted at R is in static equilibrium
-// when it vanishes. Same expression as the 3D case.
+// pseudoscalar: wdg(R, F) returns -tau_F(R) in this algebra's e321, so use this
+// function when the sign matters. Force lines add, so moment_about(R, sum of force
+// lines) is the resultant torque about R, and a body pivoted at R is in static
+// equilibrium when it vanishes. Same expression as the 3D case.
 ////////////////////////////////////////////////////////////////////////////////
 
 template <typename T>
@@ -259,9 +258,16 @@ Inertia2dp<T> get_point_inertia(T m, Vec2dp<T> const& X)
 //   I_pivot[2,2] = J_cm + m*(Px² + Py²)
 //
 // All other entries remain equal to I_cm (the upper-left 2×2 mass block and the
-// zero off-diagonal coupling terms are unchanged). This is the correct form for a
-// body constrained to rotate about a fixed pivot Q_b in 2D: the coupled Euler ODE
-// compute_omega_dot then yields α = τ_pivot / I_pivot[2,2] exactly.
+// zero off-diagonal coupling terms are unchanged). For a body constrained to rotate
+// about a fixed pivot Q_b in 2D, compute_omega_dot then yields α = τ_pivot /
+// I_pivot[2,2] exactly -- but ONLY when the applied wrench is the COUPLE of the
+// pivot moment τ_pivot (each applied force plus its opposite through the pivot, as
+// the test "pga2dp: combined motion (rigid 1-body system)" builds it). With the
+// applied forces alone α is wrong: gravity through the centre of mass has no moment
+// about the body origin, so a hanging body gets α = 0. And the rate returned (at
+// rest (0, 0, α)) is a turn about the body origin, the centre of mass; the pivot
+// needs α Q_b, so the caller imposes the constraint by projecting onto Q_b. A revolute
+// joint (dynamic_system2dp::add_revolute_body) handles the pivot without either step.
 template <typename T>
     requires(numeric_type<T>)
 Inertia2dp<T> get_plate_inertia(T m, T w, T h,

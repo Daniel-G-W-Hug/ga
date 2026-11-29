@@ -1626,7 +1626,7 @@ std::vector<T> nullspace_project(std::vector<T> const& A, std::vector<T> const& 
 // least-squares sense with the minimum-norm l (minnorm_solve). With G of full row rank
 // the LU path is taken unchanged. Before this, a singular bordered matrix went through
 // the LU's TINY pivot substitution and returned multipliers of order 1e16 without
-// complaint (measured at a biped's knee lock).
+// complaint -- at a knee lock of a legged mechanism, for instance.
 //
 // Domain- and dimension-agnostic (pure linear algebra over T): the closed-loop dynamics
 // (2D and 3D) use it with M = joint-space mass matrix, G = constraint Jacobian, f =

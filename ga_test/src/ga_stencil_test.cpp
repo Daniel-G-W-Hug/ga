@@ -2130,9 +2130,10 @@ TEST_SUITE("dense solver: lstsq_solve / nullspace_project")
         // 1e-13 against rows of size 1). The objective pulls x1 and x2 to 5; nothing
         // constrains them, so the answer is (1, 5, 5). Judging the face's rank against
         // ITS OWN scale instead of the stack's counted it as independent, lost a free
-        // direction, and stopped at a worse point with every multiplier "right"
-        // (2026-09-24: 30 of 360 last-level solves on a walking biped, the sole load
-        // jittering by 50 N while every acceleration was unchanged).
+        // direction, and stopped at a worse point with every multiplier "right" (a
+        // symptom that hides well: with a sole on the ground, the load split between
+        // its contact rows jumped from solve to solve while every acceleration stayed
+        // unchanged).
         value_t const inf = std::numeric_limits<value_t>::infinity();
         std::vector<value_t> const A{1, 0, 0, 0, 1, 0, 0, 0, 1};
         std::vector<value_t> const b{1.0, 5.0, 5.0};

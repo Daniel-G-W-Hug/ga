@@ -105,9 +105,8 @@ class closed_loop_system3dp;
 // force and torque"): its weight carries f, its bulk the moment about the origin. The
 // moment about an arbitrary point R is
 //
-//     M_F(R) = bulk[(Q - R) ^ f]           Q any point on F      (eq.
-//     action_line_moment_simple)
-//            = bulk(F) - r ^ att(F)        r = the direction O -> R
+//     tau_F(R) = bulk[(Q - R) ^ f]      Q any point on F (eq. action_line_moment_simple)
+//              = bulk(F) - r ^ att(F)   r = the direction O -> R
 //
 // since bulk(F) = q ^ f and the wedge is linear -- so no point on the line has to be
 // found. The result is a FREE bivector (weight zero): the torque of F at R. Force lines
@@ -341,22 +340,34 @@ Inertia3dp<T> get_point_inertia(T m, Vec3dp<T> const& X)
 // When L_pivot represents a line offset from the body origin, the scalar
 // parallel-axis (Steiner) corrections are applied to the lower-left block only:
 //
-//   I[3,0] += m*(Py²+Pz²)   (moment about x-axis through origin)
-//   I[4,1] += m*(Px²+Pz²)   (moment about y-axis through origin)
-//   I[5,2] += m*(Px²+Py²)   (moment about z-axis through origin)
+//   I[3,0] += m*(Py²+Pz²)   (moment about the e1-parallel axis through P_foot)
+//   I[4,1] += m*(Px²+Pz²)   (moment about the e2-parallel axis through P_foot)
+//   I[5,2] += m*(Px²+Py²)   (moment about the e3-parallel axis through P_foot)
 //
 // where P_foot is the foot of the perpendicular from the body origin O_b to L_pivot:
 //
-//   n   = (L_pivot.vx, L_pivot.vy, L_pivot.vz)   (line direction, ideal part)
-//   mom = (L_pivot.mx, L_pivot.my, L_pivot.mz)   (Plücker moment = p × n)
+//   n   = (L_pivot.vx, L_pivot.vy, L_pivot.vz)   (line direction = the weight)
+//   mom = (L_pivot.mx, L_pivot.my, L_pivot.mz)   (Plücker moment = p × n = the bulk)
 //   P_foot = (n × mom) / |n|²                    (closest point on L_pivot to O_b)
+//
+// EXACT ONLY FOR A PIVOT LINE PARALLEL TO A BODY AXIS (e1, e2 or e3), as in the tests:
+// then the moment about the line is the one diagonal entry updated above. For an
+// oblique line the products of inertia of the Steiner term, -m*Pi*Pj, are missing and
+// the moment about the line comes out too LOW: for a cuboid 1 x 0.6 x 0.3 of mass 1
+// and a line along (1, 1, 0)/sqrt(2) through (0.4, -0.4, 0), the corrected diagonal D
+// gives n^T D n / |n|² = 0.224, while the moment about the line is
+// n^T J_cm n / |n|² + m |P_foot|² = 0.384. The full parallel-axis tensor is not
+// implemented.
 //
 // Off-diagonal coupling terms (products of inertia, cross-blocks) must NOT be
 // added here. Adding them via get_point_inertia(m, P_foot) would cancel the
 // Steiner correction in I_inv (same mechanism as in the 2D case), causing
 // alpha = τ/J_cm instead of τ/I_pivot (wrong by factor ~4 for a square plate).
-// When L_pivot passes through the body origin (ideal part = 0), no correction.
-// Pre: if ideal part != 0 then |n|^2 > 0 (L_pivot must be non-degenerate).
+//
+// The correction is applied only when L_pivot has a non-zero WEIGHT (a direction): the
+// default zero bivector, and a line at infinity (weight 0, only bulk), apply none. A
+// line through the body origin has zero MOMENT (bulk), so P_foot = 0 and its
+// correction vanishes by itself.
 template <typename T>
     requires(std::floating_point<T>)
 Inertia3dp<T> get_cuboid_inertia(T m, T w, T h, T d,
@@ -376,8 +387,9 @@ Inertia3dp<T> get_cuboid_inertia(T m, T w, T h, T d,
     v[4, 1] = m * (w * w + d * d) / T{12}; // vy -> my: I_yy = m*(w^2+d^2)/12
     v[5, 2] = m * (w * w + h * h) / T{12}; // vz -> mz: I_zz = m*(w^2+h^2)/12
 
-    // Apply scalar parallel-axis (Steiner) corrections if pivot line is offset
-    // from the body origin. A line through the origin has zero moment.
+    // Apply scalar parallel-axis (Steiner) corrections if the pivot line has a
+    // direction (non-zero weight). A line through the origin has zero moment (bulk), so
+    // P_foot = 0 below and nothing is added.
     T const v_sq =
         L_pivot.vx * L_pivot.vx + L_pivot.vy * L_pivot.vy + L_pivot.vz * L_pivot.vz;
     if (v_sq != T{0}) {
@@ -410,7 +422,8 @@ Inertia3dp<T> get_cuboid_inertia(T m, T w, T h, T d,
 //
 // Same crossed layout (linear mass in the upper-right block, moments in the lower-left)
 // and optional parallel-axis (Steiner) convention as get_cuboid_inertia -- only the
-// lower-left diagonal block differs.
+// lower-left diagonal block differs. The same limitation, too: the correction is exact
+// only for a pivot line parallel to e1, e2 or e3 (see get_cuboid_inertia).
 template <typename T>
     requires(std::floating_point<T>)
 Inertia3dp<T> get_disc_inertia(T m, T r, T t, BiVec3dp<T> const& L_pivot = BiVec3dp<T>{})
@@ -1225,11 +1238,15 @@ inline body3dp make_point_body3dp(value_t m)
 //                 translation slots, so one q rotates AND advances (the PGA unification
 //                 of R, P and H: one exponential, three generators).
 //
-//   multi-dof MOTOR joints -- their screw sets are Lie subalgebras but not commutative,
-//   so no global scalar coordinates exist. The configuration IS the relative motor M and
-//   the state k rates on the screws; integration is the retraction of the free-body
-//   integrator, M <- M (x) rexp(1/2 B) with dB/dt = dexp^-1(B) Omega, which stays inside
-//   the subspace exactly because it is a subalgebra:
+//   multi-dof MOTOR joints -- their screw sets are Lie subalgebras. Where the
+//   subalgebra contains the rotations about a point (spherical, free), no three scalar
+//   coordinates describe the orientation without singularities (Euler angles have their
+//   gimbal lock); the cylindrical joint, whose two screws commute, and the planar joint,
+//   whose screws do not, do have global coordinates, (theta, d) and (x, y, phi), and are
+//   integrated the same way. The configuration IS the relative motor M and the state k
+//   rates on the screws; integration is the retraction of the free-body integrator,
+//   M <- M (x) rexp(1/2 B) with dB/dt = dexp^-1(B) Omega, which stays inside the
+//   subspace exactly because it is a subalgebra:
 //
 //   cylindrical : rotation about and translation along one axis (2; commuting).
 //

@@ -1773,12 +1773,14 @@ TEST_SUITE("PGA2DP: physics tests implementation")
 
                 // fmt::println("    F_b = {:>-7.3f}", F_b);
 
-                // Enforce pivot constraint explicitly: extract scalar alpha from
-                // dOmega.z and project back onto Q_b so that Omega_b = omega*Q_b
-                // is preserved exactly, preventing numerical drift of off-constraint
-                // components (e31/e32) during RK4 integration.
-                // In principle correct without projection: rhs[1] =
-                // compute_omega_dot(I_inv, F_b, Omega, I);
+                // Enforce the pivot constraint: extract the scalar alpha from dOmega.z
+                // and project back onto Q_b, so that Omega_b = omega*Q_b holds. The
+                // projection IS the constraint, not a drift correction: without it,
+                // rhs[1] = compute_omega_dot(I_inv, F_b, Omega, I) turns the plate about
+                // its centre of mass (the body origin; at rest it is (0, 0, alpha)), and
+                // its x/y parts differ from alpha*Q_b by O(1) from the first step. alpha
+                // itself is right because F_b is the couple of the pivot moment (f at
+                // the cm, -f through the pivot) and I carries the Steiner term.
                 value_t const hw_r = width / 2.0;
                 value_t const hh_r = height / 2.0;
                 vec2dp const Q_b_r{hw_r, hh_r, 1.0};
@@ -5158,9 +5160,9 @@ TEST_SUITE("PGA2DP: physics tests implementation")
         // A rank-deficient or slightly inconsistent closure leaves a component of g
         // outside the constraint Jacobian's row space: the min-norm Newton STALLS
         // at that least-squares floor instead of converging. A sub-millimetre floor
-        // is the singular configuration's answer, not a failure (measured: a
-        // walking biped drifting near knee lock stalled at 3e-4, and the old
-        // unconditional throw took the caller down); a large floor still throws.
+        // is the singular configuration's answer, not a failure (a legged mechanism
+        // drifting near a knee lock can stall at a few times 1e-4, and an unconditional
+        // throw there ends the caller's simulation); a large floor still throws.
         // Fixture: one bar hinged at the origin, its tip pinned to an anchor at a
         // distance the bar cannot span -- the floor IS the length mismatch.
         auto make = [](value_t mismatch) {
@@ -5175,7 +5177,7 @@ TEST_SUITE("PGA2DP: physics tests implementation")
             return cl;
         };
         {
-            auto cl = make(3.0e-4); // the biped's measured floor
+            auto cl = make(3.0e-4); // a sub-millimetre floor: returned, not thrown
             value_t g = -1.0;
             CHECK_NOTHROW(g = cl.assemble());
             CHECK(g == doctest::Approx(3.0e-4).epsilon(0.05)); // the floor reported

@@ -417,9 +417,9 @@ class closed_loop_system3dp {
         // leaves a component of g outside the constraint Jacobian's row space, and
         // the min-norm Newton STALLS at that least-squares floor rather than
         // converging. A sub-millimetre floor is the singular configuration's
-        // answer, not a failure (measured: a walking biped drifting near knee lock
-        // stalled at 3e-4 and the throw took the whole app down) -- return the
-        // achieved residual. A large floor still throws.
+        // answer, not a failure (a legged mechanism drifting near a knee lock can
+        // stall at a few times 1e-4, and a throw there would end the simulation) --
+        // return the achieved residual. A large floor still throws.
         {
             std::vector<value_t> const g = residual();
             value_t gnorm = 0.0;
@@ -646,8 +646,10 @@ class closed_loop_system3dp {
     // EXACTLY, so touching down at zero closing velocity leaves the state untouched.
     // Λ follows the multiplier convention of joint_accelerations: the impulse on the
     // system is -Gᵀ Λ (a loaded foot has Λ_y < 0 like its λ_y). The kinetic energy
-    // change is -1/2 dqᵀ M dq <= 0. The rates are written back; the position is
-    // unchanged (an impact is instantaneous). Returns Λ, one block per active row set.
+    // changes by -1/2 (1 - e)/(1 + e) dqᵀ M dq <= 0 (both halves of the map inserted
+    // into T+ - T-): all of 1/2 dqᵀ M dq is lost in a plastic impact, nothing in an
+    // elastic one. The rates are written back; the position is unchanged (an impact is
+    // instantaneous). Returns Λ, one block per active row set.
     //
     // This is distinct from the drift stabilisation of step(): that projection is the
     // Euclidean min-norm correction in coordinate space and is right for round-off, not
