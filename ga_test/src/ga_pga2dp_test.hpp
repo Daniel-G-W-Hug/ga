@@ -696,7 +696,10 @@ TEST_SUITE("PGA 2DP Tests")
 
         fmt::println("");
 
-        auto constexpr cmp_eps = 1e-7;
+        // float: acos doubles its input's rounding near 30 deg, and with every operation
+        // off by up to 2 ulps (another libm, another compiler) the result lies up to
+        // 7.4e-5 deg from 30 -- 1.0e-7 relative would demand 1.6 float ulps
+        auto constexpr cmp_eps = per_precision(1.0e-7, 1.0e-5);
         CHECK(angle(P0, P1) == doctest::Approx(0).epsilon(cmp_eps));
         CHECK(angle(P0, v) == doctest::Approx(angle(P1, v)).epsilon(cmp_eps));
         CHECK(rad2deg(angle(P0, v)) == doctest::Approx(30).epsilon(cmp_eps));
@@ -4410,7 +4413,9 @@ TEST_SUITE("PGA 2DP Tests")
         {
             for (double s : {1.0, 1.0e-4, 1.0e-8, 1.0e-12}) {
                 // the unitization floor is 5 eps: ~1e-15 in double, ~6e-7 in float
-                if (!value_t_is_double && s < 1.0e-6) continue;
+                if constexpr (!value_t_is_double) {
+                    if (s < 1.0e-6) continue;
+                }
                 INFO("scale = ", s);
                 CHECK(to_vec2d(vec2dp(s * v.x, s * v.y, s)) == v);
             }

@@ -4913,7 +4913,9 @@ TEST_SUITE("PGA 3DP Tests")
             // in millimetres is still a point
             for (double s : {1.0, 1.0e-4, 1.0e-8, 1.0e-12}) {
                 // the unitization floor is 5 eps: ~1e-15 in double, ~6e-7 in float
-                if (!value_t_is_double && s < 1.0e-6) continue;
+                if constexpr (!value_t_is_double) {
+                    if (s < 1.0e-6) continue;
+                }
                 INFO("scale = ", s);
                 CHECK(to_vec3d(vec3dp(vec3d(s * v), s)) == v);
             }

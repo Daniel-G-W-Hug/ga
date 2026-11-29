@@ -194,11 +194,14 @@ TEST_SUITE("EGA contracts")
         bivec3d const B{0.2, -0.4, 0.9};
         CHECK(is_close(project_onto(v, vec3d(s * w)), project_onto(v, w)));
         CHECK(is_close(project_onto(v, bivec3d(s * B)), project_onto(v, B)));
-        CHECK(std::abs(angle(vec3d(s * v), vec3d(s * w)) - angle(v, w)) < 1.0e-12);
-        CHECK(std::abs(angle(vec3d(s * v), bivec3d(s * B)) - angle(v, B)) < 1.0e-12);
+        CHECK(std::abs(angle(vec3d(s * v), vec3d(s * w)) - angle(v, w)) <
+              scaled_tol(1.0e-12));
+        CHECK(std::abs(angle(vec3d(s * v), bivec3d(s * B)) - angle(v, B)) <
+              scaled_tol(1.0e-12));
         vec2d const v2{0.3, -0.7}, w2{1.0, 2.0};
         CHECK(is_close(project_onto(v2, vec2d(s * w2)), project_onto(v2, w2)));
-        CHECK(std::abs(angle(vec2d(s * v2), vec2d(s * w2)) - angle(v2, w2)) < 1.0e-12);
+        CHECK(std::abs(angle(vec2d(s * v2), vec2d(s * w2)) - angle(v2, w2)) <
+              scaled_tol(1.0e-12));
         // a frame of vectors 1e-6 long: its reciprocal frame is 1e6 times the unit one's
         auto const F = reciprocal_frame(vec3d(1.0e-6 * w), vec3d(1.0e-6 * v),
                                         vec3d{0.0, 0.0, 1.0e-6});
