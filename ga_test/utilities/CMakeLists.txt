@@ -23,6 +23,21 @@ endif()
 # rather than build/ga_test/utilities/, so existing run/launch paths are unchanged.
 set(_BENCH_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/..")
 
+# closed-form inverse kinematics by three routes (coordinates, CGA meets, PGA motors)
+set(BENCH_IK ga_bench_ik_routes)
+add_executable(${BENCH_IK} bench_ik_routes.cpp)
+target_link_libraries(${BENCH_IK} PRIVATE ga)
+link_fmt_to_target(${BENCH_IK})
+set_target_properties(${BENCH_IK} PROPERTIES
+    EXCLUDE_FROM_ALL TRUE
+    RUNTIME_OUTPUT_DIRECTORY "${_BENCH_OUTPUT_DIR}")
+target_compile_definitions(${BENCH_IK} PRIVATE NDEBUG)
+if(MSVC)
+    target_compile_options(${BENCH_IK} PRIVATE /O2)
+else()
+    target_compile_options(${BENCH_IK} PRIVATE -O3)
+endif()
+
 set(BENCH_TRANSFORM ga_sta_bench_transform)
 add_executable(${BENCH_TRANSFORM} bench_sta4ds_transform.cpp)
 target_include_directories(${BENCH_TRANSFORM} PRIVATE ${GA_ROOT})

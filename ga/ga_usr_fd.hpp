@@ -27,6 +27,7 @@
 #include <cstddef>   // std::size_t
 #include <limits>    // std::numeric_limits
 #include <stdexcept> // std::invalid_argument
+#include <string>    // std::string, std::to_string (the refusal messages)
 #include <utility>   // std::move
 #include <vector>    // std::vector
 
@@ -256,6 +257,25 @@ inline fd_scheme scheme_at(std::vector<double> const& x, std::size_t i, int deri
 // This is the one place the weights are applied; the per-algebra field operators all
 // route through it so the loop, its zero-weight skip and its 1/h^deriv scaling exist
 // once rather than once per algebra and operator.
+namespace detail {
+
+// An operator that takes a scheme applies it as the derivative the operator stands for:
+// nabla() as a first derivative, laplacian() and dalembertian() as a second. (d_dt()
+// is the exception: its scheme chooses the time derivative, first or second.)
+// A scheme for the other derivative would be applied all the same -- its weights scaled
+// by the wrong power of h -- and return a plausible wrong number without an error, so
+// every such operator checks the scheme first.
+inline void require_deriv(fd_scheme const& sc, int deriv, char const* op)
+{
+    if (sc.deriv != deriv) {
+        throw std::invalid_argument(std::string(op) + ": needs a scheme for derivative " +
+                                    std::to_string(deriv) + ", got one for derivative " +
+                                    std::to_string(sc.deriv));
+    }
+}
+
+} // namespace detail
+
 template <typename T, typename F>
 inline T apply_scheme(fd_scheme const& sc, F&& sample, double h)
 {

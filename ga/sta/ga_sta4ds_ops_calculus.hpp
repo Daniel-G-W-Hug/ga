@@ -113,10 +113,11 @@ namespace hd::ga::sta {
 //     different meaning, a bivector (the plane) versus a vector (the axis). The
 //     classical vector is dual(nabla_wdg(A)) -- the DUAL, which carries the metric,
 //     not the complement (ega cannot distinguish them, sta4ds can) and not I * (...),
-//     which is a different map again away from grades 0 and 1.
+//     which is a different map again away from grades 0, 1 and 4.
 //   - curl is 3d-only. The outer derivative of a vector field is a pseudoscalar in 2d
-//     and a trivector in sta4ds, so the name would mean something different, or
-//     nothing, per algebra. nabla_dot / nabla_wdg mean the same in all of them.
+//     and, as in 3d, a bivector in sta4ds -- but there its dual is a bivector again,
+//     with no axis vector to call the curl. So the name would mean something different,
+//     or nothing, per algebra; nabla_dot / nabla_wdg mean the same in all of them.
 //
 // A COMMON MISREADING: "gradient = divergence + curl". The identity is
 //
@@ -148,6 +149,7 @@ inline auto nabla(F&& f, Vec4ds<value_t> const& x, fd_scheme const& sc,
     // sees: not nrm(x), which in this metric vanishes on the whole light cone -- until
     // 2026-10-27 an event at (1e8, 0, 0, 1e8) got the step of the origin, a few hundred
     // ulps of its coordinates, and its gradient came out 1e-3 off
+    detail::require_deriv(sc, 1, "nabla");
     if (h <= value_t(0.0)) h = fd_step(sc, std::sqrt(detail::coeff_sq(x)));
 
     MVec4ds<value_t> acc{};
@@ -228,6 +230,7 @@ inline auto dalembertian(F&& f, Vec4ds<value_t> const& x, fd_scheme const& sc,
                          value_t h = value_t(0.0))
 {
     // the coordinates' size, not nrm(x), as in nabla
+    detail::require_deriv(sc, 2, "dalembertian");
     if (h <= value_t(0.0)) h = fd_step(sc, std::sqrt(detail::coeff_sq(x)));
 
     MVec4ds<value_t> acc{};

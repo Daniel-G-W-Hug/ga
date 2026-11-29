@@ -4007,6 +4007,35 @@ TEST_SUITE("EGA 3D Tests")
         CHECK(err_stag < per_precision(1.0e-9, 1.0e-5));
     }
 
+    TEST_CASE("ega3d calculus: an operator refuses a scheme for another derivative")
+    {
+        fmt::println(
+            "ega3d calculus: an operator refuses a scheme for another derivative");
+
+        // a scheme for the wrong derivative used to be applied all the same, its weights
+        // scaled by the wrong power of h: laplacian() with a first-derivative scheme
+        // returned the sum of the first derivatives, nabla() with a second-derivative
+        // one the second derivatives, both without an error
+        auto r0 = vec3d{0.37, -0.62, 0.81};
+        auto phi = [](vec3d const& r) {
+            return scalar3d(std::sin(r.x) * std::exp(r.y) * r.z);
+        };
+        CHECK_THROWS_WITH_AS(
+            (void)laplacian(phi, r0, central_scheme(1, 2)),
+            doctest::Contains("laplacian: needs a scheme for derivative 2"),
+            std::invalid_argument);
+        CHECK_THROWS_WITH_AS((void)nabla(phi, r0, central_scheme(2, 2)),
+                             doctest::Contains("nabla: needs a scheme for derivative 1"),
+                             std::invalid_argument);
+        CHECK_NOTHROW((void)laplacian(phi, r0, central_scheme(2, 4)));
+        CHECK_NOTHROW((void)nabla(phi, r0, central_scheme(1, 4)));
+
+        // d_dt is the exception: its scheme chooses the time derivative, first or second
+        auto wave = [](vec3d const& r, value_t t) { return scalar3d(std::sin(r.x - t)); };
+        CHECK_NOTHROW((void)d_dt(wave, r0, value_t(0.2), central_scheme(2, 2)));
+        CHECK_NOTHROW((void)d_dt(wave, r0, value_t(0.2), central_scheme(1, 2)));
+    }
+
     TEST_CASE("ega3d calculus: the single Maxwell equation on a plane wave")
     {
         fmt::println("ega3d calculus: the single Maxwell equation on a plane wave");

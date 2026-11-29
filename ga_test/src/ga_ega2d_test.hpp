@@ -3242,6 +3242,17 @@ TEST_SUITE("EGA 2D Tests")
         // compact schemes are implicit here too, and the grid layer is shared
         CHECK_THROWS_AS(nabla(phi, r0, compact_scheme(1)), std::invalid_argument);
 
+        // a scheme for another derivative than the operator's is refused: it used to be
+        // applied all the same, its weights scaled by the wrong power of h
+        CHECK_THROWS_WITH_AS(
+            (void)laplacian(phi, r0, central_scheme(1, 2)),
+            doctest::Contains("laplacian: needs a scheme for derivative 2"),
+            std::invalid_argument);
+        CHECK_THROWS_WITH_AS((void)nabla(phi, r0, central_scheme(2, 2)),
+                             doctest::Contains("nabla: needs a scheme for derivative 1"),
+                             std::invalid_argument);
+        CHECK_NOTHROW((void)laplacian(phi, r0, central_scheme(2, 2)));
+
         std::vector<double> x;
         for (int i = 0; i < 41; ++i)
             x.push_back(double(i) / 40.0);

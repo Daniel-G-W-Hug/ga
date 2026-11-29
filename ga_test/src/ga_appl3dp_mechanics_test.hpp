@@ -1936,7 +1936,8 @@ TEST_SUITE("PGA3DP: dynamic_system3dp (M3)")
         fmt::println("pga3dp: screw_system - span vs. Lie closure of joint screws");
 
         // Selig ch. 8 / Featherstone 8.10: the closure of a screw system under the
-        // bracket tells momentary from full-cycle mobility. The bracket is rcmt.
+        // bracket (rcmt). A subalgebra is sufficient for one loop's finite mobility, not
+        // necessary (the Bennett loop below), and says nothing about a serial chain.
         vec3dp const O{0.0, 0.0, 0.0, 1.0}, P{1.0, 0.0, 0.0, 1.0}, Q{0.0, 1.0, 0.5, 1.0};
         vec3dp const ez{0.0, 0.0, 1.0, 0.0}, ex{1.0, 0.0, 0.0, 0.0};
         bivec3dp const L1 = wdg(O, ez), L2 = wdg(P, ez), L3 = wdg(Q, ez), L4 = wdg(Q, ex);
@@ -1965,6 +1966,102 @@ TEST_SUITE("PGA3DP: dynamic_system3dp (M3)")
                      "skew pair: ({},{})",
                      one.span, one.closure, par.span, par.closure, planar.span,
                      planar.closure, skew.span, skew.closure);
+        fmt::println("");
+    }
+
+    TEST_CASE("pga3dp: screw_system - a Bennett loop moves although its closure is se(3)")
+    {
+        fmt::println(
+            "pga3dp: screw_system - a Bennett loop moves although its closure is "
+            "se(3)");
+
+        // A subalgebra is sufficient for one loop's finite mobility, not necessary. A
+        // closed loop in space must satisfy six constraint equations, so four revolute
+        // joints are rigid by counting (4 - 6 = -2 degrees of freedom); Bennett's loop
+        // (G. T. Bennett, Proc. London Math. Soc. (2) 13, 1914; Denavit-Hartenberg links
+        // a, alpha / b, beta / a, alpha / b, beta with a / sin(alpha) = b / sin(beta)) is
+        // the exception and closes at every crank angle --
+        // one degree of freedom through finite motion -- while its four screws span 3
+        // and close to all of se(3). The loop is closed numerically at three crank
+        // angles (theta_3 = s theta_1, theta_4 = s theta_2, s = +-1), as plain 4 x 4
+        // matrices, so the check does not lean on the library it tests.
+        using M4 = std::array<std::array<double, 4>, 4>;
+        double const a = 1.0, al = deg2rad(60.0), be = deg2rad(40.0);
+        double const b = a * std::sin(be) / std::sin(al);
+        std::array<double, 4> const A{a, b, a, b}, AL{al, be, al, be};
+        auto mul = [](M4 const& X, M4 const& Y) {
+            M4 Z{};
+            for (int i = 0; i < 4; ++i)
+                for (int j = 0; j < 4; ++j)
+                    for (int k = 0; k < 4; ++k)
+                        Z[i][j] += X[i][k] * Y[k][j];
+            return Z;
+        };
+        auto dh = [](double t, double aa, double alp) {
+            double const ct = std::cos(t), st = std::sin(t), ca = std::cos(alp),
+                         sa = std::sin(alp);
+            return M4{{{ct, -st * ca, st * sa, aa * ct},
+                       {st, ct * ca, -ct * sa, aa * st},
+                       {0.0, sa, ca, 0.0},
+                       {0.0, 0.0, 0.0, 1.0}}};
+        };
+        // the chain's end transform, and the joint axes (point, direction) on the way
+        auto chain = [&](std::array<double, 4> const& th, std::vector<bivec3dp>* axes) {
+            M4 T{{{1.0, 0.0, 0.0, 0.0},
+                  {0.0, 1.0, 0.0, 0.0},
+                  {0.0, 0.0, 1.0, 0.0},
+                  {0.0, 0.0, 0.0, 1.0}}};
+            for (int k = 0; k < 4; ++k) {
+                if (axes) {
+                    axes->push_back(join(vec3dp{T[0][3], T[1][3], T[2][3], 1.0},
+                                         vec3dp{T[0][2], T[1][2], T[2][2], 0.0}));
+                }
+                T = mul(T, dh(th[k], A[k], AL[k]));
+            }
+            return T;
+        };
+        auto err = [&](double t1, double t2, double sg) {
+            M4 const T = chain({t1, t2, sg * t1, sg * t2}, nullptr);
+            double e = 0.0;
+            for (int i = 0; i < 4; ++i)
+                for (int j = 0; j < 4; ++j)
+                    e = std::max(e, std::abs(T[i][j] - (i == j ? 1.0 : 0.0)));
+            return e;
+        };
+
+        for (double const t1d : {30.0, 50.0, 80.0}) {
+            CAPTURE(t1d);
+            double const t1 = deg2rad(t1d);
+            // coarse scan over theta_2 and both branches, then a ternary refinement
+            double best = 1.0e300, t2 = 0.0, sg = 1.0;
+            for (double const sv : {1.0, -1.0}) {
+                for (int i = 0; i <= 7200; ++i) {
+                    double const t = -pi + 2.0 * pi * i / 7200.0;
+                    double const e = err(t1, t, sv);
+                    if (e < best) {
+                        best = e;
+                        t2 = t;
+                        sg = sv;
+                    }
+                }
+            }
+            double lo = t2 - 2.0e-3, hi = t2 + 2.0e-3;
+            for (int it = 0; it < 200; ++it) {
+                double const m1 = lo + (hi - lo) / 3.0, m2 = hi - (hi - lo) / 3.0;
+                if (err(t1, m1, sg) < err(t1, m2, sg)) hi = m2;
+                else lo = m1;
+            }
+            t2 = 0.5 * (lo + hi);
+            std::vector<bivec3dp> axes;
+            chain({t1, t2, sg * t1, sg * t2}, &axes);
+            auto const sys = screw_system(axes, 1.0e-8);
+            CHECK(err(t1, t2, sg) < 1.0e-10); // the loop closes: it moves
+            CHECK(sys.span == 3);             // instantaneous mobility 4 - 3 = 1
+            CHECK(sys.closure == 6);          // and yet no subalgebra
+            fmt::println("  theta_1 = {:4.0f} deg: closure error {:.1e}, span {}, "
+                         "closure {}",
+                         t1d, err(t1, t2, sg), sys.span, sys.closure);
+        }
         fmt::println("");
     }
 

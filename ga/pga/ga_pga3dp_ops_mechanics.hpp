@@ -567,11 +567,14 @@ struct pose3dp {
 // ch. 3, ScrewToAxis / AxisAng; Lengyel, PGA Illuminated 3.93). The generator of a motor
 // is that screw scaled by its parameters,
 //
-//     B = angle * l + dist * att(l)         M = rexp(1/2 B)
+//     B = angle * l - dist * r_weight_dual(l)         M = rexp(1/2 B)
 //
-// with l the unit axis line (weight = direction, bulk = moment), and rexp/rlog work on
-// the HALF generator (the sandwich is quadratic in M). screw_axis() undoes both: from a
-// motor it returns the full angle and distance of the shortest representative (angle
+// with l the unit axis line (weight = direction, bulk = moment) and r_weight_dual(l)
+// the line at infinity of its direction (a translation generator: -dist *
+// r_weight_dual(l) moves a point by +dist along l; att(l) would be a VECTOR, not a
+// generator), and rexp/rlog work on the HALF generator (the sandwich is quadratic in M).
+// screw_axis() undoes both: from a motor it returns the full angle and distance of the
+// shortest representative (angle
 // <= pi) -- what get_motor(l, angle, dist) takes, so the MOTION round-trips (an angle
 // past pi comes back as its complement about the reversed axis); from a twist (a
 // generator, e.g. a joint screw or a velocity) it returns the axis, the angular rate as
@@ -589,7 +592,7 @@ struct screw_axis3dp {
     value_t pitch() const { return dist / angle; } // inf / nan for a pure translation
 };
 
-// screw axis of a generator B (a twist): B = angle * l + dist * att(l)
+// screw axis of a generator B (a twist): B = angle * l - dist * r_weight_dual(l)
 inline screw_axis3dp screw_axis(bivec3dp const& B)
 {
     value_t const w = std::sqrt(B.vx * B.vx + B.vy * B.vy + B.vz * B.vz);
@@ -624,12 +627,22 @@ inline screw_axis3dp screw_axis(mvec3dp_e const& M)
 // spans a subspace of the bivectors, the screw system Delta_1; its dimension is the
 // instantaneous mobility the joints provide. Closing it under the Lie bracket -- here
 // rcmt, the regressive commutator that IS the se(3) bracket -- gives Delta_2 = Delta_1
-// + [Delta_1, Delta_1] and so on to Delta_inf. The system is a subalgebra (Delta_inf =
-// Delta_1) exactly when the joints keep their mobility over a full cycle; a closure
-// that grows means the mobility is momentary -- a singular configuration, not a
-// mechanism. Two parallel revolute axes span 2 and close to the 3-dimensional planar
-// subalgebra; two generic screws close to all of se(3) (6); a single screw is its own
-// subalgebra. Rank by the pivoted QR on the 6 x k matrix of bivector components.
+// + [Delta_1, Delta_1] and so on to Delta_inf. Where the system is a subalgebra
+// (Delta_inf = Delta_1) the motions it generates form a subgroup of that dimension,
+// which compositions never leave; for ONE closed loop that is SUFFICIENT for the loop
+// to keep its instantaneous mobility through finite motion, but not necessary. A closed
+// loop in space must satisfy six constraint equations, so a loop of four revolute joints
+// is rigid by counting (4 - 6 = -2); Bennett's linkage (G. T. Bennett, "The skew isogram
+// mechanism", Proc. London Math. Soc. (2) 13, 1914) -- opposite links equal, link
+// lengths and twist angles with a / sin(alpha) = b / sin(beta) -- is the exception: it
+// moves with one degree of freedom while its screws span 3 and close to 6. And for a
+// serial chain the closure says nothing about the mobility (a planar
+// two-link arm spans 2, closes to 3 and moves with two degrees of freedom, the rank of
+// its Jacobian). For a closed chain the mobility at a configuration is n - rank G
+// (closed_loop_system3dp::constraint_rank()). Two parallel revolute axes span 2 and
+// close to the 3-dimensional planar subalgebra; two generic screws close to all of
+// se(3) (6); a single screw is its own subalgebra. Rank by the pivoted QR on the 6 x k
+// matrix of bivector components.
 ////////////////////////////////////////////////////////////////////////////////
 
 struct screw_system3dp {
@@ -1171,9 +1184,8 @@ inline body3dp make_disc_body(value_t m, value_t r, value_t t)
 }
 
 // Build a body3dp from its mass and inertia TENSOR about the centre of mass, in the
-// body axes -- the form a robot description (URDF, anthropometric tables, a CAD export)
-// supplies: the moments I_xx, I_yy, I_zz and the products I_xy, I_xz, I_yz, with the
-// tensor
+// body axes: the moments I_xx, I_yy, I_zz and the PRODUCTS of inertia I_xy = int x y dm,
+// I_xz, I_yz (positive integrals), in that order, with the tensor
 //
 //     J = [  I_xx  -I_xy  -I_xz ]
 //         [ -I_xy   I_yy  -I_yz ]        L = J omega
@@ -1181,7 +1193,9 @@ inline body3dp make_disc_body(value_t m, value_t r, value_t t)
 //
 // filling the angular block of the inertia map (the shape builders above are special
 // cases with a diagonal J). Body origin at the cm. Non-diagonal products are allowed
-// and mean the body axes are not principal.
+// and mean the body axes are not principal. A robot description such as URDF lists the
+// tensor's ENTRIES instead (ixx, ixy, ixz, iyy, iyz, izz), whose off-diagonal ones are
+// the NEGATED products, in another order: pass (ixx, iyy, izz, -ixy, -ixz, -iyz).
 inline body3dp make_body_from_inertia(value_t m, value_t Ixx, value_t Iyy, value_t Izz,
                                       value_t Ixy = 0.0, value_t Ixz = 0.0,
                                       value_t Iyz = 0.0)
@@ -2318,8 +2332,8 @@ class dynamic_system3dp : public kinematic_system3dp {
     // per unit rate of joint j (Lynch & Park def. 5.1: J_s(theta)_i = Ad(...)(S_i)). They
     // are the same columns assemble_mass_bias() and mass_matrix() build. The BODY
     // Jacobian pulls every column into frame f, J_b = Ad(rrev(M_f)) J_s (def. 5.4).
-    // Columns of joints that are not ancestors of f are zero; the order is dof_joints()
-    // order.
+    // Columns of joints that are not ancestors of f are zero; the order is dof_coords()
+    // order (frame order, then screw order within a motor joint).
     //
     // jacobian_columns() returns the columns as twists (the GA-native reading);
     // jacobian() the flat 6 x n row-major matrix (rows = the six bivector components in

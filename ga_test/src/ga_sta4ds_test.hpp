@@ -2876,6 +2876,17 @@ TEST_SUITE("STA 3D Tests")
         CHECK(std::abs(value_t(nabla_wdg(ps, x0))) < eps);
         CHECK(std::abs(value_t(nabla_dot(sc, x0))) < eps);
         CHECK_THROWS_AS(nabla(sc, x0, compact_scheme(1)), std::invalid_argument);
+
+        // a scheme for another derivative than the operator's is refused: it used to be
+        // applied all the same, its weights scaled by the wrong power of h
+        CHECK_THROWS_WITH_AS(
+            (void)dalembertian(sc, x0, central_scheme(1, 2)),
+            doctest::Contains("dalembertian: needs a scheme for derivative 2"),
+            std::invalid_argument);
+        CHECK_THROWS_WITH_AS((void)nabla(sc, x0, central_scheme(2, 2)),
+                             doctest::Contains("nabla: needs a scheme for derivative 1"),
+                             std::invalid_argument);
+        CHECK_NOTHROW((void)dalembertian(sc, x0, central_scheme(2, 2)));
     }
 
     TEST_CASE("sta4ds calculus: the default step at an event on the light cone")
