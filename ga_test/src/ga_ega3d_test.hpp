@@ -4611,6 +4611,105 @@ TEST_SUITE("EGA 3D Tests")
     }
 
 
+    // The 3D outlook at the end of ga_docu.pdf, "The integral theorem and the Green's
+    // function"; the planar steps are the cases "ega2d calculus: polar example 1" to "6"
+    // in ga_ega2d_test.hpp, and -tc='*polar example*' runs all seven.
+    TEST_CASE("ega3d calculus: polar example 7 - an outlook to 3D")
+    {
+        fmt::println("ega3d calculus: polar example 7 - an outlook to 3D");
+
+        value_t const fd_tol = per_precision(1.0e-6, 1.0e-3);
+        value_t const tol = scaled_tol(1.0e-14);
+
+        // (a) the spherical unit frame is the fixed frame turned by a rotor field,
+        //
+        //     u_i = R e_i rev(R),   R = R_phi R_theta,
+        //
+        // R_theta turning e3 toward e1 by theta, R_phi turning about e3 by phi. Along a
+        // coordinate q the frame changes by ONE commutator with ONE bivector,
+        //
+        //     d_q u = cmt(W_q, u),   W_q = 2 (d_q R) rev(R),
+        //
+        // W_phi = -e12 and W_theta = -R_phi e31 rev(R_phi): two bivectors where a tensor
+        // treatment carries the connection coefficients
+        value_t const th = value_t(50.0 * pi / 180.0), ph = value_t(20.0 * pi / 180.0);
+        auto rotor = [](value_t t, value_t p) {
+            return mvec3d_e(get_rotor(e12_3d, p) * get_rotor(e31_3d, t));
+        };
+        auto frame = [&](value_t t, value_t p, vec3d const& e) {
+            return rotate(e, rotor(t, p));
+        };
+        // the unit frame: e_r = R e3 rev(R), theta-hat = R e1 rev(R), phi-hat = R e2
+        // rev(R)
+        CHECK(is_close(frame(th, ph, e3_3d),
+                       vec3d{std::sin(th) * std::cos(ph), std::sin(th) * std::sin(ph),
+                             std::cos(th)}));
+        value_t const h = per_precision(1.0e-5, 1.0e-2);
+        value_t const fd = per_precision(1.0e-9, 1.0e-3);
+        bivec3d const W_phi = -e12_3d;
+        bivec3d const W_theta = -rotate(e31_3d, get_rotor(e12_3d, ph));
+        for (vec3d const& e : {e1_3d, e2_3d, e3_3d}) {
+            vec3d const u = frame(th, ph, e);
+            vec3d const du_th = (frame(th + h, ph, e) - frame(th - h, ph, e)) / (2 * h);
+            vec3d const du_ph = (frame(th, ph + h, e) - frame(th, ph - h, e)) / (2 * h);
+            CHECK(nrm(du_th - cmt(W_theta, u)) < fd);
+            CHECK(nrm(du_ph - cmt(W_phi, u)) < fd);
+        }
+
+        // (b) the planar example in any plane: a uniform source s and vorticity w in a
+        // tube of radius a = 1 whose cross-section lies in the plane of the unit
+        // bivector B. With P_B(x) the projection of x onto that plane,
+        //
+        //     v = P_B(x) J / 2 inside,   v = a^2 P_B(x)^{-1} J / 2 outside,   J = s + w
+        //     B,
+        //
+        // solves nabla v = J inside and 0 outside -- the formula of the plane with e12
+        // replaced by B, no coordinates turned. The vorticity IS the plane B; the
+        // classical curl is its dual, w times the axis of the tube.
+        bivec3d const B = bivec3d{1.0, 2.0, 2.0} / value_t(3.0);
+        mvec3d_e const J{scalar3d(1.0), value_t(2.0) * B};
+        auto tube = [&](vec3d const& x) {
+            vec3d const p = project_onto(x, B);
+            if (value_t(nrm_sq(p)) <= value_t(1.0)) return gr1(value_t(0.5) * p * J);
+            return gr1(value_t(0.5) * inv(p) * J);
+        };
+        vec3d const axis = dual(B);
+        for (vec3d const& x : {vec3d{0.2, -0.3, 0.1}, vec3d{1.5, 0.4, -0.9}}) {
+            auto const N = nabla(tube, x);
+            bool const inside = value_t(nrm_sq(project_onto(x, B))) <= value_t(1.0);
+            value_t const s_exp = inside ? value_t(1.0) : value_t(0.0);
+            bivec3d const w_exp = inside ? bivec3d(value_t(2.0) * B) : bivec3d{};
+            CHECK(std::abs(value_t(gr0(N)) - s_exp) < fd_tol);
+            CHECK(nrm(gr2(N) - w_exp) < fd_tol);
+            CHECK(nrm(gr3(N)) < fd_tol);
+            // the field does not change along the axis
+            CHECK(nrm(tube(x + value_t(0.7) * axis) - tube(x)) < tol);
+            fmt::println("    tube, x = {}: nabla v = {:.6f} + {} (2 B = {})", x,
+                         double(value_t(gr0(N))), gr2(N), value_t(2.0) * B);
+        }
+        CHECK(
+            is_close(dual(value_t(2.0) * B), value_t(2.0) * axis)); // the classical curl
+
+        // (c) the 3D Green's function from a uniform ball, nabla v = s for r <= a = 1:
+        // v = x s / 3 inside and v = S x / (4 pi |x|^3) outside, S = 4 pi a^3 s / 3 the
+        // total source, i.e. the kernel G3 = x / (4 pi |x|^3) = x^{-1} / (4 pi |x|)
+        auto ball = [](vec3d const& x) {
+            value_t const r = nrm(x);
+            if (r <= value_t(1.0)) return vec3d(x / value_t(3.0));
+            return vec3d(inv(x) / (value_t(3.0) * r));
+        };
+        for (vec3d const& x : {vec3d{0.3, 0.2, -0.4}, vec3d{1.1, -0.8, 0.9}}) {
+            auto const N = nabla(ball, x);
+            value_t const s_exp = (nrm(x) <= value_t(1.0)) ? value_t(1.0) : value_t(0.0);
+            CHECK(std::abs(value_t(gr0(N)) - s_exp) < fd_tol);
+            CHECK(nrm(gr2(N)) < fd_tol);
+        }
+        vec3d const xo{1.1, -0.8, 0.9};
+        value_t const S = value_t(4.0 * pi / 3.0);
+        CHECK(is_close(ball(xo), vec3d(S * inv(xo) / (value_t(4.0 * pi) * nrm(xo)))));
+    }
+
+
     TEST_CASE("Vec3d: reciprocal_frame")
     {
         fmt::println("Vec3d: reciprocal_frame");

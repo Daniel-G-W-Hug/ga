@@ -3271,6 +3271,455 @@ TEST_SUITE("EGA 2D Tests")
     }
 
 
+    // The worked example of ga_docu.pdf, "Curvilinear coordinates" and "The integral
+    // theorem and the Green's function": reciprocal frames, polar coordinates, one field
+    // equation on two frames, the integral theorem and the Green's function. One case
+    // per step, each printing the numbers the text and its figures quote; all run with
+    //
+    //     -tc='ega2d calculus: polar example*'
+    //
+    // The field of the example: a uniform source s0 = 1 and a uniform vorticity
+    // w0 = 2 in a core of radius a = 1, i.e. nabla v = J = s0 + w0 e12 for r <= a and
+    // nabla v = 0 outside. Its solution is v = x J / 2 in the core and
+    // v = a^2 x^{-1} J / 2 outside.
+    namespace polar_example {
+
+    // the polar coordinate frame at (r, theta): e_r = dx/dr (unit length) and
+    // e_theta = dx/dtheta (length r)
+    inline vec2d frame_r(value_t th) { return vec2d{std::cos(th), std::sin(th)}; }
+    inline vec2d frame_th(value_t r, value_t th)
+    {
+        return vec2d{-r * std::sin(th), r * std::cos(th)};
+    }
+    inline vec2d position(value_t r, value_t th) { return r * frame_r(th); }
+    inline value_t from_deg(value_t d) { return d * value_t(pi) / value_t(180.0); }
+    inline double to_deg(vec2d const& v) { return std::atan2(v.y, v.x) * 180.0 / pi; }
+
+    // the core: its density J = s0 + w0 e12, its radius, and the closed-form field
+    inline mvec2d_e core_density() { return mvec2d_e{scalar2d(1.0), pscalar2d(2.0)}; }
+    inline value_t core_radius() { return value_t(1.0); }
+    inline vec2d core_field(vec2d const& x)
+    {
+        value_t const rc = core_radius();
+        if (value_t(nrm_sq(x)) <= rc * rc)
+            return vec2d(value_t(0.5) * x * core_density());
+        return vec2d(value_t(0.5) * rc * rc * inv(x) * core_density());
+    }
+
+    // the Green's function of the vector derivative: the field of a unit point source
+    inline vec2d green(vec2d const& x) { return vec2d(inv(x) / value_t(2.0 * pi)); }
+
+    // oint n f ds, counter-clockwise around the rectangle [x0, x1] x [y0, y1] with the
+    // outward normal n, midpoint rule with n_seg segments per edge, summed in double;
+    // returns {grade 0, grade 2}
+    template <typename F>
+    std::array<double, 2> rectangle_sum(F const& f, value_t x0, value_t x1, value_t y0,
+                                        value_t y1, int n_seg)
+    {
+        std::array<double, 2> acc{0.0, 0.0};
+        auto edge = [&](vec2d const& p, vec2d const& q, vec2d const& n) {
+            value_t const ds = nrm(q - p) / value_t(n_seg);
+            for (int k = 0; k < n_seg; ++k) {
+                vec2d const x =
+                    p + ((value_t(k) + value_t(0.5)) / value_t(n_seg)) * (q - p);
+                mvec2d_e const nf = n * f(x);
+                acc[0] += double(value_t(gr0(nf))) * double(ds);
+                acc[1] += double(value_t(gr2(nf))) * double(ds);
+            }
+        };
+        edge(vec2d{x0, y0}, vec2d{x1, y0}, -e2_2d);
+        edge(vec2d{x1, y0}, vec2d{x1, y1}, e1_2d);
+        edge(vec2d{x1, y1}, vec2d{x0, y1}, e2_2d);
+        edge(vec2d{x0, y1}, vec2d{x0, y0}, -e1_2d);
+        return acc;
+    }
+
+    // oint n f ds around the circle of radius R about the origin, n_seg segments
+    template <typename F>
+    std::array<double, 2> circle_sum(F const& f, value_t R, int n_seg)
+    {
+        std::array<double, 2> acc{0.0, 0.0};
+        for (int k = 0; k < n_seg; ++k) {
+            value_t const th =
+                (value_t(k) + value_t(0.5)) * value_t(2.0 * pi) / value_t(n_seg);
+            mvec2d_e const nf = frame_r(th) * f(position(R, th));
+            double const ds = 2.0 * pi * double(R) / n_seg;
+            acc[0] += double(value_t(gr0(nf))) * ds;
+            acc[1] += double(value_t(gr2(nf))) * ds;
+        }
+        return acc;
+    }
+
+    // int G(x - x') J dA' over the core (kernel on the left) or int J G(x - x') dA'
+    // (kernel on the right), midpoint rule on an n x n polar grid about the origin,
+    // summed in double
+    inline std::array<double, 2> core_superposition(vec2d const& x, bool kernel_left,
+                                                    int n)
+    {
+        mvec2d_e const J = core_density();
+        value_t const rc = core_radius();
+        std::array<double, 2> acc{0.0, 0.0};
+        for (int i = 0; i < n; ++i) {
+            value_t const r = (value_t(i) + value_t(0.5)) * rc / value_t(n);
+            double const dA = double(r) * double(rc) / n * (2.0 * pi / n);
+            for (int k = 0; k < n; ++k) {
+                value_t const th =
+                    (value_t(k) + value_t(0.5)) * value_t(2.0 * pi) / value_t(n);
+                vec2d const G = green(x - position(r, th));
+                vec2d const c = kernel_left ? vec2d(G * J) : vec2d(J * G);
+                acc[0] += double(c.x) * dA;
+                acc[1] += double(c.y) * dA;
+            }
+        }
+        return acc;
+    }
+
+    } // namespace polar_example
+
+
+    TEST_CASE("ega2d calculus: polar example 1 - constant frames and their reciprocals")
+    {
+        fmt::println(
+            "ega2d calculus: polar example 1 - constant frames and their reciprocals");
+        using namespace polar_example;
+
+        // the orthonormal frame is its own reciprocal
+        auto const ro = reciprocal_frame(e1_2d, e2_2d);
+        CHECK(is_close(ro[0], e1_2d));
+        CHECK(is_close(ro[1], e2_2d));
+
+        // an oblique frame: a1 = e1, a2 at 60 deg. Its reciprocal frame is
+        // a^1 = a2 (a1 ^ a2)^{-1} = e1 - e2 / sqrt3 and a^2 = -a1 (a1 ^ a2)^{-1}
+        // = 2 e2 / sqrt3: each reciprocal vector is perpendicular to the OTHER basis
+        // vector, and both are longer than their basis vectors
+        vec2d const a1 = e1_2d;
+        vec2d const a2{value_t(0.5), value_t(std::sqrt(3.0) / 2.0)};
+        auto const rf = reciprocal_frame(a1, a2);
+        pscalar2d const area = wdg(a1, a2);
+        CHECK(is_close(rf[0], vec2d(a2 * inv(area))));
+        CHECK(is_close(rf[1], vec2d(-(a1 * inv(area)))));
+        CHECK(is_close(rf[0], vec2d{value_t(1.0), value_t(-1.0 / std::sqrt(3.0))}));
+        CHECK(is_close(rf[1], vec2d{value_t(0.0), value_t(2.0 / std::sqrt(3.0))}));
+        value_t const tol = scaled_tol(1.0e-14);
+        CHECK(std::abs(value_t(dot(rf[0], a1)) - 1) < tol);
+        CHECK(std::abs(value_t(dot(rf[1], a2)) - 1) < tol);
+        CHECK(std::abs(value_t(dot(rf[0], a2))) < tol); // a^1 perpendicular to a2
+        CHECK(std::abs(value_t(dot(rf[1], a1))) < tol); // a^2 perpendicular to a1
+        fmt::println("    oblique frame: a^1 = {}, a^2 = {}, |a^1| = |a^2| = {:.4f}",
+                     rf[0], rf[1], double(nrm(rf[0])));
+    }
+
+
+    TEST_CASE("ega2d calculus: polar example 2 - the polar frame and its derivatives")
+    {
+        fmt::println(
+            "ega2d calculus: polar example 2 - the polar frame and its derivatives");
+        using namespace polar_example;
+
+        // fig. 2a: P1 = (0.5, 30 deg), P2 = (1, 150 deg), P3 = (2, 240 deg)
+        value_t const tol = scaled_tol(1.0e-14);
+        for (auto const& [r, d] : {std::pair{value_t(0.5), value_t(30.0)},
+                                   std::pair{value_t(1.0), value_t(150.0)},
+                                   std::pair{value_t(2.0), value_t(240.0)}}) {
+            value_t const th = from_deg(d);
+            vec2d const er = frame_r(th), et = frame_th(r, th);
+            // the frame turns with theta: e_r = e1 exp(theta e12), e_theta = r e_r e12
+            CHECK(is_close(er, vec2d(e1_2d * exp(pscalar2d(th)))));
+            CHECK(is_close(et, vec2d(r * (er * pscalar2d(1.0)))));
+            // orthogonal, not orthonormal: |e_r| = 1, |e_theta| = r
+            CHECK(std::abs(value_t(dot(er, et))) < tol);
+            CHECK(std::abs(nrm(et) - r) < tol);
+            // the reciprocal frame is the inverse of each vector: e^r = e_r,
+            // e^theta = e_theta^{-1} = e_theta / r^2, of length 1/r
+            auto const rec = reciprocal_frame(er, et);
+            CHECK(is_close(rec[0], er));
+            CHECK(is_close(rec[1], inv(et)));
+            CHECK(std::abs(nrm(rec[1]) - 1 / r) < tol);
+            fmt::println(
+                "    P = ({:.1f}, {:5.1f} deg): |e_theta| = {:.3f}, |e^theta| = {:.3f}",
+                double(r), double(d), double(nrm(et)), double(nrm(rec[1])));
+        }
+
+        // the frame derivatives at (1.2, 40 deg), central differences against the
+        // products: d_theta e_r = e_r e12 = e_theta / r, d_theta e_theta = -r e_r,
+        // d_r e_theta = e_theta / r, d_r e_r = 0
+        value_t const r = 1.2, th = from_deg(40.0);
+        value_t const h = per_precision(1.0e-5, 1.0e-2);
+        value_t const fd = per_precision(1.0e-9, 1.0e-3);
+        auto const dth_er = (frame_r(th + h) - frame_r(th - h)) / (2 * h);
+        auto const dth_et = (frame_th(r, th + h) - frame_th(r, th - h)) / (2 * h);
+        auto const dr_et = (frame_th(r + h, th) - frame_th(r - h, th)) / (2 * h);
+        CHECK(nrm(dth_er - vec2d(frame_r(th) * pscalar2d(1.0))) < fd);
+        CHECK(nrm(dth_er - frame_th(r, th) / r) < fd);
+        CHECK(nrm(dth_et + r * frame_r(th)) < fd);
+        CHECK(nrm(dr_et - frame_th(r, th) / r) < fd);
+
+        // fig. 2b: one step of 30 deg along the circle; the differences (chords) next to
+        // the derivatives times the step (tangents)
+        value_t const dth = from_deg(30.0);
+        vec2d const d_er = frame_r(th + dth) - frame_r(th);
+        vec2d const d_et = frame_th(r, th + dth) - frame_th(r, th);
+        CHECK(std::abs(nrm(d_er) - 2 * std::sin(dth / 2)) < tol);
+        CHECK(std::abs(nrm(d_et) - 2 * r * std::sin(dth / 2)) < tol);
+        fmt::println(
+            "    step 30 deg: |d e_r| = {:.4f} (tangent {:.4f}), |d e_theta| = {:.4f} "
+            "(tangent {:.4f})",
+            double(nrm(d_er)), double(dth), double(nrm(d_et)), double(dth * r));
+    }
+
+
+    TEST_CASE("ega2d calculus: polar example 3 - the vector derivative on two frames")
+    {
+        fmt::println(
+            "ega2d calculus: polar example 3 - the vector derivative on two frames");
+        using namespace polar_example;
+
+        value_t const fd_tol = per_precision(1.0e-6, 1.0e-3);
+
+        // route B, the polar frame: for v = v^r(r) e_r + v^theta(r) e_theta,
+        //
+        //     nabla v = (1/r) d(r v^r)/dr + (1/r) d(r^2 v^theta)/dr e12
+        //
+        // checked on a field that is NOT a solution, v^r = r^2, v^theta = r:
+        // 3r + 3r e12. Without the frame derivatives the formula would read
+        // v^r' + r v^theta' e12 = 2r + r e12, which nabla refutes.
+        auto vB = [](vec2d const& x) {
+            value_t const r = nrm(x), th = std::atan2(x.y, x.x);
+            return vec2d(r * r * frame_r(th) + r * frame_th(r, th));
+        };
+        for (auto const& [r, d] : {std::pair{value_t(0.5), value_t(30.0)},
+                                   std::pair{value_t(1.0), value_t(150.0)},
+                                   std::pair{value_t(2.0), value_t(240.0)}}) {
+            auto const N = nabla(vB, position(r, from_deg(d)));
+            CHECK(std::abs(value_t(gr0(N)) - 3 * r) < fd_tol);
+            CHECK(std::abs(value_t(gr2(N)) - 3 * r) < fd_tol);
+            // the version without the frame derivatives is wrong
+            CHECK(std::abs(value_t(gr0(N)) - 2 * r) > value_t(0.4));
+            CHECK(std::abs(value_t(gr2(N)) - r) > value_t(0.4));
+            fmt::println(
+                "    r = {:.1f}: nabla v = {:.6f} + {:.6f} e12 (polar formula {}, "
+                "without frame derivatives {} + {} e12)",
+                double(r), double(value_t(gr0(N))), double(value_t(gr2(N))),
+                double(3 * r), double(2 * r), double(r));
+        }
+
+        // route A, the Cartesian frame: for v = x f(r) with f = f0 + f2 e12 even,
+        //
+        //     nabla (x f) = 2 f + r f' = (1/r) d(r^2 f)/dr
+        //
+        // checked on f = r + r^2 e12: (1/r) d(r^3 + r^4 e12)/dr = 3r + 4r^2 e12
+        auto vA = [](vec2d const& x) {
+            value_t const r = nrm(x);
+            return vec2d(x * mvec2d_e{scalar2d(r), pscalar2d(r * r)});
+        };
+        for (value_t const r : {value_t(0.5), value_t(1.0), value_t(2.0)}) {
+            auto const N = nabla(vA, position(r, from_deg(70.0)));
+            CHECK(std::abs(value_t(gr0(N)) - 3 * r) < fd_tol);
+            CHECK(std::abs(value_t(gr2(N)) - 4 * r * r) < fd_tol);
+        }
+    }
+
+
+    TEST_CASE("ega2d calculus: polar example 4 - a uniform source and vortex in a core")
+    {
+        fmt::println(
+            "ega2d calculus: polar example 4 - a uniform source and vortex in a core");
+        using namespace polar_example;
+
+        value_t const fd_tol = per_precision(1.0e-6, 1.0e-3);
+        value_t const tol = scaled_tol(1.0e-14);
+        mvec2d_e const J = core_density();
+
+        // nabla of the closed form: J in the core, 0 outside
+        for (auto const& [r, d] : {std::pair{value_t(0.5), value_t(35.0)},
+                                   std::pair{value_t(0.8), value_t(200.0)},
+                                   std::pair{value_t(1.5), value_t(125.0)},
+                                   std::pair{value_t(2.0), value_t(250.0)}}) {
+            vec2d const x = position(r, from_deg(d));
+            auto const N = nabla(core_field, x);
+            mvec2d_e const expected = (r <= core_radius()) ? J : mvec2d_e{};
+            CHECK(std::abs(value_t(gr0(N)) - value_t(gr0(expected))) < fd_tol);
+            CHECK(std::abs(value_t(gr2(N)) - value_t(gr2(expected))) < fd_tol);
+
+            // the components on the polar frame: v^r and the speed along the circle
+            // r v^theta, linear in the core and ~ 1/r outside (fig. 3b)
+            vec2d const v = core_field(x);
+            value_t const th = from_deg(d);
+            value_t const vr = value_t(dot(v, frame_r(th)));
+            value_t const speed = value_t(dot(v, frame_th(r, th))) / r;
+            value_t const rc = core_radius();
+            value_t const vr_exp = (r <= rc) ? r / 2 : rc * rc / (2 * r);
+            CHECK(std::abs(vr - vr_exp) < tol);
+            CHECK(std::abs(speed - 2 * vr_exp) < tol);
+            // the ratio is s0 / w0 everywhere: the streamlines are logarithmic spirals
+            // r = r0 exp((theta - theta0) / 2), crossing every circle at 63.43 deg
+            CHECK(std::abs(std::atan2(speed, vr) - std::atan(value_t(2.0))) < tol);
+            fmt::println("    r = {:.1f}: nabla v = {:.6f} + {:.6f} e12, v^r = {:.4f}, "
+                         "r v^theta = {:.4f}",
+                         double(r), double(value_t(gr0(N))), double(value_t(gr2(N))),
+                         double(vr), double(speed));
+        }
+
+        // continuous across the boundary of the core
+        vec2d const xa = position(core_radius(), from_deg(10.0));
+        CHECK(is_close(vec2d(value_t(0.5) * xa * J), vec2d(value_t(0.5) * inv(xa) * J)));
+    }
+
+
+    TEST_CASE("ega2d calculus: polar example 5 - the integral theorem")
+    {
+        fmt::println("ega2d calculus: polar example 5 - the integral theorem");
+        using namespace polar_example;
+
+        double const quad_tol = per_precision(1.0e-7, 1.0e-4);
+
+        // the vector derivative is the boundary sum per unit area:
+        // nabla v = lim (1/|A|) oint n v ds, on cells of side 0.1 and 0.01
+        for (vec2d const& c : {vec2d{0.4, 0.3}, vec2d{1.2, -0.9}}) {
+            auto const N = nabla(core_field, c);
+            for (value_t const h : {value_t(0.1), value_t(0.01)}) {
+                auto const B = rectangle_sum(core_field, c.x - h / 2, c.x + h / 2,
+                                             c.y - h / 2, c.y + h / 2, 400);
+                double const A = double(h) * double(h);
+                CHECK(std::abs(B[0] / A - double(value_t(gr0(N)))) <
+                      per_precision(1.0e-6, 1.0e-2));
+                CHECK(std::abs(B[1] / A - double(value_t(gr2(N)))) <
+                      per_precision(1.0e-6, 1.0e-2));
+                fmt::println(
+                    "    cell at {}, side {}: oint n v ds / |A| = {:.6f} + {:.6f} e12", c,
+                    double(h), B[0] / A, B[1] / A);
+            }
+        }
+
+        // on a circle about the origin n v = v^r + r v^theta e12 is constant, and the
+        // theorem is step 4's integration: outflow and circulation are the source and
+        // the vorticity inside the circle, pi r^2 (1 + 2 e12) in the core, pi (1 + 2 e12)
+        // outside it (the circle C of fig. 3, r = 2.2)
+        for (value_t const R : {value_t(0.6), value_t(2.2)}) {
+            auto const B = circle_sum(core_field, R, 20000);
+            double const inside = pi * std::pow(std::min(double(R), 1.0), 2);
+            CHECK(std::abs(B[0] - inside) < quad_tol);
+            CHECK(std::abs(B[1] - 2 * inside) < quad_tol);
+            fmt::println("    circle r = {}: oint n v ds = {:.6f} + {:.6f} e12",
+                         double(R), B[0], B[1]);
+        }
+
+        // a region without symmetry, the square [0.3, 1.8] x [-0.5, 1.0] across the
+        // boundary of the core (fig. 4b): nabla v = 0 outside the core, so the boundary
+        // sum is the area of the square's part in the core times 1 + 2 e12
+        double area = 0.0;
+        int const n_area = 200000;
+        double const dx = (1.0 - 0.3) / n_area;
+        for (int i = 0; i < n_area; ++i) {
+            double const X = 0.3 + (i + 0.5) * dx, Y = std::sqrt(1.0 - X * X);
+            double const top = std::min(Y, 1.0), bottom = std::max(-Y, -0.5);
+            if (top > bottom) area += (top - bottom) * dx;
+        }
+        auto const B = rectangle_sum(core_field, value_t(0.3), value_t(1.8),
+                                     value_t(-0.5), value_t(1.0), 20000);
+        CHECK(std::abs(area - 0.8182667) < 1.0e-7);
+        CHECK(std::abs(B[0] - area) < quad_tol);
+        CHECK(std::abs(B[1] - 2 * area) < quad_tol);
+        fmt::println(
+            "    square: oint n v ds = {:.7f} + {:.7f} e12, area in the core {:.7f}",
+            B[0], B[1], area);
+
+        // the grades: n v = n . v + n ^ v, and n ^ v = (v . t) e12 with the
+        // counter-clockwise tangent t = n e12 -- Gauss in grade 0, Stokes in grade 2
+        vec2d const n{value_t(0.6), value_t(0.8)};
+        vec2d const t = n * pscalar2d(1.0);
+        vec2d const v = core_field(vec2d{1.3, 0.4});
+        CHECK(std::abs(value_t(gr2(n * v)) - value_t(dot(v, t))) < scaled_tol(1.0e-15));
+        CHECK(std::abs(value_t(gr0(n * v)) - value_t(dot(n, v))) < scaled_tol(1.0e-15));
+    }
+
+
+    TEST_CASE("ega2d calculus: polar example 6 - the Green's function")
+    {
+        fmt::println("ega2d calculus: polar example 6 - the Green's function");
+        using namespace polar_example;
+
+        value_t const fd_tol = per_precision(1.0e-6, 1.0e-3);
+        double const quad_tol = per_precision(1.0e-7, 1.0e-4);
+        mvec2d_e const J = core_density();
+
+        // G = x^{-1} / (2 pi): along x, of length 1 / (2 pi |x|), and the gradient of
+        // the potential kernel ln|x| / (2 pi)
+        vec2d const x0{0.7, 0.2};
+        CHECK(std::abs(nrm(green(x0)) - 1 / (value_t(2.0 * pi) * nrm(x0))) <
+              scaled_tol(1.0e-15));
+        CHECK(std::abs(value_t(wdg(green(x0), x0))) < scaled_tol(1.0e-15));
+        auto ln_r = [](vec2d const& x) { return scalar2d(std::log(nrm(x))); };
+        CHECK(nrm(nabla_wdg(ln_r, x0) / value_t(2.0 * pi) - green(x0)) < fd_tol);
+
+        // nabla G = delta: zero away from the origin, and a boundary sum of 1 around
+        // every region that contains the origin, 0 around every other one
+        for (vec2d const& p : {vec2d{0.7, 0.2}, vec2d{-1.5, 2.0}}) {
+            auto const N = nabla(green, p);
+            CHECK(std::abs(value_t(gr0(N))) < fd_tol);
+            CHECK(std::abs(value_t(gr2(N))) < fd_tol);
+        }
+        for (value_t const R : {value_t(0.5), value_t(2.0)}) {
+            auto const B = circle_sum(green, R, 20000);
+            CHECK(std::abs(B[0] - 1.0) < quad_tol);
+            CHECK(std::abs(B[1]) < quad_tol);
+        }
+        auto const B_in = rectangle_sum(green, value_t(-0.3), value_t(1.1), value_t(-0.6),
+                                        value_t(0.4), 20000);
+        auto const B_out = rectangle_sum(green, value_t(0.4), value_t(1.6), value_t(0.2),
+                                         value_t(1.3), 20000);
+        CHECK(std::abs(B_in[0] - 1.0) < quad_tol);
+        CHECK(std::abs(B_in[1]) < quad_tol);
+        CHECK(std::abs(B_out[0]) < quad_tol);
+        CHECK(std::abs(B_out[1]) < quad_tol);
+        fmt::println(
+            "    oint n G ds: square containing O {:.7f}, square beside O {:.1e}",
+            B_in[0], B_out[0]);
+
+        // any distribution: v(x) = int G(x - x') J(x') dA'; over the core it reproduces
+        // the closed form, outside to the quadrature's accuracy, inside less closely,
+        // since the kernel is singular at x' = x
+        for (value_t const r : {value_t(1.5), value_t(0.5)}) {
+            vec2d const x = position(r, value_t(0.7));
+            vec2d const v = core_field(x);
+            auto const L = core_superposition(x, true, 800);
+            double const q_tol = (r > core_radius()) ? 1.0e-5 : 2.0e-3;
+            CHECK(std::abs(L[0] - double(v.x)) < q_tol);
+            CHECK(std::abs(L[1] - double(v.y)) < q_tol);
+            fmt::println("    r = {}: closed form {}, kernel left ({:.5f}, {:.5f})",
+                         double(r), v, L[0], L[1]);
+        }
+
+        // the order matters: e12 anticommutes with vectors, so J G = G rev(J), and the
+        // kernel on the right computes the field of the reversed vortex s0 - w0 e12
+        vec2d const g{0.51, 0.43};
+        CHECK(is_close(vec2d(J * g), vec2d(g * rev(J))));
+        vec2d const x = position(value_t(1.5), value_t(0.7));
+        auto const R = core_superposition(x, false, 800);
+        vec2d const reversed = vec2d(value_t(0.5) * inv(x) * rev(J));
+        CHECK(std::abs(R[0] - double(reversed.x)) < 1.0e-5);
+        CHECK(std::abs(R[1] - double(reversed.y)) < 1.0e-5);
+        CHECK(std::abs(R[0] - double(core_field(x).x)) > 0.5); // not the field
+        fmt::println("    r = 1.5: kernel right ({:.5f}, {:.5f}), the reversed vortex {}",
+                     R[0], R[1], reversed);
+
+        // fig. 5c: one cell at x' = (0.4, 0.3) seen from x = (1.6, 1.1); the inverse,
+        // and the contribution with the kernel on either side, turned by +-63.43 deg
+        vec2d const xp{0.4, 0.3}, xc{1.6, 1.1};
+        vec2d const di = inv(xc - xp);
+        vec2d const left = vec2d(di * J), right = vec2d(J * di);
+        CHECK(std::abs(nrm(di) - value_t(0.6934)) < value_t(1.0e-4));
+        CHECK(std::abs(nrm(left) - std::sqrt(value_t(5.0)) * nrm(di)) <
+              scaled_tol(1.0e-14));
+        CHECK(std::abs(to_deg(left) - to_deg(di) - 63.43) < 0.01);
+        CHECK(std::abs(to_deg(right) - to_deg(di) + 63.43) < 0.01);
+        fmt::println(
+            "    fig. 5c: (x - x')^-1 {:.4f} at {:.2f} deg, G J {:.4f} at {:.2f} deg, "
+            "J G at {:.2f} deg",
+            double(nrm(di)), to_deg(di), double(nrm(left)), to_deg(left), to_deg(right));
+    }
+
+
     TEST_CASE("Vec2d: reciprocal_frame")
     {
         fmt::println("Vec2d: reciprocal_frame");
