@@ -14,6 +14,7 @@
 #include "doctest/doctest.h"
 
 #include "fmt/format.h"
+#include "fmt/ranges.h" // printing the node sets
 
 #include <algorithm> // std::max
 #include <cmath>     // std::sin, std::cos, std::abs, std::log2, std::cbrt
@@ -439,6 +440,71 @@ TEST_SUITE("fd stencil generator")
                 CHECK(rate == doctest::Approx(double(order)).epsilon(0.10));
             }
         }
+    }
+
+    TEST_CASE("fd_scheme: the stretched nodes of the stencil figure")
+    {
+        // ga_docu.pdf, "Evaluating the derivative numerically", the stencil figure: on
+        // the stretched nodes -1.6, -0.7, 0, 0.5, 1.3 (in units of h) the FIRST
+        // derivative keeps the order of five uniform nodes, the SECOND loses the order
+        // a centered stencil gains from its symmetry; the three-node subset likewise.
+        // Each order is the one the generator reports AND the one measured by halving
+        // h, on f = exp(0.7 x) sin(1.3 x + 0.4) at x0 = 0.3.
+        double const x0 = 0.3;
+        auto f = [](double x) { return std::exp(0.7 * x) * std::sin(1.3 * x + 0.4); };
+        auto exact = [](int d, double x) {
+            double const s = std::sin(1.3 * x + 0.4), c = std::cos(1.3 * x + 0.4);
+            double const g = (d == 1) ? 0.7 * s + 1.3 * c : -1.2 * s + 1.82 * c;
+            return std::exp(0.7 * x) * g;
+        };
+        // the error of a scheme's weights applied at x0 with the step h, and the rate
+        // from h = 0.025 to 0.0125
+        auto err = [&](fd_scheme const& sc, double h) {
+            double acc = 0.0;
+            for (std::size_t i = 0; i < sc.nodes.size(); ++i) {
+                acc += sc.weights[i] * f(x0 + sc.nodes[i] * h);
+            }
+            acc /= (sc.deriv == 1) ? h : h * h;
+            return std::abs(acc - exact(sc.deriv, x0));
+        };
+        auto rate = [&](fd_scheme const& sc) {
+            return std::log2(err(sc, 0.025) / err(sc, 0.0125));
+        };
+
+        struct row_t {
+            std::vector<double> nodes;
+            int deriv;
+            int order;
+        };
+        std::vector<row_t> const rows = {
+            {{-2, -1, 0, 1, 2}, 1, 4}, {{-1.6, -0.7, 0, 0.5, 1.3}, 1, 4},
+            {{-1, 0, 1}, 1, 2},        {{-0.7, 0, 0.5}, 1, 2},
+            {{-2, -1, 0, 1, 2}, 2, 4}, {{-1.6, -0.7, 0, 0.5, 1.3}, 2, 3},
+            {{-1, 0, 1}, 2, 2},        {{-0.7, 0, 0.5}, 2, 1},
+        };
+        for (row_t const& r : rows) {
+            fd_scheme const sc = make_scheme(0.0, r.deriv, r.nodes, {0.0});
+            double const measured = rate(sc);
+            CAPTURE(r.nodes);
+            CAPTURE(r.deriv);
+            CHECK(sc.order == r.order);
+            CHECK(std::abs(measured - r.order) < 0.15);
+            fmt::println("    f{} on {}: order {}, measured {:.2f}",
+                         r.deriv == 1 ? "'" : "''", r.nodes, sc.order, measured);
+        }
+
+        // where the rule "a stretched grid costs one order" comes from for the first
+        // derivative: the uniform-grid secant (f_1 - f_-1) / (x_1 - x_-1) applied to the
+        // stretched nodes -0.7 h and 0.5 h is of order 1 -- the generated weights for the
+        // same nodes are of order 2 (above)
+        auto secant_err = [&](double h) {
+            double const d = (f(x0 + 0.5 * h) - f(x0 - 0.7 * h)) / (1.2 * h);
+            return std::abs(d - exact(1, x0));
+        };
+        double const secant_rate = std::log2(secant_err(0.025) / secant_err(0.0125));
+        CHECK(std::abs(secant_rate - 1.0) < 0.15);
+        fmt::println("    uniform-grid secant on the stretched nodes: measured {:.2f}",
+                     secant_rate);
     }
 
     ////////////////////////////////////////////////////////////////////////////
