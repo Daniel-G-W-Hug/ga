@@ -958,6 +958,30 @@ TEST_SUITE("CGA 3dc Tests")
         CHECK(prev < 0.0); // ends imaginary, i.e. separated
     }
 
+    TEST_CASE("cga3dc: a non-unit normal builds the same plane and circle")
+    {
+        fmt::println("cga3dc: a non-unit normal builds the same plane and circle");
+
+        // plane3dc and circle3dc normalize their normal: (0, 0, 2) is the normal (0, 0,
+        // 1) (until 2026-12-03 it built the plane z = 2 and an imaginary circle about (0,
+        // 0, 4))
+        CHECK(plane3dc(0.0, 0.0, 2.0, 1.0) == plane3dc(0.0, 0.0, 1.0, 1.0));
+        CHECK(circle3dc(0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 2.0) ==
+              circle3dc(0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0));
+        // an oblique normal of length 3
+        value_t const t = value_t(1.0) / value_t(3.0);
+        CHECK(plane3dc(value_t(1.0), value_t(2.0), value_t(2.0), value_t(0.5)) ==
+              plane3dc(t, value_t(2.0) * t, value_t(2.0) * t, value_t(0.5)));
+        auto const c = circle3dc(value_t(0.2), value_t(-0.4), value_t(0.7), value_t(1.5),
+                                 value_t(1.0), value_t(2.0), value_t(2.0));
+        CHECK(radius_sq(c) == doctest::Approx(2.25));
+#if defined(_HD_GA_EXTENDED_TEST_DIV_BY_ZERO)
+        CHECK_THROWS_AS(plane3dc(0.0, 0.0, 0.0, 1.0), std::runtime_error);
+        CHECK_THROWS_AS(circle3dc(0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0), std::runtime_error);
+#endif
+    }
+
+
     TEST_CASE("cga3dc: dipole points and two-link inverse kinematics")
     {
         fmt::println("cga3dc: dipole points and two-link inverse kinematics");
@@ -970,7 +994,8 @@ TEST_SUITE("CGA 3dc Tests")
                             is_close(p2, round_point3dc(-1.0, 2.0, 3.0, 0.0));
             bool const ob = is_close(p1, round_point3dc(-1.0, 2.0, 3.0, 0.0)) &&
                             is_close(p2, round_point3dc(3.0, 2.0, 3.0, 0.0));
-            CHECK((oa || ob));
+            CHECK(oa); // dipole_points returns c + r a first
+            CHECK_FALSE(ob);
         }
 
         // two-link IK as sphere v sphere v plane: base at the origin, tip (2,0,0),
@@ -991,7 +1016,17 @@ TEST_SUITE("CGA 3dc Tests")
                          round_point3dc(value_t(1.0), -s3, value_t(0.0), value_t(0.0))) &&
                 is_close(j2,
                          round_point3dc(value_t(1.0), s3, value_t(0.0), value_t(0.0)));
-            CHECK((ka || kb));
+            // seen from the side the plane's normal (+z) points to, the first joint
+            // lies to the right of the directed segment from b to t; flipping the
+            // normal swaps the pair
+            CHECK(kb);
+            CHECK_FALSE(ka);
+            auto const [n1, n2] = two_link_ik3dc(0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 2.0, 2.0,
+                                                 plane3dc(0.0, 0.0, -1.0, 0.0));
+            CHECK(is_close(n1,
+                           round_point3dc(value_t(1.0), s3, value_t(0.0), value_t(0.0))));
+            CHECK(is_close(
+                n2, round_point3dc(value_t(1.0), -s3, value_t(0.0), value_t(0.0))));
             auto const [m1, m2] = two_link_ik3dc(0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 2.0, 2.0,
                                                  plane3dc(0.0, 1.0, 0.0, 0.0));
             for (auto const& m : {m1, m2}) {
@@ -1059,9 +1094,12 @@ TEST_SUITE("CGA 3dc Tests")
         CHECK(is_congruent(con(c), s));
         CHECK(is_congruent(con(d), s));
 
-        // factorization u = car(u) v con(u) (reference 4.63), up to scale
+        // factorization u = car(u) v con(u) (reference 4.63): up to scale for any
+        // object, exactly for a unitized one
         CHECK(is_congruent(rwdg(car(c), con(c)), c));
         CHECK(is_congruent(rwdg(car(d), con(d)), d));
+        CHECK(is_close(rwdg(car(unitize(c)), con(unitize(c))), unitize(c)));
+        CHECK(is_close(rwdg(car(unitize(d)), con(unitize(d))), unitize(d)));
 
         // partners: same center and carrier, r^2 negated; orthogonal to u;
         // exact pin for the round point

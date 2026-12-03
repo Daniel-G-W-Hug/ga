@@ -750,6 +750,20 @@ TEST_SUITE("CGA 2dc Tests")
         CHECK(dot(c, par(c)) == scalar2dc(0.0));
         // par of par restores the object up to a positive factor
         CHECK(is_congruent(par(par(d)), d));
+
+        // the factorization u = car(u) v con(u) holds EXACTLY for a unitized object, the
+        // dipole included -- its container takes the right antidual; with the left one,
+        // until 2026-12-03, it returned -u -- and the partner keeps the carrier's
+        // orientation
+        {
+            auto const ua = unitize(a);
+            auto const ud = unitize(d);
+            auto const uc = unitize(c);
+            CHECK(is_close(rwdg(car(ua), con(ua)), ua));
+            CHECK(is_close(rwdg(car(ud), con(ud)), ud));
+            CHECK(is_close(rwdg(car(uc), con(uc)), uc));
+            CHECK(is_close(car(par(ud)), car(ud)));
+        }
     }
 
     TEST_CASE("cga2dc: conformal distance and same-type dot products")
@@ -1065,7 +1079,13 @@ TEST_SUITE("CGA 2dc Tests")
             bool const kb =
                 is_close(j1, round_point2dc(value_t(1.0), -s3, value_t(0.0))) &&
                 is_close(j2, round_point2dc(value_t(1.0), s3, value_t(0.0)));
-            CHECK((ka || kb));
+            // the first joint lies to the right of the directed segment from b to t,
+            // so swapping b and t swaps the pair
+            CHECK(kb);
+            CHECK_FALSE(ka);
+            auto const [i1, i2] = two_link_ik2dc(2.0, 0.0, 0.0, 0.0, 2.0, 2.0);
+            CHECK(is_close(i1, round_point2dc(value_t(1.0), s3, value_t(0.0))));
+            CHECK(is_close(i2, round_point2dc(value_t(1.0), -s3, value_t(0.0))));
             // an unequal pair, checked by the link lengths alone
             auto const [k1, k2] = two_link_ik2dc(0.3, -0.2, 1.1, 0.9, 0.8, 0.7);
             for (auto const& k : {k1, k2}) {

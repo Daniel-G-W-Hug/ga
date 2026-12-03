@@ -366,11 +366,12 @@ inline MVec2dc_E<T> get_dilation(T mx, T my, T sigma)
 // line's components run ALONG the line (the force convention) rather than
 // normal to it. The rule is stated as one checkable invariant:
 //
-//     att(unitize(u)) returns the constructor's directional argument
+//     direction(u) returns the constructor's directional argument, normalized
 //
-// with a positive sign, for every object above; the codim-1 constructors
-// return their normal by the same test. Each constructor's orientation is
-// fixed to satisfy it, and the test suite pins it per object.
+// with a positive sign, for every object above. direction() reads the Euclidean part of
+// att(u) without unitize(), which refuses the flats; att(unitize(u)) itself also carries
+// a position- dependent e_inf component for a dipole or a circle. Each constructor's
+// orientation is fixed to satisfy it, and the test suite pins it per object.
 ////////////////////////////////////////////////////////////////////////////////
 
 // round point with center (px, py) and radius r (unitized: origin weight 1);
@@ -581,7 +582,13 @@ inline T radius_sq(TriVec2dc<T> const& t)
 //     ccr(u) = l_antidual(u) ^ e4        (= car of the antidual)
 //     cen(u) = rwdg( ccr(u), u )         (center as a ROUND POINT: position
 //                                         AND radius of u)
-//     con(u) = u ^ l_antidual( car(u) )  (smallest circle containing u)
+//     con(u) = u ^ r_antidual( car(u) )  (smallest circle containing u;
+//                                         the RIGHT antidual: in this even-
+//                                         dimensional algebra the left one
+//                                         flips the sign for the odd-grade
+//                                         carrier of a dipole, and then
+//                                         car(u) v con(u) = -u and par(u)
+//                                         reverses the carrier)
 //     par(u) = (-1)^(gr(u)+1) rwdg( con(l_antidual(u)), car(u) )
 //                                        (same center + carrier, r^2 negated;
 //                                         u . par(u) = 0 always)
@@ -660,21 +667,21 @@ template <typename T>
     requires(numeric_type<T>)
 constexpr TriVec2dc<T> con(Vec2dc<T> const& v)
 {
-    return wdg(v, l_antidual(car(v)));
+    return wdg(v, r_antidual(car(v)));
 }
 
 template <typename T>
     requires(numeric_type<T>)
 constexpr TriVec2dc<T> con(BiVec2dc<T> const& B)
 {
-    return wdg(B, l_antidual(car(B)));
+    return wdg(B, r_antidual(car(B)));
 }
 
 template <typename T>
     requires(numeric_type<T>)
 constexpr TriVec2dc<T> con(TriVec2dc<T> const& t)
 {
-    return wdg(t, l_antidual(car(t)));
+    return wdg(t, r_antidual(car(t)));
 }
 
 template <typename T>

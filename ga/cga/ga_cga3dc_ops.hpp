@@ -40,10 +40,10 @@
 //                              null-point embedding of a Euclidean point)
 // - flat_point3dc()         -> flat point from a Euclidean position
 // - sphere3dc()             -> sphere from center and radius
-// - circle3dc()             -> circle from center, radius and unit normal
+// - circle3dc()             -> circle from center, radius and normal (normalized)
 // - dipole3dc()             -> dipole from center, radius and DIRECTION
 // - line3dc()               -> line through a point with a direction
-// - plane3dc()              -> plane from a unit normal and origin distance
+// - plane3dc()              -> plane from a normal (normalized) and origin distance
 //   (each also as an overload taking EGA vec3d position/direction/normal)
 //
 // (the bulk/weight split, the part/center norms, unitize and cconj live in
@@ -95,7 +95,7 @@ template <typename T>
 constexpr TriVec3dc<T> line3dc(T px, T py, T pz, T vx, T vy, T vz);
 template <typename T>
     requires(numeric_type<T>)
-constexpr QuadVec3dc<T> plane3dc(T nx, T ny, T nz, T d);
+inline QuadVec3dc<T> plane3dc(T nx, T ny, T nz, T d);
 template <typename T>
     requires(numeric_type<T>)
 constexpr TriVec3dc<T> car(BiVec3dc<T> const& B);
@@ -464,11 +464,13 @@ inline MVec3dc_U<T> get_loxodromic(BiVec3dc<T> const& d, T phi, T delta)
 // line's components run ALONG the line (the force convention) rather than
 // normal to it. The rule is stated as one checkable invariant:
 //
-//     att(unitize(u)) returns the constructor's directional argument
+//     direction(u) returns the constructor's directional argument, normalized
 //
-// with a positive sign, for every object above; the codim-1 constructors
-// return their normal by the same test. Each constructor's orientation is
-// fixed to satisfy it, and the test suite pins it per object.
+// with a positive sign, for every object above (plane3dc and circle3dc: the
+// normal). direction() reads the Euclidean part of att(u) without unitize(),
+// which refuses the flats; att(unitize(u)) itself also carries a position-
+// dependent e_inf component for a dipole or a circle. Each constructor's
+// orientation is fixed to satisfy it, and the test suite pins it per object.
 ////////////////////////////////////////////////////////////////////////////////
 
 // round point with center (px, py, pz) and radius r (unitized: origin weight
@@ -519,12 +521,17 @@ constexpr TriVec3dc<T> line3dc(T px, T py, T pz, T vx, T vy, T vz)
     return wdg(wdg(a1, a2), Vec3dc<T>(T(0.0), T(0.0), T(0.0), T(0.0), T(1.0)));
 }
 
-// plane with unit normal (nx, ny, nz) and signed origin distance d: the
-// carrier of any circle in it -- built as the flat of a great circle
+// plane with normal (nx, ny, nz) and signed origin distance d -- the plane n . x = d for
+// a unit normal: the carrier of any circle in it, built as the flat of a great circle. A
+// normal of any other length is normalized first (until 2026-12-03 it was taken as
+// given, and (0, 0, 2) with d = 1 built the plane z = 2); a zero normal is refused.
 template <typename T>
     requires(numeric_type<T>)
-constexpr QuadVec3dc<T> plane3dc(T nx, T ny, T nz, T d)
+inline QuadVec3dc<T> plane3dc(T nx_in, T ny_in, T nz_in, T d)
 {
+    T const n_len = std::sqrt(nx_in * nx_in + ny_in * ny_in + nz_in * nz_in);
+    hd::ga::detail::check_nonzero<T>(n_len, "plane3dc normal");
+    T const nx = nx_in / n_len, ny = ny_in / n_len, nz = nz_in / n_len;
     // three points spanning the plane: p0 = d*n and p0 +/- two orthogonal
     // in-plane directions; the join of their circle with infinity is the plane
     // (normalized in the tests; orientation pinned there)
@@ -543,13 +550,17 @@ constexpr QuadVec3dc<T> plane3dc(T nx, T ny, T nz, T d)
     return wdg(wdg(wdg(p0, p1), p2), Vec3dc<T>(T(0.0), T(0.0), T(0.0), T(0.0), T(1.0)));
 }
 
-// circle with center (px, py, pz), radius r and unit normal (nx, ny, nz): the
-// meet of the sphere with the plane through the center; negated so that
-// att() recovers the requested normal with POSITIVE sign
+// circle with center (px, py, pz), radius r and normal (nx, ny, nz) of its plane, of any
+// non-zero length (normalized, as in plane3dc): the meet of the sphere with the plane
+// through the center; negated so that att() recovers the requested normal with POSITIVE
+// sign
 template <typename T>
     requires(numeric_type<T>)
-constexpr TriVec3dc<T> circle3dc(T px, T py, T pz, T r, T nx, T ny, T nz)
+inline TriVec3dc<T> circle3dc(T px, T py, T pz, T r, T nx_in, T ny_in, T nz_in)
 {
+    T const n_len = std::sqrt(nx_in * nx_in + ny_in * ny_in + nz_in * nz_in);
+    hd::ga::detail::check_nonzero<T>(n_len, "circle3dc normal");
+    T const nx = nx_in / n_len, ny = ny_in / n_len, nz = nz_in / n_len;
     T const d = px * nx + py * ny + pz * nz;
     return -rwdg(sphere3dc(px, py, pz, r), plane3dc(nx, ny, nz, d));
 }
@@ -601,14 +612,14 @@ constexpr TriVec3dc<T> line3dc(Vec3d<T> const& p, Vec3d<T> const& dir)
 // rule at the head of this section
 template <typename T>
     requires(numeric_type<T>)
-constexpr QuadVec3dc<T> plane3dc(Vec3d<T> const& n, T d)
+inline QuadVec3dc<T> plane3dc(Vec3d<T> const& n, T d)
 {
     return plane3dc(n.x, n.y, n.z, d);
 }
 
 template <typename T>
     requires(numeric_type<T>)
-constexpr TriVec3dc<T> circle3dc(Vec3d<T> const& p, T r, Vec3d<T> const& n)
+inline TriVec3dc<T> circle3dc(Vec3d<T> const& p, T r, Vec3d<T> const& n)
 {
     return circle3dc(p.x, p.y, p.z, r, n.x, n.y, n.z);
 }
