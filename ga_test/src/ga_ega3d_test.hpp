@@ -4611,8 +4611,8 @@ TEST_SUITE("EGA 3D Tests")
     }
 
 
-    // The 3D outlook at the end of ga_docu.pdf, "The integral theorem and the Green's
-    // function"; the planar steps are the cases "ega2d calculus: polar example 1" to "6"
+    // The step in space of ga_docu.pdf, "Curvilinear coordinates and the Green's function
+    // in space"; the planar steps are the cases "ega2d calculus: polar example 1" to "6"
     // in ga_ega2d_test.hpp, and -tc='*polar example*' runs all seven.
     TEST_CASE("ega3d calculus: polar example 7 - an outlook to 3D")
     {
@@ -4626,12 +4626,15 @@ TEST_SUITE("EGA 3D Tests")
         //     u_i = R e_i rev(R),   R = R_phi R_theta,
         //
         // R_theta turning e3 toward e1 by theta, R_phi turning about e3 by phi. Along a
-        // coordinate q the frame changes by ONE commutator with ONE bivector,
+        // coordinate q the unit frame changes by a commutator with the rate bivector of
+        // ga_docu.pdf, "Modeling motion" (Omega_w = -2 Mdot rev(M), Xdot = cmt(X,
+        // Omega_w)), q in place of the time,
         //
-        //     d_q u = cmt(W_q, u),   W_q = 2 (d_q R) rev(R),
+        //     d_q u = cmt(u, W_q),   W_q = -2 (d_q R) rev(R),
         //
-        // W_phi = -e12 and W_theta = -R_phi e31 rev(R_phi): two bivectors where a tensor
-        // treatment carries the connection coefficients
+        // W_phi = e12 and W_theta = R_phi e31 rev(R_phi), each the plane of the turn in
+        // its sense; the coordinate frame (e_r = u_3, e_theta = r u_1, e_phi = r
+        // sin(theta) u_2) adds the derivatives of its scale factors
         value_t const th = value_t(50.0 * pi / 180.0), ph = value_t(20.0 * pi / 180.0);
         auto rotor = [](value_t t, value_t p) {
             return mvec3d_e(get_rotor(e12_3d, p) * get_rotor(e31_3d, t));
@@ -4646,14 +4649,14 @@ TEST_SUITE("EGA 3D Tests")
                              std::cos(th)}));
         value_t const h = per_precision(1.0e-5, 1.0e-2);
         value_t const fd = per_precision(1.0e-9, 1.0e-3);
-        bivec3d const W_phi = -e12_3d;
-        bivec3d const W_theta = -rotate(e31_3d, get_rotor(e12_3d, ph));
+        bivec3d const W_phi = e12_3d;
+        bivec3d const W_theta = rotate(e31_3d, get_rotor(e12_3d, ph));
         for (vec3d const& e : {e1_3d, e2_3d, e3_3d}) {
             vec3d const u = frame(th, ph, e);
             vec3d const du_th = (frame(th + h, ph, e) - frame(th - h, ph, e)) / (2 * h);
             vec3d const du_ph = (frame(th, ph + h, e) - frame(th, ph - h, e)) / (2 * h);
-            CHECK(nrm(du_th - cmt(W_theta, u)) < fd);
-            CHECK(nrm(du_ph - cmt(W_phi, u)) < fd);
+            CHECK(nrm(du_th - cmt(u, W_theta)) < fd);
+            CHECK(nrm(du_ph - cmt(u, W_phi)) < fd);
         }
 
         // (b) the planar example in any plane: a uniform source s and vorticity w in a
@@ -4664,8 +4667,8 @@ TEST_SUITE("EGA 3D Tests")
         //     B,
         //
         // solves nabla v = J inside and 0 outside -- the formula of the plane with e12
-        // replaced by B, no coordinates turned. The vorticity IS the plane B; the
-        // classical curl is its dual, w times the axis of the tube.
+        // replaced by B. The vorticity is w B, in the plane B; the classical curl is its
+        // dual, w times the axis of the tube.
         bivec3d const B = bivec3d{1.0, 2.0, 2.0} / value_t(3.0);
         mvec3d_e const J{scalar3d(1.0), value_t(2.0) * B};
         auto tube = [&](vec3d const& x) {
@@ -4687,8 +4690,17 @@ TEST_SUITE("EGA 3D Tests")
             fmt::println("    tube, x = {}: nabla v = {:.6f} + {} (2 B = {})", x,
                          double(value_t(gr0(N))), gr2(N), value_t(2.0) * B);
         }
-        CHECK(
-            is_close(dual(value_t(2.0) * B), value_t(2.0) * axis)); // the classical curl
+        // the classical curl from the Cartesian components, by central differences and
+        // independent of dual(): w times the axis inside the tube
+        {
+            vec3d const x{0.2, -0.3, 0.1};
+            auto dv = [&](vec3d const& e) {
+                return vec3d((tube(x + h * e) - tube(x - h * e)) / (2 * h));
+            };
+            vec3d const d1 = dv(e1_3d), d2 = dv(e2_3d), d3 = dv(e3_3d);
+            vec3d const curl{d2.z - d3.y, d3.x - d1.z, d1.y - d2.x};
+            CHECK(nrm(curl - value_t(2.0) * axis) < fd_tol);
+        }
 
         // (c) the 3D Green's function from a uniform ball, nabla v = s for r <= a = 1:
         // v = x s / 3 inside and v = S x / (4 pi |x|^3) outside, S = 4 pi a^3 s / 3 the
@@ -4703,6 +4715,8 @@ TEST_SUITE("EGA 3D Tests")
             value_t const s_exp = (nrm(x) <= value_t(1.0)) ? value_t(1.0) : value_t(0.0);
             CHECK(std::abs(value_t(gr0(N)) - s_exp) < fd_tol);
             CHECK(nrm(gr2(N)) < fd_tol);
+            fmt::println("    ball, x = {}: nabla v = {:.6f} + {}", x,
+                         double(value_t(gr0(N))), gr2(N));
         }
         vec3d const xo{1.1, -0.8, 0.9};
         value_t const S = value_t(4.0 * pi / 3.0);

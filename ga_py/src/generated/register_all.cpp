@@ -28,6 +28,7 @@ void bind_geo_pos_dms2dp(nb::module_& m);
 void bind_geodesic_destination(nb::module_& m);
 void bind_geodesic_solution(nb::module_& m);
 void bind_helmert7(nb::module_& m);
+void bind_helmert_transform(nb::module_& m);
 void bind_joint_drive2dp(nb::module_& m);
 void bind_joint_drive3dp(nb::module_& m);
 void bind_joint_range2dp(nb::module_& m);
@@ -152,6 +153,7 @@ void register_all(nb::module_& top, nb::module_& ega, nb::module_& pga, nb::modu
     bind_geodesic_destination(ega);
     bind_geodesic_solution(ega);
     bind_helmert7(pga);
+    bind_helmert_transform(pga);
     bind_joint_drive2dp(pga);
     bind_joint_drive3dp(pga);
     bind_joint_range2dp(pga);

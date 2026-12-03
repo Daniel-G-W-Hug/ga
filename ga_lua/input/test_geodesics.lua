@@ -41,6 +41,19 @@ print(string.format("Helmert round trips %.1e m / %.1e m; the other convention %
                     e_pv, e_cf, e_mix))
 assert(e_pv < 1e-8 and e_cf < 1e-8 and e_mix > 100.0)
 
+-- the same set prepared once for many points: the per-call results exactly
+local tpv = pga.helmert_transform_position_vector(h)
+local tcf = pga.helmert_transform_coordinate_frame(h)
+local function same(A, B)
+    return A.x == B.x and A.y == B.y and A.z == B.z and A.w == B.w
+end
+assert(same(pga.helmert_apply(X, tpv), pv) and same(pga.helmert_apply(X, tcf), cf))
+assert(same(pga.helmert_apply_inverse(pv, tpv),
+            pga.helmert_position_vector_inverse(pv, h)))
+assert(same(pga.helmert_apply_inverse(cf, tcf),
+            pga.helmert_coordinate_frame_inverse(cf, h)))
+print("Helmert prepared once:", tpv)
+
 print("\n=======================================================")
 print("Geodesy tests completed successfully")
 print("=======================================================")

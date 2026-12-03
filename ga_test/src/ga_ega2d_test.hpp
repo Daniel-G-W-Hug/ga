@@ -3374,6 +3374,34 @@ TEST_SUITE("EGA 2D Tests")
         return acc;
     }
 
+    // int G(x - x') J dA' over the core for x INSIDE it, on a polar grid centred on x:
+    // x' = x + rho u(phi), so the area element rho drho dphi cancels the kernel's
+    // 1/rho; every ray leaves the core once, at
+    // rho_max(phi) = -x.u + sqrt((x.u)^2 - |x|^2 + a^2)
+    inline std::array<double, 2> centered_superposition(vec2d const& x, int n)
+    {
+        mvec2d_e const J = core_density();
+        value_t const rc = core_radius();
+        std::array<double, 2> acc{0.0, 0.0};
+        for (int k = 0; k < n; ++k) {
+            value_t const ph =
+                (value_t(k) + value_t(0.5)) * value_t(2.0 * pi) / value_t(n);
+            vec2d const u = frame_r(ph);
+            value_t const xu = value_t(dot(x, u));
+            value_t const rho_max =
+                -xu + std::sqrt(xu * xu - value_t(nrm_sq(x)) + rc * rc);
+            for (int i = 0; i < n; ++i) {
+                value_t const rho = (value_t(i) + value_t(0.5)) * rho_max / value_t(n);
+                double const dA = double(rho) * double(rho_max) / n * (2.0 * pi / n);
+                vec2d const xp = x + rho * u;
+                vec2d const c = vec2d(green(x - xp) * J);
+                acc[0] += double(c.x) * dA;
+                acc[1] += double(c.y) * dA;
+            }
+        }
+        return acc;
+    }
+
     } // namespace polar_example
 
 
@@ -3416,7 +3444,8 @@ TEST_SUITE("EGA 2D Tests")
             "ega2d calculus: polar example 2 - the polar frame and its derivatives");
         using namespace polar_example;
 
-        // fig. 2a: P1 = (0.5, 30 deg), P2 = (1, 150 deg), P3 = (2, 240 deg)
+        // the polar-frame figure (a): P1 = (0.5, 30 deg), P2 = (1, 150 deg),
+        // P3 = (2, 240 deg)
         value_t const tol = scaled_tol(1.0e-14);
         for (auto const& [r, d] : {std::pair{value_t(0.5), value_t(30.0)},
                                    std::pair{value_t(1.0), value_t(150.0)},
@@ -3454,8 +3483,8 @@ TEST_SUITE("EGA 2D Tests")
         CHECK(nrm(dth_et + r * frame_r(th)) < fd);
         CHECK(nrm(dr_et - frame_th(r, th) / r) < fd);
 
-        // fig. 2b: one step of 30 deg along the circle; the differences (chords) next to
-        // the derivatives times the step (tangents)
+        // the polar-frame figure (b): one step of 30 deg along the circle; the
+        // differences (chords) next to the derivatives times the step (tangents)
         value_t const dth = from_deg(30.0);
         vec2d const d_er = frame_r(th + dth) - frame_r(th);
         vec2d const d_et = frame_th(r, th + dth) - frame_th(r, th);
@@ -3542,7 +3571,7 @@ TEST_SUITE("EGA 2D Tests")
             CHECK(std::abs(value_t(gr2(N)) - value_t(gr2(expected))) < fd_tol);
 
             // the components on the polar frame: v^r and the speed along the circle
-            // r v^theta, linear in the core and ~ 1/r outside (fig. 3b)
+            // r v^theta, linear in the core and ~ 1/r outside (the solution figure (b))
             vec2d const v = core_field(x);
             value_t const th = from_deg(d);
             value_t const vr = value_t(dot(v, frame_r(th)));
@@ -3591,10 +3620,32 @@ TEST_SUITE("EGA 2D Tests")
             }
         }
 
+        // the core field is linear inside the core and free of source and vortex
+        // outside, so the ratio above is exact at every cell size. On the field
+        // v^r = r^2, v^theta = r of polar example 3, nabla v = 1.5 + 1.5 e12 at
+        // (0.4, 0.3), it approaches the limit with the square of the side (the error
+        // h^2 / 4 in both grades, measured)
+        auto vB = [](vec2d const& x) {
+            value_t const r = nrm(x), th = std::atan2(x.y, x.x);
+            return vec2d(r * r * frame_r(th) + r * frame_th(r, th));
+        };
+        vec2d const cB{0.4, 0.3};
+        for (value_t const h : {value_t(0.1), value_t(0.01)}) {
+            auto const B = rectangle_sum(vB, cB.x - h / 2, cB.x + h / 2, cB.y - h / 2,
+                                         cB.y + h / 2, 400);
+            double const A = double(h) * double(h);
+            double const expected = 1.5 + A / 4;
+            CHECK(std::abs(B[0] / A - expected) < per_precision(2.0e-6, 1.0e-5));
+            CHECK(std::abs(B[1] / A - expected) < per_precision(2.0e-6, 1.0e-5));
+            fmt::println("    curved field at {}, side {}: oint n v ds / |A| = {:.6f} + "
+                         "{:.6f} e12",
+                         cB, double(h), B[0] / A, B[1] / A);
+        }
+
         // on a circle about the origin n v = v^r + r v^theta e12 is constant, and the
         // theorem is step 4's integration: outflow and circulation are the source and
         // the vorticity inside the circle, pi r^2 (1 + 2 e12) in the core, pi (1 + 2 e12)
-        // outside it (the circle C of fig. 3, r = 2.2)
+        // outside it (the circle C of the solution figure (a), r = 2.2)
         for (value_t const R : {value_t(0.6), value_t(2.2)}) {
             auto const B = circle_sum(core_field, R, 20000);
             double const inside = pi * std::pow(std::min(double(R), 1.0), 2);
@@ -3605,8 +3656,9 @@ TEST_SUITE("EGA 2D Tests")
         }
 
         // a region without symmetry, the square [0.3, 1.8] x [-0.5, 1.0] across the
-        // boundary of the core (fig. 4b): nabla v = 0 outside the core, so the boundary
-        // sum is the area of the square's part in the core times 1 + 2 e12
+        // boundary of the core (the integral-theorem figure (b)): nabla v = 0 outside
+        // the core, so the boundary sum is the area of the square's part in the core
+        // times 1 + 2 e12
         double area = 0.0;
         int const n_area = 200000;
         double const dx = (1.0 - 0.3) / n_area;
@@ -3625,9 +3677,11 @@ TEST_SUITE("EGA 2D Tests")
             B[0], B[1], area);
 
         // the grades: n v = n . v + n ^ v, and n ^ v = (v . t) e12 with the
-        // counter-clockwise tangent t = n e12 -- Gauss in grade 0, Stokes in grade 2
+        // counter-clockwise tangent t = r_dual(n), n turned by +90 deg -- Gauss in
+        // grade 0, Stokes in grade 2
         vec2d const n{value_t(0.6), value_t(0.8)};
-        vec2d const t = n * pscalar2d(1.0);
+        vec2d const t = r_dual(n);
+        CHECK(is_close(t, vec2d(n * pscalar2d(1.0))));
         vec2d const v = core_field(vec2d{1.3, 0.4});
         CHECK(std::abs(value_t(gr2(n * v)) - value_t(dot(v, t))) < scaled_tol(1.0e-15));
         CHECK(std::abs(value_t(gr0(n * v)) - value_t(dot(n, v))) < scaled_tol(1.0e-15));
@@ -3676,9 +3730,9 @@ TEST_SUITE("EGA 2D Tests")
             "    oint n G ds: square containing O {:.7f}, square beside O {:.1e}",
             B_in[0], B_out[0]);
 
-        // any distribution: v(x) = int G(x - x') J(x') dA'; over the core it reproduces
-        // the closed form, outside to the quadrature's accuracy, inside less closely,
-        // since the kernel is singular at x' = x
+        // any distribution: v(x) = int G(x - x') J(x') dA'; on the polar grid about the
+        // origin it reproduces the closed form outside to the quadrature's accuracy,
+        // inside only to ~1e-3, since the kernel is singular at x' = x
         for (value_t const r : {value_t(1.5), value_t(0.5)}) {
             vec2d const x = position(r, value_t(0.7));
             vec2d const v = core_field(x);
@@ -3688,6 +3742,20 @@ TEST_SUITE("EGA 2D Tests")
             CHECK(std::abs(L[1] - double(v.y)) < q_tol);
             fmt::println("    r = {}: closed form {}, kernel left ({:.5f}, {:.5f})",
                          double(r), v, L[0], L[1]);
+        }
+        // inside, a polar grid centred on x removes the singular point: its area element
+        // rho drho dphi cancels the kernel's 1/rho (63 x 63 nodes; an odd count, so the
+        // two halves of the grid do not cancel by symmetry)
+        {
+            vec2d const x = position(value_t(0.5), value_t(0.7));
+            vec2d const v = core_field(x);
+            auto const C = centered_superposition(x, 63);
+            double const dev =
+                std::max(std::abs(C[0] - double(v.x)), std::abs(C[1] - double(v.y)));
+            CHECK(dev < per_precision(1.0e-12, 1.0e-6));
+            fmt::println(
+                "    r = 0.5: grid centred on x ({:.5f}, {:.5f}), deviation {:.1e}", C[0],
+                C[1], dev);
         }
 
         // the order matters: e12 anticommutes with vectors, so J G = G rev(J), and the
@@ -3703,8 +3771,9 @@ TEST_SUITE("EGA 2D Tests")
         fmt::println("    r = 1.5: kernel right ({:.5f}, {:.5f}), the reversed vortex {}",
                      R[0], R[1], reversed);
 
-        // fig. 5c: one cell at x' = (0.4, 0.3) seen from x = (1.6, 1.1); the inverse,
-        // and the contribution with the kernel on either side, turned by +-63.43 deg
+        // the Green's-function figure (c): one cell at x' = (0.4, 0.3) seen from
+        // x = (1.6, 1.1); the inverse, and the contribution with the kernel on either
+        // side, turned by +-63.43 deg
         vec2d const xp{0.4, 0.3}, xc{1.6, 1.1};
         vec2d const di = inv(xc - xp);
         vec2d const left = vec2d(di * J), right = vec2d(J * di);
@@ -3713,10 +3782,10 @@ TEST_SUITE("EGA 2D Tests")
               scaled_tol(1.0e-14));
         CHECK(std::abs(to_deg(left) - to_deg(di) - 63.43) < 0.01);
         CHECK(std::abs(to_deg(right) - to_deg(di) + 63.43) < 0.01);
-        fmt::println(
-            "    fig. 5c: (x - x')^-1 {:.4f} at {:.2f} deg, G J {:.4f} at {:.2f} deg, "
-            "J G at {:.2f} deg",
-            double(nrm(di)), to_deg(di), double(nrm(left)), to_deg(left), to_deg(right));
+        fmt::println("    Green's-function figure (c): (x - x')^-1 {:.4f} at {:.2f} deg, "
+                     "G J {:.4f} at {:.2f} deg, J G at {:.2f} deg",
+                     double(nrm(di)), to_deg(di), double(nrm(left)), to_deg(left),
+                     to_deg(right));
     }
 
 

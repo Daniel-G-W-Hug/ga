@@ -7940,6 +7940,11 @@ void register_geodesics(sol::state& lua)
         sol::meta_function::to_string,
         [](helmert7 const& h) { return fmt::format("{}", h); });
 
+    lua.new_usertype<helmert_transform>(
+        "helmert_transform", sol::no_constructor, "M", &helmert_transform::M, "scale",
+        &helmert_transform::scale, sol::meta_function::to_string,
+        [](helmert_transform const& t) { return fmt::format("{}", t); });
+
     // ---- functions in pga: ECEF <-> ENU, the meridian section, the projections
     auto pga = lua["pga"].get_or_create<sol::table>();
 
@@ -8175,6 +8180,19 @@ void register_geodesics(sol::state& lua)
     pga.set_function("helmert_coordinate_frame_inverse",
                      [](vec3dp const& X, helmert7 const& h) {
                          return helmert_coordinate_frame_inverse(X, h);
+                     });
+    pga.set_function("helmert_transform_position_vector", [](helmert7 const& h) {
+        return helmert_transform_position_vector(h);
+    });
+    pga.set_function("helmert_transform_coordinate_frame", [](helmert7 const& h) {
+        return helmert_transform_coordinate_frame(h);
+    });
+    pga.set_function("helmert_apply", [](vec3dp const& X, helmert_transform const& t) {
+        return helmert_apply(X, t);
+    });
+    pga.set_function("helmert_apply_inverse",
+                     [](vec3dp const& X, helmert_transform const& t) {
+                         return helmert_apply_inverse(X, t);
                      });
 
     // ---- constants (after their type)

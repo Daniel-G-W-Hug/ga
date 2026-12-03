@@ -115,6 +115,10 @@
 // - helmert_position_vector_inverse() / helmert_coordinate_frame_inverse() : the exact
 //                          inverse of each -- the motor's reverse, the scale divided back
 //                          out
+// - helmert_transform    : a parameter set prepared in one convention for many points,
+//                          its motor built once: helmert_transform_position_vector() /
+//                          helmert_transform_coordinate_frame(), applied by
+//                          helmert_apply() / helmert_apply_inverse()
 // - azimuthal            : the projections onto the tangent plane -- orthographic,
 //                          gnomonic, stereographic, perspective (what each preserves and
 //                          what it is used for is stated at the enum)
@@ -907,8 +911,10 @@ inline geo_pos tm_inverse(vec2d const& en, transverse_mercator const& tm,
 // on the authalic function q, not by the usual truncated series. Agreement with PROJ is
 // a few micrometres (tested).
 //
-// The whole ellipsoid is mapped into a disc of radius 2 Rq, except the ANTIPODE of the
-// centre, which has no image (it would be the whole rim). Map coordinates are returned
+// The whole ellipsoid is mapped into an ELLIPSE with the semi-axes 2 Rq D towards east
+// and 2 Rq / D towards north (a disc of radius 2 Rq only at a pole, where D = 1), except
+// the ANTIPODE of the centre, which has no image (it would be the whole rim). For
+// ETRS89-LAEA the semi-axes are 12 747 and 12 737 km. Map coordinates are returned
 // as a vec2d: x towards east, y towards north at the centre [m]. NOTE: EPSG lists the
 // axes of EPSG:3035 as (northing, easting), so tools that honour EPSG's axis order print
 // y before x.
@@ -1026,7 +1032,7 @@ inline vec2d laea_forward(geo_pos const& p, lambert_azimuthal const& m,
 }
 
 // map coordinates (x towards east, y towards north) [m] -> geodetic position, height 0.
-// Throws for a point outside the disc of radius 2 Rq the map fills.
+// Throws for a point outside the ellipse the map fills (semi-axes 2 Rq D and 2 Rq / D).
 inline geo_pos laea_inverse(vec2d const& xy, lambert_azimuthal const& m,
                             ellipsoid const& el = wgs84)
 {
@@ -1085,8 +1091,11 @@ inline geo_pos laea_inverse(vec2d const& xy, lambert_azimuthal const& m,
 // east of it), the longitude difference reached grows monotonically with the azimuth
 // from 0 (due north) to pi (due south, across the pole) -- Karney's section 4 -- so a
 // regula falsi on [0, pi] converges for every pair, nearly antipodal ones included,
-// where Vincenty's iteration fails. Agreement with GeographicLib (PROJ's geod) is a
-// fraction of a micrometre over the whole earth (tested).
+// where Vincenty's iteration fails. Against GeographicLib (PROJ's geod) the distance
+// agrees to about 2e-8 m over random pairs (up to 2e-7 m for a pair near the equator,
+// east-west), the azimuths and the direct problem below 1e-6 m while both ends are more
+// than about 10 km from a pole, up to 2e-5 m closer to one, where the azimuth is
+// ill-conditioned; the test gates 1e-5 m over its pairs.
 //
 // Degenerate cases, handled as Karney does: an end at a pole, where the azimuth is the
 // meridian's longitude; both ends on the equator, where the equator itself is the
@@ -1395,13 +1404,19 @@ inline std::vector<geo_pos> geodesic_path(geo_pos const& a, geo_pos const& b,
 // is the map of everything seen from one place: a flight map from one airport (the
 // emblem of the United Nations is its polar aspect), radio and seismic ranges, the reach
 // of a missile. Distances and directions between two OTHER points are not kept, and
-// shape and area grow worse with the distance; the whole earth fits into a disc of
-// radius about 20 000 km, its rim the antipode of the centre.
+// shape and area grow worse with the distance. The whole earth fills a region of radius
+// about 20 000 km: on a sphere a disc whose rim is the antipode of the centre; on the
+// ellipsoid the rim is the image of a short arc of the antipodal parallel where the
+// shortest geodesics from the centre end (about 55 km long for a centre at 50 deg N), so
+// it lies 20 004 km from the centre towards north and south and 19 990 km towards east
+// and west.
 //
 // Like the equal-area map it is no central projection, so the tangent-plane meet does not
 // produce it; it is the inverse geodesic problem in polar coordinates. On the ellipsoid
-// this is the rigorous form (PROJ's aeqd, GeographicLib's AzimuthalEquidistant), not the
-// series approximation of EPSG method 1125 / 9832, which is valid only near the centre.
+// this is the rigorous form -- EPSG method 1125, which defines it through the direct and
+// inverse geodesic problems (Karney 2013), PROJ's aeqd, GeographicLib's
+// AzimuthalEquidistant -- not the series of EPSG method 9832, which is used within about
+// 800 km of the centre.
 
 // the parameters of one azimuthal equidistant map
 struct azimuthal_equidistant {
@@ -1735,9 +1750,9 @@ inline mvec3dp_e enu_motor_at(vec3dp const& P, ellipsoid const& el = wgs84)
 // a right-handed turn by |r| about that axis.
 //
 // TWO CONVENTIONS, published parameter sets use both, and they differ only in the sign of
-// the rotation. Applying a parameter set with the wrong one is a silent error of about
-// 2 |r| |X| -- 110 m for the German DHDN set (2.5 arc seconds, measured) -- so each has a
-// function named after it:
+// the rotation. Applying a parameter set with the wrong one is a silent error of
+// 2 |r x X|, at most 2 |r| |X| -- 110 m in southern Germany for the German DHDN set
+// (2.5 arc seconds; 152 m at most, measured) -- so each has a function named after it:
 //
 // - helmert_position_vector()  : EPSG method 1033 (and 1037 geog3D), PROJ's towgs84; the
 //                                rotation turns the POINT by +r
@@ -1746,10 +1761,10 @@ inline mvec3dp_e enu_motor_at(vec3dp const& P, ellipsoid const& el = wgs84)
 //
 // The parameter set says which one it is meant for. EPSG writes R in its linearized form
 // I + [r]x, valid to first order in the angles; the motor here is the EXACT rotation. The
-// two differ by second-order terms, at most |r|^2 |X| / 2: 0.33 mm for the DHDN set, and
-// 0.04 mm from PROJ's exact form, which composes three axis rotations instead of turning
-// about one axis -- far below the accuracy of any published parameter set (both measured
-// and tested).
+// two differ by second-order terms, |r| |r x X| / 2, at most |r|^2 |X| / 2: 0.33 mm in
+// southern Germany for the DHDN set (0.45 mm at most), and 0.04 mm from PROJ's exact
+// form, which composes three axis rotations instead of turning about one axis -- far
+// below the accuracy of any published parameter set (both measured and tested).
 //
 // THE INVERSE. EPSG calls these methods "reversible": the same function with every
 // parameter negated undoes the transformation -- but only to first order. For the DHDN
@@ -1782,6 +1797,23 @@ inline helmert7 make_helmert7(value_t tx, value_t ty, value_t tz, value_t rx_arc
     return helmert7{tx, ty, tz, rx_arcsec * as, ry_arcsec * as, rz_arcsec * as, ds};
 }
 
+// ONE PARAMETER SET, MANY POINTS. The four functions below build the motor -- an rexp,
+// i.e. a square root, a sine and a cosine -- on every call, which is most of their cost.
+// A loop over many points with one parameter set prepares the set once instead, in the
+// convention it is meant for, and applies the prepared form:
+//
+//     auto const t = helmert_transform_position_vector(h);    // or _coordinate_frame
+//     for (auto& X : points) X = helmert_apply(X, t);          // helmert_apply_inverse
+//
+// The prepared form carries the convention, so it cannot be applied in the other one.
+// The four per-call functions are exactly this, prepared and applied in one go.
+
+// a parameter set prepared in one convention: the rigid part as one motor and the scale
+struct helmert_transform {
+    mvec3dp_e M{};      // the rigid part T (x) R
+    value_t scale{1.0}; // 1 + ds
+};
+
 namespace detail {
 
 // the rigid part T (x) R(sign * r) as one motor
@@ -1793,45 +1825,56 @@ inline mvec3dp_e helmert_motor(helmert7 const& h, value_t sign)
     return rgpr(M_tra, M_rot);
 }
 
-// X' = T + (1 + ds) R(sign * r) X, as one motor sandwich of the re-weighted point
-inline vec3dp helmert_apply(vec3dp const& X, helmert7 const& h, value_t sign)
-{
-    return unitize(move3dp(vec3dp{X.x, X.y, X.z, X.w / (value_t(1.0) + h.ds)},
-                           helmert_motor(h, sign)));
-}
-
-// its exact inverse, X = R(sign * r)^-1 (X' - T) / (1 + ds): the reversed motor, then
-// the weight multiplied back
-inline vec3dp helmert_unapply(vec3dp const& X, helmert7 const& h, value_t sign)
-{
-    auto const Y = move3dp(X, rrev(helmert_motor(h, sign)));
-    return unitize(vec3dp{Y.x, Y.y, Y.z, Y.w * (value_t(1.0) + h.ds)});
-}
-
 } // namespace detail
+
+// the position vector convention (EPSG 1033), prepared for many points
+inline helmert_transform helmert_transform_position_vector(helmert7 const& h)
+{
+    return helmert_transform{detail::helmert_motor(h, 1.0), value_t(1.0) + h.ds};
+}
+
+// the coordinate frame convention (EPSG 1032), prepared for many points
+inline helmert_transform helmert_transform_coordinate_frame(helmert7 const& h)
+{
+    return helmert_transform{detail::helmert_motor(h, -1.0), value_t(1.0) + h.ds};
+}
+
+// X' = T + (1 + ds) R X, as one motor sandwich of the re-weighted point
+inline vec3dp helmert_apply(vec3dp const& X, helmert_transform const& t)
+{
+    return unitize(move3dp(vec3dp{X.x, X.y, X.z, X.w / t.scale}, t.M));
+}
+
+// its exact inverse, X = R^-1 (X' - T) / (1 + ds): the reversed motor, then the weight
+// multiplied back
+inline vec3dp helmert_apply_inverse(vec3dp const& X, helmert_transform const& t)
+{
+    auto const Y = move3dp(X, rrev(t.M));
+    return unitize(vec3dp{Y.x, Y.y, Y.z, Y.w * t.scale});
+}
 
 // position vector convention (EPSG 1033, PROJ towgs84): ECEF point -> ECEF point
 inline vec3dp helmert_position_vector(vec3dp const& X, helmert7 const& h)
 {
-    return detail::helmert_apply(X, h, 1.0);
+    return helmert_apply(X, helmert_transform_position_vector(h));
 }
 
 // coordinate frame convention (EPSG 1032): ECEF point -> ECEF point
 inline vec3dp helmert_coordinate_frame(vec3dp const& X, helmert7 const& h)
 {
-    return detail::helmert_apply(X, h, -1.0);
+    return helmert_apply(X, helmert_transform_coordinate_frame(h));
 }
 
 // the exact inverse of helmert_position_vector() with the same parameters
 inline vec3dp helmert_position_vector_inverse(vec3dp const& X, helmert7 const& h)
 {
-    return detail::helmert_unapply(X, h, 1.0);
+    return helmert_apply_inverse(X, helmert_transform_position_vector(h));
 }
 
 // the exact inverse of helmert_coordinate_frame() with the same parameters
 inline vec3dp helmert_coordinate_frame_inverse(vec3dp const& X, helmert7 const& h)
 {
-    return detail::helmert_unapply(X, h, -1.0);
+    return helmert_apply_inverse(X, helmert_transform_coordinate_frame(h));
 }
 
 
@@ -1859,8 +1902,9 @@ inline vec3dp helmert_coordinate_frame_inverse(vec3dp const& X, helmert7 const& 
 // construction: the orthographic (EPSG 9840) and the vertical perspective (EPSG 9838)
 // agree with it to 2e-9 m (tested). The EPSG oblique stereographic (9809) does not: it
 // routes through a conformal sphere to stay exactly conformal on the ellipsoid, and the
-// stereographic map here, conformal only on a sphere, differs from it by up to 3.2e-4 of
-// the distance from the station -- 1.4 km across Europe seen from Berlin (measured). EPSG
+// stereographic map here, conformal only on a sphere, differs from it by a gap that grows
+// with the cube of the distance from the station: seen from Berlin 2 cm at 100 km, 21 m
+// at 1000 km, 1.4 km at the far corner of a box over Europe (4300 km; measured). EPSG
 // has no gnomonic method.
 //
 // Using one: make_azimuthal_map() once per station, then per point to_local(),
@@ -1891,18 +1935,20 @@ enum class azimuthal {
     // radially as 1/cos^2 of the angular distance: x4 at 60 deg), and less than a
     // hemisphere can be shown at all: the edge of the hemisphere maps to infinity.
     //
-    // Used for great-circle routes in navigation (a straight line on the chart is the
-    // shortest route, to be transferred to a conformal chart for steering), seismic and
+    // Used for great-circle routes in navigation (on a sphere a straight line on the
+    // chart is the shortest route, to be transferred to a conformal chart for steering;
+    // on the ellipsoid see below), seismic and
     // radio wave paths, meteor trails, and the faces of cube-shaped global grids.
     //
     // On the ellipsoid the straight lines are the images of the plane sections through
-    // the geocentre (great ellipses), and the geocentre lies OFF the station's normal
-    // everywhere between the equator and the poles (21 km at 49 deg). That adds a
+    // the geocentre (great ellipses), which are not the geodesics: on the map at Berlin
+    // the geodesic to Madrid runs up to 160 m beside the straight line, the one from
+    // Lisbon to Helsinki 510 m (measured). And the geocentre lies OFF the station's
+    // normal everywhere between the equator and the poles (21 km at 49 deg). That adds a
     // north-south tilt the three kinds with their centre on the normal do not have: over
-    // a
-    // region centred on the station it cancels, over one extending unevenly around it the
-    // area excess against the orthographic map is no longer twice the stereographic one,
-    // as it is for a centre on the normal at the same depth (tested).
+    // a region centred on the station it cancels, over one extending unevenly around it
+    // the area excess against the orthographic map is no longer twice the stereographic
+    // one, as it is for a centre on the normal at the same depth (tested).
     gnomonic,
 
     // C at the other end of the normal chord through the station (on a sphere: the
@@ -1914,8 +1960,10 @@ enum class azimuthal {
     // the angular distance: x2 at 90 deg), so a large region keeps recognisable shapes.
     //
     // Used for maps of a region around a point where shapes must be right: polar maps,
-    // national grids built on the oblique stereographic (the Netherlands, Romania),
-    // weather charts, and outside geodesy the celestial sphere and crystallography.
+    // weather charts, and outside geodesy the celestial sphere and crystallography. The
+    // national grids of the stereographic family (the Netherlands, Romania) use EPSG
+    // 9809,
+    // not this map; neither does a polar grid, which goes through the conformal latitude.
     stereographic,
 
     // C at a finite height above the station (azimuthal_options::height).

@@ -6952,8 +6952,16 @@ TEST_SUITE("PGA3DP: coordinate transformation")
         auto const g = geodesic_solve(A, Bm, deg2rad(231.0), 25.0);
         value_t const az_start = deg_wrap360(rad2deg(g.side));
 
-        // against Vincenty's inverse solution for WGS84
-        CHECK(g.length == doctest::Approx(1872384.2).epsilon(1e-7));
+        // against Vincenty's inverse solution for WGS84 (1 872 384.2112 m) and the
+        // library's own inverse problem, to the millimetre the documentation prints
+        CHECK(std::abs(g.length - 1872384.2112) < 1.0e-3);
+        auto const gi_ref =
+            geodesic_inverse(to_geo_pos(geo_pos_dms{"52°31'12\"N", "13°24'36\"E", 0}),
+                             to_geo_pos(geo_pos_dms{"40°25'N", "3°43'W", 0}));
+        CHECK(std::abs(g.length - gi_ref.s12) < 1.0e-3);
+        fmt::println(
+            "   integrated length - Vincenty {:.2e} m, - geodesic_inverse {:.2e} m",
+            g.length - 1872384.2112, g.length - gi_ref.s12);
         CHECK(az_start == doctest::Approx(230.8862).epsilon(1e-5));
         CHECK(g.miss < 30.0); // the sampled closest approach, before the tangent step
 
@@ -6992,9 +7000,10 @@ TEST_SUITE("PGA3DP: coordinate transformation")
         // a route where the planar curve is visibly wrong
         /////////////////////////////////////////////////////////////////////////////////
 
-        // Berlin -> Sydney: at 16000 km the two curves part by tens of metres, where at
-        // Berlin -> Madrid they agree to a few centimetres. The planar approximation is
-        // not "wrong at continental range" -- it is wrong at range.
+        // Berlin -> Sydney: at 16000 km the two LENGTHS differ by 24 m and the curves lie
+        // up to 20 km apart, where at Berlin -> Madrid the lengths agree to a few
+        // centimetres (the curves up to 160 m apart). The planar approximation is not
+        // "wrong at continental range" -- it is wrong at range.
         {
             auto const S = to_geo_pos(geo_pos_dms{"33°52'S", "151°13'E", 0});
             auto const Sy = ecef3(geo_to_ecef(geo_pos{S.lat, S.lon, 0.0}));
@@ -7003,7 +7012,7 @@ TEST_SUITE("PGA3DP: coordinate transformation")
             value_t const L2 = great_ellipse_length(Ap, Sp, 200000);
             auto const g2 = geodesic_solve(A, Sy, deg2rad(78.0), 25.0);
 
-            CHECK(g2.length == doctest::Approx(16088403.8).epsilon(1e-6));
+            CHECK(std::abs(g2.length - 16088403.7595) < 1.0e-3); // Vincenty
             CHECK(g2.length < L2);
             CHECK(L2 - g2.length == doctest::Approx(24.28).epsilon(0.2));
             CHECK(g2.clairaut_spread < 1.0e-4);
@@ -8130,7 +8139,7 @@ TEST_SUITE("PGA3DP: projections onto the tangent plane")
         value_t const err_flip = dist3(cf, vec3d{helmert_position_vector(X, flipped).x,
                                                  helmert_position_vector(X, flipped).y,
                                                  helmert_position_vector(X, flipped).z});
-        // ... and confusing them costs about 2 |r| |X|
+        // ... and confusing them costs 2 |r x X| (at most 2 |r| |X|)
         value_t const confusion = dist3(pv, vec3d{cf.x, cf.y, cf.z});
 
         // geodetic DHDN -> ETRS89 at Stuttgart: Bessel, Helmert, GRS80. PROJ: `cct -d 9
@@ -8263,6 +8272,47 @@ TEST_SUITE("PGA3DP: projections onto the tangent plane")
 
         // no parameters, no change
         CHECK(dist3(helmert_position_vector_inverse(X, pga::helmert7{}), X) < 1.0e-8);
+    }
+
+    TEST_CASE("geodesics: a Helmert parameter set prepared once for many points")
+    {
+        fmt::println("geodesics: a Helmert parameter set prepared once for many points");
+
+        // the prepared form builds the motor once. The per-call functions are this form
+        // built and applied in one go, so they agree BIT FOR BIT by construction; the
+        // check guards against the two ever diverging, in both conventions and both
+        // directions (the per-call results themselves are pinned by the cases above)
+        auto const hp = make_helmert7(598.1, 73.7, 418.2, 0.202, 0.045, -2.455, 6.7);
+        auto const tpv = helmert_transform_position_vector(hp);
+        auto const tcf = helmert_transform_coordinate_frame(hp);
+        auto const same = [](vec3dp const& a, vec3dp const& b) {
+            return a.x == b.x && a.y == b.y && a.z == b.z && a.w == b.w;
+        };
+        std::vector<vec3dp> pts{vec3dp{4157222.543, 664789.307, 4774952.099, 1.0},
+                                vec3dp{4.2e7, -1.0e6, 3.0e5, 1.0}};
+        for (auto const& [lat, lon] :
+             {std::pair{0.0, 0.0}, {52.5, 13.4}, {-45.0, -120.0}, {-89.9, 10.0}}) {
+            pts.push_back(geo_to_ecef(geo_pos{deg2rad(lat), deg2rad(lon), 0.0}, grs80));
+        }
+        int identical = 0;
+        for (auto const& X : pts) {
+            identical += same(helmert_apply(X, tpv), helmert_position_vector(X, hp));
+            identical += same(helmert_apply(X, tcf), helmert_coordinate_frame(X, hp));
+            identical += same(helmert_apply_inverse(X, tpv),
+                              helmert_position_vector_inverse(X, hp));
+            identical += same(helmert_apply_inverse(X, tcf),
+                              helmert_coordinate_frame_inverse(X, hp));
+        }
+        fmt::println("   {} of {} results identical to the per-call functions", identical,
+                     4 * pts.size());
+        CHECK(identical == int(4 * pts.size()));
+
+        // the scale is 1 + ds, and the two conventions are different transformations
+        CHECK(tpv.scale == value_t(1.0) + hp.ds);
+        auto const X = pts[0];
+        auto const d = helmert_apply(X, tpv) - helmert_apply(X, tcf);
+        CHECK(std::hypot(d.x, d.y, d.z) > 100.0);
+        CHECK(fmt::format("{}", tpv).starts_with("helmert_transform(M = "));
     }
 
     TEST_CASE("geodesics: densify an edge that is straight in (lat, lon)")

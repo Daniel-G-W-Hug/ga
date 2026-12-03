@@ -25,6 +25,7 @@ set(GA_PY_GENERATED_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/generated/bindings_geodesic_destination.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/generated/bindings_geodesic_solution.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/generated/bindings_helmert7.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/generated/bindings_helmert_transform.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/generated/bindings_joint_drive2dp.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/generated/bindings_joint_drive3dp.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/generated/bindings_joint_range2dp.cpp

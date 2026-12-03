@@ -318,6 +318,12 @@ void register_functions_pga(nb::module_& m)
     m.def("gr_inv", [](mvec3dp_e const& a0) { return gr_inv(a0); });
     m.def("gr_inv", [](mvec3dp_u const& a0) { return gr_inv(a0); });
     m.def("gr_inv", [](mvec3dp const& a0) { return gr_inv(a0); });
+    m.def("helmert_apply", [](vec3dp const& a0, helmert_transform const& a1) {
+        return helmert_apply(a0, a1);
+    });
+    m.def("helmert_apply_inverse", [](vec3dp const& a0, helmert_transform const& a1) {
+        return helmert_apply_inverse(a0, a1);
+    });
     m.def("helmert_coordinate_frame", [](vec3dp const& a0, helmert7 const& a1) {
         return helmert_coordinate_frame(a0, a1);
     });
@@ -330,6 +336,10 @@ void register_functions_pga(nb::module_& m)
     m.def("helmert_position_vector_inverse", [](vec3dp const& a0, helmert7 const& a1) {
         return helmert_position_vector_inverse(a0, a1);
     });
+    m.def("helmert_transform_coordinate_frame",
+          [](helmert7 const& a0) { return helmert_transform_coordinate_frame(a0); });
+    m.def("helmert_transform_position_vector",
+          [](helmert7 const& a0) { return helmert_transform_position_vector(a0); });
     m.def("inv", [](scalar2dp const& a0) { return inv(a0); });
     m.def("inv", [](vec2dp const& a0) { return inv(a0); });
     m.def("inv", [](bivec2dp const& a0) { return inv(a0); });

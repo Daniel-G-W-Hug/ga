@@ -445,6 +445,37 @@ template <> struct fmt::formatter<hd::ga::pga::helmert7> {
 
 
 ////////////////////////////////////////////////////////////////////////////////
+// helmert_transform - a parameter set prepared in one convention
+////////////////////////////////////////////////////////////////////////////////
+
+template <> struct fmt::formatter<hd::ga::pga::helmert_transform> {
+
+    fmt::string_view spec_{};
+
+    constexpr auto parse(format_parse_context& ctx) -> decltype(ctx.begin())
+    {
+        auto const begin = ctx.begin();
+        auto it = begin;
+        while (it != ctx.end() && *it != '}')
+            ++it;
+        spec_ = fmt::string_view(begin, static_cast<size_t>(it - begin));
+        return it;
+    }
+
+    template <typename FormatContext>
+    auto format(hd::ga::pga::helmert_transform const& t, FormatContext& ctx) const
+    {
+        auto const child = fmt::format("{{:{}}}", spec_);
+        auto out = fmt::format_to(ctx.out(), "helmert_transform(M = ");
+        out = fmt::format_to(out, fmt::runtime(child), t.M);
+        out = fmt::format_to(out, ", scale = ");
+        out = fmt::format_to(out, fmt::runtime(child), t.scale);
+        return fmt::format_to(out, ")");
+    }
+};
+
+
+////////////////////////////////////////////////////////////////////////////////
 // geodesic_solution - the solution of the inverse geodesic problem
 ////////////////////////////////////////////////////////////////////////////////
 

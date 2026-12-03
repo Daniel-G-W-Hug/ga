@@ -170,6 +170,24 @@ def test_helmert_exact_inverse():
     assert dist(pga.helmert_coordinate_frame_inverse(pv, h), X) > 100.0
 
 
+def test_helmert_prepared_once():
+    # a parameter set prepared in one convention, its motor built once, gives the
+    # per-call functions' results exactly, both ways round
+    h = pga.make_helmert7(598.1, 73.7, 418.2, 0.202, 0.045, -2.455, 6.7)
+    X = pga.vec3dp(4157222.543, 664789.307, 4774952.099, 1.0)
+    tpv = pga.helmert_transform_position_vector(h)
+    tcf = pga.helmert_transform_coordinate_frame(h)
+    for got, ref in [(pga.helmert_apply(X, tpv), pga.helmert_position_vector(X, h)),
+                     (pga.helmert_apply(X, tcf), pga.helmert_coordinate_frame(X, h)),
+                     (pga.helmert_apply_inverse(X, tpv),
+                      pga.helmert_position_vector_inverse(X, h)),
+                     (pga.helmert_apply_inverse(X, tcf),
+                      pga.helmert_coordinate_frame_inverse(X, h))]:
+        assert (got.x, got.y, got.z, got.w) == (ref.x, ref.y, ref.z, ref.w)
+    assert tpv.scale == 1.0 + h.ds
+    assert "helmert_transform(M = " in repr(tpv)
+
+
 def test_geodesic_inverse_and_direct_against_geographiclib():
     # PROJ 9.9: geod +ellps=WGS84 -I -f %.12f -F %.9f (GeographicLib); the second azimuth
     # geod prints is the back azimuth, azi2 + 180 deg
