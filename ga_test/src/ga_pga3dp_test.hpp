@@ -6628,6 +6628,171 @@ TEST_SUITE("PGA 3DP Tests")
         fmt::println("");
     }
 
+    TEST_CASE("PGA3dp: the roles of the basis bivectors")
+    {
+        fmt::println("PGA3dp: the roles of the basis bivectors");
+
+        // Every statement of ga_docu.pdf, "The roles of a bivector in PGA3DP". A weight
+        // element (e41) is an axis through the origin and a bulk element (e23) the line
+        // at infinity of the planes perpendicular to it; the same two objects generate a
+        // rotation and a translation, are the twists of both, and are a force line and a
+        // couple. Checked for the x, y and z pairs alike.
+
+        auto const pt = [](value_t x, value_t y, value_t z) {
+            return vec3dp{x, y, z, 1.0};
+        };
+
+        struct axis_case {
+            bivec3dp line;     // weight element: the axis through the origin
+            bivec3dp ideal;    // bulk element: the line at infinity of the planes x_i = c
+            bivec3dp join;     // the same ideal line as the join of two ideal points
+            vec3dp dir;        // the axis direction, an ideal point
+            vec3dp p;          // a point at unit distance from the axis
+            vec3dp p_turned;   // p after a right-handed quarter turn about the axis
+            bivec3dp torque_p; // the moment of the unit force on the axis about p
+            bivec3d mom;       // the torque about the axis as an ega3d bivector
+        };
+        std::vector<axis_case> const axes{
+            {e41_3dp, e23_3dp, wdg(e2_3dp, e3_3dp), e1_3dp, pt(0, 1, 0), pt(0, 0, 1),
+             e12_3dp, bivec3d{1.0, 0.0, 0.0}},
+            {e42_3dp, e31_3dp, wdg(e3_3dp, e1_3dp), e2_3dp, pt(0, 0, 1), pt(1, 0, 0),
+             e23_3dp, bivec3d{0.0, 1.0, 0.0}},
+            {e43_3dp, e12_3dp, wdg(e1_3dp, e2_3dp), e3_3dp, pt(1, 0, 0), pt(0, 1, 0),
+             e31_3dp, bivec3d{0.0, 0.0, 1.0}}};
+
+        value_t const quarter = pi / 2;
+        value_t const t = 2.0;       // a translation distance
+        value_t const advance = 3.0; // the advance of a screw
+
+        for (auto const& c : axes) {
+            INFO("axis direction ", c.dir);
+            // the plane x_i = 5: dot(n, p) + offset == 0 on it
+            trivec3dp const plane5{c.dir.x, c.dir.y, c.dir.z, -5.0};
+
+            // algebra: weight against bulk, the squares, the duals
+            CHECK(value_t(weight_nrm(c.line)) == 1.0);
+            CHECK(value_t(bulk_nrm(c.line)) == 0.0);
+            CHECK(value_t(weight_nrm(c.ideal)) == 0.0);
+            CHECK(value_t(bulk_nrm(c.ideal)) == 1.0);
+            CHECK(c.line * c.line == mvec3dp_e{});
+            CHECK(rgpr(c.line, c.line) == mvec3dp_e{pscalar3dp{-1.0}});
+            CHECK(c.ideal * c.ideal == mvec3dp_e{scalar3dp{-1.0}});
+            CHECK(rgpr(c.ideal, c.ideal) == mvec3dp_e{});
+            CHECK(r_weight_dual(c.line) == -c.ideal);
+            CHECK(r_bulk_dual(c.ideal) == -c.line);
+
+            // geometry: the axis through the origin, the line at infinity
+            CHECK(wdg(O_3dp, O_3dp + c.dir) == c.line);
+            CHECK(att(c.line) == c.dir);
+            CHECK(is_close(unitize(rwdg(c.line, plane5)), vec3dp(O_3dp + 5.0 * c.dir)));
+            CHECK(dist3dp(O_3dp, c.line).c0 == 0.0); // through the origin
+            CHECK(c.ideal == c.join);
+            CHECK(rwdg(c.ideal, plane5) == vec3dp{}); // lies in every plane x_i = c
+            CHECK(att(plane5) == c.ideal);            // and is their attitude
+            CHECK(dist3dp(O_3dp, c.ideal).c1 == 0.0); // zero weight: infinitely far
+
+            // motion: a rotation and a translation, and both as twists
+            auto const R = rexp(0.5 * quarter * c.line);
+            CHECK(is_close(R, mvec3dp_e{std::sin(quarter / 2) * c.line,
+                                        pscalar3dp{std::cos(quarter / 2)}}));
+            CHECK(is_close(unitize(move3dp(c.p, R)), c.p_turned));
+            CHECK(is_close(unitize(move3dp(vec3dp(c.p + 3.0 * c.dir), R)),
+                           vec3dp(c.p_turned + 3.0 * c.dir)));
+            auto const T = rexp(0.5 * t * c.ideal);
+            CHECK(is_close(T, mvec3dp_e{0.5 * t * c.ideal, pscalar3dp{1.0}}));
+            CHECK(is_close(T, get_motor(vec3dp(t * c.dir))));
+            // ... which carries the plane x_i = 0 into the plane x_i = t
+            CHECK(is_close(move3dp(trivec3dp{c.dir.x, c.dir.y, c.dir.z, 0.0}, T),
+                           trivec3dp{c.dir.x, c.dir.y, c.dir.z, -t}));
+            CHECK(is_close(unitize(move3dp(O_3dp, T)), vec3dp(O_3dp + t * c.dir)));
+            CHECK(is_close(unitize(move3dp(pt(0, 1, 1), T)),
+                           vec3dp(pt(0, 1, 1) + t * c.dir)));
+            // as twists: a unit angular velocity about the axis ...
+            CHECK(rcmt(c.line, c.p) == vec3dp(c.p_turned - O_3dp));
+            CHECK(rcmt(c.line, vec3dp(c.p + 3.0 * c.dir)) == vec3dp(c.p_turned - O_3dp));
+            // ... and the same velocity along it at every point
+            for (auto const& X : {O_3dp, pt(0, 3, 4), pt(7, -1, 2)}) {
+                CHECK(rcmt(c.ideal, X) == c.dir);
+            }
+            // the screw: a quarter turn about the axis plus an advance along it, the
+            // generator theta/2 l - delta/2 r_weight_dual(l) of the screw motion
+            bivec3dp const S =
+                0.5 * quarter * c.line - 0.5 * advance * r_weight_dual(c.line);
+            CHECK(S == 0.5 * quarter * c.line + 0.5 * advance * c.ideal);
+            CHECK(is_close(unitize(move3dp(c.p, rexp(S))),
+                           vec3dp(c.p_turned + advance * c.dir)));
+            // its path is the helix drawn in the figure: a quarter turn at the rate u,
+            // the advance at the rate u
+            vec3dp const jdir = c.p - O_3dp, kdir = c.p_turned - O_3dp;
+            for (value_t u : {0.25, 0.5, 0.75}) {
+                vec3dp const on_helix = O_3dp + advance * u * c.dir +
+                                        std::cos(u * quarter) * jdir +
+                                        std::sin(u * quarter) * kdir;
+                CHECK(is_close(unitize(move3dp(c.p, rexp(u * S))), on_helix));
+            }
+
+            // mechanics: the force line of a unit force on the axis, a unit couple
+            CHECK(wdg(O_3dp, c.dir) == c.line);
+            CHECK(moment_about(c.p, c.line) == c.torque_p);
+            // ... and about the point p_turned, the oriented area (Q - R) ^ f with Q = O
+            CHECK(moment_about(c.p_turned, c.line) ==
+                  bivec3dp(wdg(vec3dp(-kdir), c.dir)));
+            CHECK(couple(c.mom) == c.ideal);
+            // the couple as two opposite unit forces on parallel lines a unit apart
+            CHECK(wdg(vec3dp(O_3dp + 0.5 * jdir), kdir) +
+                      wdg(vec3dp(O_3dp - 0.5 * jdir + kdir), vec3dp(-kdir)) ==
+                  c.ideal);
+            for (auto const& X : {O_3dp, pt(0, 1, 0), pt(9, 9, 9)}) {
+                CHECK(moment_about(X, c.ideal) == c.ideal); // the same about every point
+            }
+        }
+
+        // the figure's moment: the unit force on the x-axis about (0, 0, 1) is -e31
+        CHECK(moment_about(pt(0, 0, 1), e41_3dp) == -e31_3dp);
+        // a translation leaves the ideal line e23 in place
+        CHECK(move3dp(e23_3dp, rexp(0.5 * t * e23_3dp)) == e23_3dp);
+
+        // the ideal line e23 meets the plane y = 0 in the point at infinity in z
+        CHECK(rwdg(e23_3dp, trivec3dp{0.0, 1.0, 0.0, 0.0}) == vec3dp{0.0, 0.0, 1.0, 0.0});
+
+        // a general bivector: a line when weight and bulk are perpendicular ...
+        bivec3dp const L = e43_3dp + e23_3dp;
+        CHECK(is_simple(L));
+        CHECK(L == wdg(pt(0, 1, 0), pt(0, 1, 1))); // parallel to z through (0, 1, 0)
+        auto const d = dist3dp(O_3dp, L);
+        CHECK(d.c0 / d.c1 == doctest::Approx(1.0)); // bulk norm over weight norm
+        // ... otherwise no line, but a screw: e41 + e23 has pitch 1 about the x-axis
+        bivec3dp const H = e41_3dp + e23_3dp;
+        CHECK(!is_simple(H));
+        auto const sa = screw_axis(H);
+        CHECK(is_congruent(sa.axis, e41_3dp));
+        CHECK(sa.pitch() == doctest::Approx(1.0));
+        // as a wrench: the force along the x-axis and the couple about it
+        CHECK(moment_about(O_3dp, H) == e23_3dp);
+        CHECK(moment_about(pt(0, 1, 0), H) == e12_3dp + e23_3dp);
+
+        // joint screws about or along the x-axis, read back as the world screws of their
+        // joints (the Jacobian columns at q = 0): revolute e41, prismatic e23, helical
+        // of pitch h e41 + h e23, and a cylindrical joint carries both
+        auto const body = make_cuboid_body(1.0, 0.2, 0.2, 0.2);
+        value_t const h = 0.25;
+        dynamic_system3dp sys;
+        sys.add_frame(static_frame3dp("W"));
+        size_t const w = sys.index_of("W");
+        sys.add_revolute_body(static_frame3dp("R"), body, O_3dp, e1_3dp, 0.0, 0.0, w);
+        sys.add_prismatic_body(static_frame3dp("P"), body, e1_3dp, 0.0, 0.0, w);
+        sys.add_helical_body(static_frame3dp("H"), body, O_3dp, e1_3dp, h, 0.0, 0.0, w);
+        sys.add_cylindrical_body(static_frame3dp("C"), body, O_3dp, e1_3dp, w);
+        CHECK(sys.dof_coords().size() == 5); // in frame order: R, P, H, C (two screws)
+        CHECK(sys.jacobian_columns(sys.index_of("R"))[0] == e41_3dp);
+        CHECK(sys.jacobian_columns(sys.index_of("P"))[1] == e23_3dp);
+        CHECK(sys.jacobian_columns(sys.index_of("H"))[2] == e41_3dp + h * e23_3dp);
+        auto const Jc = sys.jacobian_columns(sys.index_of("C"));
+        CHECK(Jc[3] == e41_3dp);
+        CHECK(Jc[4] == e23_3dp);
+        fmt::println("");
+    }
+
 } // PGA 3DP Tests
 
 // | ⟑ | U+27D1 | (direct Unicode) | Geometric product |
