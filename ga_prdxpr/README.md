@@ -336,8 +336,9 @@ applies to the second step. For the simplified target form see
 The bare invocation must remain stable; deviations indicate a regression. The sandwich
 pipeline has its own checks: `ga_prdxpr_parser_test` (doctest) covers the expression
 parser, and `ga_prdxpr_viscmp` compares the transformed sandwich products against the
-hand-derived results in `reference_output/ga_prdxpr_transformation_manual.txt` (run both
-from `build/ga_prdxpr/`). The C++ code
+hand-derived results in `reference_output/ga_prdxpr_transformation_manual.txt` (both live
+in `build/ga_prdxpr/`; the reference's location is compiled into `ga_prdxpr_viscmp`, so
+it runs from any directory). The C++ code
 generator is independently validated by piping `--output=code` through `clang-format` and
 diffing against the matching `ga/*_ops_products.hpp` (see [Validating against existing
 source](#validating-against-existing-source)).

@@ -30,6 +30,18 @@ struct ComparisonTestCase {
     std::string expected_manual; // From manual (e.g., lines 31-32)
 };
 
+// The reference file's directory is compiled in (ga_prdxpr/CMakeLists.txt) as an absolute
+// path, so the tool finds it from any working directory and in any build layout -- a
+// path relative to the build directory breaks as soon as the tree is nested more deeply
+// or a generator adds a configuration subdirectory.
+#ifndef GA_PRDXPR_REFERENCE_DIR
+#error "GA_PRDXPR_REFERENCE_DIR must name the reference_output directory (set by CMake)"
+#endif
+static std::string manual_file_path()
+{
+    return std::string(GA_PRDXPR_REFERENCE_DIR) + "/ga_prdxpr_transformation_manual.txt";
+}
+
 class VisualComparisonTester {
   public:
 
@@ -40,15 +52,7 @@ class VisualComparisonTester {
     {
         std::map<std::string, std::string> input_components;
 
-        // Read manual file (using documented path pattern from CLAUDE.md)
-        // Path differs based on platform: Windows MSVC builds in Debug/Release subdirs
-#ifdef _WIN32
-        std::ifstream file("../../../ga_prdxpr/src_prdxpr/reference_output/"
-                           "ga_prdxpr_transformation_manual.txt");
-#else
-        std::ifstream file("../../ga_prdxpr/src_prdxpr/reference_output/"
-                           "ga_prdxpr_transformation_manual.txt");
-#endif
+        std::ifstream file(manual_file_path());
         if (!file.is_open()) {
             fmt::println("Error: Could not open manual file");
             return input_components;
@@ -388,14 +392,7 @@ class VisualComparisonTester {
     {
         std::map<std::string, std::string> expected_components;
 
-        // Path differs based on platform: Windows MSVC builds in Debug/Release subdirs
-#ifdef _WIN32
-        std::ifstream file("../../../ga_prdxpr/src_prdxpr/reference_output/"
-                           "ga_prdxpr_transformation_manual.txt");
-#else
-        std::ifstream file("../../ga_prdxpr/src_prdxpr/reference_output/"
-                           "ga_prdxpr_transformation_manual.txt");
-#endif
+        std::ifstream file(manual_file_path());
         if (!file.is_open()) {
             fmt::println("Error: Could not open manual file for expected results");
             return expected_components;

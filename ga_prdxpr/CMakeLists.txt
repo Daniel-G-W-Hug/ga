@@ -186,6 +186,11 @@ endif()
 # mdspan configuration - enable square bracket operator
 target_compile_definitions(${EXEC_NAME} PUBLIC MDSPAN_USE_BRACKET_OPERATOR=1 MDSPAN_CXX_STANDARD=23)
 target_compile_definitions(${EXEC2_NAME} PUBLIC MDSPAN_USE_BRACKET_OPERATOR=1 MDSPAN_CXX_STANDARD=23)
+# The visual comparison reads its hand-derived reference from reference_output/. An
+# ABSOLUTE path, so the tool runs from any working directory, in any build layout and
+# however deeply this repository is nested.
+target_compile_definitions(${EXEC2_NAME} PRIVATE
+    GA_PRDXPR_REFERENCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/src_prdxpr/reference_output")
 target_compile_definitions(${EXEC3_NAME} PUBLIC MDSPAN_USE_BRACKET_OPERATOR=1 MDSPAN_CXX_STANDARD=23)
 target_compile_definitions(${EXEC4_NAME} PUBLIC MDSPAN_USE_BRACKET_OPERATOR=1 MDSPAN_CXX_STANDARD=23)
 target_compile_definitions(${EXEC5_NAME} PUBLIC MDSPAN_USE_BRACKET_OPERATOR=1 MDSPAN_CXX_STANDARD=23)
