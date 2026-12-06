@@ -11,6 +11,7 @@
 #include "sandwich/ga_prdxpr_sandwich_transformer.hpp"
 
 #include <algorithm>
+#include <cstdio>
 #include <exception>
 #include <fstream>
 #include <map>
@@ -600,6 +601,15 @@ class VisualComparisonTester {
 
 int main()
 {
+    // Without the reference every comparison falls through to "algebraic equivalence"
+    // and the summary still reads 100 %, so a reference that cannot be read must stop
+    // the run with a failure instead of producing a report.
+    if (!std::ifstream(manual_file_path()).is_open()) {
+        fmt::println(stderr, "Error: cannot open the reference file {}",
+                     manual_file_path());
+        return 1;
+    }
+
     VisualComparisonTester tester;
 
     // Test Step 2 & 3: Pattern-based system with predefined patterns
