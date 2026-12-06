@@ -94,7 +94,7 @@ namespace hd::ga::cga {
 // center (the grade-2 part of any square vanishes), so the exponential series
 // sums in closed form with complex arithmetic:
 //
-//     rexp(B) = cosh(w) + rgpr(B, sinh(w)/w),    w = rsqrt(a + i b)
+//     rexp(B) = cosh(w) + rgpr(B, sinh(w)/w),    w = sqrt(a + i b)
 //
 // with cosh(w) and sinh(w)/w read back through the isomorphism (both are even
 // in w, so the branch of the square root does not matter). This is the

@@ -974,7 +974,7 @@ TEST_SUITE("CGA 2dc Tests")
 
         vec2dc p1, p2;
 
-        // two r=2 circles at (1,0), (3,0): intersection (2, +/-rsqrt(3))
+        // two r=2 circles at (1,0), (3,0): intersection (2, +/-sqrt(3))
         CHECK(intersect(circle2dc(1.0, 0.0, 2.0), circle2dc(3.0, 0.0, 2.0), p1, p2));
         value_t const s3 = std::sqrt(3.0);
         bool const order_a = is_close(p1, vec2dc(2.0, s3, 1.0, 0.0)) &&

@@ -1109,7 +1109,7 @@ TEST_SUITE("CGA 3dc Tests")
         CHECK(value_t(dot(a, par(a))) == 0.0);
         CHECK(value_t(dot(c, par(c))) == 0.0);
 
-        // dipole surface points: p+- = cen +- rsqrt(radius_sq) * att (exact:
+        // dipole surface points: p+- = cen +- sqrt(radius_sq) * att (exact:
         // the two round points at center +- r * axis)
         auto du = unitize(d);
         auto p_plus = vec3dc(cen(du) + std::sqrt(radius_sq(du)) * att(du));

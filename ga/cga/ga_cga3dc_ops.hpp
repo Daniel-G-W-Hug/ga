@@ -117,7 +117,7 @@ constexpr TriVec3dc<T> car(BiVec3dc<T> const& B);
 // generator (a blade: every line, circle and dual flat point is one) the
 // square is purely central and the series sums in closed form,
 //
-//     rexp(t) = cosh(w) * I + (sinh(w)/w) * t,   w = rsqrt(alpha)
+//     rexp(t) = cosh(w) * I + (sinh(w)/w) * t,   w = sqrt(alpha)
 //
 // evaluated with complex arithmetic so the elliptic (alpha < 0), hyperbolic
 // (alpha > 0) and parabolic (alpha = 0, translations: rexp(t) = I + t)

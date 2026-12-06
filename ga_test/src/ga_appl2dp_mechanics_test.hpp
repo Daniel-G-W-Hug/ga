@@ -230,7 +230,7 @@ TEST_SUITE("PGA2DP: physics tests prep")
         auto X11 = vec2dp{1, 1, 1}; // pos. of X1 after 1s
         auto X12 = vec2dp{2, 1, 1}; // pos. of X1 after 2s
 
-        // auto v = vec2dp{1, 1, 0};   // v_x = 1 m/s, v_y = 1 m/s v' = |v|*rsqrt(2))
+        // auto v = vec2dp{1, 1, 0};   // v_x = 1 m/s, v_y = 1 m/s v' = |v|*sqrt(2))
         // auto X11 = vec2dp{1, 2, 1}; // pos. of X1 after 1s
         // auto X12 = vec2dp{2, 3, 1}; // pos. of X1 after 2s
 
@@ -1941,7 +1941,7 @@ TEST_SUITE("PGA2DP: physics tests implementation")
             value_t const V_pot = m * g * cm_w.y;
             CHECK((T_kin + V_pot) == doctest::Approx(E_0).epsilon(1e-3));
 
-            // Pivot constraint: distance from pivot (0,0) to cm = rsqrt(hw^2+hh^2)
+            // Pivot constraint: distance from pivot (0,0) to cm = sqrt(hw^2+hh^2)
             value_t const r_sq = cm_w.x * cm_w.x + cm_w.y * cm_w.y;
             CHECK(r_sq == doctest::Approx(pivot_dist_sq).epsilon(1e-3));
         }
@@ -2632,7 +2632,7 @@ TEST_SUITE("PGA2DP: physics tests implementation")
 
         // merry-go-round invariants: every turntable sits at radius r from the centre
         // (the platform rotation preserves it), and 120 deg spacing makes adjacent
-        // turntables equidistant with chord length r * rsqrt(3)
+        // turntables equidistant with chord length r * sqrt(3)
         CHECK(to_val(bulk_nrm(g0 - centre)) == doctest::Approx(r).epsilon(cmp_eps));
         CHECK(to_val(bulk_nrm(g1 - centre)) == doctest::Approx(r).epsilon(cmp_eps));
         CHECK(to_val(bulk_nrm(g2 - centre)) == doctest::Approx(r).epsilon(cmp_eps));
@@ -3524,7 +3524,7 @@ TEST_SUITE("PGA2DP: physics tests implementation")
         CHECK(alpha_init == doctest::Approx(alpha0).epsilon(1e-12));
 
         // 2. energy conservation over several swing periods
-        //    T = 2*pi*rsqrt(I_hinge / (m g d)), d = |Q_b| = rsqrt(2)  ->  T ~ 2.76 s
+        //    T = 2*pi*sqrt(I_hinge / (m g d)), d = |Q_b| = sqrt(2)  ->  T ~ 2.76 s
         value_t const dt = 0.0005;
         size_t const N = 8000; // 4 s (~1.5 periods)
         value_t const E0 = sys.total_energy();
@@ -3541,7 +3541,7 @@ TEST_SUITE("PGA2DP: physics tests implementation")
         CHECK(drift < 1e-5);
 
         // 3. the lowest point (cm directly below the hinge) reaches the energy-predicted
-        //    kinetic energy: KE_low = m g dh, dh = |Q_b| - 1 = rsqrt(2) - 1
+        //    kinetic energy: KE_low = m g dh, dh = |Q_b| - 1 = sqrt(2) - 1
         CHECK(KEmax == doctest::Approx(m * 9.81 * (std::sqrt(2.0) - 1.0)).epsilon(1e-3));
 
         // 4. the relative twist is exactly the hinge rotation (encoding consistency)
@@ -3750,7 +3750,7 @@ TEST_SUITE("PGA2DP: physics tests implementation")
         // + RK4 sub-step time threading drive a single prismatic joint (mass mt) with a
         // spring/damper, giving the forced damped oscillator mt q'' + R q' + K q =
         // F0 cos(Omega t). The steady-state amplitude matches the closed form
-        // A = F0 / rsqrt((Omega R)^2 + (K - mt Omega^2)^2) -- B.1's Eq. (4) with F0 = m e
+        // A = F0 / sqrt((Omega R)^2 + (K - mt Omega^2)^2) -- B.1's Eq. (4) with F0 = m e
         // Omega^2 (the 2D radial plane is e1-e2).
         value_t const mt = 7.35, K = 2000.0, R = 5.0;
         value_t const me = 4.9 * 0.008336; // unbalance m*e [kg m]
@@ -3919,7 +3919,7 @@ TEST_SUITE("PGA2DP: physics tests implementation")
         fmt::println("pga2dp: closed_loop_system2dp - four-bar assembly (Phase 1)");
 
         // four-bar lengths chosen so a clean closed configuration exists at crank = pi/2:
-        //   a (crank) = 2, b (coupler) = 3, c (rocker) = rsqrt(5), d (ground) = 4
+        //   a (crank) = 2, b (coupler) = 3, c (rocker) = sqrt(5), d (ground) = 4
         //   O2 = (0,0), O4 = (4,0); at theta2 = pi/2: A = (0,2), B = B' = (3,2)
         //   -> dependent angles theta3 = -pi/2 (coupler vs crank), theta4 = atan2(2,-1)
         value_t const a = 2.0, b = 3.0, c = std::sqrt(5.0), d = 4.0;

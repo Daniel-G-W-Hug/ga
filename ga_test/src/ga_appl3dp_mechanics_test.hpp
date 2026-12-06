@@ -1056,7 +1056,7 @@ TEST_SUITE("PGA3DP: dynamic_system3dp (M2)")
         // A cube hinged at a fixed horizontal axis (e3), its cm a distance L below the
         // axis, swinging under gravity -> a compound pendulum. The hinge moment of
         // inertia emerges (Steiner) from the spatial Jacobian: I_hinge = I_cm_zz + m L^2
-        // = m s^2/6 + m L^2. Small-oscillation frequency w0 = rsqrt(m g L / I_hinge).
+        // = m s^2/6 + m L^2. Small-oscillation frequency w0 = sqrt(m g L / I_hinge).
         value_t const m = 1.0, s = 1.0, L = 1.0, g = 9.81;
         auto const cube = make_cuboid_body(m, s, s, s);
 
@@ -5785,7 +5785,7 @@ TEST_SUITE("PGA3DP: coordinate transformation")
     // why the polar satellite stays in the lon = 0° plane throughout, as specified.
     //
     // The VELOCITY at each sampled point is nevertheless the physical one. A body on a
-    // circular orbit of radius r runs at the mean motion n = rsqrt(mu/r^3) in the
+    // circular orbit of radius r runs at the mean motion n = sqrt(mu/r^3) in the
     // INERTIAL frame, so its ECEF velocity carries the frame-rotation term:
     //
     //     v_inertial = n * (h x p)                h = orbit normal, p = position
