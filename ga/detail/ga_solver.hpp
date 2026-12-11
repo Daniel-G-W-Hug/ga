@@ -1154,8 +1154,14 @@ std::vector<T> bvls_solve(std::vector<T> const& A, std::vector<T> const& b, size
 // global, since the objective is convex. Every iterate is feasible. A blocking
 // constraint met at zero step length is added without moving, so the working set
 // grows and a degenerate vertex is left in finitely many steps; `max_iter`
-// (default 20 * (ncols + q + r + 1)) guards a pathological cycle, `iters_out` reports
-// what it took, and exhausting the cap THROWS -- see bvls_solve.
+// (default 100 * (ncols + q + r + 1)) guards a pathological cycle, `iters_out` reports
+// what it took, and exhausting the cap THROWS -- see bvls_solve. The cap is not a
+// cycle detector alone: at a NEARLY degenerate vertex -- a released row almost tangent
+// to the direction its release frees, its multiplier a ratio of two small numbers --
+// the solve can creep, each step blocked a little way on by a row it just released.
+// Measured on a consumer's instance (15 variables, 15 equalities, 52 rows): 3344
+// iterations, the objective lowered by 3e-5 of itself, about 10 ms; at 20 times the
+// size, the default until 2026-12-12, the cap threw.
 //
 // WHAT IT DOES NOT DO: it is not a general QP with an arbitrary Hessian (the objective
 // is a least-squares residual, which is what every use here has), it does not scale
@@ -1182,7 +1188,7 @@ qp_ls_solve(std::vector<T> const& A, std::vector<T> const& b, size_t ncols,
         throw Solver_error("hd::ga::qp_ls_solve: lo, hi and x must have ncols entries.");
     }
     T const inf = std::numeric_limits<T>::infinity();
-    if (max_iter == 0) max_iter = 20 * (n + q + r + 1);
+    if (max_iter == 0) max_iter = 100 * (n + q + r + 1);
 
     // every inequality as a "≥" row a^T x >= rhs: the r rows of C, then the lower and
     // the upper face of each bounded variable
@@ -1527,8 +1533,22 @@ qp_ls_solve(std::vector<T> const& A, std::vector<T> const& b, size_t ncols,
         for (size_t i = 0; i < ni; ++i) {
             if (active[i]) continue;
             T const ap = dotx(in[i].a, step);
-            if (ap >= -T(tol)) continue; // the step does not approach this one
-            T const room = dotx(in[i].a, x) - in[i].rhs; // >= 0 by feasibility
+            // THE STEP APPROACHES A ROW only beyond the rounding of a . p, judged on the
+            // size of its terms: against a bare `tol` a long step that runs along a
+            // face read as approaching it, blocked at zero length and the solve crept.
+            // Measured on a consumer's instance (15 variables): 2650 such blocks, |p|
+            // about 2e3, a . p from -1e-10 to -1e-7 against terms of 3 to 1.6e3 -- 5e-12
+            // to 1e-10 of them, rounding -- and 14036 iterations; judged on the terms,
+            // 57 - 131 (the path depends on the build's rounding), the same optimum.
+            // (A relative approach test was measured as a REMEDY for the cycles of
+            // 2026-09, before the pins below existed, and rejected: alone it fixed one
+            // of those instances and cycled on another. Beside the pins it moves none of
+            // the three: 7 / 9 / 7 iterations, as before.)
+            T terms = T(0);
+            for (size_t j = 0; j < n; ++j)
+                terms += std::abs(in[i].a[j] * step[j]);
+            if (ap >= -T(tol) * std::max(T(1), terms)) continue; // not approaching
+            T const room = dotx(in[i].a, x) - in[i].rhs;         // >= 0 by feasibility
             T const a_i = std::max(T(0), room) / (-ap);
             if (a_i < alpha) {
                 alpha = a_i;

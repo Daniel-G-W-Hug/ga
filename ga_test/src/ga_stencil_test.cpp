@@ -28,6 +28,8 @@
 #include "ga/detail/ga_stencil.hpp"
 #include "ga/ga_usr_fd.hpp"
 
+#include "ga_qp_crawl_instances.hpp" // the two instances of the crawl gate
+
 using namespace hd::ga;
 using hd::ga::fact;
 using hd::ga::stencil_lhs;
@@ -2613,6 +2615,86 @@ TEST_SUITE("dense solver: lstsq_solve / nullspace_project")
             }
         }
         fmt::println("");
+    }
+
+    TEST_CASE("qp_ls_solve: two instances that crept at a nearly degenerate vertex")
+    {
+        fmt::println("qp_ls_solve: two instances from a lexicographic consumer that ran "
+                     "into the cap of the time");
+        // Two instances a lexicographic consumer handed the solver on 2026-12-11 (data in
+        // ga_qp_crawl_instances.hpp), each of which threw at the cap of the time, 20 * (n
+        // + q + r + 1) = 1660 -- not cycles: the objective fell monotonically, by steps
+        // of 1e-4 against an x of 6e3. Two mechanisms. The SECOND instance: the ratio
+        // test judged "approaching" against a bare tol, so a long step running along a
+        // face blocked at zero length -- 2650 times, a . p of -1e-10 to -1e-7 against
+        // terms of 3 to 1.6e3 for |p| about 2e3, i.e. rounding -- 14036 iterations;
+        // judged against the dot product's terms, 57 at -O2 and 131 at -O3 (the path, not
+        // the answer, depends on the rounding), the same optimum. The FIRST: a released
+        // row truly almost tangent to the freed direction (cos 2e-6), its multiplier a
+        // ratio of two small numbers -- it creeps whatever the test, 3344 iterations for
+        // 3e-5 of the objective, and the default cap is 100 * (n + q + r + 1) since. The
+        // gate: no throw at the default cap, the second within 1000 iterations, the
+        // answer feasible, the objective no higher than the optimum the solve reaches
+        // (measured, 2026-12-12). The first's count is printed, not bounded: a creep's
+        // length is a property of the path.
+        struct expect {
+            qp_crawl::instance (*make)();
+            size_t max_iters; // 0: the default cap
+            value_t optimum;
+        };
+        std::vector<expect> const cases{
+            {qp_crawl::instance_1, 0, value_t(1.0018711716e+08)},
+            {qp_crawl::instance_2, 1000, value_t(1.3567088994e+05)}};
+        size_t k = 0;
+        for (auto const& c : cases) {
+            ++k;
+            auto const in = c.make();
+            size_t const n = in.n;
+            std::vector<value_t> x = in.x0;
+            size_t it = 0;
+            bool threw = false;
+            try {
+                qp_ls_solve(in.A, in.b, n, in.E, in.e, in.C, in.d, in.lo, in.hi, x, &it,
+                            0, 1.0e-10, &in.null_E);
+            }
+            catch (Solver_error const&) {
+                threw = true;
+            }
+            auto objective = [&](std::vector<value_t> const& v) {
+                value_t o = 0.0;
+                for (size_t i = 0; i < in.b.size(); ++i) {
+                    value_t s = -in.b[i];
+                    for (size_t j = 0; j < n; ++j)
+                        s += in.A[i * n + j] * v[j];
+                    o += s * s;
+                }
+                return o;
+            };
+            value_t eq = 0.0, worst = 0.0;
+            for (size_t i = 0; i < in.e.size(); ++i) {
+                value_t s = -in.e[i];
+                for (size_t j = 0; j < n; ++j)
+                    s += in.E[i * n + j] * x[j];
+                eq = std::max(eq, std::abs(s));
+            }
+            for (size_t i = 0; i < in.d.size(); ++i) {
+                value_t s = -in.d[i];
+                for (size_t j = 0; j < n; ++j)
+                    s += in.C[i * n + j] * x[j];
+                worst = std::min(worst, s);
+            }
+            value_t const obj = objective(x), obj0 = objective(in.x0);
+            fmt::println("    instance {}: {} iterations{}, objective {:.10e} (start "
+                         "{:.10e}), |E x - e| {:.1e}, worst row {:.1e}",
+                         k, it, threw ? " -- THREW" : "", obj, obj0, eq, worst);
+            CAPTURE(k);
+            CHECK(!threw);
+            if (c.max_iters > 0) CHECK(it <= c.max_iters);
+            CHECK(obj <= obj0);
+            CHECK(obj <= c.optimum * (1.0 + 1.0e-9));
+            CHECK(eq < 1.0e-8);     // measured 1.8e-11 / 2.3e-9
+            CHECK(worst > -1.0e-6); // measured -6.4e-11 / -5.2e-8, rows of terms ~10
+        }
     }
 
     TEST_CASE("qp_ls_solve: degenerate vertices, seeded -- every active set and the "

@@ -631,3 +631,19 @@
            (scaled_tol, per_precision, value_t_is_double); checks pinned to double's
            resolution run in a double build only. The double suites are unchanged,
            their output byte-identical.
+- 2026/12: qp_ls_solve no longer creeps at a nearly degenerate vertex. Two instances a
+           consumer handed it ran into max_iter and threw -- not cycles: the objective
+           fell monotonically, by steps of 1e-4 against an x of 6e3. Two changes, each
+           byte-identical wherever the solve converged before (every solver gate, every
+           consumer). The ratio test judges whether a step approaches a row against the
+           size of the dot product's terms, floored at the old absolute tol: against the
+           bare tol a long step running along a face (a . p of -1e-10 to -1e-7 against
+           terms of 3 to 1.6e3) blocked at zero length, 14036 iterations; now 57 - 131,
+           the same optimum. (A relative approach test was rejected in 2026/09 as a remedy
+           for that month's cycles, tried before the pins; beside them the three
+           instances still take 7 / 9 / 7 iterations.) And the default max_iter is 100 *
+           (n + q + r + 1), up from 20, for the creep that remains where a released row is
+           almost tangent to the direction it frees: 3344 iterations, about 10 ms, the
+           objective lowered by 3e-5. Gated by both instances (ga_qp_crawl_instances.hpp,
+           "qp_ls_solve: two instances that crept at a nearly degenerate vertex"), each
+           change falsified by reverting it alone.
