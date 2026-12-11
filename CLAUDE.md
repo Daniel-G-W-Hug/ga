@@ -20,11 +20,12 @@ When in doubt, leave the working tree for review and say it is ready.
   hardcode one. Derive an absolute path from the session's working directory or from
   `git rev-parse --show-toplevel` when a tool needs one.
 - **Build Directory**: `<repo>/build/`
-- **Working Directory**: Always work from the build directory when running executables or
-  when creating temporary files
-- **Source Files**: Always in `<repo>/[module]/src/` or `<repo>/ga_prdxpr/src_prdxpr/`
-- **File Organization**: Keep all temporary/debug files in the build directory (`build/`)
-  rather than the source tree to maintain clean project organization.
+- **Running binaries**: from `build/`, by their path below it (`./ga_test/ga_ega_test`).
+- **Source Files**: the library's headers under `<repo>/ga/` (one folder per algebra
+  family, `ga/<family>/`); the modules' sources in `<repo>/[module]/src/` or
+  `<repo>/ga_prdxpr/src_prdxpr/`
+- **Temporary and debug files** never go into the source tree: use the session's
+  scratchpad directory when the session provides one, `build/` otherwise.
 
 **Build Directory Structure:**
 
@@ -65,13 +66,6 @@ When in doubt, leave the working tree for review and say it is ready.
   `ga_docu` LaTeX sources are not part of it. An enclosing build may attach modules of
   its own through the `GA_PRIVATE_DIR` overlay hook (see `ga_test/CMakeLists.txt`);
   standalone builds simply leave it unset.
-
-**File Path Rules for Code:**
-
-- When reading source files from executables: `../[module]/src/filename` (relative to
-  build directory)
-- NEVER guess paths - use these established patterns
-- All executables run from the `<repo>/build/` directory
 
 This project uses CMake (minimum version 3.28) with C++23 standard.
 
@@ -129,7 +123,7 @@ appears or disappears, not once a year.
 4. Configure: `cmake ..`
 5. Build: `cmake --build .`
 6. Run executables: `cd ga_lua && ./ga_lua && cd ..`, `cd ga_test && ./ga_ega_test &&
-   cd..`, etc.
+   cd ..`, etc.
 7. For refactoring with reference output data always match reference output 100%
    character-identical
 
@@ -142,13 +136,12 @@ cd ga_test && ./ga_ega_test && cd ..    # Tests for Euclidean GA
 cd ga_test && ./ga_pga_test && cd ..    # Tests for Projective GA
 ```
 
-**Runtime note (Debug builds):** `ga_appl3dp_test` (generic geometry/mechanics, ~7670
-assertions) is the long pole in a `Debug` build (the default `CMAKE_BUILD_TYPE`) — it can
-take a couple of minutes, so a 2-minute command timeout may kill it mid-run. Give it a
-generous timeout (>=300 s) and run it on its own rather than chained behind the other
-suites; the remaining suites finish in a few seconds each. For a fast full-suite pass,
+**Runtime note (Debug builds):** `ga_appl3dp_test` (generic geometry/mechanics, 23183
+assertions) is the long pole in a `Debug` build (the default `CMAKE_BUILD_TYPE`) — a
+2-minute command timeout may kill it mid-run. Give it a generous timeout (>=300 s) and run
+it on its own rather than chained behind the other suites. For a fast full-suite pass,
 configure a separate `Release` build (`cmake -DCMAKE_BUILD_TYPE=Release ..`), where it
-drops to a few seconds — at the cost of a longer one-off compile.
+takes about 15 s (measured 2026-12-11) — at the cost of a longer one-off compile.
 
 **Selecting a test case whose name contains a comma — escape it as `\,`.** doctest
 tokenises every filter string (`-tc`/`--test-case`, `-tce`, `-ts`, `-tse`, `-sc`, …) on
@@ -221,11 +214,14 @@ cd ga_prdxpr && ./ga_prdxpr --help && cd ..       # Code generator - see README.
 
 This is a header-only geometric algebra library (`ga/`) with accompanying modules:
 
-- **ga/**: Core header-only GA library supporting both Euclidean (EGA) and Projective
-  (PGA) geometric algebra
+- **ga/**: Core header-only GA library: Euclidean (EGA 2D/3D), projective (PGA
+  2DP/3DP), space-time (STA4DS) and conformal (CGA 2DC/3DC) algebra
 - **ga_test/**: Test suite using doctest framework
 - **ga_lua/**: Lua scripting interface for GA operations
-- **ga_prdxpr/**: Code generator for GA product expressions (EGA2D, EGA3D, PGA2DP, PGA3DP)
+- **ga_py/**, **ga_bindgen/**: the Python bindings and their generator (see "Python
+  wrapper")
+- **ga_prdxpr/**: Code generator for GA product expressions, all seven algebras (`ega2d`,
+  `ega3d`, `pga2dp`, `pga3dp`, `sta4ds`, `cga2dc`, `cga3dc`)
 
 ### Notation Conventions
 
@@ -365,20 +361,25 @@ separates them. To keep a display block readable:
 // prose continuing after the formula ...
 ```
 
-The mechanics headers (`ga/ga_pga{2,3}dp_ops_mechanics.hpp`) follow this throughout.
+The mechanics headers (`ga/pga/ga_pga{2,3}dp_ops_mechanics.hpp`) follow this throughout.
 
 ### Library Usage Patterns
 
-The library provides three main entry points:
+The library provides four entry points, one per algebra family:
 
-- `#include "ga/ga_ega.hpp"` for Euclidean GA (2D, 3D, 4D)
+- `#include "ga/ga_ega.hpp"` for Euclidean GA (2D, 3D)
 - `#include "ga/ga_pga.hpp"` for Projective GA (2dp, 3dp)
+- `#include "ga/ga_sta.hpp"` for Space-Time Algebra (4ds)
 - `#include "ga/ga_cga.hpp"` for Conformal GA (2dc, 3dc)
 
 Critical usage requirements:
 
-1. All GA code must be wrapped in try-catch blocks to handle exceptions
-2. Use namespace `hd::ga` and either `hd::ga::ega`, `hd::ga::pga` or `hd::ga::cga`
+1. Refused inputs throw: `std::runtime_error` from the degeneracy guards
+   (`ga/detail/ga_error_handling.hpp`), `std::invalid_argument` for a violated
+   precondition. A program catches them at its top level, as `ga_lua` does; doctest
+   reports one that escapes a test case as a failure.
+2. Use namespace `hd::ga` and one of `hd::ga::ega`, `hd::ga::pga`, `hd::ga::sta` or
+   `hd::ga::cga`
 3. **Always enclose left/right contractions (`<<` and `>>` operators) in parentheses due
    to operator precedence**
 4. The base scalar type `value_t` is double, or float with the compile definition
@@ -484,8 +485,8 @@ aggregation headers that used to sit beside them (`ga_core_types`, `ga_ega_types
 `ga_pga_types`, `ga_sta_types`, `ga_cga_types`) were retired on 2026-09-13: only the
 two CGA `ops_basics` ever included one, the other three were dead, and every
 `ops_basics` now names the `detail/type_t/` headers it actually uses.
-The two umbrella headers `ga/ga_ega.hpp` and `ga/ga_pga.hpp` include the whole stack in
-the right order, so user code includes only those (see "Library Usage Patterns"). When a
+The four umbrella headers `ga/ga_{ega,pga,sta,cga}.hpp` include the whole stack in the
+right order, so user code includes only those (see "Library Usage Patterns"). When a
 numeric helper seems missing, the solver and `rk4_step` above are the usual answer —
 don't re-derive them.
 
