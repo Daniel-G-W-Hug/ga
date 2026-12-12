@@ -474,18 +474,20 @@ constexpr MVec3d_E<std::common_type_t<T, U>> get_rotor(BiVec3d<T> const& B, U th
 // given, sign included. Hence the outer angles lie in (-2 pi, 2 pi]; for the rotation
 // alone, reduce them modulo 2 pi. The middle angle lies in [0, pi] (beta) or
 // [-pi/2, pi/2] (pitch). At a gimbal lock -- beta = 0 or pi, pitch = +-pi/2 -- only a
-// combination of the outer angles is defined, and the second of them is set to 0.
+// combination of the outer angles is defined: ZYZ then returns alpha = gamma (beta = 0)
+// or alpha = -gamma (beta = pi), ZYX a roll of 0.
 //
 // The rotor is normalized first; the zero rotor is refused (the division guard).
 //
 // ZYZ: multiplied out, R_z(alpha) R_y(beta) R_z(gamma) has the components
 //
-//     scalar = cos(beta/2) cos(s)       e12 = -cos(beta/2) sin(s)      s =
-//     (alpha+gamma)/2 e23 = sin(beta/2) sin(d)          e31 = -sin(beta/2) cos(d)      d
-//     = (alpha-gamma)/2
+//     scalar = cos(beta/2) cos(s)        e12 = -cos(beta/2) sin(s)
+//     e23    = sin(beta/2) sin(d)        e31 = -sin(beta/2) cos(d)
 //
-// so the angles are three atan2 of the components. With beta in [0, pi] both half-angle
-// factors are non-negative, and the atan2 return s and d themselves, not s + pi.
+// with s = (alpha + gamma)/2 and d = (alpha - gamma)/2, so the angles are three atan2 of
+// the components. With beta in [0, pi] both half-angle factors are non-negative, and the
+// atan2 return s and d themselves, not s + pi. At beta = 0 the factor sin(beta/2)
+// vanishes and d is set to 0; at beta = pi the factor cos(beta/2) vanishes and s is.
 //
 // ZYX: the classical read-off of the components, with the pitch from atan2 against the
 // cosine assembled from two components (accurate up to the lock, where asin is not);

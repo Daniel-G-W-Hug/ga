@@ -652,8 +652,9 @@
            rotor_from_euler_zyx (yaw, pitch, roll, R = R_z(yaw) R_y(pitch) R_x(roll)).
            The angles rebuild the ROTOR, sign included, not merely its rotation -- R and
            -R turn every vector alike -- so the outer angles lie in (-2 pi, 2 pi]; at a
-           gimbal lock the second outer angle is set to 0. Gated on a grid of rotors of
-           both signs, at both locks and close to one, each read-off falsified by a
-           mutant; bound to Python and Lua. cga3dc gains the orthonormal pair of its null
-           basis as constants, e_plus_3dc = (e4 - e5)/√2 and e_minus_3dc = (e4 + e5)/√2,
-           squaring to +1 and -1.
+           gimbal lock only a combination of the outer angles is defined, and euler_zyz
+           returns alpha = gamma (beta = 0) or alpha = -gamma (beta = pi), euler_zyx a
+           roll of 0. Gated on a grid of rotors of both signs, at both locks and close
+           to one, each read-off falsified by a mutant; bound to Python and Lua. cga3dc
+           gains the orthonormal pair of its null basis as constants, e_plus_3dc =
+           (e4 - e5)/√2 and e_minus_3dc = (e4 + e5)/√2, squaring to +1 and -1.
