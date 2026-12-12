@@ -5022,4 +5022,109 @@ TEST_SUITE("EGA 3D Tests")
         CHECK(-dual(dual(v)) != v);
     }
 
+
+    TEST_CASE("ega3d: Euler angles of a rotor (ZYZ, yaw-pitch-roll)")
+    {
+        fmt::println("ega3d: Euler angles of a rotor (ZYZ, yaw-pitch-roll)");
+
+        auto diff = [](mvec3d_e const& a, mvec3d_e const& b) {
+            return std::max({std::abs(a.c0 - b.c0), std::abs(a.c1 - b.c1),
+                             std::abs(a.c2 - b.c2), std::abs(a.c3 - b.c3)});
+        };
+        value_t const tol = scaled_tol(1.0e-14);
+
+        // known angles come back (inside the ranges where they are unique)
+        for (auto const& [a, b, g] :
+             std::vector<std::tuple<value_t, value_t, value_t>>{{0.3, 0.5, -0.7},
+                                                                {-2.9, 2.2, 1.4},
+                                                                {1.0, 0.0001, 2.5},
+                                                                {-0.4, 3.1, 0.9}}) {
+            auto const e = euler_zyz(rotor_from_euler_zyz(a, b, g));
+            CHECK(std::abs(e[0] - a) + std::abs(e[1] - b) + std::abs(e[2] - g) <
+                  scaled_tol(1.0e-11));
+        }
+        for (auto const& [y, p, r] : std::vector<std::tuple<value_t, value_t, value_t>>{
+                 {0.4, -0.2, 1.1}, {-3.0, 1.5, -2.6}, {2.0, -1.4, 0.1}}) {
+            auto const e = euler_zyx(rotor_from_euler_zyx(y, p, r));
+            CHECK(std::abs(e[0] - y) + std::abs(e[1] - p) + std::abs(e[2] - r) <
+                  scaled_tol(1.0e-11));
+        }
+
+        // the meaning of the angles: yaw = pi/2 turns e1 into e2 (right-handed about e3),
+        // pitch = pi/2 turns e3 into e1, roll = pi/2 turns e2 into e3
+        CHECK(nrm(rotate(e1_3d, rotor_from_euler_zyx(value_t(pi / 2), value_t(0.0),
+                                                     value_t(0.0))) -
+                  e2_3d) < tol);
+        CHECK(nrm(rotate(e3_3d, rotor_from_euler_zyx(value_t(0.0), value_t(pi / 2),
+                                                     value_t(0.0))) -
+                  e1_3d) < tol);
+        CHECK(nrm(rotate(e2_3d, rotor_from_euler_zyx(value_t(0.0), value_t(0.0),
+                                                     value_t(pi / 2))) -
+                  e3_3d) < tol);
+
+        // a grid of rotors, both signs: the angles rebuild the ROTOR, not just its
+        // rotation
+        std::vector<bivec3d> const planes{bivec3d{1.0, 2.0, 2.0}, bivec3d{-0.3, 0.9, 0.1},
+                                          bivec3d{0.0, 0.0, 1.0}, bivec3d{0.7, -0.7, 0.2},
+                                          bivec3d{1.0, 0.0, 0.0}};
+        value_t worst_zyz = 0.0;
+        value_t worst_zyx = 0.0;
+        for (auto const& B : planes) {
+            for (value_t const t : {0.0, 0.4, 1.7, 3.0, 3.1415, 4.5, 6.2}) {
+                for (value_t const sgn : {1.0, -1.0}) {
+                    mvec3d_e const R = sgn * get_rotor(B, t);
+                    auto const z = euler_zyz(R);
+                    auto const x = euler_zyx(R);
+                    worst_zyz = std::max(worst_zyz,
+                                         diff(rotor_from_euler_zyz(z[0], z[1], z[2]), R));
+                    worst_zyx = std::max(worst_zyx,
+                                         diff(rotor_from_euler_zyx(x[0], x[1], x[2]), R));
+                    CHECK(z[1] >= 0.0);
+                    CHECK(z[1] <= pi);
+                    CHECK(std::abs(x[1]) <= pi / 2);
+                }
+            }
+        }
+        CHECK(worst_zyz < tol);
+        CHECK(worst_zyx < tol);
+
+        // the gimbal locks: beta = 0 and pi, pitch = +-pi/2
+        for (value_t const a : {-2.0, 0.3, 1.9}) {
+            for (value_t const b : {value_t(0.0), value_t(pi)}) {
+                mvec3d_e const R = rotor_from_euler_zyz(a, b, value_t(0.7));
+                auto const z = euler_zyz(R);
+                CHECK(diff(rotor_from_euler_zyz(z[0], z[1], z[2]), R) < tol);
+            }
+            for (value_t const p : {value_t(pi / 2), value_t(-pi / 2)}) {
+                mvec3d_e const R = rotor_from_euler_zyx(a, p, value_t(0.7));
+                auto const x = euler_zyx(R);
+                CHECK(diff(rotor_from_euler_zyx(x[0], x[1], x[2]), R) < tol);
+            }
+        }
+        if constexpr (value_t_is_double) {
+            // close to the lock the read-off loses accuracy as eps / cos(pitch), bounded
+            // by the switch to the lock formula at cos(pitch) = sqrt(eps)
+            mvec3d_e const R = rotor_from_euler_zyx(0.3, pi / 2 - 1.0e-6, -1.2);
+            auto const x = euler_zyx(R);
+            CHECK(diff(rotor_from_euler_zyx(x[0], x[1], x[2]), R) < 1.0e-9);
+        }
+
+        // a rotor that is not normalized has the angles of its direction
+        mvec3d_e const R =
+            rotor_from_euler_zyx(value_t(0.4), value_t(-0.2), value_t(1.1));
+        auto const x3 = euler_zyx(value_t(3.0) * R);
+        CHECK(std::abs(x3[0] - 0.4) + std::abs(x3[1] + 0.2) + std::abs(x3[2] - 1.1) <
+              scaled_tol(1.0e-11));
+
+        // falsifier: the factors composed in the other order are not the rotor
+        auto const z = euler_zyz(R);
+        mvec3d_e const swapped =
+            get_rotor(e12_3d, z[2]) * get_rotor(e31_3d, z[1]) * get_rotor(e12_3d, z[0]);
+        CHECK(diff(swapped, R) > value_t(1.0e-3));
+
+        // the zero rotor is refused
+        CHECK_THROWS_AS(euler_zyz(mvec3d_e{}), std::runtime_error);
+        CHECK_THROWS_AS(euler_zyx(mvec3d_e{}), std::runtime_error);
+    }
+
 } // EGA 3D Tests

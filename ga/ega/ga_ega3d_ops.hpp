@@ -7,8 +7,9 @@
 #include "ga_ega3d_ops_basics.hpp"   // ega3d ops basics
 #include "ga_ega3d_ops_products.hpp" // ega3d ops products
 
-#include <array>   // std::array (reciprocal_frame)
+#include <array>   // std::array (reciprocal_frame, the Euler angles)
 #include <complex> // std::complex (the centre span{1, I_3d} of ega3d)
+#include <limits>  // std::numeric_limits (the Euler angles' gimbal lock)
 #include <utility> // std::forward
 #include <vector>
 
@@ -25,6 +26,10 @@
 // - log(rotor) -> bivec             -> logarithm function (w.r.t. gpr, inverse of exp)
 // - sqrt(rotor) -> rotor            -> sqrt function (w.r.t. gpr) halves the rot. angle
 // - get_rotor()                     -> provide a rotor
+// - euler_zyz(), rotor_from_euler_zyz()
+//                                   -> proper Euler angles of a rotor, and back
+// - euler_zyx(), rotor_from_euler_zyx()
+//                                   -> yaw, pitch, roll of a rotor, and back
 // - rotate(), rotate_opt()          -> rotate object with rotor (sandwich + optimized)
 // - ortho_proj3d()                  -> orthogonal projection onto a blade of higher grade
 // - project_onto(), reject_from()   -> projection and rejection
@@ -449,6 +454,109 @@ constexpr MVec3d_E<std::common_type_t<T, U>> get_rotor(BiVec3d<T> const& B, U th
     ctype half_angle = -0.5 * theta;
     return MVec3d_E<ctype>(Scalar3d<ctype>(std::cos(half_angle)),
                            normalize(B) * std::sin(half_angle));
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////
+// Euler angles of a rotor
+//////////////////////////////////////////////////////////////////////////////////////////
+//
+// Three angles about fixed axes, read off the rotor's four components, in two orders:
+//
+//     ZYZ, proper Euler angles:     R = R_z(alpha) R_y(beta) R_z(gamma)
+//     ZYX, yaw, pitch and roll:     R = R_z(yaw) R_y(pitch) R_x(roll)
+//
+// with R_x(t) = get_rotor(e23_3d, t), R_y(t) = get_rotor(e31_3d, t) and
+// R_z(t) = get_rotor(e12_3d, t), the right-handed rotations by t about e1, e2, e3; the
+// rightmost factor acts first.
+//
+// The angles rebuild the ROTOR, not merely its rotation. R and -R turn every vector
+// alike but are different rotors, and rotor_from_euler_*() returns the one it was
+// given, sign included. Hence the outer angles lie in (-2 pi, 2 pi]; for the rotation
+// alone, reduce them modulo 2 pi. The middle angle lies in [0, pi] (beta) or
+// [-pi/2, pi/2] (pitch). At a gimbal lock -- beta = 0 or pi, pitch = +-pi/2 -- only a
+// combination of the outer angles is defined, and the second of them is set to 0.
+//
+// The rotor is normalized first; the zero rotor is refused (the division guard).
+//
+// ZYZ: multiplied out, R_z(alpha) R_y(beta) R_z(gamma) has the components
+//
+//     scalar = cos(beta/2) cos(s)       e12 = -cos(beta/2) sin(s)      s =
+//     (alpha+gamma)/2 e23 = sin(beta/2) sin(d)          e31 = -sin(beta/2) cos(d)      d
+//     = (alpha-gamma)/2
+//
+// so the angles are three atan2 of the components. With beta in [0, pi] both half-angle
+// factors are non-negative, and the atan2 return s and d themselves, not s + pi.
+//
+// ZYX: the classical read-off of the components, with the pitch from atan2 against the
+// cosine assembled from two components (accurate up to the lock, where asin is not);
+// within sqrt(eps) of the lock the roll is set to 0 and the yaw read from the scalar
+// and e12 parts. The sign of the rebuilt rotor is then checked and, where it differs,
+// the yaw moved by 2 pi.
+//////////////////////////////////////////////////////////////////////////////////////////
+
+template <typename T>
+    requires(numeric_type<T>)
+inline std::array<T, 3> euler_zyz(MVec3d_E<T> const& R)
+{
+    T const n2 = R.c0 * R.c0 + R.c1 * R.c1 + R.c2 * R.c2 + R.c3 * R.c3;
+    detail::check_nonzero(n2, "the rotor (euler_zyz)");
+    T const f = T(1.0) / std::sqrt(n2);
+    T const c0 = R.c0 * f, c1 = R.c1 * f, c2 = R.c2 * f, c3 = R.c3 * f;
+    T const cb = std::hypot(c0, c3); // cos(beta/2)
+    T const sb = std::hypot(c1, c2); // sin(beta/2)
+    T const s = (cb > T(0.0)) ? std::atan2(-c3, c0) : T(0.0);
+    T const d = (sb > T(0.0)) ? std::atan2(c1, -c2) : T(0.0);
+    return {s + d, T(2.0) * std::atan2(sb, cb), s - d};
+}
+
+template <typename T>
+    requires(numeric_type<T>)
+inline MVec3d_E<T> rotor_from_euler_zyz(T alpha, T beta, T gamma)
+{
+    return get_rotor(BiVec3d<T>{0.0, 0.0, 1.0}, alpha) *
+           get_rotor(BiVec3d<T>{0.0, 1.0, 0.0}, beta) *
+           get_rotor(BiVec3d<T>{0.0, 0.0, 1.0}, gamma);
+}
+
+template <typename T>
+    requires(numeric_type<T>)
+inline MVec3d_E<T> rotor_from_euler_zyx(T yaw, T pitch, T roll)
+{
+    return get_rotor(BiVec3d<T>{0.0, 0.0, 1.0}, yaw) *
+           get_rotor(BiVec3d<T>{0.0, 1.0, 0.0}, pitch) *
+           get_rotor(BiVec3d<T>{1.0, 0.0, 0.0}, roll);
+}
+
+template <typename T>
+    requires(numeric_type<T>)
+inline std::array<T, 3> euler_zyx(MVec3d_E<T> const& R)
+{
+    T const n2 = R.c0 * R.c0 + R.c1 * R.c1 + R.c2 * R.c2 + R.c3 * R.c3;
+    detail::check_nonzero(n2, "the rotor (euler_zyx)");
+    T const f = T(1.0) / std::sqrt(n2);
+    // the quaternion components (w, x, y, z) of the unit rotor w - (x e23 + y e31 + z
+    // e12)
+    T const w = R.c0 * f, x = -R.c1 * f, y = -R.c2 * f, z = -R.c3 * f;
+    T const sp = T(2.0) * (w * y - z * x);          // sin(pitch)
+    T const cy = T(1.0) - T(2.0) * (y * y + z * z); // cos(pitch) cos(yaw)
+    T const sy = T(2.0) * (w * z + x * y);          // cos(pitch) sin(yaw)
+    T const cp = std::hypot(cy, sy);                // cos(pitch) >= 0
+    T yaw{}, roll{};
+    T const pitch = std::atan2(sp, cp);
+    if (cp > std::sqrt(std::numeric_limits<T>::epsilon())) {
+        yaw = std::atan2(sy, cy);
+        roll = std::atan2(T(2.0) * (w * x + y * z), T(1.0) - T(2.0) * (x * x + y * y));
+    }
+    else {
+        // at the lock R = R_z(yaw) R_y(+-pi/2): scalar = cos(yaw/2)/√2, e12 =
+        // -sin(yaw/2)/√2
+        yaw = T(2.0) * std::atan2(z, w);
+    }
+    // the rebuilt rotor is R or -R; R_z(yaw + 2 pi) = -R_z(yaw) restores the sign
+    MVec3d_E<T> const back = rotor_from_euler_zyx(yaw, pitch, roll);
+    T const same = back.c0 * w - back.c1 * x - back.c2 * y - back.c3 * z;
+    if (same < T(0.0)) yaw += (yaw > T(0.0)) ? T(-2.0) * pi : T(2.0) * pi;
+    return {yaw, pitch, roll};
 }
 
 template <typename T, typename U>

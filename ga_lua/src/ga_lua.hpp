@@ -3458,6 +3458,19 @@ void register_functions(sol::state& lua)
         "get_rotor",
         sol::overload(sol::resolve<mvec2d_e(pscalar2d, value_t)>(get_rotor),
                       sol::resolve<mvec3d_e(bivec3d const&, value_t)>(get_rotor)));
+
+    // the Euler angles of an ega3d rotor and back: proper Euler angles (ZYZ) and yaw,
+    // pitch, roll (ZYX); the angles come as a table of three numbers
+    ega.set_function("euler_zyz",
+                     sol::resolve<std::array<value_t, 3>(mvec3d_e const&)>(euler_zyz));
+    ega.set_function("euler_zyx",
+                     sol::resolve<std::array<value_t, 3>(mvec3d_e const&)>(euler_zyx));
+    ega.set_function(
+        "rotor_from_euler_zyz",
+        sol::resolve<mvec3d_e(value_t, value_t, value_t)>(rotor_from_euler_zyz));
+    ega.set_function(
+        "rotor_from_euler_zyx",
+        sol::resolve<mvec3d_e(value_t, value_t, value_t)>(rotor_from_euler_zyx));
     sta.set_function("get_rotor",
                      sol::overload(
                          // sta
@@ -5985,6 +5998,8 @@ void register_constants(sol::state& lua)
     lua["e3_3dc"] = e3_3dc;
     lua["e4_3dc"] = e4_3dc;
     lua["e5_3dc"] = e5_3dc;
+    lua["e_plus_3dc"] = e_plus_3dc; // the orthonormal pair of the null basis
+    lua["e_minus_3dc"] = e_minus_3dc;
     lua["e1_3dc_mv"] = e1_3dc_mv;
     lua["e2_3dc_mv"] = e2_3dc_mv;
     lua["e3_3dc_mv"] = e3_3dc_mv;

@@ -647,3 +647,13 @@
            objective lowered by 3e-5. Gated by both instances (ga_qp_crawl_instances.hpp,
            "qp_ls_solve: two instances that crept at a nearly degenerate vertex"), each
            change falsified by reverting it alone.
+- 2026/12: ega3d gains the Euler angles of a rotor: euler_zyz / rotor_from_euler_zyz
+           (proper Euler angles, R = R_z(alpha) R_y(beta) R_z(gamma)) and euler_zyx /
+           rotor_from_euler_zyx (yaw, pitch, roll, R = R_z(yaw) R_y(pitch) R_x(roll)).
+           The angles rebuild the ROTOR, sign included, not merely its rotation -- R and
+           -R turn every vector alike -- so the outer angles lie in (-2 pi, 2 pi]; at a
+           gimbal lock the second outer angle is set to 0. Gated on a grid of rotors of
+           both signs, at both locks and close to one, each read-off falsified by a
+           mutant; bound to Python and Lua. cga3dc gains the orthonormal pair of its null
+           basis as constants, e_plus_3dc = (e4 - e5)/√2 and e_minus_3dc = (e4 + e5)/√2,
+           squaring to +1 and -1.

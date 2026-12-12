@@ -106,6 +106,8 @@ void register_functions_ega(nb::module_& m)
     m.def("dual", [](mvec3d_e const& a0) { return dual(a0); });
     m.def("dual", [](mvec3d_u const& a0) { return dual(a0); });
     m.def("dual", [](mvec3d const& a0) { return dual(a0); });
+    m.def("euler_zyx", [](mvec3d_e const& a0) { return euler_zyx(a0); });
+    m.def("euler_zyz", [](mvec3d_e const& a0) { return euler_zyz(a0); });
     m.def("exp", [](pscalar2d const& a0) { return exp(a0); });
     m.def("exp", [](mvec2d const& a0) { return exp(a0); });
     m.def("exp", [](pscalar2d const& a0, double a1) { return exp(a0, a1); });
@@ -352,6 +354,12 @@ void register_functions_ega(nb::module_& m)
           [](bivec3d const& a0, mvec3d_e const& a1) { return rotate_opt(a0, a1); });
     m.def("rotate_opt", [](std::vector<bivec3d> const& a0, mvec3d_e const& a1) {
         return rotate_opt(a0, a1);
+    });
+    m.def("rotor_from_euler_zyx", [](double a0, double a1, double a2) {
+        return rotor_from_euler_zyx(a0, a1, a2);
+    });
+    m.def("rotor_from_euler_zyz", [](double a0, double a1, double a2) {
+        return rotor_from_euler_zyz(a0, a1, a2);
     });
     m.def("rtwdg1", [](vec2d const& a0, vec2d const& a1) { return rtwdg1(a0, a1); });
     m.def("rtwdg1", [](vec2d const& a0, scalar2d const& a1) { return rtwdg1(a0, a1); });

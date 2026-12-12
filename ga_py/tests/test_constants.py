@@ -307,6 +307,11 @@ def _cga_expected() -> list[tuple[str, str, str, tuple[float, ...]]]:
         parity, tag = ("even", "e") if len(full) == 16 else ("odd", "u")
         out.append(("cga", f"I_{sfx}_mv_{tag}", f"mvec{sfx}_{tag}",
                     _unit(len(spec[parity]), len(spec[parity]) - 1)))
+    # cga3dc's orthonormal pair of the null basis: e_plus = (e4 - e5)/√2 squares to
+    # +1, e_minus = (e4 + e5)/√2 to -1
+    r = 1.0 / 2.0**0.5  # computed as the header does, 1 / sqrt2 (2.0**-0.5 is one ulp off)
+    out.append(("cga", "e_plus_3dc", "vec3dc", (0.0, 0.0, 0.0, r, -r)))
+    out.append(("cga", "e_minus_3dc", "vec3dc", (0.0, 0.0, 0.0, r, r)))
     return out
 
 
@@ -573,8 +578,10 @@ def test_total_bound_constants_is_305():
             embeddings declared in ga_usr_consts.hpp --- the last 10 of them the
             one_* scalar and I_*_mv pseudoscalar embeddings that the other
             algebras always had and cga initially lacked.
+        +   2 cga3dc constants (2026-12-12): e_plus_3dc and e_minus_3dc, the
+            orthonormal pair of the null basis.
     """
-    assert len(_all_bound_constants()) == 305
+    assert len(_all_bound_constants()) == 307
 
 
 def test_h_2dp_value_matches_negated_e12_2dp():

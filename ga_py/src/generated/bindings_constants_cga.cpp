@@ -163,6 +163,8 @@ void register_constants_cga(nb::module_& m)
     m.attr("e4_3dc_mv") = nb::cast(hd::ga::cga::e4_3dc_mv);
     m.attr("e5_3dc") = nb::cast(hd::ga::cga::e5_3dc);
     m.attr("e5_3dc_mv") = nb::cast(hd::ga::cga::e5_3dc_mv);
+    m.attr("e_minus_3dc") = nb::cast(hd::ga::cga::e_minus_3dc);
+    m.attr("e_plus_3dc") = nb::cast(hd::ga::cga::e_plus_3dc);
     m.attr("one_2dc") = nb::cast(hd::ga::cga::one_2dc);
     m.attr("one_2dc_mv") = nb::cast(hd::ga::cga::one_2dc_mv);
     m.attr("one_2dc_mv_e") = nb::cast(hd::ga::cga::one_2dc_mv_e);

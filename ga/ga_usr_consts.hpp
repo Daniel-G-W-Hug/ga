@@ -3,8 +3,9 @@
 // Copyright 2024-2026, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include <array>  // std::array (the per-algebra metric tables)
-#include <mdspan> // std::mdspan, std::extents (the metric views)
+#include <array>   // std::array (the per-algebra metric tables)
+#include <mdspan>  // std::mdspan, std::extents (the metric views)
+#include <numbers> // std::numbers::sqrt2_v (cga3dc's orthonormal pair)
 
 #include "ga_value_t.hpp" // defines value_t either as float oder double
 
@@ -584,6 +585,16 @@ auto const e3_3dc = Vec3dc<value_t>{0.0, 0.0, 1.0, 0.0, 0.0};
 auto const e4_3dc =
     Vec3dc<value_t>{0.0, 0.0, 0.0, 1.0, 0.0}; // projective (w), null vector
 auto const e5_3dc = Vec3dc<value_t>{0.0, 0.0, 0.0, 0.0, 1.0}; // round (u), null vector
+
+// the orthonormal pair of the null basis: e_plus squares to +1, e_minus to -1, they are
+// orthogonal, and e4 = (e_plus + e_minus)/√2, e5 = (e_minus - e_plus)/√2. In this basis
+// cga3dc is G(4,1,0) written with five orthonormal vectors e1, e2, e3, e_plus, e_minus.
+auto const e_plus_3dc =
+    Vec3dc<value_t>{0.0, 0.0, 0.0, (value_t(1.0) / std::numbers::sqrt2_v<value_t>),
+                    -(value_t(1.0) / std::numbers::sqrt2_v<value_t>)}; // (e4 - e5)/√2
+auto const e_minus_3dc =
+    Vec3dc<value_t>{0.0, 0.0, 0.0, (value_t(1.0) / std::numbers::sqrt2_v<value_t>),
+                    (value_t(1.0) / std::numbers::sqrt2_v<value_t>)}; // (e4 + e5)/√2
 
 auto const e1_3dc_mv = MVec3dc<value_t>{e1_3dc}; // e1_3dc as multivector
 auto const e2_3dc_mv = MVec3dc<value_t>{e2_3dc}; // e2_3dc as multivector

@@ -1617,4 +1617,33 @@ TEST_SUITE("CGA 3dc Tests")
         CHECK(dual(dual(M)) == -M);
     }
 
+
+    TEST_CASE("cga3dc: the orthonormal pair e_plus, e_minus of the null basis")
+    {
+        fmt::println("cga3dc: the orthonormal pair e_plus, e_minus of the null basis");
+        value_t const tol = scaled_tol(1.0e-15);
+        mvec3dc const ep{e_plus_3dc};
+        mvec3dc const em{e_minus_3dc};
+        mvec3dc const one{scalar3dc(1.0)};
+        // e_plus squares to +1, e_minus to -1, and they are orthogonal
+        CHECK(std::abs(value_t(dot(e_plus_3dc, e_plus_3dc)) - 1.0) < tol);
+        CHECK(std::abs(value_t(dot(e_minus_3dc, e_minus_3dc)) + 1.0) < tol);
+        CHECK(std::abs(value_t(dot(e_plus_3dc, e_minus_3dc))) < tol);
+        CHECK(ep * ep == one);
+        CHECK(em * em == -1.0 * one);
+        // orthogonal vectors anticommute
+        CHECK(ep * em == -1.0 * (em * ep));
+        // and the null pair is recovered from them
+        value_t const r = value_t(1.0) / std::numbers::sqrt2_v<value_t>;
+        CHECK(r * (e_plus_3dc + e_minus_3dc) == e4_3dc);
+        CHECK(r * (e_minus_3dc - e_plus_3dc) == e5_3dc);
+        // with e1, e2, e3 they are five orthonormal vectors: the pseudoscalar of the
+        // orthonormal basis is I_3dc up to sign, central, squaring to -1
+        mvec3dc const i5 = mvec3dc{e1_3dc} * mvec3dc{e2_3dc} * mvec3dc{e3_3dc} * ep * em;
+        CHECK(i5 * i5 == -1.0 * one);
+        CHECK(std::abs(std::abs(value_t(gr5(i5))) - 1.0) < tol);
+        // falsifier: the null vectors themselves square to zero, not to +-1
+        CHECK(mvec3dc{e4_3dc} * mvec3dc{e4_3dc} != one);
+    }
+
 } // TEST_SUITE("CGA 3dc Tests")
