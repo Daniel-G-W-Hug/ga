@@ -953,3 +953,17 @@
            before. Twenty-one mutants refused; a twenty-second pointed at a sign in the
            staggered transfers that no caller can reach (they move a component only
            along the axes of its blade), and that sign is gone.
+- 2026/12: MSVC's Maxwell steps at the cost GCC and clang give them. MSVC unrolls no
+           small loop over a value's components, so every component access in the grid
+           sweep ran as a chain of compares and branches, and in the collocated step it
+           stopped inlining the components' accessors: the library's steps cost 3.3 -
+           4.35x there, where GCC and clang on the same machine were level. add_sample,
+           add_axis_term and add_basis_product now expand those loops as folds over an
+           index sequence, so the component index is a template constant, and the
+           grid_blades accessors are forced inline. Measured with MSVC: the staggered step
+           0.91 - 1.16x the GA loop of the classical update, the collocated one 1.04 -
+           1.18x the classical order-4 kernel. The outputs are bit-identical (every
+           operator and both steps, periodic, bounded and conducting axes). Not free with
+           clang on arm64: the collocated step 9 - 10 % slower on 64^3 and 128^3 grids
+           and 1 - 3 % elsewhere, an effect of the three folds together (no one of them
+           alone moves it) -- 1.0 - 1.55x the classical kernel from 60 nodes per axis on.

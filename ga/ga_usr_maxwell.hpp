@@ -114,8 +114,10 @@
 // E and B together per node) live in a maxwell_workspace the caller may keep between
 // steps. Measured against hand-written classical code of the same schemes
 // (ga_bench_maxwell_grid): the staggered step as fast as the GA loop of the classical
-// update, the collocated one within 1.0 - 1.4x of the classical order-4 kernel on grids
-// of 60 - 128 nodes per axis.
+// update, the collocated one within 1.0 - 1.55x of the classical order-4 kernel on grids
+// of 60 - 128 nodes per axis -- with clang on arm64, GCC and clang on x86-64 and MSVC
+// (whose code needs every loop over a value's components written as a fold, see
+// detail::add_sample).
 //
 // The energy is (1/(2 mu0)) times the integral of <f rev(f)>_0 = |E/c|^2 + |B|^2;
 // maxwell_energy returns it times mu0. The speed of light is an argument: the grid tier

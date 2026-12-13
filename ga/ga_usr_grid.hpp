@@ -137,56 +137,80 @@ template <typename T> struct grid_blades;
 
 template <typename T> struct grid_blades<Scalar2d<T>> {
     static constexpr std::array<unsigned, 1> axes{0u};
-    static constexpr T get(Scalar2d<T> const& v, std::size_t) { return T(v); }
-    static constexpr void set(Scalar2d<T>& v, std::size_t, T x) { v = Scalar2d<T>(x); }
+    HD_GA_GRID_FORCE_INLINE static constexpr T get(Scalar2d<T> const& v, std::size_t)
+    {
+        return T(v);
+    }
+    HD_GA_GRID_FORCE_INLINE static constexpr void set(Scalar2d<T>& v, std::size_t, T x)
+    {
+        v = Scalar2d<T>(x);
+    }
 };
 template <typename T> struct grid_blades<Vec2d<T>> {
     static constexpr std::array<unsigned, 2> axes{1u, 2u}; // e1, e2
-    static constexpr T get(Vec2d<T> const& v, std::size_t c)
+    HD_GA_GRID_FORCE_INLINE static constexpr T get(Vec2d<T> const& v, std::size_t c)
     {
         return (c == 0) ? v.x : v.y;
     }
-    static constexpr void set(Vec2d<T>& v, std::size_t c, T x)
+    HD_GA_GRID_FORCE_INLINE static constexpr void set(Vec2d<T>& v, std::size_t c, T x)
     {
         ((c == 0) ? v.x : v.y) = x;
     }
 };
 template <typename T> struct grid_blades<PScalar2d<T>> {
     static constexpr std::array<unsigned, 1> axes{3u}; // e12
-    static constexpr T get(PScalar2d<T> const& v, std::size_t) { return T(v); }
-    static constexpr void set(PScalar2d<T>& v, std::size_t, T x) { v = PScalar2d<T>(x); }
+    HD_GA_GRID_FORCE_INLINE static constexpr T get(PScalar2d<T> const& v, std::size_t)
+    {
+        return T(v);
+    }
+    HD_GA_GRID_FORCE_INLINE static constexpr void set(PScalar2d<T>& v, std::size_t, T x)
+    {
+        v = PScalar2d<T>(x);
+    }
 };
 template <typename T> struct grid_blades<Scalar3d<T>> {
     static constexpr std::array<unsigned, 1> axes{0u};
-    static constexpr T get(Scalar3d<T> const& v, std::size_t) { return T(v); }
-    static constexpr void set(Scalar3d<T>& v, std::size_t, T x) { v = Scalar3d<T>(x); }
+    HD_GA_GRID_FORCE_INLINE static constexpr T get(Scalar3d<T> const& v, std::size_t)
+    {
+        return T(v);
+    }
+    HD_GA_GRID_FORCE_INLINE static constexpr void set(Scalar3d<T>& v, std::size_t, T x)
+    {
+        v = Scalar3d<T>(x);
+    }
 };
 template <typename T> struct grid_blades<Vec3d<T>> {
     static constexpr std::array<unsigned, 3> axes{1u, 2u, 4u}; // e1, e2, e3
-    static constexpr T get(Vec3d<T> const& v, std::size_t c)
+    HD_GA_GRID_FORCE_INLINE static constexpr T get(Vec3d<T> const& v, std::size_t c)
     {
         return (c == 0) ? v.x : ((c == 1) ? v.y : v.z);
     }
-    static constexpr void set(Vec3d<T>& v, std::size_t c, T x)
+    HD_GA_GRID_FORCE_INLINE static constexpr void set(Vec3d<T>& v, std::size_t c, T x)
     {
         ((c == 0) ? v.x : ((c == 1) ? v.y : v.z)) = x;
     }
 };
 template <typename T> struct grid_blades<BiVec3d<T>> {
     static constexpr std::array<unsigned, 3> axes{6u, 5u, 3u}; // e23, e31, e12
-    static constexpr T get(BiVec3d<T> const& v, std::size_t c)
+    HD_GA_GRID_FORCE_INLINE static constexpr T get(BiVec3d<T> const& v, std::size_t c)
     {
         return (c == 0) ? v.x : ((c == 1) ? v.y : v.z);
     }
-    static constexpr void set(BiVec3d<T>& v, std::size_t c, T x)
+    HD_GA_GRID_FORCE_INLINE static constexpr void set(BiVec3d<T>& v, std::size_t c, T x)
     {
         ((c == 0) ? v.x : ((c == 1) ? v.y : v.z)) = x;
     }
 };
 template <typename T> struct grid_blades<PScalar3d<T>> {
     static constexpr std::array<unsigned, 1> axes{7u}; // e123
-    static constexpr T get(PScalar3d<T> const& v, std::size_t) { return T(v); }
-    static constexpr void set(PScalar3d<T>& v, std::size_t, T x) { v = PScalar3d<T>(x); }
+    HD_GA_GRID_FORCE_INLINE static constexpr T get(PScalar3d<T> const& v, std::size_t)
+    {
+        return T(v);
+    }
+    HD_GA_GRID_FORCE_INLINE static constexpr void set(PScalar3d<T>& v, std::size_t, T x)
+    {
+        v = PScalar3d<T>(x);
+    }
 };
 
 } // namespace detail
@@ -955,19 +979,34 @@ consteval auto basis_product_table()
     return m;
 }
 
-template <std::size_t A, typename Op, typename R, typename T>
-HD_GA_GRID_FORCE_INLINE void add_basis_product(R& acc, T const& d)
+template <typename R, typename T, std::size_t A, typename Op>
+inline constexpr auto basis_table_v = basis_product_table<R, T, A, Op>();
+
+template <std::size_t A, typename Op, std::size_t O, typename R, typename T,
+          std::size_t... I>
+HD_GA_GRID_FORCE_INLINE void add_basis_row(R& acc, T const& d, std::index_sequence<I...>)
 {
     using BT = grid_blades<T>;
     using BR = grid_blades<R>;
-    static constexpr auto m = basis_product_table<R, T, A, Op>();
-    // loops over the constant table: unrolled, every zero entry folds away
-    for (std::size_t o = 0; o < BR::axes.size(); ++o) {
-        for (std::size_t i = 0; i < BT::axes.size(); ++i) {
-            if (m[o][i] == 1) BR::set(acc, o, BR::get(acc, o) + BT::get(d, i));
-            if (m[o][i] == -1) BR::set(acc, o, BR::get(acc, o) - BT::get(d, i));
-        }
-    }
+    constexpr auto const& m = basis_table_v<R, T, A, Op>;
+    ((m[O][I] == 1    ? BR::set(acc, O, BR::get(acc, O) + BT::get(d, I))
+      : m[O][I] == -1 ? BR::set(acc, O, BR::get(acc, O) - BT::get(d, I))
+                      : void()),
+     ...);
+}
+template <std::size_t A, typename Op, typename R, typename T, std::size_t... O>
+HD_GA_GRID_FORCE_INLINE void add_basis_rows(R& acc, T const& d, std::index_sequence<O...>)
+{
+    (add_basis_row<A, Op, O>(acc, d,
+                             std::make_index_sequence<grid_blades<T>::axes.size()>{}),
+     ...);
+}
+template <std::size_t A, typename Op, typename R, typename T>
+HD_GA_GRID_FORCE_INLINE void add_basis_product(R& acc, T const& d)
+{
+    // the component indices are template constants: every zero entry folds away
+    add_basis_rows<A, Op>(acc, d,
+                          std::make_index_sequence<grid_blades<R>::axes.size()>{});
 }
 
 // Per sweep, the axes' common row forms: their length M if every axis has the same one
@@ -1010,14 +1049,18 @@ inline constexpr auto picked_components = [] {
 }();
 
 // one sample's contribution to the derivatives of the picked components
-template <typename T, std::size_t A, bool WithAxis, std::size_t NC>
-HD_GA_GRID_FORCE_INLINE void add_sample(std::array<double, NC>& s, T const& v, double wq)
+template <typename T, std::size_t A, bool WithAxis, std::size_t NC, std::size_t... C>
+HD_GA_GRID_FORCE_INLINE void add_sample_c(std::array<double, NC>& s, T const& v,
+                                          double wq, std::index_sequence<C...>)
 {
     using B = grid_blades<T>;
     constexpr auto picked = picked_components<T, A, WithAxis>;
-    for (std::size_t c = 0; c < NC; ++c) {
-        if (picked[c]) s[c] += wq * double(B::get(v, c));
-    }
+    ((picked[C] ? void(s[C] += wq * double(B::get(v, C))) : void()), ...);
+}
+template <typename T, std::size_t A, bool WithAxis, std::size_t NC>
+HD_GA_GRID_FORCE_INLINE void add_sample(std::array<double, NC>& s, T const& v, double wq)
+{
+    add_sample_c<T, A, WithAxis>(s, v, wq, std::make_index_sequence<NC>{});
 }
 
 // one axis's derivative of the picked components at the entry lin, by the row q = qs ..
@@ -1058,21 +1101,27 @@ row_sum(Src const& in, std::ptrdiff_t lin, std::size_t qs, std::size_t qe,
 // the picked components of a derivative as a value of T (a component off the grid of a
 // staggered field along another bounded or conducting axis -- a bit of at_last -- is
 // zero), its product with e_A added to acc
+template <std::size_t A, bool WithAxis, grid_placement P, typename T, std::size_t NC,
+          std::size_t... C>
+HD_GA_GRID_FORCE_INLINE void fill_axis_term(T& d, std::array<double, NC> const& s,
+                                            unsigned at_last, std::index_sequence<C...>)
+{
+    using B = grid_blades<T>;
+    constexpr auto picked = picked_components<T, A, WithAxis>;
+    // a component off the grid of a staggered field (see add_axis_term) stays zero
+    ((picked[C] && !(P == grid_placement::staggered &&
+                     (B::axes[C] & at_last & ~(1u << A)) != 0u)
+          ? B::set(d, C, value_t(s[C]))
+          : void()),
+     ...);
+}
 template <std::size_t A, bool WithAxis, grid_placement P, typename Op, typename T,
           typename R, std::size_t NC>
 HD_GA_GRID_FORCE_INLINE void add_axis_term(R& acc, std::array<double, NC> const& s,
                                            unsigned at_last)
 {
-    using B = grid_blades<T>;
-    constexpr auto picked = picked_components<T, A, WithAxis>;
     T d{};
-    for (std::size_t c = 0; c < NC; ++c) {
-        if (!picked[c]) continue;
-        if constexpr (P == grid_placement::staggered) {
-            if ((B::axes[c] & at_last & ~(1u << A)) != 0u) continue;
-        }
-        B::set(d, c, value_t(s[c]));
-    }
+    fill_axis_term<A, WithAxis, P>(d, s, at_last, std::make_index_sequence<NC>{});
     add_basis_product<A, Op>(acc, d);
 }
 
