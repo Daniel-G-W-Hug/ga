@@ -10,6 +10,7 @@
 #include <stdexcept>   // std::invalid_argument
 #include <string>      // std::to_string (the refusal messages)
 #include <type_traits> // std::conditional_t, std::remove_cvref_t
+#include <utility>     // std::index_sequence (the components of a staggered field)
 #include <vector>      // std::vector
 
 #include "ga_usr_fd.hpp"    // central_scheme, scheme_at (grid_derivative)
@@ -420,20 +421,40 @@ inline grid_field<T, D> grid_derivative(grid_field<T, D> const& g, std::size_t a
     }
     grid_field<T, D> out = grid_like<T>(g);
     double const h = g.spacing(axis);
+    // along lines of the axis, entry (.., i, ..) = base + i stride (see stagger_axis);
+    // the sums are the same, term for term, as an entry-by-entry one
+    std::size_t stride = 1;
+    for (std::size_t a = 0; a < axis; ++a)
+        stride *= g.extent(a);
+    std::size_t const lines = g.size() / n;
+    auto const& in = g.values();
+    auto& res = out.values();
+    auto base_of = [stride, n](std::size_t line) {
+        return (line / stride) * stride * n + line % stride;
+    };
 
     if (g.boundary(axis) == grid_boundary::periodic) {
         fd_scheme const sc = central_scheme(deriv, order);
         double const scale = (deriv == 1) ? 1.0 / h : 1.0 / (h * h);
-        for (std::size_t lin = 0; lin < g.size(); ++lin) {
-            auto idx = g.index_of(lin);
-            std::ptrdiff_t const i = idx[axis];
-            T acc{};
+        // the neighbours of node i across the period, wrapped once
+        std::ptrdiff_t const nn = std::ptrdiff_t(n);
+        std::vector<std::vector<std::size_t>> src(n);
+        for (std::size_t i = 0; i < n; ++i) {
             for (std::size_t k = 0; k < sc.nodes.size(); ++k) {
-                if (sc.weights[k] == 0.0) continue;
-                idx[axis] = i + std::ptrdiff_t(sc.nodes[k]); // integer offsets
-                acc = acc + (scale * sc.weights[k]) * g(idx);
+                std::ptrdiff_t const j = std::ptrdiff_t(i) + std::ptrdiff_t(sc.nodes[k]);
+                src[i].push_back(std::size_t(((j % nn) + nn) % nn));
             }
-            out.values()[lin] = acc;
+        }
+        for (std::size_t line = 0; line < lines; ++line) {
+            std::size_t const base = base_of(line);
+            for (std::size_t i = 0; i < n; ++i) {
+                T acc{};
+                for (std::size_t k = 0; k < sc.nodes.size(); ++k) {
+                    if (sc.weights[k] == 0.0) continue;
+                    acc = acc + (scale * sc.weights[k]) * in[base + src[i][k] * stride];
+                }
+                res[base + i * stride] = acc;
+            }
         }
         return out;
     }
@@ -446,16 +467,17 @@ inline grid_field<T, D> grid_derivative(grid_field<T, D> const& g, std::size_t a
     per_node.reserve(n);
     for (std::size_t i = 0; i < n; ++i)
         per_node.push_back(scheme_at(x, i, deriv, fd_kind::explicit_fd, order));
-    for (std::size_t lin = 0; lin < g.size(); ++lin) {
-        auto idx = g.index_of(lin);
-        fd_scheme const& sc = per_node[std::size_t(idx[axis])];
-        T acc{};
-        for (std::size_t k = 0; k < sc.nodes.size(); ++k) {
-            if (sc.weights[k] == 0.0) continue;
-            idx[axis] = std::ptrdiff_t(sc.node0 + k);
-            acc = acc + sc.weights[k] * g(idx);
+    for (std::size_t line = 0; line < lines; ++line) {
+        std::size_t const base = base_of(line);
+        for (std::size_t i = 0; i < n; ++i) {
+            fd_scheme const& sc = per_node[i];
+            T acc{};
+            for (std::size_t k = 0; k < sc.nodes.size(); ++k) {
+                if (sc.weights[k] == 0.0) continue;
+                acc = acc + sc.weights[k] * in[base + (sc.node0 + k) * stride];
+            }
+            res[base + i * stride] = acc;
         }
-        out.values()[lin] = acc;
     }
     return out;
 }
@@ -560,29 +582,151 @@ inline grid_field<T, D, Q> stagger_axis(grid_field<T, D, P> const& f, std::size_
         stagger_rows(f.extent(axis), f.boundary(axis), true, deriv, order,
                      f.spacing(axis))};
     unsigned const bit = 1u << axis;
+    std::size_t const n = f.extent(axis);
+    std::ptrdiff_t const nn = std::ptrdiff_t(n);
+    bool const periodic = (f.boundary(axis) == grid_boundary::periodic);
+
+    // The work runs along lines of the axis: entry (.., i, ..) of a line is base + i
+    // stride. The rows' source indices are wrapped once here (they leave 0 .. n - 1 only
+    // across a periodic axis), and whether a result lies on the grid along the OTHER
+    // axes is a property of the line; along the axis an empty row marks a result past
+    // a bounded end. The sum is the same, term for term, as an entry-by-entry one.
+    std::array<std::vector<std::vector<std::size_t>>, 2> src;
+    for (std::size_t hh = 0; hh < 2; ++hh) {
+        src[hh].resize(n);
+        for (std::size_t t = 0; t < n; ++t) {
+            for (std::size_t k = 0; k < rows[hh][t].w.size(); ++k) {
+                std::ptrdiff_t j = rows[hh][t].first + std::ptrdiff_t(k);
+                if (periodic) j = ((j % nn) + nn) % nn;
+                src[hh][t].push_back(std::size_t(j));
+            }
+        }
+    }
+    std::size_t stride = 1;
+    for (std::size_t a = 0; a < axis; ++a)
+        stride *= f.extent(a);
+    std::size_t const outer = f.size() / (stride * n);
 
     grid_field<T, D, Q> out = grid_like_as<T, Q>(f);
-    for (std::size_t lin = 0; lin < f.size(); ++lin) {
-        auto idx = f.index_of(lin);
-        std::ptrdiff_t const i = idx[axis];
-        T r{};
-        for (std::size_t c = 0; c < B::axes.size(); ++c) {
-            unsigned const at = where(B::axes[c]);
-            if (!pick(B::axes[c])) {
-                if (keep) B::set(r, c, B::get(f.values()[lin], c));
-                continue;
+    auto const& in = f.values();
+    auto& res = out.values();
+    auto component = [&](auto cc) {
+        constexpr std::size_t c = decltype(cc)::value;
+        unsigned const at = where(B::axes[c]);
+        if (!pick(B::axes[c])) {
+            if (keep) {
+                for (std::size_t lin = 0; lin < res.size(); ++lin)
+                    B::set(res[lin], c, B::get(in[lin], c));
             }
-            if (!f.holds(idx, at ^ bit)) continue; // the result lies off the grid
-            stagger_row const& row = rows[(at & bit) ? 1 : 0][std::size_t(i)];
-            double acc = 0.0;
-            for (std::size_t k = 0; k < row.w.size(); ++k) {
-                idx[axis] = row.first + std::ptrdiff_t(k);
-                acc += row.w[k] * double(B::get(f(idx), c));
-            }
-            idx[axis] = i;
-            B::set(r, c, value_t(acc));
+            return;
         }
-        out.values()[lin] = r;
+        unsigned const others = (at ^ bit) & ~bit; // the result's half axes but this one
+        std::size_t const hh = (at & bit) ? 1 : 0;
+        for (std::size_t o = 0; o < outer; ++o) {
+            for (std::size_t i0 = 0; i0 < stride; ++i0) {
+                std::size_t const base = o * stride * n + i0;
+                if (!f.holds(f.index_of(base), others)) continue; // off the grid
+                for (std::size_t t = 0; t < n; ++t) {
+                    std::vector<double> const& w = rows[hh][t].w;
+                    std::vector<std::size_t> const& sj = src[hh][t];
+                    if (w.empty()) continue; // past a bounded end
+                    double acc = 0.0;
+                    for (std::size_t k = 0; k < w.size(); ++k)
+                        acc += w[k] * double(B::get(in[base + sj[k] * stride], c));
+                    B::set(res[base + t * stride], c, value_t(acc));
+                }
+            }
+        }
+    };
+    [&]<std::size_t... C>(std::index_sequence<C...>) {
+        (component(std::integral_constant<std::size_t, C>{}), ...);
+    }(std::make_index_sequence<B::axes.size()>{});
+    return out;
+}
+
+// The sum over the axes of op(i, D_i f), node by node in one pass: D_i f holds, for the
+// components whose blade spans the axis i (with_axis) or does not (otherwise), the
+// derivative along i at the place its result sits, and zero in the other components --
+// the per-axis result of stagger_axis -- and the sum runs in the axis order. A result off
+// the grid along another bounded axis is zero, as is one past a bounded end of the axis
+// itself (an empty row). nabla_wdg and nabla_dot on a staggered field are this sum; the
+// source of each sample is an index difference, wrapped once per axis.
+template <typename R, typename T, std::size_t D, typename Op>
+inline staggered_field<R, D> stagger_sum(staggered_field<T, D> const& f, int order,
+                                         bool with_axis, Op&& op)
+{
+    using B = grid_blades<T>;
+    if (order < 2 || order % 2 != 0) {
+        throw std::invalid_argument("staggered grid: the order must be even and >= 2");
+    }
+    std::array<std::size_t, D> n{}, stride{};
+    std::array<bool, D> bounded{};
+    std::size_t st = 1;
+    for (std::size_t a = 0; a < D; ++a) {
+        n[a] = f.extent(a);
+        stride[a] = st;
+        st *= n[a];
+        bounded[a] = (f.boundary(a) == grid_boundary::bounded);
+    }
+    // per axis and target: the weights, and the offsets of the samples from the target
+    std::array<std::vector<std::vector<double>>, D> w;
+    std::array<std::vector<std::vector<std::ptrdiff_t>>, D> dl;
+    for (std::size_t a = 0; a < D; ++a) {
+        auto const rows =
+            stagger_rows(n[a], f.boundary(a), with_axis, 1, order, f.spacing(a));
+        std::ptrdiff_t const nn = std::ptrdiff_t(n[a]);
+        w[a].resize(n[a]);
+        dl[a].resize(n[a]);
+        for (std::size_t t = 0; t < n[a]; ++t) {
+            w[a][t] = rows[t].w;
+            for (std::size_t k = 0; k < rows[t].w.size(); ++k) {
+                std::ptrdiff_t j = rows[t].first + std::ptrdiff_t(k);
+                if (!bounded[a]) j = ((j % nn) + nn) % nn;
+                dl[a][t].push_back((j - std::ptrdiff_t(t)) * std::ptrdiff_t(stride[a]));
+            }
+        }
+    }
+
+    staggered_field<R, D> out = grid_like<R>(f);
+    auto const& in = f.values();
+    auto& res = out.values();
+    std::array<std::size_t, D> k{};
+    for (std::size_t lin = 0; lin < in.size(); ++lin) {
+        R acc{};
+        for (std::size_t a = 0; a < D; ++a) {
+            T d{};
+            std::vector<double> const& wt = w[a][k[a]];
+            std::vector<std::ptrdiff_t> const& dt = dl[a][k[a]];
+            if (!wt.empty()) {
+                [&]<std::size_t... C>(std::index_sequence<C...>) {
+                    auto one = [&](auto cc) {
+                        constexpr std::size_t c = decltype(cc)::value;
+                        unsigned const mask = B::axes[c];
+                        if ((((mask >> a) & 1u) != 0u) != with_axis) return;
+                        for (std::size_t b = 0; b < D; ++b) { // off the grid elsewhere
+                            if (b != a && ((mask >> b) & 1u) && bounded[b] &&
+                                k[b] + 1 >= n[b]) {
+                                return;
+                            }
+                        }
+                        double s = 0.0;
+                        for (std::size_t q = 0; q < wt.size(); ++q) {
+                            s += wt[q] *
+                                 double(B::get(
+                                     in[std::size_t(std::ptrdiff_t(lin) + dt[q])], c));
+                        }
+                        B::set(d, c, value_t(s));
+                    };
+                    (one(std::integral_constant<std::size_t, C>{}), ...);
+                }(std::make_index_sequence<B::axes.size()>{});
+            }
+            acc = acc + op(a, d);
+        }
+        res[lin] = acc;
+        for (std::size_t a = 0; a < D; ++a) { // the next node, axis 0 fastest
+            if (++k[a] < n[a]) break;
+            k[a] = 0;
+        }
     }
     return out;
 }

@@ -845,3 +845,20 @@
            accuracy from the dispersion relations: for a phase error of 1e-3 per period
            classical Yee needs 88 points per wavelength, the collocated order 4 with RK4
            24, the staggered order 4 with Yoshida 17.
+- 2026/12: the grid operators made fast, measured against the tag sta-grid-cost-baseline
+           (ga_bench_maxwell_grid, 64^3, ns per node and step): the staggered maxwell_step
+           165 -> 25.5, the collocated one 326 -> about 200 (classical Yee 3.5, the GA
+           loop 5.6). The profile put 55 % of the staggered step in the index wrap of
+           every sample read. grid_derivative and the staggered transfers (to_nodes,
+           to_staggered) now run along lines of the axis, their stencil indices wrapped
+           once; nabla_wdg and nabla_dot on a staggered field run in one pass over the
+           nodes (detail::stagger_sum), one result grid instead of one per axis. The
+           arithmetic is the same sequence: compiled without FMA contraction every
+           operator's output is bit-identical to the tag's (a hash over all of them, every
+           order and boundary kind); with contraction the compiler fuses differently in
+           the new loop shape, a few ulps (7e-15 on values of 20) in the order-4 and
+           order-6 bivector operators, and the order-2 results the bench compares with the
+           classical update stay bit-identical. The collocated right-hand side differentiates
+           only the grades it needs, the vector and the bivector part of f (about 200 ->
+           119); the bench adds two classical collocated references with the same weights
+           (six arrays 215, six doubles per node with only the 12 derivatives taken 27.8).

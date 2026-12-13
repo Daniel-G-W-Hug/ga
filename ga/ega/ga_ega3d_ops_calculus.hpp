@@ -404,17 +404,9 @@ template <typename T> inline auto nabla_wdg(staggered_field<T, 3> const& f, int 
     }
     else {
         using R = decltype(wdg(Vec3d<value_t>{}, T{}));
-        staggered_field<R, 3> out = grid_like<R>(f);
-        for (std::size_t i = 0; i < 3; ++i) {
-            unsigned const bit = 1u << i;
-            auto const d = detail::stagger_axis<grid_placement::staggered>(
-                f, i, 1, order, [bit](unsigned ax) { return (ax & bit) == 0u; },
-                [](unsigned ax) { return ax; }, false);
-            Vec3d<value_t> const e = detail::ega3d_basis<value_t>(int(i));
-            for (std::size_t lin = 0; lin < f.size(); ++lin)
-                out.values()[lin] = out.values()[lin] + wdg(e, d.values()[lin]);
-        }
-        return out;
+        return detail::stagger_sum<R>(f, order, false, [](std::size_t i, T const& d) {
+            return wdg(detail::ega3d_basis<value_t>(int(i)), d);
+        });
     }
 }
 
@@ -440,17 +432,10 @@ template <typename T> inline auto nabla_dot(staggered_field<T, 3> const& f, int 
             }
         };
         using R = decltype(lower(Vec3d<value_t>{}, T{}));
-        staggered_field<R, 3> out = grid_like<R>(f);
-        for (std::size_t i = 0; i < 3; ++i) {
-            unsigned const bit = 1u << i;
-            auto const d = detail::stagger_axis<grid_placement::staggered>(
-                f, i, 1, order, [bit](unsigned ax) { return (ax & bit) != 0u; },
-                [](unsigned ax) { return ax; }, false);
-            Vec3d<value_t> const e = detail::ega3d_basis<value_t>(int(i));
-            for (std::size_t lin = 0; lin < f.size(); ++lin)
-                out.values()[lin] = out.values()[lin] + lower(e, d.values()[lin]);
-        }
-        return out;
+        return detail::stagger_sum<R>(
+            f, order, true, [&lower](std::size_t i, T const& d) {
+                return lower(detail::ega3d_basis<value_t>(int(i)), d);
+            });
     }
 }
 

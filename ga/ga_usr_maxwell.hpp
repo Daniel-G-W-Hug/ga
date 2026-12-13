@@ -3,11 +3,14 @@
 // Copyright 2024-2026, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include <array>     // std::array (whole_grid)
-#include <cmath>     // std::cbrt, std::isfinite
-#include <cstddef>   // std::size_t
-#include <stdexcept> // std::invalid_argument
-#include <string>    // std::to_string (the refusal messages)
+#include <array>       // std::array (whole_grid)
+#include <cmath>       // std::cbrt, std::isfinite
+#include <cstddef>     // std::size_t
+#include <stdexcept>   // std::invalid_argument
+#include <string>      // std::to_string (the refusal messages)
+#include <type_traits> // std::is_same_v, std::remove_cvref_t
+#include <utility>     // std::index_sequence
+#include <vector>      // std::vector
 
 #include "ega/ga_ega2d_ops_calculus.hpp" // nabla, nabla_wdg, nabla_dot (EGA2D grid fields)
 #include "ega/ga_ega3d_ops_calculus.hpp" // the same in EGA3D
@@ -152,6 +155,139 @@ whole_grid(grid_field<T, D, P> const& g)
     return {lo, hi};
 }
 
+// The first derivative along each axis of a collocated grid, as grid_derivative takes it:
+// per axis and node the nonzero weights (1/h included) and the offsets of their samples,
+// wrapped once across a periodic axis -- the central scheme inside and across a period,
+// scheme_at's one-sided closures at a bounded end.
+template <typename T, std::size_t D>
+inline void collocated_rows(grid_field<T, D> const& g, int order,
+                            std::array<std::vector<std::vector<double>>, D>& w,
+                            std::array<std::vector<std::vector<std::ptrdiff_t>>, D>& off)
+{
+    std::size_t stride = 1;
+    for (std::size_t a = 0; a < D; ++a) {
+        std::size_t const n = g.extent(a);
+        double const h = g.spacing(a);
+        // a first derivative: order + 1 nodes, centered across a period or one-sided
+        std::size_t const needed = std::size_t(order) + 1;
+        if (order < 2 || order % 2 != 0 || n < needed) {
+            throw std::invalid_argument("maxwell_step: axis " + std::to_string(a) +
+                                        " has " + std::to_string(n) + " nodes, order " +
+                                        std::to_string(order) + " needs " +
+                                        std::to_string(needed));
+        }
+        w[a].assign(n, {});
+        off[a].assign(n, {});
+        if (g.boundary(a) == grid_boundary::periodic) {
+            fd_scheme const sc = central_scheme(1, order);
+            double const scale = 1.0 / h;
+            std::ptrdiff_t const nn = std::ptrdiff_t(n);
+            for (std::size_t i = 0; i < n; ++i) {
+                for (std::size_t k = 0; k < sc.nodes.size(); ++k) {
+                    if (sc.weights[k] == 0.0) continue;
+                    std::ptrdiff_t const j0 =
+                        std::ptrdiff_t(i) + std::ptrdiff_t(sc.nodes[k]);
+                    std::ptrdiff_t const j = ((j0 % nn) + nn) % nn;
+                    w[a][i].push_back(scale * sc.weights[k]);
+                    off[a][i].push_back((j - std::ptrdiff_t(i)) * std::ptrdiff_t(stride));
+                }
+            }
+        }
+        else {
+            std::vector<double> x(n);
+            for (std::size_t i = 0; i < n; ++i)
+                x[i] = double(i) * h;
+            for (std::size_t i = 0; i < n; ++i) {
+                fd_scheme const sc = scheme_at(x, i, 1, fd_kind::explicit_fd, order);
+                for (std::size_t k = 0; k < sc.nodes.size(); ++k) {
+                    if (sc.weights[k] == 0.0) continue;
+                    std::ptrdiff_t const j = std::ptrdiff_t(sc.node0 + k);
+                    w[a][i].push_back(sc.weights[k]);
+                    off[a][i].push_back((j - std::ptrdiff_t(i)) * std::ptrdiff_t(stride));
+                }
+            }
+        }
+        stride *= n;
+    }
+}
+
+// The right-hand side -c <nabla f>_{1,2} of a collocated field, from the grades it needs:
+// grade 1 is the lower part of e_i * d_i B (Ampere), grade 2 is e_i ^ d_i (E/c)
+// (Faraday), so only the vector and the bivector part are differentiated and only those
+// two products formed -- where the full product of nabla with f would also carry the
+// constraint grades the step discards. Vec is the vector type, Biv the bivector part
+// (the pseudoscalar e12 in 2D), get_v / get_b read them from a multivector.
+template <typename M, std::size_t D, typename Vec, typename Biv, typename Basis>
+inline grid_field<M, D> graded_maxwell_rhs(grid_field<M, D> const& g, value_t c,
+                                           int order, Basis&& basis)
+{
+    using namespace hd::ga::ega; // the products: the types live in hd::ga, not in ega
+    std::array<std::vector<std::vector<double>>, D> w;
+    std::array<std::vector<std::vector<std::ptrdiff_t>>, D> off;
+    collocated_rows(g, order, w, off);
+    using BV = grid_blades<Vec>;
+    using BB = grid_blades<Biv>;
+    grid_field<M, D> out = grid_like<M>(g);
+    auto const& in = g.values();
+    auto& res = out.values();
+    std::array<std::size_t, D> k{};
+    for (std::size_t lin = 0; lin < in.size(); ++lin) {
+        Vec gv{};
+        Biv gb{};
+        for (std::size_t a = 0; a < D; ++a) {
+            std::vector<double> const& wt = w[a][k[a]];
+            std::vector<std::ptrdiff_t> const& ot = off[a][k[a]];
+            Vec dv{};
+            Biv db{};
+            [&]<std::size_t... C>(std::index_sequence<C...>) {
+                auto one_v = [&](auto cc) {
+                    constexpr std::size_t comp = decltype(cc)::value;
+                    double acc = 0.0;
+                    for (std::size_t q = 0; q < wt.size(); ++q) {
+                        acc =
+                            acc +
+                            wt[q] * double(BV::get(
+                                        gr1(in[std::size_t(std::ptrdiff_t(lin) + ot[q])]),
+                                        comp));
+                    }
+                    BV::set(dv, comp, value_t(acc));
+                };
+                (one_v(std::integral_constant<std::size_t, C>{}), ...);
+            }(std::make_index_sequence<BV::axes.size()>{});
+            [&]<std::size_t... C>(std::index_sequence<C...>) {
+                auto one_b = [&](auto cc) {
+                    constexpr std::size_t comp = decltype(cc)::value;
+                    double acc = 0.0;
+                    for (std::size_t q = 0; q < wt.size(); ++q) {
+                        acc =
+                            acc +
+                            wt[q] * double(BB::get(
+                                        gr2(in[std::size_t(std::ptrdiff_t(lin) + ot[q])]),
+                                        comp));
+                    }
+                    BB::set(db, comp, value_t(acc));
+                };
+                (one_b(std::integral_constant<std::size_t, C>{}), ...);
+            }(std::make_index_sequence<BB::axes.size()>{});
+            Vec const e = basis(int(a));
+            auto const lower = e * db; // grade 1 and 3 in 3D, a vector in 2D
+            if constexpr (std::is_same_v<std::remove_cvref_t<decltype(lower)>, Vec>) {
+                gv = gv + lower;
+            }
+            else {
+                gv = gv + gr1(lower);
+            }
+            gb = gb + wdg(e, dv);
+        }
+        res[lin] = -c * (M(gv) + M(gb));
+        for (std::size_t a = 0; a < D; ++a) { // the next node, axis 0 fastest
+            if (++k[a] < g.extent(a)) break;
+            k[a] = 0;
+        }
+    }
+    return out;
+}
+
 } // namespace hd::ga::detail
 
 namespace hd::ga::ega {
@@ -165,10 +301,9 @@ inline void maxwell_step(grid_field<MVec3d<value_t>, 3>& f, value_t dt, value_t 
 {
     detail::maxwell_check(dt, c, "maxwell_step");
     detail::grid_rk4(f, dt, [c, order](grid_field<MVec3d<value_t>, 3> const& g) {
-        auto N = nabla(g, order);
-        for (auto& m : N.values())
-            m = -c * (MVec3d<value_t>(gr1(m)) + MVec3d<value_t>(gr2(m)));
-        return N;
+        return detail::graded_maxwell_rhs<MVec3d<value_t>, 3, Vec3d<value_t>,
+                                          BiVec3d<value_t>>(
+            g, c, order, [](int i) { return detail::ega3d_basis<value_t>(i); });
     });
 }
 
@@ -177,10 +312,9 @@ inline void maxwell_step(grid_field<MVec2d<value_t>, 2>& f, value_t dt, value_t 
 {
     detail::maxwell_check(dt, c, "maxwell_step");
     detail::grid_rk4(f, dt, [c, order](grid_field<MVec2d<value_t>, 2> const& g) {
-        auto N = nabla(g, order);
-        for (auto& m : N.values())
-            m = -c * (MVec2d<value_t>(gr1(m)) + MVec2d<value_t>(gr2(m)));
-        return N;
+        return detail::graded_maxwell_rhs<MVec2d<value_t>, 2, Vec2d<value_t>,
+                                          PScalar2d<value_t>>(
+            g, c, order, [](int i) { return detail::ega2d_basis<value_t>(i); });
     });
 }
 
