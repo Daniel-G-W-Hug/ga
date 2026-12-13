@@ -25,10 +25,17 @@ class grid_boundary(enum.Enum):
 
     bounded = 1
 
-class stencil_lhs(enum.Enum):
-    f1 = 0
+class grid_placement(enum.Enum):
+    nodes = 0
 
-    f2 = 1
+    staggered = 1
+
+class stencil_lhs(enum.Enum):
+    f0 = 0
+
+    f1 = 1
+
+    f2 = 2
 
 def A_line_current(arg0: ega.vec2d, arg1: ega.line_current, /) -> ega.pscalar2d: ...
 

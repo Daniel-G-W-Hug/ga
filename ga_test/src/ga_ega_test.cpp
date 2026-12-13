@@ -12,6 +12,7 @@
 #include "doctest/doctest.h"
 
 #include <chrono>
+#include <cstdint> // std::uint64_t (the staggered gates' portable generator)
 #include <iostream>
 #include <tuple>
 #include <variant>

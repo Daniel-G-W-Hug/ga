@@ -3,6 +3,7 @@
 // Copyright 2024-2026, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
+#include <algorithm>   // std::clamp
 #include <array>       // std::array
 #include <cmath>       // std::isfinite
 #include <cstddef>     // std::size_t, std::ptrdiff_t
@@ -38,31 +39,114 @@
 // index -1 is the node n[a] - 1 and its value, but its position lies one spacing before
 // the origin, where a stencil centered on node 0 needs it.
 //
+// THE PLACEMENT. A grid_field<T, D> holds every value AT its node. A staggered field,
+// grid_field<T, D, grid_placement::staggered> = staggered_field<T, D> (D = 2, 3, T a
+// graded EGA2D / EGA3D type), stores one value per node too, but places each of its
+// components at the CENTER OF THE CELL ITS BLADE SPANS, half a spacing past the node
+// along every axis of the blade:
+//
+//     scalar   at the node              e_i      on the edge along axis i
+//     e_ij     on the face of i and j   e123     in the cell
+//
+// That is Yee's lattice: an electric field E on the edges, the magnetic bivector
+// B = dual(b) on the faces. On a bounded axis the half position past the last node lies
+// outside the grid, so a component staggered along that axis has n[a] - 1 values: its
+// last entry is not part of the field, never read, and written as zero.
+//
 // provides:
 //
 // - grid_boundary                   : periodic or bounded, per axis
-// - grid_field<T, D>                : the grid of values of type T, D = 1, 2, 3
+// - grid_placement                  : nodes, or staggered (each blade at its cell)
+// - grid_field<T, D[, P]>           : the grid of values of type T, D = 1, 2, 3
+// - staggered_field<T, D>           : grid_field<T, D, grid_placement::staggered>
 // - grid_field::operator()(i, ...)  : the value at a node (wrapped / checked)
 // - grid_field::point(index)        : its position, value_t / vec2d / vec3d
+// - grid_field::point(index, half)  : the position half a spacing on along `half`'s axes
+// - grid_field::holds(index, half)  : whether that position lies on the grid
 // - grid_field::linear(index)       : the storage entry of a node
 // - grid_field::index_of(entry)     : the node of a storage entry
-// - grid_field::sample(f)           : every node set to f(point(node))
+// - grid_field::sample(f)           : every value set from f at its own position
 // - grid_like<U>(g)                 : a grid of U values with g's geometry, all zero
 // - grid_map(g, fn)                 : the grid of fn(value), node by node
 // - grid_derivative(g, axis, d, p)  : the d-th derivative along an axis, order p
+// - to_nodes(s, p)                  : a staggered field interpolated to the nodes
+// - to_staggered(g, p)              : a field at the nodes interpolated to its cells
 /////////////////////////////////////////////////////////////////////////////////////////
 
 namespace hd::ga {
 
 enum class grid_boundary { periodic, bounded };
 
-template <typename T, std::size_t D>
-    requires(D >= 1 && D <= 3)
+enum class grid_placement {
+    nodes,    // every value at its node
+    staggered // each component at the center of the cell its blade spans
+};
+
+namespace detail {
+
+// The components of the types a STAGGERED field holds, each with the axes its blade
+// spans (bit a = axis a), which fix where the component sits. A type without an entry
+// here cannot be staggered: the graded EGA2D and EGA3D types only.
+template <typename T> struct grid_blades;
+
+template <typename T> struct grid_blades<Scalar2d<T>> {
+    static constexpr std::array<unsigned, 1> axes{0u};
+    static T get(Scalar2d<T> const& v, std::size_t) { return T(v); }
+    static void set(Scalar2d<T>& v, std::size_t, T x) { v = Scalar2d<T>(x); }
+};
+template <typename T> struct grid_blades<Vec2d<T>> {
+    static constexpr std::array<unsigned, 2> axes{1u, 2u}; // e1, e2
+    static T get(Vec2d<T> const& v, std::size_t c) { return (c == 0) ? v.x : v.y; }
+    static void set(Vec2d<T>& v, std::size_t c, T x) { ((c == 0) ? v.x : v.y) = x; }
+};
+template <typename T> struct grid_blades<PScalar2d<T>> {
+    static constexpr std::array<unsigned, 1> axes{3u}; // e12
+    static T get(PScalar2d<T> const& v, std::size_t) { return T(v); }
+    static void set(PScalar2d<T>& v, std::size_t, T x) { v = PScalar2d<T>(x); }
+};
+template <typename T> struct grid_blades<Scalar3d<T>> {
+    static constexpr std::array<unsigned, 1> axes{0u};
+    static T get(Scalar3d<T> const& v, std::size_t) { return T(v); }
+    static void set(Scalar3d<T>& v, std::size_t, T x) { v = Scalar3d<T>(x); }
+};
+template <typename T> struct grid_blades<Vec3d<T>> {
+    static constexpr std::array<unsigned, 3> axes{1u, 2u, 4u}; // e1, e2, e3
+    static T get(Vec3d<T> const& v, std::size_t c)
+    {
+        return (c == 0) ? v.x : ((c == 1) ? v.y : v.z);
+    }
+    static void set(Vec3d<T>& v, std::size_t c, T x)
+    {
+        ((c == 0) ? v.x : ((c == 1) ? v.y : v.z)) = x;
+    }
+};
+template <typename T> struct grid_blades<BiVec3d<T>> {
+    static constexpr std::array<unsigned, 3> axes{6u, 5u, 3u}; // e23, e31, e12
+    static T get(BiVec3d<T> const& v, std::size_t c)
+    {
+        return (c == 0) ? v.x : ((c == 1) ? v.y : v.z);
+    }
+    static void set(BiVec3d<T>& v, std::size_t c, T x)
+    {
+        ((c == 0) ? v.x : ((c == 1) ? v.y : v.z)) = x;
+    }
+};
+template <typename T> struct grid_blades<PScalar3d<T>> {
+    static constexpr std::array<unsigned, 1> axes{7u}; // e123
+    static T get(PScalar3d<T> const& v, std::size_t) { return T(v); }
+    static void set(PScalar3d<T>& v, std::size_t, T x) { v = PScalar3d<T>(x); }
+};
+
+} // namespace detail
+
+template <typename T, std::size_t D, grid_placement P = grid_placement::nodes>
+    requires(D >= 1 && D <= 3 && (P == grid_placement::nodes || D >= 2))
 class grid_field {
 
   public:
 
     using value_type = T;
+    static constexpr grid_placement placement = P;
     using index = std::array<std::ptrdiff_t, D>;
     // the position of a node: value_t on a line, an ega vector in the plane and in space
     using point_type =
@@ -165,11 +249,58 @@ class grid_field {
         }
     }
 
-    // every node set to f(point(node))
+    // the position half a spacing past the node idx along the axes in `half` (bit a =
+    // axis a): where a staggered component of a blade spanning those axes sits
+    point_type point(index const& idx, unsigned half) const
+    {
+        auto x = [&](std::size_t a) {
+            value_t const shift = ((half >> a) & 1u) ? value_t(0.5) : value_t(0.0);
+            return origin_[a] + (value_t(idx[a]) + shift) * h_[a];
+        };
+        if constexpr (D == 1) {
+            return x(0);
+        }
+        else if constexpr (D == 2) {
+            return vec2d{x(0), x(1)};
+        }
+        else {
+            return vec3d{x(0), x(1), x(2)};
+        }
+    }
+
+    // whether point(idx, half) lies on the grid: past the last node of a bounded axis
+    // it does not (a periodic axis wraps, so there it always does)
+    bool holds(index const& idx, unsigned half) const
+    {
+        for (std::size_t a = 0; a < D; ++a) {
+            if (((half >> a) & 1u) && boundary_[a] == grid_boundary::bounded &&
+                wrap(a, idx[a]) + 1 >= n_[a]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // every value set from f at its own position: at the node, or for a staggered field
+    // each component from f at its blade's cell (zero where that lies off the grid)
     template <typename F> void sample(F&& f)
     {
-        for (std::size_t lin = 0; lin < values_.size(); ++lin)
-            values_[lin] = f(point(index_of(lin)));
+        if constexpr (P == grid_placement::nodes) {
+            for (std::size_t lin = 0; lin < values_.size(); ++lin)
+                values_[lin] = f(point(index_of(lin)));
+        }
+        else {
+            using B = detail::grid_blades<T>;
+            for (std::size_t lin = 0; lin < values_.size(); ++lin) {
+                index const idx = index_of(lin);
+                T v{};
+                for (std::size_t c = 0; c < B::axes.size(); ++c) {
+                    if (holds(idx, B::axes[c]))
+                        B::set(v, c, B::get(T(f(point(idx, B::axes[c]))), c));
+                }
+                values_[lin] = v;
+            }
+        }
     }
 
   private:
@@ -202,10 +333,14 @@ class grid_field {
     std::vector<T> values_;
 };
 
-// a grid of U values with the geometry of g (extents, spacings, origin, boundary
-// kinds), every value U{}
-template <typename U, typename T, std::size_t D>
-inline grid_field<U, D> grid_like(grid_field<T, D> const& g)
+template <typename T, std::size_t D>
+using staggered_field = grid_field<T, D, grid_placement::staggered>;
+
+namespace detail {
+
+// a grid of U values with the geometry of g and the placement Q, every value U{}
+template <typename U, grid_placement Q, typename T, std::size_t D, grid_placement P>
+inline grid_field<U, D, Q> grid_like_as(grid_field<T, D, P> const& g)
 {
     std::array<std::size_t, D> n{};
     std::array<value_t, D> h{}, origin{};
@@ -216,15 +351,29 @@ inline grid_field<U, D> grid_like(grid_field<T, D> const& g)
         origin[a] = g.origin(a);
         boundary[a] = g.boundary(a);
     }
-    return grid_field<U, D>(n, h, origin, boundary);
+    return grid_field<U, D, Q>(n, h, origin, boundary);
 }
 
-// the grid of fn(value) at every node, with the geometry of g
-template <typename T, std::size_t D, typename F>
-inline auto grid_map(grid_field<T, D> const& g, F&& fn)
+} // namespace detail
+
+// a grid of U values with the geometry of g (extents, spacings, origin, boundary
+// kinds) and its placement, every value U{}
+template <typename U, typename T, std::size_t D, grid_placement P>
+inline grid_field<U, D, P> grid_like(grid_field<T, D, P> const& g)
+{
+    return detail::grid_like_as<U, P>(g);
+}
+
+// the grid of fn(value) at every node, with the geometry of g. On a staggered field fn
+// must keep the type: a component's position is its blade's, so a map that changed the
+// grade would leave every component at a position that is not its own.
+template <typename T, std::size_t D, grid_placement P, typename F>
+inline auto grid_map(grid_field<T, D, P> const& g, F&& fn)
 {
     using U = std::remove_cvref_t<decltype(fn(g.values()[0]))>;
-    grid_field<U, D> out = grid_like<U>(g);
+    static_assert(P == grid_placement::nodes || std::is_same_v<U, T>,
+                  "grid_map: a map of a staggered field must keep its type");
+    grid_field<U, D, P> out = grid_like<U>(g);
     for (std::size_t lin = 0; lin < g.size(); ++lin)
         out.values()[lin] = fn(g.values()[lin]);
     return out;
@@ -306,6 +455,170 @@ inline grid_field<T, D> grid_derivative(grid_field<T, D> const& g, std::size_t a
         out.values()[lin] = acc;
     }
     return out;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// the staggered operations, along one axis at a time
+////////////////////////////////////////////////////////////////////////////////
+//
+// Along an axis a staggered component sits either at the nodes or half a spacing past
+// them, depending on whether its blade spans the axis. A derivative or an interpolation
+// along the axis takes its samples where the component sits and delivers the result
+// half a spacing away, at the other kind of position -- exactly where the blade with
+// that axis added or removed sits. So the derivatives of Yee's scheme need no
+// interpolation at all, and the interpolation to the nodes is needed only for output.
+//
+// The weights: inside, and across a periodic axis, staggered_scheme(deriv, order) on
+// `order` samples, centered on the result; near an end of a bounded axis a one-sided
+// window of the same order -- order + deriv samples, the result off its nodes -- from
+// make_scheme. Every weight comes from stencil_t.
+
+namespace detail {
+
+// one result entry along an axis: the source entries first .. first + w.size() - 1 and
+// their weights (empty where the result lies past the end of a bounded axis)
+struct stagger_row {
+    std::ptrdiff_t first{0};
+    std::vector<double> w;
+};
+
+// the rows of the derivative (deriv 1) or the interpolation (deriv 0) along an axis of
+// n entries and spacing h, for samples at the half positions (src_half) or at the nodes
+inline std::vector<stagger_row> stagger_rows(std::size_t n, grid_boundary b,
+                                             bool src_half, int deriv, int order,
+                                             double h)
+{
+    std::ptrdiff_t const nn = std::ptrdiff_t(n);
+    bool const periodic = (b == grid_boundary::periodic);
+    std::ptrdiff_t const width = periodic ? order : order + deriv;
+    // the last valid source and result: a half position past the end does not exist
+    std::ptrdiff_t const s_hi = (periodic || !src_half) ? nn - 1 : nn - 2;
+    std::ptrdiff_t const t_hi = (periodic || src_half) ? nn - 1 : nn - 2;
+    if (s_hi + 1 < width) {
+        throw std::invalid_argument("staggered grid: an axis with " + std::to_string(n) +
+                                    " nodes holds " + std::to_string(s_hi + 1) +
+                                    " samples, order " + std::to_string(order) +
+                                    " needs " + std::to_string(width));
+    }
+    double const scale = (deriv == 1) ? 1.0 / h : 1.0;
+    fd_scheme const centered = staggered_scheme(deriv, order);
+    std::ptrdiff_t const m = order / 2;
+
+    std::vector<stagger_row> rows(n);
+    for (std::ptrdiff_t t = 0; t <= t_hi; ++t) {
+        stagger_row& r = rows[std::size_t(t)];
+        // the centered window: samples at the result +- 1/2, +- 3/2, ...
+        std::ptrdiff_t const c_first = src_half ? t - m : t - m + 1;
+        if (periodic || (c_first >= 0 && c_first + order - 1 <= s_hi)) {
+            r.first = c_first;
+            for (double const w : centered.weights)
+                r.w.push_back(w * scale);
+            continue;
+        }
+        // one-sided, near an end of a bounded axis: the result's offset from each
+        // sample in spacings, the result itself off the nodes
+        std::ptrdiff_t const first =
+            std::clamp(c_first, std::ptrdiff_t(0), s_hi - width + 1);
+        double const x_t = double(t) + (src_half ? 0.0 : 0.5);
+        std::vector<double> nodes;
+        for (std::ptrdiff_t k = 0; k < width; ++k)
+            nodes.push_back(double(first + k) + (src_half ? 0.5 : 0.0) - x_t);
+        fd_scheme const sc = make_scheme(0.0, deriv, std::move(nodes), {0.0});
+        r.first = first;
+        for (double const w : sc.weights)
+            r.w.push_back(w * scale);
+    }
+    return rows;
+}
+
+// The derivative (deriv 1) or the interpolation (deriv 0) along `axis` of the components
+// of f that `pick` selects by their blade's axes; each result lands half a spacing along
+// the axis from its samples. `where(axes)` gives a component's present position from its
+// blade's axes (the blade's own for a field, another while to_nodes / to_staggered move
+// it axis by axis). The components not picked are copied (keep) or zero, and a result
+// past the end of a bounded axis is zero: the samples there are never read.
+template <grid_placement Q, typename T, std::size_t D, grid_placement P, typename Pick,
+          typename Where>
+inline grid_field<T, D, Q> stagger_axis(grid_field<T, D, P> const& f, std::size_t axis,
+                                        int deriv, int order, Pick&& pick, Where&& where,
+                                        bool keep)
+{
+    using B = grid_blades<T>;
+    if (axis >= D) {
+        throw std::invalid_argument("staggered grid: axis " + std::to_string(axis) +
+                                    " of a grid with " + std::to_string(D) + " axes");
+    }
+    if (order < 2 || order % 2 != 0) {
+        throw std::invalid_argument("staggered grid: the order must be even and >= 2");
+    }
+    std::array<std::vector<stagger_row>, 2> const rows{
+        stagger_rows(f.extent(axis), f.boundary(axis), false, deriv, order,
+                     f.spacing(axis)),
+        stagger_rows(f.extent(axis), f.boundary(axis), true, deriv, order,
+                     f.spacing(axis))};
+    unsigned const bit = 1u << axis;
+
+    grid_field<T, D, Q> out = grid_like_as<T, Q>(f);
+    for (std::size_t lin = 0; lin < f.size(); ++lin) {
+        auto idx = f.index_of(lin);
+        std::ptrdiff_t const i = idx[axis];
+        T r{};
+        for (std::size_t c = 0; c < B::axes.size(); ++c) {
+            unsigned const at = where(B::axes[c]);
+            if (!pick(B::axes[c])) {
+                if (keep) B::set(r, c, B::get(f.values()[lin], c));
+                continue;
+            }
+            if (!f.holds(idx, at ^ bit)) continue; // the result lies off the grid
+            stagger_row const& row = rows[(at & bit) ? 1 : 0][std::size_t(i)];
+            double acc = 0.0;
+            for (std::size_t k = 0; k < row.w.size(); ++k) {
+                idx[axis] = row.first + std::ptrdiff_t(k);
+                acc += row.w[k] * double(B::get(f(idx), c));
+            }
+            idx[axis] = i;
+            B::set(r, c, value_t(acc));
+        }
+        out.values()[lin] = r;
+    }
+    return out;
+}
+
+} // namespace detail
+
+// a staggered field interpolated to the nodes, each component along the axes of its
+// blade by staggered_scheme(0, order) (one-sided closures of the same order at the
+// ends of a bounded axis): the collocated field, for output and comparison only
+template <typename T, std::size_t D>
+inline grid_field<T, D> to_nodes(staggered_field<T, D> const& s, int order = 2)
+{
+    staggered_field<T, D> cur = s;
+    for (std::size_t a = 0; a < D; ++a) {
+        unsigned const done = (1u << a) - 1u; // the axes already at the nodes
+        cur = detail::stagger_axis<grid_placement::staggered>(
+            cur, a, 0, order, [a](unsigned ax) { return ((ax >> a) & 1u) != 0u; },
+            [done](unsigned ax) { return ax & ~done; }, true);
+    }
+    grid_field<T, D> out = detail::grid_like_as<T, grid_placement::nodes>(s);
+    out.values() = std::move(cur.values());
+    return out;
+}
+
+// a field at the nodes interpolated to the staggered positions, each component to the
+// cell of its blade: the way in for nodal data (an analytic field is better sampled at
+// the staggered positions directly, by sample())
+template <typename T, std::size_t D>
+inline staggered_field<T, D> to_staggered(grid_field<T, D> const& g, int order = 2)
+{
+    staggered_field<T, D> cur = detail::grid_like_as<T, grid_placement::staggered>(g);
+    cur.values() = g.values();
+    for (std::size_t a = 0; a < D; ++a) {
+        unsigned const done = (1u << a) - 1u; // the axes already moved off the nodes
+        cur = detail::stagger_axis<grid_placement::staggered>(
+            cur, a, 0, order, [a](unsigned ax) { return ((ax >> a) & 1u) != 0u; },
+            [done](unsigned ax) { return ax & done; }, true);
+    }
+    return cur;
 }
 
 } // namespace hd::ga

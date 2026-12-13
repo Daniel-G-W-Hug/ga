@@ -14,7 +14,8 @@
 // - make_scheme(x0, deriv, ...)   the general builder: any node set, x0 need NOT be a
 //                                 node, and f' / f'' data may be supplied alongside f
 // - central_scheme(deriv,order)   equidistant explicit scheme, normalised offsets
-// - staggered_scheme(deriv,order) explicit scheme at the MIDPOINT between its nodes
+// - staggered_scheme(deriv,order) explicit scheme at the MIDPOINT between its nodes;
+//                                 deriv 0 is the midpoint INTERPOLATION
 // - compact_scheme(deriv)         equidistant O4 Pade scheme on i-1, i, i+1
 // - scheme_at(x, i, ...)          scheme from arbitrary node coordinates
 // - apply_scheme<T>(sc, ...)      evaluate an offset scheme against a sampled callable
@@ -56,6 +57,9 @@ namespace hd::ga {
 //   - values of the OTHER derivative order may be supplied as rhs data (Hermite),
 //     which buys accuracy from the same footprint wherever the caller already knows
 //     them analytically -- see the aux_nodes argument of make_scheme().
+//   - the sought quantity may be f itself (deriv 0): the weights then INTERPOLATE f at
+//     x0, which must lie between the nodes. That is how a staggered field's components
+//     are carried to the nodes and back -- staggered_scheme(0, order).
 //
 // The equidistant builders lay their nodes out at UNIT spacing, so their weights are
 // independent of the step h and applying the scheme scales them by 1/h^deriv. Nothing
@@ -78,7 +82,7 @@ struct fd_scheme {
     std::vector<double> aux_nodes;   // points carrying the OTHER derivative order (rhs)
     std::vector<double> aux_weights; // weights for that supplied derivative data
     double x0{0.0};                  // development point; need NOT be one of the nodes
-    int deriv{1};                    // which derivative (1 or 2)
+    int deriv{1};                    // which derivative (1 or 2; 0 = interpolation)
     int order{0};                    // achieved order of accuracy
     double trunc_err{0.0};           // coefficient of the leading neglected term
 
@@ -96,7 +100,8 @@ struct fd_scheme {
     // order, so a plain sampler of f is not enough to evaluate it
     bool is_hermite() const { return !aux_nodes.empty(); }
 
-    // the derivative order the aux_nodes carry (the one that is not sought)
+    // the derivative order the aux_nodes carry (the one that is not sought; f' for an
+    // interpolation)
     int aux_deriv() const { return (deriv == 1) ? 2 : 1; }
 
     // an OFFSET scheme has its nodes in units of a step still to be chosen, so it can
@@ -110,12 +115,13 @@ struct fd_scheme {
 // caller's own units.
 //
 //   x0         development point; need NOT be one of the nodes
-//   deriv      the derivative sought (1 or 2); selects which set is the implicit lhs
+//   deriv      the derivative sought (1 or 2); selects which set is the implicit lhs.
+//              0 asks for f itself: an interpolation at x0, which must not be a node
 //   nodes      points where f is sampled
 //   lhs_nodes  points carrying the sought derivative (one -> explicit, several ->
-//              compact/implicit)
+//              compact/implicit); for an interpolation exactly {x0}
 //   aux_nodes  points where values of the OTHER derivative order are supplied as rhs
-//              data (Hermite); empty for an ordinary scheme
+//              data (Hermite; f' for an interpolation); empty for an ordinary scheme
 //
 // The coordinates are handed to stencil_t as they are. An earlier version normalised
 // them to unit scale and scaled the weights back afterwards, to work around an
@@ -128,11 +134,32 @@ inline fd_scheme make_scheme(double x0, int deriv, std::vector<double> nodes,
                              std::vector<double> lhs_nodes,
                              std::vector<double> aux_nodes = {})
 {
-    if (deriv != 1 && deriv != 2) {
-        throw std::invalid_argument("fd scheme: deriv must be 1 or 2");
+    if (deriv < 0 || deriv > 2) {
+        throw std::invalid_argument("fd scheme: deriv must be 0, 1 or 2");
     }
     if (lhs_nodes.empty()) {
         throw std::invalid_argument("fd scheme: need at least one lhs node");
+    }
+
+    if (deriv == 0) {
+        // an interpolation: f(x0) on the lhs, the samples (and any f' data) on the rhs
+        if (lhs_nodes.size() != 1 || lhs_nodes[0] != x0) {
+            throw std::invalid_argument(
+                "fd scheme: an interpolation is sought at x0 alone (lhs_nodes = {x0})");
+        }
+        stencil_t const s(x0, stencil_lhs::f0, nodes, aux_nodes, {});
+        fd_scheme out;
+        out.nodes = std::move(nodes);
+        out.weights = s.wf0;
+        out.lhs_nodes = std::move(lhs_nodes);
+        out.lhs_weights = {1.0};
+        out.aux_nodes = std::move(aux_nodes);
+        out.aux_weights = s.wf1;
+        out.x0 = x0;
+        out.deriv = 0;
+        out.order = s.order;
+        out.trunc_err = s.trunc_err;
+        return out;
     }
 
     // route the two derivative point sets: the sought order goes on the lhs, the
@@ -177,14 +204,22 @@ inline fd_scheme central_scheme(int deriv, int order = 2)
 // lattice asks for, where a field component lives at a cell face and its derivative is
 // wanted at the cell centre (or the other way round). The development point is 0, so
 // none of the nodes coincides with it.
+//
+// deriv 0 is the midpoint INTERPOLATION: the value at the midpoint from `order` samples
+// on the same half-offsets (1/2, 1/2 at order 2; -1/16, 9/16, 9/16, -1/16 at order 4) --
+// what carries a staggered field's components to the nodes and back.
 inline fd_scheme staggered_scheme(int deriv, int order = 2)
 {
     if (order < 2 || order % 2 != 0) {
         throw std::invalid_argument("staggered_scheme: order must be even and >= 2");
     }
-    // a first derivative reaches `order` from `order` half-offset nodes; a second
-    // derivative needs one node pair more, having no sample at the centre to lean on
-    int const m = order / 2 + deriv - 1;
+    if (deriv < 0 || deriv > 2) {
+        throw std::invalid_argument("staggered_scheme: deriv must be 0, 1 or 2");
+    }
+    // an interpolation and a first derivative reach `order` from `order` half-offset
+    // nodes; a second derivative needs one node pair more, having no sample at the
+    // centre to lean on
+    int const m = (deriv == 0) ? order / 2 : order / 2 + deriv - 1;
     std::vector<double> nodes;
     for (int i = -m; i <= m; ++i) {
         if (i == 0) continue;
@@ -305,6 +340,7 @@ inline T apply_scheme(fd_scheme const& sc, F&& sample, double h)
         if (sc.weights[k] == 0.0) continue; // the centre drops out of odd stencils
         acc = acc + sc.weights[k] * T(sample(sc.nodes[k] * h));
     }
+    if (sc.deriv == 0) return acc; // an interpolation: no power of h
     return acc * ((sc.deriv == 1) ? (1.0 / h) : (1.0 / (h * h)));
 }
 
@@ -421,6 +457,12 @@ inline std::vector<T> fd_derivative(std::vector<double> const& x, std::vector<T>
 // the gradient of an O(1) field, an error of 4e-3 against 1e-6 at the balanced step.
 inline double fd_step(fd_scheme const& sc, double scale)
 {
+    if (sc.deriv == 0) {
+        // no 1/h^d amplifies the sampling error, so no step balances the two: the
+        // smaller h, the better the interpolation
+        throw std::invalid_argument("fd_step: an interpolation (deriv 0) has no "
+                                    "balanced step");
+    }
     double const e = std::numeric_limits<value_t>::epsilon();
     double const p = double(sc.order);
     double const d = double(sc.deriv);

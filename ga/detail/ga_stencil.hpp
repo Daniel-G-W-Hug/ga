@@ -23,6 +23,16 @@
 // of their point sets; the corresponding weights (wf1 / wf2) are normalized so that the
 // lhs coefficients sum to 1.
 //
+// With stencil_lhs::f0 the value f(x0) itself stands on the lhs and every point set on
+// the rhs: an INTERPOLATION at x0, from f samples and optionally f' / f'' data
+// (Hermite). It matches the Taylor terms of f(x0) instead of those of a derivative, so
+// m data in all give order m, the error O(h^m) -- the value at the midpoint of two
+// samples is order 2, of four order 4. x0 must not be one of the f points: there the
+// value is the sample itself, and the system would carry no leading error term.
+//
+//     stencil_t s(0.0, stencil_lhs::f0, {-1.5, -0.5, 0.5, 1.5}, {}, {});
+//     // -> s.wf0 = {-1/16, 9/16, 9/16, -1/16}, s.order = 4
+//
 // Intended as internal infrastructure for discretized field derivatives (numerical
 // nabla on grids, e.g. for the planned STA electrodynamics tier). Closed-form
 // derivatives of analytic fields do not need stencils and should not route through
@@ -110,6 +120,7 @@ constexpr double fact(int n)
 }
 
 enum class stencil_lhs {
+    f0, // f(x0) itself on the lhs: an interpolation, every point set on the rhs
     f1, // f'  terms considered to be on lhs of the finite difference
     f2  // f'' terms considered to be on lhs of the finite difference
 };
@@ -126,9 +137,23 @@ struct stencil_t {
     {
         // consistency checks (nf0() >= 2: fewer function samples cannot pin a
         // derivative, and nf0() == 0 would underflow the j0e index below)
-        if ((nf1() == 0 && nf2() == 0) || n() < 3 || nf0() < 2 ||
-            (nf1() == 0 && lhs_t == stencil_lhs::f1) ||
-            (nf2() == 0 && lhs_t == stencil_lhs::f2)) {
+        if (lhs_t == stencil_lhs::f0) {
+            // an interpolation: two f samples at least, none of them at x0 itself
+            if (nf0() < 2) {
+                throw std::invalid_argument("hd::ga::stencil_t: an interpolation needs "
+                                            "at least two f points.");
+            }
+            for (double const x : xf0) {
+                if (x == x0) {
+                    throw std::invalid_argument(
+                        "hd::ga::stencil_t: an interpolation at one of its own f points "
+                        "is that point's value; x0 must lie between them.");
+                }
+            }
+        }
+        else if ((nf1() == 0 && nf2() == 0) || n() < 3 || nf0() < 2 ||
+                 (nf1() == 0 && lhs_t == stencil_lhs::f1) ||
+                 (nf2() == 0 && lhs_t == stencil_lhs::f2)) {
             throw std::invalid_argument(
                 "Inconsistent specification of stencil in ctor of hd::ga::stencil_t.");
         }
@@ -146,7 +171,7 @@ struct stencil_t {
     double const x0; // development point of stencil
                      // (should be within or at least close to the point coordinates)
 
-    stencil_lhs const lhs_t; // f1 or f2 terms on lhs; all other terms on rhs
+    stencil_lhs const lhs_t; // f0, f1 or f2 terms on lhs; all other terms on rhs
 
     std::vector<double> const xf0; // coordinates of points for f
     std::vector<double> const xf1; // coordinates of points for f'
@@ -254,6 +279,9 @@ inline void stencil_t::calc_stencil()
     }
 
     // setup rhs
+    if (lhs_t == stencil_lhs::f0) {
+        rhs[0] = 1.0; // the samples must reproduce f(x0); every other order vanish
+    }
     if (lhs_t == stencil_lhs::f1) {
         rhs[1] = 1.0;
     }
@@ -263,11 +291,15 @@ inline void stencil_t::calc_stencil()
 
     // normalization: replace the last equation with the normalization condition (sum of
     // coefficients on lhs = 1), i.e. set the coefficients of the primary derivative to
-    // 1.0 in the last equation and remove them from the matrix line they came from
-    for (size_t j = 0; j < n(); ++j) {
-        matrix[n() - 1, j] = 0.0;
+    // 1.0 in the last equation and remove them from the matrix line they came from.
+    // An interpolation has no lhs points to normalize: its n equations are the Taylor
+    // orders 0 .. n - 1 as they stand.
+    if (lhs_t != stencil_lhs::f0) {
+        for (size_t j = 0; j < n(); ++j) {
+            matrix[n() - 1, j] = 0.0;
+        }
+        rhs[n() - 1] = 1.0;
     }
-    rhs[n() - 1] = 1.0;
 
     if (lhs_t == stencil_lhs::f1) {
         for (size_t j = j1b; j <= j1e; ++j) {
@@ -352,6 +384,9 @@ inline void stencil_t::calc_stencil()
 
         if (sumabs > 0.0 && std::abs(sumte) > rel_tol * sumabs) {
             trunc_err = sumte;
+            if (lhs_t == stencil_lhs::f0) {
+                order = static_cast<int>(i);
+            }
             if (lhs_t == stencil_lhs::f1) {
                 order = static_cast<int>(i) - 1;
             }

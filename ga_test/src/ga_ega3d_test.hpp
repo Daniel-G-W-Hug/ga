@@ -4614,7 +4614,7 @@ TEST_SUITE("EGA 3D Tests")
     // The step in space of ga_docu.pdf, "Curvilinear coordinates and the Green's function
     // in space"; the planar steps are the cases "ega2d calculus: polar example 1" to "6"
     // in ga_ega2d_test.hpp, and -tc='*polar example*' runs all seven.
-    TEST_CASE("ega3d calculus: nabla on a grid field -- a vacuum plane wave (SE7)")
+    TEST_CASE("ega3d calculus: nabla on a grid field -- a vacuum plane wave")
     {
         // f = E0 + dual(b0) (c = 1) as a plane wave on a periodic 3D grid of period 1:
         // f(r) = F0 cos(k . r), k = 2 pi (1, 2, 0), E0 perpendicular to k, b0 = k^ x E0.
@@ -4700,6 +4700,168 @@ TEST_SUITE("EGA 3D Tests")
             quad = std::max(quad, std::sqrt(value_t(nrm_sq(Dq.values()[lin] - want))));
         }
         CHECK(quad < scaled_tol(1.0e-12));
+    }
+
+    TEST_CASE("ega3d calculus: nabla_wdg and nabla_dot on a staggered field -- Yee's "
+              "placement")
+    {
+        using B3 = grid_boundary;
+        // the expected values as the collocated operators define them: grade k + 1
+        // (nabla_wdg) and grade k - 1 (nabla_dot) of sum_i e_i * d_i f, from the
+        // analytic partials, sampled at each result component's own position
+        auto vec_sum = [](vec3d const& dx, vec3d const& dy, vec3d const& dz) {
+            return mvec3d{e1_3d} * mvec3d{dx} + mvec3d{e2_3d} * mvec3d{dy} +
+                   mvec3d{e3_3d} * mvec3d{dz};
+        };
+        auto biv_sum = [](bivec3d const& dx, bivec3d const& dy, bivec3d const& dz) {
+            return mvec3d{e1_3d} * mvec3d{dx} + mvec3d{e2_3d} * mvec3d{dy} +
+                   mvec3d{e3_3d} * mvec3d{dz};
+        };
+        auto worst = [](auto const& got, auto const& want) {
+            value_t w = 0.0;
+            for (std::size_t lin = 0; lin < got.size(); ++lin)
+                w = std::max(w, value_t(nrm(got.values()[lin] - want.values()[lin])));
+            return w;
+        };
+
+        // ---- 1. exact on polynomials of degree <= the order, at every face of a box
+        // ---- E = (q(y) + x q(z), q(z) + y q(x), q(x) + z q(y)), B alike on e23, e31,
+        // e12, a scalar phi and a pseudoscalar psi: each partial a polynomial of the
+        // order's degree along its axis
+        value_t exact = 0.0;
+        for (int order : {2, 4, 6}) {
+            auto q = [order](value_t t) {
+                value_t v = 0.0, tk = 1.0;
+                for (int k = 0; k <= order; ++k, tk *= t)
+                    v += (value_t(1.0) + value_t(0.1) * value_t(k)) * tk;
+                return v;
+            };
+            auto dq = [order](value_t t) {
+                value_t v = 0.0, tk = 1.0;
+                for (int k = 1; k <= order; ++k, tk *= t)
+                    v += value_t(k) * (value_t(1.0) + value_t(0.1) * value_t(k)) * tk;
+                return v;
+            };
+            auto Ef = [&](vec3d const& r) {
+                return vec3d{q(r.y) + r.x * q(r.z), q(r.z) + r.y * q(r.x),
+                             q(r.x) + r.z * q(r.y)};
+            };
+            auto dE = [&](vec3d const& r) {
+                return vec_sum(vec3d{q(r.z), r.y * dq(r.x), dq(r.x)},
+                               vec3d{dq(r.y), q(r.x), r.z * dq(r.y)},
+                               vec3d{r.x * dq(r.z), dq(r.z), q(r.y)});
+            };
+            auto Bf = [&](vec3d const& r) {
+                return bivec3d{q(r.y) + r.z * q(r.x), q(r.z) + r.x * q(r.y),
+                               q(r.x) + r.y * q(r.z)};
+            };
+            auto dB = [&](vec3d const& r) {
+                return biv_sum(bivec3d{r.z * dq(r.x), q(r.y), dq(r.x)},
+                               bivec3d{dq(r.y), r.x * dq(r.y), q(r.z)},
+                               bivec3d{q(r.x), dq(r.z), r.y * dq(r.z)});
+            };
+            auto phif = [&](vec3d const& r) {
+                return scalar3d{q(r.x) * q(r.y) + q(r.z)};
+            };
+            auto dphi = [&](vec3d const& r) {
+                return vec3d{dq(r.x) * q(r.y), q(r.x) * dq(r.y), dq(r.z)};
+            };
+
+            staggered_field<vec3d, 3> E({9, 8, 10}, {0.1, 0.12, 0.09}, {0.2, -0.3, 0.1},
+                                        {B3::bounded, B3::bounded, B3::bounded});
+            E.sample(Ef);
+            auto B = grid_like<bivec3d>(E);
+            B.sample(Bf);
+            auto phi = grid_like<scalar3d>(E);
+            phi.sample(phif);
+
+            auto curl = grid_like<bivec3d>(E);
+            curl.sample([&](vec3d const& r) { return gr2(dE(r)); });
+            auto div = grid_like<scalar3d>(E);
+            div.sample([&](vec3d const& r) { return gr0(dE(r)); });
+            auto dotB = grid_like<vec3d>(E);
+            dotB.sample([&](vec3d const& r) { return gr1(dB(r)); });
+            auto wdgB = grid_like<pscalar3d>(E);
+            wdgB.sample([&](vec3d const& r) { return gr3(dB(r)); });
+            auto grad = grid_like<vec3d>(E);
+            grad.sample(dphi);
+
+            CAPTURE(order);
+            exact = std::max(exact, worst(nabla_wdg(E, order), curl));
+            exact = std::max(exact, worst(nabla_dot(E, order), div));
+            exact = std::max(exact, worst(nabla_dot(B, order), dotB));
+            exact = std::max(exact, worst(nabla_wdg(B, order), wdgB));
+            exact = std::max(exact, worst(nabla_wdg(phi, order), grad));
+        }
+        CHECK(exact < scaled_tol(1.0e-11)); // values to 1e2; measured 2026-12-13: 9.6e-13
+
+        // ---- 2. the order on a periodic plane wave, E0 cos(k . r) -------------------
+        value_t const tp = 2.0 * pi;
+        vec3d const k{tp, value_t(2.0) * tp, 0.0};
+        vec3d const E0 = vec3d{-2.0, 1.0, 0.0} * value_t(1.0 / std::sqrt(5.0));
+        auto curl_error = [&](std::size_t N, int order) {
+            staggered_field<vec3d, 3> E(
+                {N, N, 6},
+                {value_t(1.0) / value_t(N), value_t(1.0) / value_t(N), 1.0 / 6.0});
+            E.sample([&](vec3d const& r) { return E0 * std::cos(value_t(dot(k, r))); });
+            auto want = grid_like<bivec3d>(E);
+            want.sample([&](vec3d const& r) {
+                return wdg(k, E0) * (-std::sin(value_t(dot(k, r))));
+            });
+            return worst(nabla_wdg(E, order), want);
+        };
+        if constexpr (value_t_is_double) {
+            for (int order : {2, 4, 6}) {
+                // on N = 32 -> 64: at 16 points per wavelength order 6 is not yet
+                // asymptotic (5.90 from 16 -> 32)
+                value_t const measured =
+                    std::log2(curl_error(32, order) / curl_error(64, order));
+                CAPTURE(order);
+                CHECK(std::abs(measured - order) <
+                      0.05); // measured 1.993 / 3.985 / 5.975
+            }
+        }
+
+        // ---- 3. the divergence of a curl vanishes identically: random fields, a box
+        // with one periodic axis, every order
+        // -----------------------------------------------
+        std::uint64_t state = 0x5eed2026u; // a portable generator: no std distribution
+        auto draw = [&state]() {
+            state = state * 6364136223846793005u + 1442695040888963407u;
+            return value_t(double(state >> 11) * 0x1.0p-53 * 2.0 - 1.0);
+        };
+        // the rounding of a second difference grows with its weights, so the identity is
+        // judged against the size of a second derivative the same operators produce:
+        // the curl of a curl, which is not zero
+        value_t identity = 0.0, curl_curl = 1.0e300;
+        for (int order : {2, 4, 6}) {
+            staggered_field<scalar3d, 3> phi({9, 10, 8}, {0.1, 0.1, 0.1}, {},
+                                             {B3::bounded, B3::periodic, B3::bounded});
+            phi.sample([&](vec3d const&) { return scalar3d{draw()}; });
+            auto E = grid_like<vec3d>(phi);
+            E.sample([&](vec3d const&) { return vec3d{draw(), draw(), draw()}; });
+            auto B = grid_like<bivec3d>(phi);
+            B.sample([&](vec3d const&) { return bivec3d{draw(), draw(), draw()}; });
+            auto psi = grid_like<pscalar3d>(phi);
+            psi.sample([&](vec3d const&) { return pscalar3d{draw()}; });
+
+            auto biggest = [](auto const& g) {
+                value_t w = 0.0;
+                for (auto const& v : g.values())
+                    w = std::max(w, value_t(nrm(v)));
+                return w;
+            };
+            value_t const scale = biggest(nabla_dot(nabla_wdg(E, order), order));
+            value_t zero = 0.0;
+            zero = std::max(zero, biggest(nabla_wdg(nabla_wdg(phi, order), order)));
+            zero = std::max(zero, biggest(nabla_wdg(nabla_wdg(E, order), order)));
+            zero = std::max(zero, biggest(nabla_dot(nabla_dot(B, order), order)));
+            zero = std::max(zero, biggest(nabla_dot(nabla_dot(psi, order), order)));
+            identity = std::max(identity, zero / scale);
+            curl_curl = std::min(curl_curl, scale);
+        }
+        CHECK(identity < scaled_tol(5.0e-14)); // relative; measured 2026-12-13: 4.1e-15
+        CHECK(curl_curl > 100.0);              // measured 1827
     }
 
     TEST_CASE("ega3d calculus: polar example 7 - an outlook to 3D")

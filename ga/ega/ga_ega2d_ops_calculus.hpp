@@ -72,6 +72,11 @@
 // nabla, nabla_dot, nabla_wdg and laplacian also take a GRID field, grid_field<T, 2>
 // of ga_usr_grid.hpp, and an even scheme order, and return a grid of the same
 // geometry: the same sums at every node, the partials from grid_derivative().
+//
+// nabla_wdg and nabla_dot also take a STAGGERED field, staggered_field<T, 2>, each
+// component at the center of its blade's cell -- Yee's lattice, E on the edges, B = B_z
+// e12 on the faces -- and return a staggered field again, without interpolation (see the
+// section at the end).
 /////////////////////////////////////////////////////////////////////////////////////////
 
 namespace hd::ga::detail {
@@ -312,6 +317,78 @@ inline grid_field<MVec2d<value_t>, 2> laplacian(grid_field<T, 2> const& f, int o
         out.values()[lin] =
             MVec2d<value_t>(d[0].values()[lin]) + MVec2d<value_t>(d[1].values()[lin]);
     return out;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// the operators on a STAGGERED grid field (Yee's placement, ga_usr_grid.hpp)
+////////////////////////////////////////////////////////////////////////////////
+//
+// nabla_wdg and nabla_dot of a field whose components sit at the centers of their
+// blades' cells. Each partial derivative is taken where its component sits and lands
+// half a spacing along its axis -- where e_i ^ (the component's blade), resp. the
+// lower grade of e_i * (the blade), sits -- so the result is again a staggered field,
+// computed without interpolation and without a dual: an edge field E gives its curl on
+// the faces, a face field B its contraction on the edges, the divergences at the nodes.
+// Staggered schemes of any even order inside, one-sided off-node closures of the same
+// order at the ends of a bounded axis.
+//
+// The divergence of a curl vanishes identically -- nabla_wdg(nabla_wdg(f)) and
+// nabla_dot(nabla_dot(f)) are zero at every order, on either boundary kind -- because
+// the derivatives along different axes commute.
+
+template <typename T> inline auto nabla_wdg(staggered_field<T, 2> const& f, int order = 2)
+{
+    if constexpr (std::is_same_v<T, PScalar2d<value_t>>) {
+        (void)order;
+        return grid_like<PScalar2d<value_t>>(f); // nothing above the pseudoscalar
+    }
+    else {
+        using R = decltype(wdg(Vec2d<value_t>{}, T{}));
+        staggered_field<R, 2> out = grid_like<R>(f);
+        for (std::size_t i = 0; i < 2; ++i) {
+            unsigned const bit = 1u << i;
+            auto const d = detail::stagger_axis<grid_placement::staggered>(
+                f, i, 1, order, [bit](unsigned ax) { return (ax & bit) == 0u; },
+                [](unsigned ax) { return ax; }, false);
+            Vec2d<value_t> const e = detail::ega2d_basis<value_t>(int(i));
+            for (std::size_t lin = 0; lin < f.size(); ++lin)
+                out.values()[lin] = out.values()[lin] + wdg(e, d.values()[lin]);
+        }
+        return out;
+    }
+}
+
+template <typename T> inline auto nabla_dot(staggered_field<T, 2> const& f, int order = 2)
+{
+    if constexpr (std::is_same_v<T, Scalar2d<value_t>>) {
+        (void)order;
+        return grid_like<Scalar2d<value_t>>(f); // nothing below the scalar
+    }
+    else {
+        // the grade-lowering part of e_i * d, as the collocated nabla_dot takes it --
+        // not the contraction e_i << d, which differs from it by a sign on the
+        // pseudoscalar (e1 << e12 = -e2, while e1 * e12 = e2)
+        auto lower = [](Vec2d<value_t> const& e, T const& d) {
+            if constexpr (std::is_same_v<T, Vec2d<value_t>>) {
+                return gr0(e * d);
+            }
+            else {
+                return e * d; // a vector times the pseudoscalar is a vector
+            }
+        };
+        using R = decltype(lower(Vec2d<value_t>{}, T{}));
+        staggered_field<R, 2> out = grid_like<R>(f);
+        for (std::size_t i = 0; i < 2; ++i) {
+            unsigned const bit = 1u << i;
+            auto const d = detail::stagger_axis<grid_placement::staggered>(
+                f, i, 1, order, [bit](unsigned ax) { return (ax & bit) != 0u; },
+                [](unsigned ax) { return ax; }, false);
+            Vec2d<value_t> const e = detail::ega2d_basis<value_t>(int(i));
+            for (std::size_t lin = 0; lin < f.size(); ++lin)
+                out.values()[lin] = out.values()[lin] + lower(e, d.values()[lin]);
+        }
+        return out;
+    }
 }
 
 } // namespace hd::ga::ega

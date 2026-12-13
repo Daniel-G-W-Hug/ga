@@ -3750,6 +3750,130 @@ TEST_SUITE("EGA 2D Tests")
         CHECK(lap < per_precision(2.0e-3, 1.0e-2) * kn * kn);
     }
 
+    TEST_CASE("ega2d calculus: nabla_wdg and nabla_dot on a staggered field -- Yee's "
+              "TE placement")
+    {
+        using B2 = grid_boundary;
+        // E on the edges, B = B_z e12 on the faces, a scalar phi at the nodes; the
+        // expected values as the collocated operators define them, grade k + 1 / k - 1
+        // of e1 * d_x f + e2 * d_y f, sampled at each result's own position
+        auto worst = [](auto const& got, auto const& want) {
+            value_t w = 0.0;
+            for (std::size_t lin = 0; lin < got.size(); ++lin)
+                w = std::max(w, value_t(nrm(got.values()[lin] - want.values()[lin])));
+            return w;
+        };
+
+        // ---- 1. exact on polynomials of degree <= the order, at every edge of a box
+        // ----
+        value_t exact = 0.0;
+        for (int order : {2, 4, 6}) {
+            auto q = [order](value_t t) {
+                value_t v = 0.0, tk = 1.0;
+                for (int k = 0; k <= order; ++k, tk *= t)
+                    v += (value_t(1.0) + value_t(0.1) * value_t(k)) * tk;
+                return v;
+            };
+            auto dq = [order](value_t t) {
+                value_t v = 0.0, tk = 1.0;
+                for (int k = 1; k <= order; ++k, tk *= t)
+                    v += value_t(k) * (value_t(1.0) + value_t(0.1) * value_t(k)) * tk;
+                return v;
+            };
+            // E = (q(y) + y q(x), q(x) y), B = q(x) q(y) e12, phi = q(x) + q(y): degree
+            // `order` along each axis
+            auto dE = [&](vec2d const& r) {
+                return mvec2d{e1_2d} * mvec2d{vec2d{r.y * dq(r.x), dq(r.x) * r.y}} +
+                       mvec2d{e2_2d} * mvec2d{vec2d{dq(r.y) + q(r.x), q(r.x)}};
+            };
+            auto dB = [&](vec2d const& r) {
+                return mvec2d{e1_2d} * mvec2d{pscalar2d{dq(r.x) * q(r.y)}} +
+                       mvec2d{e2_2d} * mvec2d{pscalar2d{q(r.x) * dq(r.y)}};
+            };
+            staggered_field<vec2d, 2> E({9, 11}, {0.1, 0.08}, {0.2, -0.3},
+                                        {B2::bounded, B2::bounded});
+            E.sample([&](vec2d const& r) {
+                return vec2d{q(r.y) + r.y * q(r.x), q(r.x) * r.y};
+            });
+            auto B = grid_like<pscalar2d>(E);
+            B.sample([&](vec2d const& r) { return pscalar2d{q(r.x) * q(r.y)}; });
+            auto phi = grid_like<scalar2d>(E);
+            phi.sample([&](vec2d const& r) { return scalar2d{q(r.x) + q(r.y)}; });
+
+            auto curl = grid_like<pscalar2d>(E);
+            curl.sample([&](vec2d const& r) { return gr2(dE(r)); });
+            auto div = grid_like<scalar2d>(E);
+            div.sample([&](vec2d const& r) { return gr0(dE(r)); });
+            auto dotB = grid_like<vec2d>(E);
+            dotB.sample([&](vec2d const& r) { return gr1(dB(r)); });
+            auto grad = grid_like<vec2d>(E);
+            grad.sample([&](vec2d const& r) { return vec2d{dq(r.x), dq(r.y)}; });
+
+            CAPTURE(order);
+            exact = std::max(exact, worst(nabla_wdg(E, order), curl));
+            exact = std::max(exact, worst(nabla_dot(E, order), div));
+            exact = std::max(exact, worst(nabla_dot(B, order), dotB));
+            exact = std::max(exact, worst(nabla_wdg(phi, order), grad));
+        }
+        CHECK(exact < scaled_tol(1.0e-11)); // values to 1e2; measured 2026-12-13: 1.2e-12
+
+        // ---- 2. the order on a periodic plane wave, E0 cos(k . r) -------------------
+        value_t const tp = 2.0 * pi;
+        vec2d const k{tp, value_t(2.0) * tp};
+        vec2d const E0 = vec2d{-2.0, 1.0} * value_t(1.0 / std::sqrt(5.0));
+        auto curl_error = [&](std::size_t N, int order) {
+            staggered_field<vec2d, 2> E(
+                {N, N}, {value_t(1.0) / value_t(N), value_t(1.0) / value_t(N)});
+            E.sample([&](vec2d const& r) { return E0 * std::cos(value_t(dot(k, r))); });
+            auto want = grid_like<pscalar2d>(E);
+            want.sample([&](vec2d const& r) {
+                return wdg(k, E0) * (-std::sin(value_t(dot(k, r))));
+            });
+            return worst(nabla_wdg(E, order), want);
+        };
+        if constexpr (value_t_is_double) {
+            for (int order : {2, 4, 6}) {
+                value_t const measured =
+                    std::log2(curl_error(32, order) / curl_error(64, order));
+                CAPTURE(order);
+                CHECK(std::abs(measured - order) <
+                      0.05); // measured 1.993 / 3.985 / 5.975
+            }
+        }
+
+        // ---- 3. the divergence of a curl vanishes identically, relative to the size of
+        // a second derivative the same operators produce (the curl of a curl)
+        // ------------
+        std::uint64_t state = 0x5eed2026u; // a portable generator: no std distribution
+        auto draw = [&state]() {
+            state = state * 6364136223846793005u + 1442695040888963407u;
+            return value_t(double(state >> 11) * 0x1.0p-53 * 2.0 - 1.0);
+        };
+        value_t identity = 0.0, curl_curl = 1.0e300;
+        for (int order : {2, 4, 6}) {
+            staggered_field<scalar2d, 2> phi({11, 10}, {0.1, 0.1}, {},
+                                             {B2::bounded, B2::periodic});
+            phi.sample([&](vec2d const&) { return scalar2d{draw()}; });
+            auto E = grid_like<vec2d>(phi);
+            E.sample([&](vec2d const&) { return vec2d{draw(), draw()}; });
+            auto B = grid_like<pscalar2d>(phi);
+            B.sample([&](vec2d const&) { return pscalar2d{draw()}; });
+            auto biggest = [](auto const& g) {
+                value_t w = 0.0;
+                for (auto const& v : g.values())
+                    w = std::max(w, value_t(nrm(v)));
+                return w;
+            };
+            value_t const scale = biggest(nabla_dot(nabla_wdg(E, order), order));
+            value_t zero = std::max(biggest(nabla_wdg(nabla_wdg(phi, order), order)),
+                                    biggest(nabla_dot(nabla_dot(B, order), order)));
+            identity = std::max(identity, zero / scale);
+            curl_curl = std::min(curl_curl, scale);
+        }
+        CHECK(identity < scaled_tol(5.0e-14)); // relative; measured 2026-12-13: 1.6e-16
+        CHECK(curl_curl > 100.0);              // measured 694
+    }
+
     TEST_CASE("ega2d calculus: polar example 6 - the Green's function")
     {
         fmt::println("ega2d calculus: polar example 6 - the Green's function");

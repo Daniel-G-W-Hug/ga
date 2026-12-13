@@ -127,8 +127,12 @@ TEST_SUITE("numerics: preconditions")
 
     TEST_CASE("fd schemes: the builders refuse what they cannot construct")
     {
+        // deriv 0 is an interpolation since 2026-12-13, so 3 and -1 are what is refused
         CHECK_THROWS_WITH_AS((void)make_scheme(0.0, 3, {-1.0, 0.0, 1.0}, {0.0}),
-                             doctest::Contains("deriv must be 1 or 2"),
+                             doctest::Contains("deriv must be 0, 1 or 2"),
+                             std::invalid_argument);
+        CHECK_THROWS_WITH_AS((void)make_scheme(0.5, -1, {0.0, 1.0}, {0.5}),
+                             doctest::Contains("deriv must be 0, 1 or 2"),
                              std::invalid_argument);
         CHECK_THROWS_WITH_AS((void)make_scheme(0.0, 1, {-1.0, 0.0, 1.0}, {}),
                              doctest::Contains("at least one lhs node"),

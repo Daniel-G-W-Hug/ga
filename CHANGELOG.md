@@ -745,3 +745,33 @@
            centered collocated scheme cannot see (kt h = 0 at kh = pi) -- a frozen mode of
            grid_derivative at every order -- while a staggered one resolves it (kt h = 2,
            7/3). Test-only.
+- 2026/12: a staggered grid field and its operators -- Yee's lattice as an option beside
+           the collocated field. ga_usr_grid.hpp gains grid_placement and
+           staggered_field<T, D> (D = 2, 3; T a graded EGA2D / EGA3D type), which stores
+           one value per node but places each component at the center of the cell its
+           blade spans: the scalar at the node, e_i on the edge along axis i, e_ij on the
+           face, e123 in the cell -- E on the edges and the bivector B = dual(b) on the
+           faces. point(idx, half) and holds(idx, half) give a component's position and
+           whether it lies on the grid (half a spacing past the end of a bounded axis it
+           does not, and that entry is never read and written as zero); sample() samples
+           each component at its own position; to_nodes() / to_staggered() interpolate to
+           the nodes and back, for output only. The calculus headers gain nabla_wdg and
+           nabla_dot on a staggered field: each partial derivative is taken where its
+           component sits and lands half a spacing along its axis, which is where the
+           resulting blade sits, so nothing is interpolated and no dual is taken; any even
+           order inside (staggered_scheme), one-sided closures of the same order at a
+           bounded end, taken off the nodes (make_scheme). nabla_dot takes the lower grade
+           of e_i * d_i f as the collocated nabla_dot does -- not e_i << d_i f, which
+           differs from it by a sign on a bivector (e1 << e12 = -e2). The stencil layer
+           gains an interpolation mode: stencil_lhs::f0 (f(x0) on the lhs, every point set
+           on the rhs, Hermite data allowed; m data give order m), make_scheme(x0, 0, ...)
+           and staggered_scheme(0, order), the midpoint interpolation; apply_scheme
+           applies it without a power of h, fd_step refuses it. Gated in ga_stencil_test
+           (the weights against Lagrange and cubic Hermite interpolation, the midpoint
+           weights, the placement, exactness of the transfers below the order and not at
+           it, the round trip's order measured 1.986 / 3.986 / 5.974) and in ga_ega_test,
+           2D and 3D (every operator exact on polynomials of the order's degree with the
+           closures at every face, the curl's order on a plane wave measured 1.993 / 3.985
+           / 5.975, the divergence of a curl zero at rounding, relative 4.1e-15, on a box
+           with a periodic axis); eleven mutants refused. grid_placement is bound to
+           Python, and stencil_lhs gains f0 there.

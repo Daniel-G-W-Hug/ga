@@ -16,15 +16,17 @@
 #include "fmt/format.h"
 #include "fmt/ranges.h" // printing the node sets
 
-#include <algorithm> // std::max, std::sort
-#include <array>     // std::array
-#include <cmath>     // std::sin, std::cos, std::abs, std::log2, std::cbrt
-#include <cstdint>   // std::uint64_t
-#include <limits>    // std::numeric_limits
-#include <random>    // std::mt19937 (the seeded bvls sweep)
-#include <stdexcept> // std::invalid_argument
-#include <tuple>     // std::tuple
-#include <vector>    // std::vector
+#include <algorithm>   // std::max, std::sort
+#include <array>       // std::array
+#include <cmath>       // std::sin, std::cos, std::abs, std::log2, std::cbrt
+#include <cstdint>     // std::uint64_t
+#include <limits>      // std::numeric_limits
+#include <random>      // std::mt19937 (the seeded bvls sweep)
+#include <stdexcept>   // std::invalid_argument
+#include <tuple>       // std::tuple
+#include <type_traits> // std::remove_cvref_t
+#include <utility>     // std::pair
+#include <vector>      // std::vector
 
 #include "ga/detail/ga_solver.hpp"
 #include "ga/detail/ga_stencil.hpp"
@@ -3056,8 +3058,7 @@ TEST_SUITE("dense solver: lstsq_solve / nullspace_project")
 }
 TEST_SUITE("quadrature from the stencil generator")
 {
-    TEST_CASE("make_quadrature: the classical rules, their exactness and their orders "
-              "(SE20)")
+    TEST_CASE("make_quadrature: the classical rules, their exactness and their orders")
     {
         // stencil_t's compact mode as a quadrature generator (ga_usr_fd.hpp): the five
         // rules of the probe, their weights against the textbook, the order stencil_t
@@ -3161,7 +3162,7 @@ TEST_SUITE("quadrature from the stencil generator")
 
 TEST_SUITE("grid field")
 {
-    TEST_CASE("grid_field: layout, wrap-around, refusal and sampling (SE6)")
+    TEST_CASE("grid_field: layout, wrap-around, refusal and sampling")
     {
         // a non-cubic grid, so a swapped axis order cannot coincide with the right one
         grid_field<vec3d, 3> g({3, 4, 5}, {0.5, 0.25, 0.1}, {1.0, -2.0, 0.3});
@@ -3239,7 +3240,7 @@ TEST_SUITE("grid field")
 TEST_SUITE("grid derivative")
 {
     TEST_CASE("grid_derivative: exact on polynomials, its order on periodic and bounded "
-              "axes (SE7, SE8)")
+              "axes")
     {
         // ---- 1. a bounded axis: every power up to the scheme's degree is
         // differentiated exactly -- the one-sided closures at both ends included -- and
@@ -3374,12 +3375,12 @@ TEST_SUITE("grid derivative")
 TEST_SUITE("the layouts of a discretized field")
 {
     TEST_CASE("fd schemes: dispersion of the central and the staggered first derivative, "
-              "and the zigzag mode (SE9)")
+              "and the zigzag mode")
     {
         // A first-derivative scheme with offsets x_j (in steps h) and weights w_j maps
         // exp(i k x) to i kt exp(i k x), kt h = sum_j w_j sin(k h x_j): its dispersion.
-        // The library's schemes against the textbook (S3c of the STA electrodynamics
-        // plan; the full comparison of the two layouts is a probe beside the plan)
+        // The library's schemes against the textbook dispersion relations, and the
+        // zigzag mode that tells a collocated layout from a staggered one
         auto kt = [](fd_scheme const& sc, double kh) {
             double s = 0.0;
             for (std::size_t j = 0; j < sc.nodes.size(); ++j)
@@ -3422,6 +3423,238 @@ TEST_SUITE("the layouts of a discretized field")
                 res = std::max(res, std::abs(v));
             CHECK(res > 10.0);
         }
+    }
+}
+
+TEST_SUITE("the staggered grid field")
+{
+    TEST_CASE(
+        "make_scheme: the interpolation mode (deriv 0) against Lagrange and Hermite "
+        "interpolation")
+    {
+        // ---- 1. on any node set, the weights are the Lagrange basis at x0 ------------
+        // (x0 between the nodes, off-center, and outside them: an extrapolation)
+        std::vector<std::pair<std::vector<double>, double>> const sets{
+            {{-1.0, 0.3, 1.7}, 0.9},
+            {{0.0, 1.0, 2.0, 3.0}, 1.5},
+            {{-2.5, -1.0, 0.5, 0.75, 3.0}, 0.1},
+            {{0.0, 1.0, 2.0}, 2.6},
+            {{0.0, 0.1, 0.35, 0.4, 0.8, 1.0}, 0.55}};
+        double basis = 0.0, exact = 0.0;
+        for (auto const& [x, x0] : sets) {
+            fd_scheme const sc = make_scheme(x0, 0, x, {x0});
+            CHECK(sc.deriv == 0);
+            CHECK(sc.order == int(x.size())); // m samples: O(h^m)
+            for (std::size_t k = 0; k < x.size(); ++k) {
+                double l = 1.0;
+                for (std::size_t j = 0; j < x.size(); ++j)
+                    if (j != k) l *= (x0 - x[j]) / (x[k] - x[j]);
+                basis = std::max(basis, std::abs(sc.weights[k] - l));
+            }
+            // exact for every degree below the order; the degree of the order misses
+            // by its leading term, trunc_err * m!
+            for (int deg = 0; deg <= sc.order; ++deg) {
+                double sum = 0.0;
+                for (std::size_t k = 0; k < x.size(); ++k)
+                    sum += sc.weights[k] * std::pow(x[k] - x0, deg);
+                double const want = (deg == 0) ? 1.0 : 0.0;
+                if (deg < sc.order) {
+                    exact = std::max(exact, std::abs(sum - want));
+                }
+                else {
+                    CHECK(std::abs(sum - sc.trunc_err * fact(deg)) <
+                          1.0e-12 * std::abs(sum));
+                    CHECK(std::abs(sum) > 1.0e-6);
+                }
+            }
+        }
+        CHECK(basis < 1.0e-13); // measured 2026-12-13: 4.4e-15
+        CHECK(exact < 1.0e-13); // measured 2.6e-15
+
+        // ---- 2. the midpoint weights: staggered_scheme(0, order)
+        // -----------------------
+        auto same = [](std::vector<double> const& a, std::vector<double> const& b) {
+            double w = 0.0;
+            for (std::size_t k = 0; k < a.size(); ++k)
+                w = std::max(w, std::abs(a[k] - b[k]));
+            return a.size() == b.size() && w < 1.0e-15;
+        };
+        fd_scheme const m2 = staggered_scheme(0, 2), m4 = staggered_scheme(0, 4),
+                        m6 = staggered_scheme(0, 6);
+        CHECK(same(m2.weights, {0.5, 0.5}));
+        CHECK(same(m4.weights, {-1.0 / 16.0, 9.0 / 16.0, 9.0 / 16.0, -1.0 / 16.0}));
+        CHECK(same(m6.weights, {3.0 / 256.0, -25.0 / 256.0, 150.0 / 256.0, 150.0 / 256.0,
+                                -25.0 / 256.0, 3.0 / 256.0}));
+        CHECK(m2.order == 2);
+        CHECK(m4.order == 4);
+        CHECK(m6.order == 6);
+        CHECK(m2.trunc_err == doctest::Approx(0.125)); // f(0) + h^2 f''(0) / 8
+
+        // ---- 3. Hermite: f and f' at both ends of [0, 1], the value at 1/2
+        // --------------- the cubic Hermite interpolant there: (f0 + f1) / 2 + (f0' -
+        // f1') / 8
+        fd_scheme const herm = make_scheme(0.5, 0, {0.0, 1.0}, {0.5}, {0.0, 1.0});
+        CHECK(same(herm.weights, {0.5, 0.5}));
+        CHECK(same(herm.aux_weights, {0.125, -0.125}));
+        CHECK(herm.order == 4);
+        CHECK(herm.aux_deriv() == 1);
+
+        // ---- 4. applied, an interpolation carries no power of h ---------------------
+        auto cubic = [](double x) { return 2.0 * x * x * x - x * x + 0.5 * x - 3.0; };
+        double const at = 0.37, h = 0.1;
+        double const v =
+            apply_scheme<double>(m4, [&](double off) { return cubic(at + off); }, h);
+        CHECK(std::abs(v - cubic(at)) < 1.0e-14);
+
+        // ---- 5. refused: x0 on a node, a lhs other than {x0}, deriv 3, no balanced step
+        CHECK_THROWS_WITH_AS(make_scheme(1.0, 0, {0.0, 1.0, 2.0}, {1.0}),
+                             "hd::ga::stencil_t: an interpolation at one of its own f "
+                             "points is that point's value; x0 must lie between them.",
+                             std::invalid_argument);
+        CHECK_THROWS_AS(make_scheme(0.5, 0, {0.0, 1.0}, {0.0}), std::invalid_argument);
+        CHECK_THROWS_AS(make_scheme(0.5, 0, {0.0, 1.0}, {0.25, 0.5}),
+                        std::invalid_argument);
+        CHECK_THROWS_AS(make_scheme(0.5, 3, {0.0, 1.0, 2.0}, {0.5}),
+                        std::invalid_argument);
+        CHECK_THROWS_AS(make_scheme(0.5, 0, {0.0}, {0.5}), std::invalid_argument);
+        CHECK_THROWS_AS(central_scheme(0, 2), std::invalid_argument); // x0 is a node
+        CHECK_THROWS_AS(staggered_scheme(3, 2), std::invalid_argument);
+        CHECK_THROWS_WITH_AS((void)fd_step(m4, 1.0),
+                             "fd_step: an interpolation (deriv 0) has no balanced step",
+                             std::invalid_argument);
+    }
+
+    TEST_CASE("staggered_field: each component at its blade's cell, and the way to the "
+              "nodes and back")
+    {
+        using B3 = grid_boundary;
+        // the largest component difference (the EGA norms live in the algebra headers)
+        auto dist = [](auto const& a, auto const& b) {
+            using T = std::remove_cvref_t<decltype(a)>;
+            using G = detail::grid_blades<T>;
+            value_t d = 0.0;
+            for (std::size_t c = 0; c < G::axes.size(); ++c)
+                d = std::max(d, std::abs(G::get(a, c) - G::get(b, c)));
+            return d;
+        };
+        // ---- 1. the placement: half a spacing past the node along the blade's axes --
+        staggered_field<vec3d, 3> E({4, 5, 6}, {0.5, 0.25, 0.1}, {1.0, -2.0, 0.3},
+                                    {B3::bounded, B3::periodic, B3::bounded});
+        CHECK(E.point({1, 2, 3}, 5u) ==
+              vec3d{1.0 + 1.5 * 0.5, -2.0 + 2.0 * 0.25, 0.3 + 3.5 * 0.1}); // axes 0 and 2
+        CHECK(E.point({1, 2, 3}, 0u) == E.point({1, 2, 3}));
+        CHECK(!E.holds({3, 0, 0}, 1u)); // past the last node of the bounded axis 0
+        CHECK(E.holds({3, 0, 0}, 2u));
+        CHECK(E.holds({0, 4, 0}, 2u)); // the periodic axis 1 wraps
+        CHECK(!E.holds({0, 0, 5}, 4u));
+        CHECK(E.holds({2, 0, 4}, 5u));
+
+        // sampling the position field: each component is its own coordinate at its own
+        // position, and zero where that position lies off the grid
+        E.sample([](vec3d const& r) { return r; });
+        staggered_field<bivec3d, 3> Bf = grid_like<bivec3d>(E);
+        Bf.sample([](vec3d const& r) { return bivec3d{r.x, r.y, r.z}; });
+        bool placed = true, zero = true;
+        for (std::size_t lin = 0; lin < E.size(); ++lin) {
+            auto const idx = E.index_of(lin);
+            vec3d const e = E.values()[lin];
+            bivec3d const b = Bf.values()[lin];
+            // e1 / e2 / e3 on the edges along x / y / z
+            placed = placed && (!E.holds(idx, 1u) || e.x == E.point(idx, 1u).x);
+            placed = placed && e.y == E.point(idx, 2u).y;
+            placed = placed && (!E.holds(idx, 4u) || e.z == E.point(idx, 4u).z);
+            // e23 / e31 / e12 on the faces
+            placed = placed && (!E.holds(idx, 6u) || b.x == E.point(idx, 6u).x);
+            placed = placed && (!E.holds(idx, 5u) || b.y == E.point(idx, 5u).y);
+            placed = placed && (!E.holds(idx, 3u) || b.z == E.point(idx, 3u).z);
+            zero = zero && (E.holds(idx, 1u) || e.x == 0.0);
+            zero = zero && (E.holds(idx, 4u) || e.z == 0.0);
+            zero = zero && (E.holds(idx, 6u) || b.x == 0.0);
+            zero = zero && (E.holds(idx, 5u) || b.y == 0.0);
+            zero = zero && (E.holds(idx, 3u) || b.z == 0.0);
+        }
+        CHECK(placed);
+        CHECK(zero);
+
+        // ---- 2. to_nodes / to_staggered: exact on polynomials of degree below the
+        // order, the one-sided closures at every face of a bounded box included
+        // --------------
+        for (int order : {2, 4, 6}) {
+            auto q = [order](value_t t, value_t c) { // degree order - 1
+                value_t v = 0.0, tk = 1.0;
+                for (int k = 0; k < order; ++k, tk *= t)
+                    v += (c + value_t(k)) * tk / value_t(k + 1);
+                return v;
+            };
+            auto P = [&](vec3d const& r) {
+                return bivec3d{q(r.x, 0.5) * q(r.y, -0.3) * q(r.z, 0.2),
+                               q(r.y, 1.0) * q(r.z, 0.7), q(r.x, -0.6) + q(r.y, 0.4)};
+            };
+            std::array<B3, 3> const box{B3::bounded, B3::bounded, B3::bounded};
+            staggered_field<bivec3d, 3> S({8, 9, 8}, {0.11, 0.09, 0.12}, {-0.4, 0.1, 0.0},
+                                          box);
+            S.sample(P);
+            grid_field<bivec3d, 3> N =
+                detail::grid_like_as<bivec3d, grid_placement::nodes>(S);
+            N.sample(P);
+            auto const toN = to_nodes(S, order);
+            auto const toS = to_staggered(N, order);
+            value_t worst_n = 0.0, worst_s = 0.0;
+            for (std::size_t lin = 0; lin < S.size(); ++lin) {
+                worst_n = std::max(worst_n, dist(toN.values()[lin], N.values()[lin]));
+                worst_s = std::max(worst_s, dist(toS.values()[lin], S.values()[lin]));
+            }
+            CAPTURE(order);
+            CHECK(worst_n <
+                  1.0e-12); // measured 8.9e-16 / 6.2e-15 / 2.5e-14, values to 13
+            CHECK(worst_s < 1.0e-12); // measured 4.4e-16 / 1.8e-15 / 3.6e-15
+
+            // ... and the degree of the order itself is not: the check can see an error
+            auto pw = [order](value_t t) { return value_t(std::pow(t, order)); };
+            staggered_field<vec2d, 2> S2({8, 8}, {0.1, 0.1}, {0.05, 0.0},
+                                         {B3::bounded, B3::bounded});
+            S2.sample([&](vec2d const& r) { return vec2d{pw(r.x), pw(r.y)}; });
+            grid_field<vec2d, 2> N2 =
+                detail::grid_like_as<vec2d, grid_placement::nodes>(S2);
+            N2.sample([&](vec2d const& r) { return vec2d{pw(r.x), pw(r.y)}; });
+            auto const back2 = to_nodes(S2, order);
+            value_t miss = 0.0;
+            for (std::size_t lin = 0; lin < S2.size(); ++lin)
+                miss = std::max(miss, dist(back2.values()[lin], N2.values()[lin]));
+            CHECK(miss > 1.0e-5); // measured 7.5e-3 / 6.6e-4 / 1.6e-4
+        }
+
+        // ---- 3. the round trip node -> staggered -> node converges at the order ------
+        auto round_trip = [&dist](std::size_t n, int order) {
+            value_t const tp = 2.0 * pi;
+            auto f = [tp](vec2d const& r) {
+                return vec2d{std::sin(tp * (r.x + 2.0 * r.y)),
+                             std::cos(tp * (2.0 * r.x - r.y))};
+            };
+            grid_field<vec2d, 2> g({n, n}, {1.0 / value_t(n), 1.0 / value_t(n)});
+            g.sample(f);
+            auto const back = to_nodes(to_staggered(g, order), order);
+            value_t worst = 0.0;
+            for (std::size_t lin = 0; lin < g.size(); ++lin)
+                worst = std::max(worst, dist(back.values()[lin], g.values()[lin]));
+            return worst;
+        };
+        for (int order : {2, 4, 6}) {
+            value_t const measured =
+                std::log2(round_trip(16, order) / round_trip(32, order));
+            CAPTURE(order);
+            CHECK(std::abs(measured - order) < 0.05); // measured 1.986 / 3.986 / 5.974
+        }
+
+        // ---- 4. refused: a bounded axis too short for the order
+        // ------------------------
+        staggered_field<vec2d, 2> tiny({4, 8}, {0.1, 0.1}, {},
+                                       {B3::bounded, B3::periodic});
+        CHECK_NOTHROW((void)to_nodes(tiny, 2));
+        CHECK_THROWS_WITH_AS((void)to_nodes(tiny, 4),
+                             "staggered grid: an axis with 4 nodes holds 3 samples, "
+                             "order 4 needs 4",
+                             std::invalid_argument);
     }
 }
 
