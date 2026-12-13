@@ -4257,6 +4257,164 @@ TEST_SUITE("EGA 2D Tests")
         }
     }
 
+    TEST_CASE("ega2d: Maxwell's equations on a grid -- a source: the charge it deposits "
+              "and a forced field at the scheme's order")
+    {
+        // As in 3D, for the transverse electric field: a step changes nabla . E by
+        // exactly -c^2 times the integrator's quadrature of nabla . (mu0 J), and the
+        // manufactured solution E = cos(w t) sin(k x) e2, B_z = -(k / w) sin(w t) cos(k
+        // x) with mu0 J = (w / c^2 - k^2 / w) sin(w t) sin(k x) e2 is met at each
+        // scheme's order.
+        using B2 = grid_boundary;
+        value_t const c = 2.0;
+        // ---- 1. the charge a time-dependent current deposits, node by node
+        value_t const dt = 0.01, om = 7.0;
+        auto current = [&](vec2d const& r, value_t t) {
+            return vec2d{std::sin(value_t(2.0) * r.x + r.y) * std::cos(om * t),
+                         std::cos(r.y - r.x) + std::sin(om * t)};
+        };
+        auto Ef = [](vec2d const& r) {
+            return vec2d{std::sin(r.y), std::cos(value_t(2.0) * r.x)};
+        };
+        auto Bf = [](vec2d const& r) { return pscalar2d{std::cos(r.x + r.y)}; };
+        auto worst_rel = [](auto const& f, auto const& g) {
+            value_t d = 0.0, m = 0.0;
+            for (std::size_t i = 0; i < f.size(); ++i) {
+                d = std::max(d,
+                             std::abs(value_t(f.values()[i]) - value_t(g.values()[i])));
+                m = std::max(m, std::abs(value_t(g.values()[i])));
+            }
+            return d / m;
+        };
+        std::array<B2, 2> const bnd{B2::bounded, B2::periodic};
+        {
+            grid_field<vec2d, 2> E({13, 11}, {0.1, 0.13}, {0.2, -0.1}, bnd);
+            E.sample(Ef);
+            auto B = grid_like<pscalar2d>(E);
+            B.sample(Bf);
+            auto const d0 = nabla_dot(E, 4);
+            auto expect = grid_like<scalar2d>(E);
+            auto div_J = [&](value_t t) {
+                auto J = grid_like<vec2d>(E);
+                J.sample([&](vec2d const& r) { return current(r, t); });
+                return nabla_dot(J, 4);
+            };
+            maxwell_workspace2d work;
+            auto source = [&](value_t t, grid_field<vec2d, 2>& J) {
+                J.sample([&](vec2d const& r) { return current(r, t); });
+            };
+            for (int n = 0; n < 4; ++n) {
+                value_t const t = value_t(n) * dt;
+                auto const a = div_J(t), b = div_J(t + value_t(0.5) * dt),
+                           d = div_J(t + dt);
+                for (std::size_t i = 0; i < E.size(); ++i) {
+                    expect.values()[i] =
+                        expect.values()[i] -
+                        (c * c * dt / value_t(6.0)) *
+                            (a.values()[i] + value_t(4.0) * b.values()[i] +
+                             d.values()[i]);
+                }
+                maxwell_step(E, B, dt, c, 4, work, source, t);
+            }
+            auto change = nabla_dot(E, 4);
+            for (std::size_t i = 0; i < E.size(); ++i)
+                change.values()[i] = change.values()[i] - d0.values()[i];
+            CHECK(worst_rel(change, expect) < scaled_tol(1.0e-13)); // measured 9.7e-15
+        }
+        {
+            staggered_field<vec2d, 2> E({13, 11}, {0.1, 0.13}, {0.2, -0.1}, bnd);
+            E.sample(Ef);
+            auto B = grid_like<pscalar2d>(E);
+            B.sample(Bf);
+            auto const d0 = nabla_dot(E, 2);
+            auto expect = grid_like<scalar2d>(E);
+            auto source = [&](value_t t, staggered_field<vec2d, 2>& J) {
+                J.sample([&](vec2d const& r) { return current(r, t); });
+            };
+            for (int n = 0; n < 4; ++n) {
+                value_t const t = value_t(n) * dt;
+                auto J = grid_like<vec2d>(E);
+                J.sample(
+                    [&](vec2d const& r) { return current(r, t + value_t(0.5) * dt); });
+                auto const dj = nabla_dot(J, 2);
+                for (std::size_t i = 0; i < E.size(); ++i)
+                    expect.values()[i] =
+                        expect.values()[i] - (c * c * dt) * dj.values()[i];
+                maxwell_step(E, B, dt, c, 2, 2, source, t);
+            }
+            auto change = nabla_dot(E, 2);
+            for (std::size_t i = 0; i < E.size(); ++i)
+                change.values()[i] = change.values()[i] - d0.values()[i];
+            CHECK(worst_rel(change, expect) < scaled_tol(1.0e-13)); // measured 6.0e-15
+        }
+
+        // ---- 2. the forced field at the scheme's order
+        value_t const k = value_t(2.0) * pi, w = value_t(1.3) * c * k;
+        value_t const T = value_t(2.0) * pi / w;
+        auto Ex = [&](vec2d const& r, value_t t) {
+            return vec2d{0.0, std::cos(w * t) * std::sin(k * r.x)};
+        };
+        auto Bx = [&](vec2d const& r, value_t t) {
+            return pscalar2d{-(k / w) * std::sin(w * t) * std::cos(k * r.x)};
+        };
+        auto Jx = [&](vec2d const& r, value_t t) {
+            return vec2d{0.0,
+                         (w / (c * c) - k * k / w) * std::sin(w * t) * std::sin(k * r.x)};
+        };
+        auto run = [&](std::size_t N, bool staggered) {
+            value_t const h = value_t(1.0) / value_t(N);
+            int const steps = int(std::ceil(T / (value_t(0.5) * h / c)));
+            value_t const st = T / value_t(steps);
+            auto err = [&](auto const& E, auto const& B) {
+                auto Ee = grid_like<vec2d>(E);
+                Ee.sample([&](vec2d const& r) { return Ex(r, T); });
+                auto Be = grid_like<pscalar2d>(E);
+                Be.sample([&](vec2d const& r) { return Bx(r, T); });
+                value_t d = 0.0;
+                for (std::size_t i = 0; i < E.size(); ++i) {
+                    d = std::max(
+                        {d, value_t(nrm(E.values()[i] - Ee.values()[i])),
+                         c * std::abs(value_t(B.values()[i]) - value_t(Be.values()[i]))});
+                }
+                return d;
+            };
+            if (!staggered) {
+                grid_field<vec2d, 2> E({N, 6}, {h, value_t(1.0 / 6.0)});
+                E.sample([&](vec2d const& r) { return Ex(r, 0.0); });
+                auto B = grid_like<pscalar2d>(E);
+                B.sample([&](vec2d const& r) { return Bx(r, 0.0); });
+                maxwell_workspace2d work;
+                auto source = [&](value_t t, grid_field<vec2d, 2>& J) {
+                    J.sample([&](vec2d const& r) { return Jx(r, t); });
+                };
+                for (int s = 0; s < steps; ++s)
+                    maxwell_step(E, B, st, c, 4, work, source, value_t(s) * st);
+                return err(E, B);
+            }
+            staggered_field<vec2d, 2> E({N, 6}, {h, value_t(1.0 / 6.0)});
+            E.sample([&](vec2d const& r) { return Ex(r, 0.0); });
+            auto B = grid_like<pscalar2d>(E);
+            B.sample([&](vec2d const& r) { return Bx(r, 0.0); });
+            auto source = [&](value_t t, staggered_field<vec2d, 2>& J) {
+                J.sample([&](vec2d const& r) { return Jx(r, t); });
+            };
+            for (int s = 0; s < steps; ++s)
+                maxwell_step(E, B, st, c, 2, 2, source, value_t(s) * st);
+            return err(E, B);
+        };
+        // measured 2026-12-13 at N = 16 / 32: collocated 2.3e-3 / 1.4e-4 (order 3.97),
+        // leapfrog 8.0e-3 / 2.1e-3 (1.96)
+        for (auto const& [staggered, expect, bound] :
+             {std::tuple{false, 4.0, 5.0e-3}, std::tuple{true, 2.0, 2.0e-2}}) {
+            CAPTURE(staggered);
+            value_t const e16 = run(16, staggered);
+            CHECK(e16 < value_t(bound));
+            if constexpr (value_t_is_double) {
+                CHECK(std::abs(std::log2(e16 / run(32, staggered)) - expect) < 0.25);
+            }
+        }
+    }
+
     TEST_CASE("ega2d calculus: polar example 6 - the Green's function")
     {
         fmt::println("ega2d calculus: polar example 6 - the Green's function");

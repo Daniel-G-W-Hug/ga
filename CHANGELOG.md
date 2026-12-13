@@ -895,3 +895,24 @@
            on the small grids the classical kernel runs from cache. Every operator's
            output agrees with the previous state to 7.5e-16 relative, the order-2 ones to
            the bit.
+- 2026/12: maxwell_step with a source. The collocated and the staggered step each take a
+           source, maxwell_step(E, B, dt, c, order, work, source, t) and maxwell_step(E,
+           B, dt, c, order, time_order, source, t): a callable source(t, J) that sets J --
+           E's grid, E's type and placement -- to mu0 J at the time t, so that d_t E =
+           -c^2 (<nabla B>_1 + mu0 J) from (1/c) d_t f + nabla f = mu0 (c rho - J). RK4
+           samples it at t, t + dt/2 (once, for both middle stages) and t + dt, the
+           leapfrog at each drift's midpoint (Yoshida's three drifts each at their own).
+           Gauss's law needs no term: a step changes nabla . E -- the step's own
+           derivatives -- by exactly -c^2 times the integrator's quadrature of nabla .
+           (mu0 J), the discrete continuity equation, so eps0 nabla . E is the grid's
+           charge and the step conserves it to rounding. Gated in 2D and 3D: that identity
+           node by node from random fields and a time-dependent current (1.9e-14 relative
+           collocated, 1.2e-14 leapfrog, 4.3e-13 Yoshida); a wire carrying I for T leaves
+           q / eps0 = c^2 mu0 I T around its end, -q / eps0 around its start and nothing
+           around both, in the divergence summed over a box on both layouts and in the
+           flux through the dual box of the staggered one (1.9e-15 relative); a
+           manufactured forced field (w = 1.3 c k) met at each scheme's order (3.97
+           collocated, 1.96 leapfrog, 3.98 Yoshida). A source that changes its field's
+           grid is refused before the step writes anything; the workspace's source fields
+           follow the grid, its origin included. The source-free steps are unchanged (the
+           source is a compile-time choice). Eight mutants refused.

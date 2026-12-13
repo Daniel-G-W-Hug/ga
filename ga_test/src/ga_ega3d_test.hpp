@@ -5485,6 +5485,326 @@ TEST_SUITE("EGA 3D Tests")
         }
     }
 
+    TEST_CASE("ega3d: Maxwell's equations on a grid -- the charge a current deposits "
+              "(discrete continuity)")
+    {
+        // With a source, a step changes nabla . E -- with the step's own derivatives --
+        // by exactly -c^2 times the integrator's quadrature of nabla . (mu0 J): the curl
+        // part has no divergence, so eps0 nabla . E is the grid's charge and the step
+        // conserves it. Checked node by node from random fields, with a current that
+        // varies in time (RK4 samples it at t, t + dt/2, t + dt; the leapfrog at each
+        // drift's midpoint), and nabla ^ B, which takes no source, unchanged.
+        using B3 = grid_boundary;
+        value_t const c = 2.0, dt = 0.01, w = 7.0;
+        auto J0 = [](vec3d const& r) {
+            return vec3d{std::sin(value_t(2.0) * r.x + r.y), std::cos(r.z - r.y),
+                         std::sin(r.x) * std::cos(value_t(3.0) * r.z)};
+        };
+        auto J1 = [](vec3d const& r) {
+            return vec3d{std::cos(r.y), std::sin(r.z + value_t(2.0) * r.x),
+                         std::cos(r.x)};
+        };
+        auto current = [&](vec3d const& r, value_t t) {
+            return J0(r) * std::cos(w * t) + J1(r);
+        };
+        auto Ef = [](vec3d const& r) {
+            return vec3d{std::sin(r.y), std::cos(value_t(2.0) * r.z),
+                         std::sin(r.x - r.z)};
+        };
+        auto Bf = [](vec3d const& r) {
+            return bivec3d{std::cos(r.z), std::sin(r.x + r.y),
+                           std::cos(value_t(2.0) * r.y)};
+        };
+        auto worst_rel = [](auto const& f, auto const& g) {
+            value_t d = 0.0, m = 0.0;
+            for (std::size_t i = 0; i < f.size(); ++i) {
+                d = std::max(d,
+                             std::abs(value_t(f.values()[i]) - value_t(g.values()[i])));
+                m = std::max(m, std::abs(value_t(g.values()[i])));
+            }
+            return d / m;
+        };
+        std::array<B3, 3> const bnd{B3::bounded, B3::periodic, B3::bounded};
+        int const steps = 4;
+
+        // ---- collocated, RK4: per step -c^2 dt/6 (D.J(t) + 4 D.J(t+dt/2) + D.J(t+dt))
+        {
+            grid_field<vec3d, 3> E({11, 9, 10}, {0.1, 0.12, 0.09}, {0.2, -0.1, 0.3}, bnd);
+            E.sample(Ef);
+            auto B = grid_like<bivec3d>(E);
+            B.sample(Bf);
+            auto const d0 = nabla_dot(E, 4);
+            auto const m0 = nabla_wdg(B, 4);
+            auto expect = grid_like<scalar3d>(E);
+            auto div_J = [&](value_t t) {
+                auto J = grid_like<vec3d>(E);
+                J.sample([&](vec3d const& r) { return current(r, t); });
+                return nabla_dot(J, 4);
+            };
+            maxwell_workspace3d work;
+            auto source = [&](value_t t, grid_field<vec3d, 3>& J) {
+                J.sample([&](vec3d const& r) { return current(r, t); });
+            };
+            for (int n = 0; n < steps; ++n) {
+                value_t const t = value_t(n) * dt;
+                auto const a = div_J(t), b = div_J(t + value_t(0.5) * dt),
+                           d = div_J(t + dt);
+                for (std::size_t i = 0; i < E.size(); ++i) {
+                    expect.values()[i] =
+                        expect.values()[i] -
+                        (c * c * dt / value_t(6.0)) *
+                            (a.values()[i] + value_t(4.0) * b.values()[i] +
+                             d.values()[i]);
+                }
+                maxwell_step(E, B, dt, c, 4, work, source, t);
+            }
+            auto const d1 = nabla_dot(E, 4);
+            auto change = grid_like<scalar3d>(E);
+            for (std::size_t i = 0; i < E.size(); ++i)
+                change.values()[i] = d1.values()[i] - d0.values()[i];
+            CHECK(worst_rel(change, expect) < scaled_tol(1.0e-13)); // measured 1.9e-14
+            CHECK(worst_rel(nabla_wdg(B, 4), m0) < scaled_tol(1.0e-13));
+
+            // the workspace's source fields follow the grid -- here only its origin
+            // moves, which the rows do not see but the source's samples do -- and a
+            // source that changes its field's grid is refused before the step writes
+            // anything
+            grid_field<vec3d, 3> Es({11, 9, 10}, {0.1, 0.12, 0.09}, {0.7, 0.4, -0.2},
+                                    bnd);
+            Es.sample(Ef);
+            auto Bs = grid_like<bivec3d>(Es);
+            Bs.sample(Bf);
+            auto Ef2 = Es;
+            auto Bf2 = Bs;
+            maxwell_workspace3d fresh;
+            maxwell_step(Es, Bs, dt, c, 4, work, source, value_t(0.0));
+            maxwell_step(Ef2, Bf2, dt, c, 4, fresh, source, value_t(0.0));
+            CHECK(worst_rel(nabla_dot(Es, 4), nabla_dot(Ef2, 4)) == 0.0);
+            auto const before = Es.values();
+            auto resize = [](value_t, grid_field<vec3d, 3>& J) {
+                J = grid_field<vec3d, 3>({5, 5, 5}, {1.0, 1.0, 1.0});
+            };
+            CHECK_THROWS_AS(maxwell_step(Es, Bs, dt, c, 4, work, resize, value_t(0.0)),
+                            std::invalid_argument);
+            CHECK(Es.values() == before);
+        }
+
+        // ---- staggered, leapfrog and Yoshida: per drift -c^2 tau D.J(t0 + tau/2)
+        value_t const cr = std::cbrt(value_t(2.0));
+        value_t const w1 = value_t(1.0) / (value_t(2.0) - cr), w0 = -cr * w1;
+        for (auto const& [order, time_order] : {std::pair{2, 2}, std::pair{4, 4}}) {
+            staggered_field<vec3d, 3> E({11, 9, 10}, {0.1, 0.12, 0.09}, {0.2, -0.1, 0.3},
+                                        bnd);
+            E.sample(Ef);
+            auto B = grid_like<bivec3d>(E);
+            B.sample(Bf);
+            auto const d0 = nabla_dot(E, order);
+            auto const m0 = nabla_wdg(B, order);
+            auto expect = grid_like<scalar3d>(E);
+            auto drift = [&](value_t t0, value_t tau) {
+                auto J = grid_like<vec3d>(E);
+                J.sample(
+                    [&](vec3d const& r) { return current(r, t0 + value_t(0.5) * tau); });
+                auto const dj = nabla_dot(J, order);
+                for (std::size_t i = 0; i < E.size(); ++i)
+                    expect.values()[i] =
+                        expect.values()[i] - (c * c * tau) * dj.values()[i];
+            };
+            auto source = [&](value_t t, staggered_field<vec3d, 3>& J) {
+                J.sample([&](vec3d const& r) { return current(r, t); });
+            };
+            for (int n = 0; n < steps; ++n) {
+                value_t const t = value_t(n) * dt;
+                if (time_order == 2) {
+                    drift(t, dt);
+                }
+                else {
+                    drift(t, w1 * dt);
+                    drift(t + w1 * dt, w0 * dt);
+                    drift(t + (w1 + w0) * dt, w1 * dt);
+                }
+                maxwell_step(E, B, dt, c, order, time_order, source, t);
+            }
+            auto const d1 = nabla_dot(E, order);
+            auto change = grid_like<scalar3d>(E);
+            for (std::size_t i = 0; i < E.size(); ++i)
+                change.values()[i] = d1.values()[i] - d0.values()[i];
+            CAPTURE(order);
+            // measured 2026-12-13: 1.2e-14 (leapfrog), 4.3e-13 (Yoshida, whose negative
+            // middle weight makes the three drifts' sums cancel)
+            CHECK(worst_rel(change, expect) <
+                  scaled_tol(time_order == 2 ? 1.0e-13 : 2.0e-12));
+            CHECK(worst_rel(nabla_wdg(B, order), m0) < scaled_tol(1.0e-13));
+            auto const before = B.values();
+            auto resize = [](value_t, staggered_field<vec3d, 3>& J) {
+                J = staggered_field<vec3d, 3>({5, 5, 5}, {1.0, 1.0, 1.0});
+            };
+            CHECK_THROWS_AS(maxwell_step(E, B, dt, c, order, time_order, resize, 0.0),
+                            std::invalid_argument);
+            CHECK(B.values() == before);
+        }
+    }
+
+    TEST_CASE("ega3d: Maxwell's equations on a grid -- the field a current leaves behind "
+              "obeys Gauss's law")
+    {
+        // The sourced half of gate 5: a wire carries the current I for the time T and
+        // moves the charge q = I T from its start to its end. The field the step leaves
+        // behind holds q / eps0 = c^2 mu0 q around the end, -q / eps0 around the start
+        // and nothing around both: in the divergence summed over the nodes' cells, on
+        // both layouts, and in the flux through the dual box of the staggered layout --
+        // exactly, because the step deposits charge by the discrete continuity equation.
+        value_t const c = 2.0, dt = 0.004, mu0I = 1.5;
+        int const steps = 25;
+        value_t const T = value_t(steps) * dt;
+        std::size_t const n = 14;
+        value_t const h = 0.1;
+        std::size_t const i0 = 4, i1 = 9, jw = 7, kw = 7; // the wire along x
+        value_t const charge = c * c * mu0I * T;          // q / eps0
+        value_t const jx = mu0I / (h * h);                // mu0 J: the current per face
+        using idx = grid_field<vec3d, 3>::index;
+        auto box_sum = [&](auto const& div, idx lo, idx hi) {
+            value_t s = 0.0;
+            for (std::ptrdiff_t i = lo[0]; i <= hi[0]; ++i)
+                for (std::ptrdiff_t j = lo[1]; j <= hi[1]; ++j)
+                    for (std::ptrdiff_t k = lo[2]; k <= hi[2]; ++k)
+                        s += value_t(div(i, j, k));
+            return s * h * h * h;
+        };
+        std::ptrdiff_t const a0 = std::ptrdiff_t(i0), a1 = std::ptrdiff_t(i1),
+                             w = std::ptrdiff_t(jw);
+        // ---- staggered, order 2: J_x on the wire's edges i0 .. i1 - 1
+        {
+            staggered_field<vec3d, 3> E({n, n, n}, {h, h, h});
+            auto B = grid_like<bivec3d>(E);
+            auto source = [&](value_t, staggered_field<vec3d, 3>& J) {
+                for (std::size_t i = i0; i < i1; ++i)
+                    J(i, jw, kw) = vec3d{jx, 0.0, 0.0};
+            };
+            for (int s = 0; s < steps; ++s)
+                maxwell_step(E, B, dt, c, 2, 2, source, value_t(s) * dt);
+            auto const div = nabla_dot(E, 2);
+            CHECK(std::abs(box_sum(div, {a1 - 2, w - 3, w - 3}, {a1 + 2, w + 3, w + 3}) -
+                           charge) < scaled_tol(1.0e-13) * charge);
+            CHECK(std::abs(box_sum(div, {a0 - 2, w - 3, w - 3}, {a0 + 2, w + 3, w + 3}) +
+                           charge) < scaled_tol(1.0e-13) * charge);
+            CHECK(std::abs(box_sum(div, {a0 - 2, w - 3, w - 3}, {a1 + 2, w + 3, w + 3})) <
+                  scaled_tol(1.0e-13) * charge);
+            value_t const flux_end =
+                value_t(grid_flux(E, {a1 - 2, w - 3, w - 3}, {a1 + 2, w + 3, w + 3}));
+            value_t const flux_both =
+                value_t(grid_flux(E, {a0 - 2, w - 3, w - 3}, {a1 + 2, w + 3, w + 3}));
+            // measured 2026-12-13: 1.9e-15 and 4e-21 relative to the charge
+            CHECK(std::abs(flux_end - charge) < scaled_tol(1.0e-13) * charge);
+            CHECK(std::abs(flux_both) < scaled_tol(1.0e-13) * charge);
+            // the field is not trivial: it has radiated beyond the boxes' faces
+            value_t spread = 0.0;
+            for (auto const& v : E.values())
+                spread = std::max(spread, value_t(nrm(v)));
+            CHECK(spread > 0.1 * charge / (h * h));
+        }
+        // ---- collocated, order 4: J_x at the wire's nodes i0 .. i1; inside the wire the
+        // centered divergence of a constant is zero (the weights are exactly odd), so
+        // the charge sits within two nodes of either end
+        {
+            grid_field<vec3d, 3> E({n, n, n}, {h, h, h});
+            auto B = grid_like<bivec3d>(E);
+            maxwell_workspace3d work;
+            auto source = [&](value_t, grid_field<vec3d, 3>& J) {
+                for (std::size_t i = i0; i <= i1; ++i)
+                    J(i, jw, kw) = vec3d{jx, 0.0, 0.0};
+            };
+            for (int s = 0; s < steps; ++s)
+                maxwell_step(E, B, dt, c, 4, work, source, value_t(s) * dt);
+            auto const div = nabla_dot(E, 4);
+            CHECK(std::abs(box_sum(div, {a1 - 2, w - 3, w - 3}, {a1 + 2, w + 3, w + 3}) -
+                           charge) < scaled_tol(1.0e-13) * charge);
+            CHECK(std::abs(box_sum(div, {a0 - 2, w - 3, w - 3}, {a0 + 2, w + 3, w + 3}) +
+                           charge) < scaled_tol(1.0e-13) * charge);
+            CHECK(std::abs(box_sum(div, {a0 - 2, w - 3, w - 3}, {a1 + 2, w + 3, w + 3})) <
+                  scaled_tol(1.0e-13) * charge);
+        }
+    }
+
+    TEST_CASE("ega3d: Maxwell's equations on a grid -- a forced field at the scheme's "
+              "order")
+    {
+        // A manufactured solution: E = cos(w t) sin(k x) e2 with B from Faraday's law,
+        // B = -(k / w) sin(w t) cos(k x) e12, is a solution with the current Ampere's law
+        // then demands, mu0 J = (w / c^2 - k^2 / w) sin(w t) sin(k x) e2 -- forced, w is
+        // not c k. Driven by that source from the exact start, each scheme meets the
+        // exact field at its order: collocated order 4 with RK4 at 4, the leapfrog at 2,
+        // Yoshida's composition with order 4 at 4.
+        value_t const c = 2.0, k = value_t(2.0) * pi, w = value_t(1.3) * c * k;
+        value_t const T = value_t(2.0) * pi / w; // one period of the drive
+        auto Ex = [&](vec3d const& r, value_t t) {
+            return vec3d{0.0, std::cos(w * t) * std::sin(k * r.x), 0.0};
+        };
+        auto Bx = [&](vec3d const& r, value_t t) {
+            return bivec3d{0.0, 0.0, -(k / w) * std::sin(w * t) * std::cos(k * r.x)};
+        };
+        auto Jx = [&](vec3d const& r, value_t t) {
+            return vec3d{0.0,
+                         (w / (c * c) - k * k / w) * std::sin(w * t) * std::sin(k * r.x),
+                         0.0};
+        };
+        auto run = [&](std::size_t N, int scheme) { // 0 collocated, 2 leapfrog, 4 Yoshida
+            value_t const h = value_t(1.0) / value_t(N);
+            int const steps = int(std::ceil(T / (value_t(0.5) * h / c)));
+            value_t const dt = T / value_t(steps);
+            auto err = [&](auto const& E, auto const& B, auto Ee, auto Be) {
+                Ee.sample([&](vec3d const& r) { return Ex(r, T); });
+                Be.sample([&](vec3d const& r) { return Bx(r, T); });
+                value_t d = 0.0;
+                for (std::size_t i = 0; i < E.size(); ++i) {
+                    d = std::max({d, value_t(nrm(E.values()[i] - Ee.values()[i])),
+                                  c * value_t(nrm(B.values()[i] - Be.values()[i]))});
+                }
+                return d;
+            };
+            if (scheme == 0) {
+                grid_field<vec3d, 3> E({N, 6, 6},
+                                       {h, value_t(1.0 / 6.0), value_t(1.0 / 6.0)});
+                E.sample([&](vec3d const& r) { return Ex(r, 0.0); });
+                auto B = grid_like<bivec3d>(E);
+                B.sample([&](vec3d const& r) { return Bx(r, 0.0); });
+                maxwell_workspace3d work;
+                auto source = [&](value_t t, grid_field<vec3d, 3>& J) {
+                    J.sample([&](vec3d const& r) { return Jx(r, t); });
+                };
+                for (int s = 0; s < steps; ++s)
+                    maxwell_step(E, B, dt, c, 4, work, source, value_t(s) * dt);
+                return err(E, B, grid_like<vec3d>(E), grid_like<bivec3d>(E));
+            }
+            staggered_field<vec3d, 3> E({N, 6, 6},
+                                        {h, value_t(1.0 / 6.0), value_t(1.0 / 6.0)});
+            E.sample([&](vec3d const& r) { return Ex(r, 0.0); });
+            auto B = grid_like<bivec3d>(E);
+            B.sample([&](vec3d const& r) { return Bx(r, 0.0); });
+            auto source = [&](value_t t, staggered_field<vec3d, 3>& J) {
+                J.sample([&](vec3d const& r) { return Jx(r, t); });
+            };
+            int const order = (scheme == 2) ? 2 : 4;
+            for (int s = 0; s < steps; ++s)
+                maxwell_step(E, B, dt, c, order, scheme, source, value_t(s) * dt);
+            return err(E, B, grid_like<vec3d>(E), grid_like<bivec3d>(E));
+        };
+        // measured 2026-12-13 at N = 16 / 32 / 64: collocated 2.3e-3 / 1.4e-4 / 9.1e-6
+        // (orders 3.97, 3.99), leapfrog 8.0e-3 / 2.1e-3 / 5.0e-4 (1.96, 2.03), Yoshida
+        // 7.8e-4 / 5.0e-5 / 3.2e-6 (3.98, 3.96)
+        for (auto const& [scheme, expect, bound] :
+             {std::tuple{0, 4.0, 5.0e-3}, std::tuple{2, 2.0, 2.0e-2},
+              std::tuple{4, 4.0, 2.0e-3}}) {
+            CAPTURE(scheme);
+            value_t const e16 = run(16, scheme);
+            CHECK(e16 < value_t(bound)); // a truncation error: the same bound in float
+            if constexpr (value_t_is_double) {
+                value_t const e32 = run(32, scheme);
+                CHECK(std::abs(std::log2(e16 / e32) - expect) < 0.25);
+            }
+        }
+    }
+
     TEST_CASE("ega3d calculus: a product with a basis vector is a signed permutation")
     {
         // The grid operators sum e_i ^ d and the lower grade of e_i * d over the axes,

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-13T18:13:56+00:00",
+  "generated_at": "2026-12-13T18:49:26+00:00",
   "source_files": [
     "ga/ga_ega.hpp",
     "ga/ga_pga.hpp",
@@ -8424,12 +8424,16 @@
         {
           "name": "y2",
           "type": "std::vector<std::pair<E_t, B_t>>"
+        },
+        {
+          "name": "j",
+          "type": "std::vector<grid_field<E_t, D>>"
         }
       ],
       "constructors": [],
       "base_class": null,
       "source_file": "ga/ga_usr_maxwell.hpp",
-      "source_line": 102
+      "source_line": 122
     },
     {
       "namespace": "hd::ga::ega",
@@ -8468,12 +8472,16 @@
         {
           "name": "y2",
           "type": "std::vector<std::pair<E_t, B_t>>"
+        },
+        {
+          "name": "j",
+          "type": "std::vector<grid_field<E_t, D>>"
         }
       ],
       "constructors": [],
       "base_class": null,
       "source_file": "ga/ga_usr_maxwell.hpp",
-      "source_line": 101
+      "source_line": 121
     },
     {
       "namespace": "hd::ga::ega",
@@ -24685,7 +24693,7 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_maxwell.hpp",
-          "source_line": 335
+          "source_line": 463
         },
         {
           "return_type": "value_t",
@@ -24695,7 +24703,7 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_maxwell.hpp",
-          "source_line": 376
+          "source_line": 526
         }
       ]
     },
@@ -24714,7 +24722,7 @@
             "maxwell_workspace3d &"
           ],
           "source_file": "ga/ga_usr_maxwell.hpp",
-          "source_line": 298
+          "source_line": 404
         },
         {
           "return_type": "void",
@@ -24726,7 +24734,7 @@
             "int"
           ],
           "source_file": "ga/ga_usr_maxwell.hpp",
-          "source_line": 307
+          "source_line": 413
         },
         {
           "return_type": "void",
@@ -24739,7 +24747,7 @@
             "maxwell_workspace2d &"
           ],
           "source_file": "ga/ga_usr_maxwell.hpp",
-          "source_line": 315
+          "source_line": 421
         },
         {
           "return_type": "void",
@@ -24751,7 +24759,37 @@
             "int"
           ],
           "source_file": "ga/ga_usr_maxwell.hpp",
-          "source_line": 324
+          "source_line": 430
+        },
+        {
+          "return_type": "void",
+          "param_types": [
+            "grid_field<Vec3d<value_t>, 3> &",
+            "grid_field<BiVec3d<value_t>, 3> &",
+            "value_t",
+            "value_t",
+            "int",
+            "maxwell_workspace3d &",
+            "Source &&",
+            "value_t"
+          ],
+          "source_file": "ga/ga_usr_maxwell.hpp",
+          "source_line": 441
+        },
+        {
+          "return_type": "void",
+          "param_types": [
+            "grid_field<Vec2d<value_t>, 2> &",
+            "grid_field<PScalar2d<value_t>, 2> &",
+            "value_t",
+            "value_t",
+            "int",
+            "maxwell_workspace2d &",
+            "Source &&",
+            "value_t"
+          ],
+          "source_file": "ga/ga_usr_maxwell.hpp",
+          "source_line": 451
         },
         {
           "return_type": "void",
@@ -24764,7 +24802,7 @@
             "int"
           ],
           "source_file": "ga/ga_usr_maxwell.hpp",
-          "source_line": 354
+          "source_line": 482
         },
         {
           "return_type": "void",
@@ -24777,7 +24815,37 @@
             "int"
           ],
           "source_file": "ga/ga_usr_maxwell.hpp",
-          "source_line": 363
+          "source_line": 491
+        },
+        {
+          "return_type": "void",
+          "param_types": [
+            "staggered_field<Vec3d<value_t>, 3> &",
+            "staggered_field<BiVec3d<value_t>, 3> &",
+            "value_t",
+            "value_t",
+            "int",
+            "int",
+            "Source &&",
+            "value_t"
+          ],
+          "source_file": "ga/ga_usr_maxwell.hpp",
+          "source_line": 503
+        },
+        {
+          "return_type": "void",
+          "param_types": [
+            "staggered_field<Vec2d<value_t>, 2> &",
+            "staggered_field<PScalar2d<value_t>, 2> &",
+            "value_t",
+            "value_t",
+            "int",
+            "int",
+            "Source &&",
+            "value_t"
+          ],
+          "source_file": "ga/ga_usr_maxwell.hpp",
+          "source_line": 513
         }
       ]
     },
