@@ -708,3 +708,17 @@
            sampling"): the layout on a non-cubic grid, the wrap-around of large negative
            indices, a periodic field read at wrapped indices, the bounded axis's
            refusal, the refused constructions; four mutants refused, one per invariant.
+- 2026/12: quadrature rules from the stencil generator (ga_usr_fd.hpp): quadrature_rule
+           and make_quadrature(a, b, nodes, d_nodes), with integrate(rule, f [, df]).
+           stencil_t's compact mode with the first derivative on the left-hand side
+           relates f = F' at any nodes to F at the ends of [a, b], so the same generator
+           that builds the difference schemes builds the integration rule at given nodes,
+           with its order and leading error: the trapezoid, Simpson, Simpson's 3/8, Gauss
+           at its own nodes, and with f' supplied at the ends Euler and Maclaurin's
+           corrected trapezoid, whose f' terms enter the integral with a minus (folded
+           into d_weights). For data that already lives at given nodes, such as a grid's;
+           for an analytic integrand Gauss-Legendre stays the better rule. Gated in
+           ga_stencil_test: the five rules' weights against the textbook, exactness for
+           every power below the order and not at it, the composite order measured
+           (2.00, 4.00), the formatter, the refusals; two mutants refused (the Hermite
+           sign, the length scaling). Bound to Python (quadrature_rule in ga_py.ega).

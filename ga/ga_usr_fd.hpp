@@ -20,16 +20,20 @@
 // - apply_scheme<T>(sc, ...)      evaluate an offset scheme against a sampled callable
 // - fd_derivative(x, f, ...)      derivative at every node of a 1d grid
 // - fd_step(scheme, scale)        step balancing truncation against round-off
+// - quadrature_rule               a quadrature rule: nodes, weights, order
+// - make_quadrature(a, b, nodes)  its weights for any node set, from stencil_t
+// - integrate(rule, f [, df])     the rule applied to a callable
 /////////////////////////////////////////////////////////////////////////////////////////
 
-#include <algorithm> // std::min, std::max
-#include <cmath>     // std::pow, std::abs
-#include <cstddef>   // std::size_t
-#include <limits>    // std::numeric_limits
-#include <stdexcept> // std::invalid_argument
-#include <string>    // std::string, std::to_string (the refusal messages)
-#include <utility>   // std::move
-#include <vector>    // std::vector
+#include <algorithm>   // std::min, std::max
+#include <cmath>       // std::pow, std::abs
+#include <cstddef>     // std::size_t
+#include <limits>      // std::numeric_limits
+#include <stdexcept>   // std::invalid_argument
+#include <string>      // std::string, std::to_string (the refusal messages)
+#include <type_traits> // std::remove_cvref_t (the integrand's value type)
+#include <utility>     // std::move
+#include <vector>      // std::vector
 
 #include "detail/ga_stencil.hpp" // stencil_t (finite-difference weight generator)
 #include "ga_value_t.hpp"        // value_t
@@ -436,4 +440,85 @@ inline double fd_step(fd_scheme const& sc, double scale)
     return h0 * std::max(1.0, std::abs(scale));
 }
 
+////////////////////////////////////////////////////////////////////////////////
+// quadrature rules from the same generator
+////////////////////////////////////////////////////////////////////////////////
+//
+// stencil_t generates integration rules too. Its compact mode with the first
+// derivative on the left-hand side relates f = F' at the nodes to F at the ends of
+// [a, b], with F an antiderivative of f:
+//
+//     sum_j wf1_j f(x_j)  =  (F(b) - F(a)) / (b - a)  +  sum_k wf2_k f'(y_k) ,
+//
+// so the integral of f over [a, b] is (b - a) (sum_j wf1_j f(x_j) - sum_k wf2_k f'(y_k)).
+// Equally spaced nodes give the Newton-Cotes rules (the trapezoid, Simpson, Simpson's
+// 3/8), Gauss's nodes their Gauss weights, and f' supplied at the ends the corrected
+// trapezoid of Euler and Maclaurin. The f' terms stand on the RIGHT-hand side, so they
+// enter the integral with a minus; make_quadrature() folds that sign into d_weights.
+// The order is stencil_t's: a composite rule over cells of width h converges as
+// h^order (gated for all five rules above).
+//
+// For an analytic integrand, Gauss-Legendre at its own nodes (detail/ga_quadrature.hpp)
+// is the better rule; this one is for data that already lives at given nodes, such as
+// the values of a grid.
+////////////////////////////////////////////////////////////////////////////////
+
+struct quadrature_rule {
+    std::vector<double> nodes;     // where f is sampled
+    std::vector<double> weights;   // the integral: sum weights_j f(nodes_j) ...
+    std::vector<double> d_nodes;   // where f' is supplied (Hermite rules; else empty)
+    std::vector<double> d_weights; // ... + sum d_weights_k f'(d_nodes_k)
+    int order;                     // a composite rule converges as h^order
+    double trunc_err;              // stencil_t's leading truncation coefficient
+};
+
+// the rule over [a, b] at the given nodes, with f' supplied at d_nodes if any
+inline quadrature_rule make_quadrature(double a, double b,
+                                       std::vector<double> const& nodes,
+                                       std::vector<double> const& d_nodes = {})
+{
+    if (!(b > a)) {
+        throw std::invalid_argument("make_quadrature: the interval must have b > a");
+    }
+    if (nodes.empty()) {
+        throw std::invalid_argument("make_quadrature: no nodes to sample f at");
+    }
+    stencil_t const st(0.5 * (a + b), stencil_lhs::f1, {a, b}, nodes, d_nodes);
+    double const len = b - a;
+    quadrature_rule r{nodes, {}, d_nodes, {}, st.order, st.trunc_err};
+    for (double w : st.wf1)
+        r.weights.push_back(len * w);
+    for (double w : st.wf2)
+        r.d_weights.push_back(-len * w); // the f' terms stand on the right-hand side
+    return r;
+}
+
+// the rule applied to f (and to its derivative df, for a rule with d_nodes)
+template <typename F> inline auto integrate(quadrature_rule const& r, F&& f)
+{
+    if (!r.d_nodes.empty()) {
+        throw std::invalid_argument(
+            "integrate: this rule needs f' at its d_nodes -- pass df as well");
+    }
+    std::remove_cvref_t<decltype(f(r.nodes[0]))> acc{};
+    for (std::size_t j = 0; j < r.nodes.size(); ++j)
+        acc = acc + r.weights[j] * f(r.nodes[j]);
+    return acc;
+}
+
+template <typename F, typename DF>
+inline auto integrate(quadrature_rule const& r, F&& f, DF&& df)
+{
+    std::remove_cvref_t<decltype(f(r.nodes[0]))> acc{};
+    for (std::size_t j = 0; j < r.nodes.size(); ++j)
+        acc = acc + r.weights[j] * f(r.nodes[j]);
+    for (std::size_t k = 0; k < r.d_nodes.size(); ++k)
+        acc = acc + r.d_weights[k] * df(r.d_nodes[k]);
+    return acc;
+}
+
 } // namespace hd::ga
+
+// Printing support for the quadrature rule -- at the very end, as in
+// ga_usr_magnetostatics.hpp: ga_fmt_fd.hpp includes this header back.
+#include "detail/fmt/ga_fmt_fd.hpp"

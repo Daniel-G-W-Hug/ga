@@ -3054,6 +3054,111 @@ TEST_SUITE("dense solver: lstsq_solve / nullspace_project")
         CHECK_NOTHROW((void)detail::sym_eigen(std::vector<double>{2, 0, 0, 5}, 2, 0));
     }
 }
+TEST_SUITE("quadrature from the stencil generator")
+{
+    TEST_CASE("make_quadrature: the classical rules, their exactness and their orders "
+              "(SE20)")
+    {
+        // stencil_t's compact mode as a quadrature generator (ga_usr_fd.hpp): the five
+        // rules of the probe, their weights against the textbook, the order stencil_t
+        // reports against the measured order of the composite rule
+        double const g = 0.5 / std::sqrt(3.0);
+        struct classical {
+            char const* name;
+            std::vector<double> nodes, d_nodes, weights, d_weights;
+            int order;
+        };
+        std::vector<classical> const rules{
+            {"trapezoid", {0.0, 1.0}, {}, {0.5, 0.5}, {}, 2},
+            {"Simpson", {0.0, 0.5, 1.0}, {}, {1.0 / 6.0, 4.0 / 6.0, 1.0 / 6.0}, {}, 4},
+            {"Simpson 3/8",
+             {0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0},
+             {},
+             {0.125, 0.375, 0.375, 0.125},
+             {},
+             4},
+            {"Gauss 2-point", {0.5 - g, 0.5 + g}, {}, {0.5, 0.5}, {}, 4},
+            // integral = h/2 (f(a) + f(b)) - h^2/12 (f'(b) - f'(a))
+            {"Euler-Maclaurin",
+             {0.0, 1.0},
+             {0.0, 1.0},
+             {0.5, 0.5},
+             {1.0 / 12.0, -1.0 / 12.0},
+             4}};
+        for (auto const& c : rules) {
+            CAPTURE(c.name);
+            quadrature_rule const r = make_quadrature(0.0, 1.0, c.nodes, c.d_nodes);
+            CHECK(r.order == c.order);
+            REQUIRE(r.weights.size() == c.weights.size());
+            REQUIRE(r.d_weights.size() == c.d_weights.size());
+            for (std::size_t j = 0; j < c.weights.size(); ++j)
+                CHECK(r.weights[j] == doctest::Approx(c.weights[j]).epsilon(1.0e-13));
+            for (std::size_t k = 0; k < c.d_weights.size(); ++k)
+                CHECK(r.d_weights[k] == doctest::Approx(c.d_weights[k]).epsilon(1.0e-13));
+
+            // exact for every power below the order, on an interval that is not [0, 1]
+            // (the weights scale with its length, the f' weights with its square); the
+            // power AT the order is not integrated exactly
+            double const a = 0.3, b = 1.7;
+            auto map = [&](double t) { return a + (b - a) * t; };
+            std::vector<double> nodes, d_nodes;
+            for (double t : c.nodes)
+                nodes.push_back(map(t));
+            for (double t : c.d_nodes)
+                d_nodes.push_back(map(t));
+            quadrature_rule const rab = make_quadrature(a, b, nodes, d_nodes);
+            for (int k = 0; k <= c.order; ++k) {
+                auto f = [k](double x) { return std::pow(x, k); };
+                auto df = [k](double x) { return k == 0 ? 0.0 : k * std::pow(x, k - 1); };
+                double const exact = (std::pow(b, k + 1) - std::pow(a, k + 1)) / (k + 1);
+                double const got =
+                    rab.d_nodes.empty() ? integrate(rab, f) : integrate(rab, f, df);
+                CAPTURE(k);
+                if (k < c.order) {
+                    CHECK(std::abs(got - exact) < 1.0e-13 * std::abs(exact));
+                }
+                else {
+                    CHECK(std::abs(got - exact) > 1.0e-6 * std::abs(exact));
+                }
+            }
+
+            // the composite rule over N cells of [0, 1] on exp converges as h^order
+            auto composite = [&](int N) {
+                double const h = 1.0 / N, sum0 = 0.0;
+                double sum = sum0;
+                std::vector<double> cn, cd;
+                for (double t : c.nodes)
+                    cn.push_back(t * h);
+                for (double t : c.d_nodes)
+                    cd.push_back(t * h);
+                quadrature_rule const cell = make_quadrature(0.0, h, cn, cd);
+                for (int i = 0; i < N; ++i) {
+                    auto f = [&](double x) { return std::exp(i * h + x); };
+                    sum +=
+                        cell.d_nodes.empty() ? integrate(cell, f) : integrate(cell, f, f);
+                }
+                return std::abs(sum - (std::exp(1.0) - 1.0));
+            };
+            double const measured = std::log2(composite(16) / composite(32));
+            CHECK(measured == doctest::Approx(c.order).epsilon(0.02)); // 2.00 / 4.00
+        }
+
+        // printed with the spec forwarded to its numbers
+        quadrature_rule const tz = make_quadrature(0.0, 1.0, {0.0, 1.0});
+        CHECK(fmt::format("{}", tz) ==
+              "quadrature_rule(order = 2, nodes = [0, 1], weights = [0.5, 0.5])");
+        CHECK(fmt::format("{:.2f}", tz) ==
+              "quadrature_rule(order = 2, nodes = [0.00, 1.00], weights = [0.50, 0.50])");
+
+        // refused: an interval that is none, no nodes, a Hermite rule without f'
+        CHECK_THROWS_AS((void)make_quadrature(1.0, 1.0, {1.0}), std::invalid_argument);
+        CHECK_THROWS_AS((void)make_quadrature(0.0, 1.0, {}), std::invalid_argument);
+        quadrature_rule const em = make_quadrature(0.0, 1.0, {0.0, 1.0}, {0.0, 1.0});
+        CHECK_THROWS_AS((void)integrate(em, [](double x) { return x; }),
+                        std::invalid_argument);
+    }
+}
+
 TEST_SUITE("grid field")
 {
     TEST_CASE("grid_field: layout, wrap-around, refusal and sampling (SE6)")

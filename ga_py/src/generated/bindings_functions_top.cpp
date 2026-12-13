@@ -172,6 +172,9 @@ void register_functions_top(nb::module_& m)
           [](vec3d const& a0, double a1, vec3d const& a2, int a3, int a4) {
               return magnetised_sphere_currents(a0, a1, a2, a3, a4);
           });
+    m.def("make_quadrature",
+          [](double a0, double a1, std::vector<double> const& a2,
+             std::vector<double> const& a3) { return make_quadrature(a0, a1, a2, a3); });
     m.def("matrix_rank", [](std::vector<double> const& a0, int a1, int a2, double a3) {
         return matrix_rank(a0, a1, a2, a3);
     });

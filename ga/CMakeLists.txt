@@ -7,6 +7,7 @@ set(HEADERS
     detail/fmt/ga_fmt_core.hpp
     detail/fmt/ga_fmt_cga.hpp
     detail/fmt/ga_fmt_ega.hpp
+    detail/fmt/ga_fmt_fd.hpp
     detail/fmt/ga_fmt_pga.hpp
     detail/fmt/ga_fmt_sta.hpp
     detail/fmt/ga_fmt_geodesics.hpp

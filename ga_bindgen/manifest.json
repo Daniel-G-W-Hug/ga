@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-13T13:27:38+00:00",
+  "generated_at": "2026-12-13T14:15:25+00:00",
   "source_files": [
     "ga/ga_ega.hpp",
     "ga/ga_pga.hpp",
@@ -7226,6 +7226,42 @@
     },
     {
       "namespace": "hd::ga",
+      "name": "quadrature_rule",
+      "underlying": "quadrature_rule",
+      "canonical_underlying": "hd::ga::quadrature_rule",
+      "fields": [
+        {
+          "name": "nodes",
+          "type": "std::vector<double>"
+        },
+        {
+          "name": "weights",
+          "type": "std::vector<double>"
+        },
+        {
+          "name": "d_nodes",
+          "type": "std::vector<double>"
+        },
+        {
+          "name": "d_weights",
+          "type": "std::vector<double>"
+        },
+        {
+          "name": "order",
+          "type": "int"
+        },
+        {
+          "name": "trunc_err",
+          "type": "double"
+        }
+      ],
+      "constructors": [],
+      "base_class": null,
+      "source_file": "ga/ga_usr_fd.hpp",
+      "source_line": 466
+    },
+    {
+      "namespace": "hd::ga",
       "name": "quadvec3dc",
       "underlying": "QuadVec3dc<value_t>",
       "canonical_underlying": "Vec5_t<double, hd::ga::quadvec3dc_tag>",
@@ -9385,7 +9421,7 @@
             "double"
           ],
           "source_file": "ga/ga_usr_fd.hpp",
-          "source_line": 280
+          "source_line": 284
         }
       ]
     },
@@ -9535,7 +9571,7 @@
             "int"
           ],
           "source_file": "ga/ga_usr_fd.hpp",
-          "source_line": 157
+          "source_line": 161
         }
       ]
     },
@@ -9583,7 +9619,7 @@
             "int"
           ],
           "source_file": "ga/ga_usr_fd.hpp",
-          "source_line": 204
+          "source_line": 208
         }
       ]
     },
@@ -9842,7 +9878,7 @@
             "int"
           ],
           "source_file": "ga/ga_usr_fd.hpp",
-          "source_line": 351
+          "source_line": 355
         }
       ]
     },
@@ -9857,7 +9893,7 @@
             "double"
           ],
           "source_file": "ga/ga_usr_fd.hpp",
-          "source_line": 418
+          "source_line": 422
         }
       ]
     },
@@ -10777,6 +10813,25 @@
           ],
           "source_file": "ga/ga_usr_utilities.hpp",
           "source_line": 655
+        },
+        {
+          "return_type": "auto",
+          "param_types": [
+            "const quadrature_rule &",
+            "F &&"
+          ],
+          "source_file": "ga/ga_usr_fd.hpp",
+          "source_line": 497
+        },
+        {
+          "return_type": "auto",
+          "param_types": [
+            "const quadrature_rule &",
+            "F &&",
+            "DF &&"
+          ],
+          "source_file": "ga/ga_usr_fd.hpp",
+          "source_line": 510
         }
       ]
     },
@@ -11061,6 +11116,23 @@
     },
     {
       "namespace": "hd::ga",
+      "name": "make_quadrature",
+      "overloads": [
+        {
+          "return_type": "quadrature_rule",
+          "param_types": [
+            "double",
+            "double",
+            "const std::vector<double> &",
+            "const std::vector<double> &"
+          ],
+          "source_file": "ga/ga_usr_fd.hpp",
+          "source_line": 476
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga",
       "name": "make_scheme",
       "overloads": [
         {
@@ -11073,7 +11145,7 @@
             "std::vector<double>"
           ],
           "source_file": "ga/ga_usr_fd.hpp",
-          "source_line": 123
+          "source_line": 127
         }
       ]
     },
@@ -11508,7 +11580,7 @@
             "int"
           ],
           "source_file": "ga/ga_usr_fd.hpp",
-          "source_line": 214
+          "source_line": 218
         }
       ]
     },
@@ -11638,7 +11710,7 @@
             "int"
           ],
           "source_file": "ga/ga_usr_fd.hpp",
-          "source_line": 176
+          "source_line": 180
         }
       ]
     },
@@ -61194,7 +61266,7 @@
       ],
       "scoped": true,
       "source_file": "ga/ga_usr_fd.hpp",
-      "source_line": 64
+      "source_line": 68
     },
     {
       "namespace": "hd::ga",

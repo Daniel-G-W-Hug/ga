@@ -75,6 +75,7 @@ set(GA_PY_GENERATED_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/generated/bindings_pscalar3dc.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/generated/bindings_pscalar3dp.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/generated/bindings_pscalar4ds.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/generated/bindings_quadrature_rule.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/generated/bindings_quadvec3dc.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/generated/bindings_scalar2d.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/generated/bindings_scalar2dc.cpp

@@ -78,6 +78,7 @@ void bind_pscalar3d(nb::module_& m);
 void bind_pscalar3dc(nb::module_& m);
 void bind_pscalar3dp(nb::module_& m);
 void bind_pscalar4ds(nb::module_& m);
+void bind_quadrature_rule(nb::module_& m);
 void bind_quadvec3dc(nb::module_& m);
 void bind_scalar2d(nb::module_& m);
 void bind_scalar2dc(nb::module_& m);
@@ -196,6 +197,7 @@ void register_all(nb::module_& top, nb::module_& ega, nb::module_& pga, nb::modu
     bind_pscalar3dc(cga);
     bind_pscalar3dp(pga);
     bind_pscalar4ds(sta);
+    bind_quadrature_rule(ega);
     bind_quadvec3dc(cga);
     bind_scalar2d(ega);
     bind_scalar2dc(cga);
