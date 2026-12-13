@@ -916,3 +916,15 @@
            grid is refused before the step writes anything; the workspace's source fields
            follow the grid, its origin included. The source-free steps are unchanged (the
            source is a compile-time choice). Eight mutants refused.
+- 2026/12: two MSVC findings of a Windows run fixed. ga_ega_test_float did not compile
+           under /WX (C4056): two staggered test cases started a running minimum at
+           1.0e300, beyond float's range -- undefined, and silent with clang and GCC; they
+           start at std::numeric_limits<value_t>::max(). And MSVC ran the library's
+           Maxwell steps at 4 - 5x the cost GCC 16 and Clang 23 gave them on the same
+           machine (flat over the grid sizes, a per-entry cost): the grid sweep's
+           per-entry and per-axis work and the steps' updates were lambdas, which MSVC
+           cannot force inline. They are now function templates and function objects with
+           HD_GA_GRID_FORCE_INLINE (__forceinline on MSVC); the lambda macro is gone. The
+           outputs are bit-identical to before (every operator and step, the sourced ones
+           included, with FMA contraction on and off), the cost unchanged with clang on
+           arm64.

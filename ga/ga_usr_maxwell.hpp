@@ -217,6 +217,59 @@ inline void maxwell_prepare_source(ega::maxwell_workspace<E_t, B_t, D>& ws,
     ws.j.push_back(grid_like<E_t>(E));
 }
 
+// The updates the sweeps finish with, as function objects whose operator() is forced
+// inline (a lambda cannot be on MSVC; see sweep_entries). An RK4 stage: the sum g_E (the
+// source added, if any) and g_B into the rate sum and the next input, or the last one
+// into the field.
+template <int Stage, bool Sourced, typename E_t, typename B_t> struct rk4_update {
+    E_t* e;
+    B_t* b;
+    std::pair<E_t, B_t>* k;
+    std::pair<E_t, B_t>* y; // the next stage's input (not used by the last)
+    E_t const* j;           // the source at the stage's time (Sourced only)
+    value_t ce, cb, two;    // the stage's coefficients of g_E and g_B
+
+    HD_GA_GRID_FORCE_INLINE void operator()(std::size_t i, E_t const& g,
+                                            B_t const& gb) const
+    {
+        E_t ge = g;
+        if constexpr (Sourced) ge = E_t(g + j[i]);
+        if constexpr (Stage == 1) {
+            k[i].first = ge;
+            y[i].first = e[i] + ce * ge;
+            k[i].second = gb;
+            y[i].second = b[i] + cb * gb;
+        }
+        else if constexpr (Stage == 2 || Stage == 3) {
+            k[i].first = k[i].first + two * ge;
+            y[i].first = e[i] + ce * ge;
+            k[i].second = k[i].second + two * gb;
+            y[i].second = b[i] + cb * gb;
+        }
+        else {
+            e[i] = e[i] + ce * (k[i].first + ge);
+            b[i] = b[i] + cb * (k[i].second + gb);
+        }
+    }
+};
+
+// a leapfrog's kick (x -= s g) or drift (with a source x -= s (g + j))
+template <bool Sourced, typename X> struct leap_update {
+    X* x;
+    X const* j;
+    value_t s;
+
+    HD_GA_GRID_FORCE_INLINE void operator()(std::size_t i, X const& g) const
+    {
+        if constexpr (Sourced) {
+            x[i] = x[i] - s * (g + j[i]);
+        }
+        else {
+            x[i] = x[i] - s * g;
+        }
+    }
+};
+
 // The classical RK4 step of the collocated pair, d_t E = s_E g_E with g_E the sum over
 // the axes of the lower grade of e_i * d_i B (OpL) and s_E = -c^2, d_t B = s_B g_B with
 // g_B the sum of e_i ^ d_i E (OpW) and s_B = -1. Each stage is one sweep that gives both
@@ -244,17 +297,6 @@ inline void collocated_rk4(grid_field<E_t, D>& E, grid_field<B_t, D>& B, value_t
         maxwell_prepare_source(ws, E);
         j0 = maxwell_source_at(source, t, ws.j[0]);
     }
-    // the sum g_E of a stage, the source added
-    auto with = [](E_t const& ge, E_t const* j, std::size_t i) HD_GA_GRID_INLINE_LAMBDA {
-        if constexpr (sourced) {
-            return E_t(ge + j[i]);
-        }
-        else {
-            (void)j;
-            (void)i;
-            return ge;
-        }
-    };
     auto const& rows = ws.rows;
     E_t* e = E.values().data();
     B_t* b = B.values().data();
@@ -271,43 +313,21 @@ inline void collocated_rk4(grid_field<E_t, D>& E, grid_field<B_t, D>& B, value_t
     // one sweep per stage: from the stage's input the sums g_E (the lower grade of
     // e_i * d_i B, from B's samples) and g_B (e_i ^ d_i E, from E's), handed to the
     // update
-    auto stage = [&](auto in_b, auto in_e, auto&& update) {
+    auto stage = [&](auto in_b, auto in_e, auto const& update) {
         axis_sweep_pair<true, E_t, OpL, false, B_t, OpW>(E, in_b, in_e, rows, update);
     };
     stage(field_source(b), field_source(e), // from (E, B)
-          [=](std::size_t i, E_t const& g, B_t const& gb) HD_GA_GRID_INLINE_LAMBDA {
-              E_t const ge = with(g, j0, i);
-              k[i].first = ge;
-              y1[i].first = e[i] + e_half * ge;
-              k[i].second = gb;
-              y1[i].second = b[i] + b_half * gb;
-          });
+          rk4_update<1, sourced, E_t, B_t>{e, b, k, y1, j0, e_half, b_half, two});
     if constexpr (sourced) j1 = maxwell_source_at(source, t + half, ws.j[1]);
     stage(pair_second(y1), pair_first(y1),
-          [=](std::size_t i, E_t const& g, B_t const& gb) HD_GA_GRID_INLINE_LAMBDA {
-              E_t const ge = with(g, j1, i);
-              k[i].first = k[i].first + two * ge;
-              y2[i].first = e[i] + e_half * ge;
-              k[i].second = k[i].second + two * gb;
-              y2[i].second = b[i] + b_half * gb;
-          });
+          rk4_update<2, sourced, E_t, B_t>{e, b, k, y2, j1, e_half, b_half, two});
     // the third stage's input goes where the first one's was
     stage(pair_second(y2), pair_first(y2),
-          [=](std::size_t i, E_t const& g, B_t const& gb) HD_GA_GRID_INLINE_LAMBDA {
-              E_t const ge = with(g, j1, i);
-              k[i].first = k[i].first + two * ge;
-              y1[i].first = e[i] + e_full * ge;
-              k[i].second = k[i].second + two * gb;
-              y1[i].second = b[i] + b_full * gb;
-          });
+          rk4_update<3, sourced, E_t, B_t>{e, b, k, y1, j1, e_full, b_full, two});
     // the last stage, into the field: it reads only the inputs, never E or B themselves
     if constexpr (sourced) j0 = maxwell_source_at(source, t + dt, ws.j[0]);
     stage(pair_second(y1), pair_first(y1),
-          [=](std::size_t i, E_t const& g, B_t const& gb) HD_GA_GRID_INLINE_LAMBDA {
-              E_t const ge = with(g, j0, i);
-              e[i] = e[i] + e_last * (k[i].first + ge);
-              b[i] = b[i] + b_last * (k[i].second + gb);
-          });
+          rk4_update<4, sourced, E_t, B_t>{e, b, k, nullptr, j0, e_last, b_last, two});
 }
 
 // The symmetric leapfrog of a staggered pair, or Yoshida's composition of three: each
@@ -337,10 +357,8 @@ inline void yee_step(staggered_field<E_t, D>& E, staggered_field<B_t, D>& B, val
     if constexpr (sourced) J.push_back(grid_like<E_t>(E));
     auto leapfrog = [&](value_t tau, value_t t0) {
         auto kick = [&](value_t s) {
-            axis_sweep<false, B_t, OpW>(
-                E, rows_e, [b, s](std::size_t i, B_t const& g) HD_GA_GRID_INLINE_LAMBDA {
-                    b[i] = b[i] - s * g;
-                });
+            axis_sweep<false, B_t, OpW>(E, rows_e,
+                                        leap_update<false, B_t>{b, nullptr, s});
         };
         // the source first: one that changes its field's grid is refused before the
         // leapfrog writes anything
@@ -348,22 +366,12 @@ inline void yee_step(staggered_field<E_t, D>& E, staggered_field<B_t, D>& B, val
         if constexpr (sourced) {
             j = maxwell_source_at(source, t0 + value_t(0.5) * tau, J[0]);
         }
-        kick(value_t(0.5) * tau);
-        value_t const s = c * c * tau;
-        if constexpr (sourced) {
-            axis_sweep<true, E_t, OpL>(
-                B, rows_b,
-                [e, s, j](std::size_t i, E_t const& g)
-                    HD_GA_GRID_INLINE_LAMBDA { e[i] = e[i] - s * (g + j[i]); });
-        }
         else {
             (void)t0;
-            (void)j;
-            axis_sweep<true, E_t, OpL>(
-                B, rows_b, [e, s](std::size_t i, E_t const& g) HD_GA_GRID_INLINE_LAMBDA {
-                    e[i] = e[i] - s * g;
-                });
         }
+        kick(value_t(0.5) * tau);
+        axis_sweep<true, E_t, OpL>(B, rows_b,
+                                   leap_update<sourced, E_t>{e, j, c * c * tau});
         kick(value_t(0.5) * tau);
     };
     if (time_order == 2) {

@@ -17,17 +17,15 @@
 #include "ga_usr_types.hpp" // vec2d, vec3d
 #include "ga_value_t.hpp"   // value_t
 
-// Force a function (and, where the compiler allows it, a lambda) inline: the grid sweeps
-// call their per-entry and per-axis work once per entry, and left out of line it passes
-// its state through memory (measured: the staggered sweep 2.5x slower). MSVC spells it
-// __forceinline and takes no attribute on a lambda; an unknown attribute would be fatal
-// under /WX.
+// Force a function inline: the grid sweeps call their per-entry and per-axis work once
+// per entry, and left out of line it passes its state through memory (measured: clang's
+// staggered sweep 2.5x slower, MSVC's Maxwell steps 4 - 5x). So that work is written as
+// function templates and function objects, never as lambdas, which MSVC cannot force
+// inline. MSVC spells it __forceinline; an unknown attribute would be fatal under /WX.
 #if defined(_MSC_VER) && !defined(__clang__)
 #define HD_GA_GRID_FORCE_INLINE __forceinline
-#define HD_GA_GRID_INLINE_LAMBDA
 #else
 #define HD_GA_GRID_FORCE_INLINE [[gnu::always_inline]] inline
-#define HD_GA_GRID_INLINE_LAMBDA __attribute__((always_inline))
 #endif
 
 /////////////////////////////////////////////////////////////////////////////////////////
@@ -919,16 +917,41 @@ template <typename Pair> inline auto pair_second(Pair const* p)
         reinterpret_cast<char const*>(&p->second)};
 }
 
-// the loop of a sweep over the entries of the grid g, along lines of axis 0, whose rows
-// along the other axes are fixed: node(lin, qs, qe, level, oc, at_last, fast) per entry,
-// with each axis's row bounds, its level (the rows' common form, see axis_rows), the
-// offsets a row of that form takes (axis 0's common ones; the others' copied per line),
-// the bounded axes at their last node, and fast (std::true_type) where every axis's row
-// is known to have the common form -- the inside of a line whose other rows have it
+// The state of one line of a sweep: each axis's row bounds and level (the rows' common
+// form, see axis_rows), the offsets a row of that form takes (axis 0's common ones; the
+// others' copied per line), and the bounded axes at their last node.
+template <std::size_t M, std::size_t D> struct sweep_line {
+    std::array<std::size_t, D> qs{}, qe{};
+    std::array<unsigned char, D> level{};
+    std::array<std::array<std::ptrdiff_t, M>, D> oc{};
+};
+
+// one entry of a sweep: the line's state completed for position t along axis 0, then
+// node.entry<Fast>(lin, line, at_last)
+template <bool Fast, std::size_t M, std::size_t D, typename Node>
+HD_GA_GRID_FORCE_INLINE void sweep_entry(Node& node, sweep_line<M, D>& ln, std::size_t t,
+                                         std::size_t base, std::size_t const* start0,
+                                         unsigned char const* uni0, unsigned last,
+                                         bool bounded0, std::size_t n0)
+{
+    ln.level[0] = uni0[t];
+    ln.qs[0] = start0[t];
+    ln.qe[0] = start0[t + 1];
+    unsigned const at_last = last | ((bounded0 && t + 1 == n0) ? 1u : 0u);
+    node.template entry<Fast>(std::ptrdiff_t(base + t), ln, at_last);
+}
+
+// The loop of a sweep over the entries of the grid g, along lines of axis 0, whose rows
+// along the other axes are fixed. Per entry it calls node.entry<Fast>(lin, line,
+// at_last), Fast true where every axis's row is known to have the common form -- the
+// inside of a line whose other rows have it. The node and the update it calls are
+// function objects, not lambdas: their work is forced inline, which MSVC grants a
+// function but not a lambda (measured, W12: the lambdas left out of line cost MSVC 4 -
+// 5x, where GCC and clang on the same machine inlined them).
 template <std::size_t M, typename G, std::size_t D, grid_placement P, typename Node>
 HD_GA_GRID_FORCE_INLINE void sweep_entries(grid_field<G, D, P> const& g,
                                            std::array<axis_rows, D> const& rows,
-                                           Node&& node)
+                                           Node& node)
 {
     std::array<std::size_t, D> n{};
     std::array<bool, D> bounded{};
@@ -938,10 +961,10 @@ HD_GA_GRID_FORCE_INLINE void sweep_entries(grid_field<G, D, P> const& g,
     }
     std::size_t const* start0 = rows[0].start.data();
     unsigned char const* uni0 = rows[0].uniform.data();
-    std::array<std::array<std::ptrdiff_t, M>, D> oc{};
+    sweep_line<M, D> ln{};
     if constexpr (M > 0) {
         for (std::size_t q = 0; q < M; ++q)
-            oc[0][q] = rows[0].uoff[q];
+            ln.oc[0][q] = rows[0].uoff[q];
     }
     // the range of level-2 rows around the middle of axis 0
     std::size_t lo0 = n[0] / 2, hi0 = n[0] / 2;
@@ -949,22 +972,19 @@ HD_GA_GRID_FORCE_INLINE void sweep_entries(grid_field<G, D, P> const& g,
         --lo0;
     while (hi0 < n[0] && uni0[hi0] == 2)
         ++hi0;
-    if (lo0 == hi0) hi0 = lo0; // none: every entry tests its row
     std::size_t const n0 = n[0];
     std::size_t const lines = g.size() / n0;
     std::array<std::size_t, D> k{}; // the line's position along axes 1 .. D - 1
     for (std::size_t line = 0; line < lines; ++line) {
-        std::array<std::size_t, D> qs{}, qe{};
-        std::array<unsigned char, D> level{};
         unsigned last = 0u; // bounded axes at their last node (bit a = axis a)
         for (std::size_t a = 1; a < D; ++a) {
-            qs[a] = rows[a].start[k[a]];
-            qe[a] = rows[a].start[k[a] + 1];
-            level[a] = rows[a].uniform[k[a]];
+            ln.qs[a] = rows[a].start[k[a]];
+            ln.qe[a] = rows[a].start[k[a] + 1];
+            ln.level[a] = rows[a].uniform[k[a]];
             if constexpr (M > 0) {
-                if (level[a] != 0) {
+                if (ln.level[a] != 0) {
                     for (std::size_t q = 0; q < M; ++q)
-                        oc[a][q] = rows[a].off[qs[a] + q];
+                        ln.oc[a][q] = rows[a].off[ln.qs[a] + q];
                 }
             }
             if (bounded[a] && k[a] + 1 == n[a]) last |= 1u << a;
@@ -975,21 +995,14 @@ HD_GA_GRID_FORCE_INLINE void sweep_entries(grid_field<G, D, P> const& g,
         // fast path known at compile time; the rest test each row
         bool others = (M > 0);
         for (std::size_t a = 1; a < D; ++a)
-            others = others && level[a] != 0;
-        auto entry = [&](std::size_t t, auto fast) HD_GA_GRID_INLINE_LAMBDA {
-            level[0] = uni0[t];
-            qs[0] = start0[t];
-            qe[0] = start0[t + 1];
-            unsigned const at_last = last | ((bounded[0] && t + 1 == n0) ? 1u : 0u);
-            node(std::ptrdiff_t(base + t), qs, qe, level, oc, at_last, fast);
-        };
+            others = others && ln.level[a] != 0;
         std::size_t const t0 = others ? lo0 : n0, t1 = others ? hi0 : n0;
         for (std::size_t t = 0; t < t0; ++t)
-            entry(t, std::false_type{});
+            sweep_entry<false>(node, ln, t, base, start0, uni0, last, bounded[0], n0);
         for (std::size_t t = t0; t < t1; ++t)
-            entry(t, std::true_type{});
+            sweep_entry<true>(node, ln, t, base, start0, uni0, last, bounded[0], n0);
         for (std::size_t t = std::max(t0, t1); t < n0; ++t)
-            entry(t, std::false_type{});
+            sweep_entry<false>(node, ln, t, base, start0, uni0, last, bounded[0], n0);
         for (std::size_t a = 1; a < D; ++a) { // the next line
             if (++k[a] < n[a]) break;
             k[a] = 0;
@@ -1005,36 +1018,50 @@ HD_GA_GRID_FORCE_INLINE void sweep_entries(grid_field<G, D, P> const& g,
 // position lies past the end of another, bounded axis is off the grid and counts zero
 // (along the axis itself its row is empty). nabla_wdg and nabla_dot on a staggered field
 // are this sweep with finish storing the sum; a time step's finish updates the field
-// instead, so no derivative grid is ever stored.
+// instead, so no derivative grid is ever stored. finish is a function object whose
+// operator() should be forced inline (see sweep_entries).
+template <bool WithAxis, typename R, typename Op, std::size_t M, typename T,
+          std::size_t D, grid_placement P, typename Finish>
+struct sweep_node {
+    strided_source<T, sizeof(T)> in;
+    std::array<double const*, D> w;
+    std::array<std::ptrdiff_t const*, D> off;
+    std::array<std::array<double, M>, D> wu;
+    Finish& finish;
+
+    template <bool Fast>
+    HD_GA_GRID_FORCE_INLINE void entry(std::ptrdiff_t lin, sweep_line<M, D> const& ln,
+                                       unsigned at_last)
+    {
+        R acc{};
+        axis<0, Fast>(acc, lin, ln, at_last);
+        if constexpr (D >= 2) axis<1, Fast>(acc, lin, ln, at_last);
+        if constexpr (D >= 3) axis<2, Fast>(acc, lin, ln, at_last);
+        finish(std::size_t(lin), acc);
+    }
+
+    template <std::size_t A, bool Fast>
+    HD_GA_GRID_FORCE_INLINE void axis(R& acc, std::ptrdiff_t lin,
+                                      sweep_line<M, D> const& ln, unsigned at_last)
+    {
+        auto const s = row_sum<A, WithAxis, M, Fast, T>(
+            in, lin, ln.qs[A], ln.qe[A], w[A], off[A], wu[A], ln.oc[A], ln.level[A]);
+        add_axis_term<A, WithAxis, P, Op, T>(acc, s, at_last);
+    }
+};
+
 template <bool WithAxis, typename R, typename Op, std::size_t M, typename T,
           std::size_t D, grid_placement P, typename Finish>
 inline void axis_sweep_m(grid_field<T, D, P> const& f,
                          std::array<axis_rows, D> const& rows, Finish& finish)
 {
-    auto const in = field_source(f.values().data());
-    std::array<double const*, D> w{};
-    std::array<std::ptrdiff_t const*, D> off{};
+    sweep_node<WithAxis, R, Op, M, T, D, P, Finish> node{
+        field_source(f.values().data()), {}, {}, common_weights<M>(rows), finish};
     for (std::size_t a = 0; a < D; ++a) {
-        w[a] = rows[a].w.data();
-        off[a] = rows[a].off.data();
+        node.w[a] = rows[a].w.data();
+        node.off[a] = rows[a].off.data();
     }
-    auto const wu = common_weights<M>(rows);
-    sweep_entries<M>(
-        f, rows,
-        [&](std::ptrdiff_t lin, auto const& qs, auto const& qe, auto const& level,
-            auto const& oc, unsigned at_last, auto fast) HD_GA_GRID_INLINE_LAMBDA {
-            R acc{};
-            auto axis = [&](auto ax) HD_GA_GRID_INLINE_LAMBDA {
-                constexpr std::size_t A = decltype(ax)::value;
-                auto const s = row_sum<A, WithAxis, M, decltype(fast)::value, T>(
-                    in, lin, qs[A], qe[A], w[A], off[A], wu[A], oc[A], level[A]);
-                add_axis_term<A, WithAxis, P, Op, T>(acc, s, at_last);
-            };
-            axis(std::integral_constant<std::size_t, 0>{});
-            if constexpr (D >= 2) axis(std::integral_constant<std::size_t, 1>{});
-            if constexpr (D >= 3) axis(std::integral_constant<std::size_t, 2>{});
-            finish(std::size_t(lin), acc);
-        });
+    sweep_entries<M>(f, rows, node);
 }
 
 template <bool WithAxis, typename R, typename Op, typename T, std::size_t D,
@@ -1062,68 +1089,88 @@ inline void axis_sweep(grid_field<T, D, P> const& f, std::array<axis_rows, D> co
 // finish(entry, sum_a, sum_b). Each sum is the one axis_sweep gives, term for term; the
 // pass reads every sample's offset once for both.
 template <bool WA, typename RA, typename OpA, bool WB, typename RB, typename OpB,
+          std::size_t M, std::size_t D, typename SA, typename SB, typename Finish>
+struct sweep_pair_node {
+    using TA = typename SA::value_type;
+    using TB = typename SB::value_type;
+    static constexpr std::size_t NA = grid_blades<TA>::axes.size();
+    static constexpr std::size_t NB = grid_blades<TB>::axes.size();
+    SA in_a;
+    SB in_b;
+    std::array<double const*, D> w;
+    std::array<std::ptrdiff_t const*, D> off;
+    std::array<std::array<double, M>, D> wu;
+    Finish& finish;
+
+    template <bool Fast>
+    HD_GA_GRID_FORCE_INLINE void entry(std::ptrdiff_t lin, sweep_line<M, D> const& ln,
+                                       unsigned)
+    {
+        RA acc_a{};
+        RB acc_b{};
+        axis<0, Fast>(acc_a, acc_b, lin, ln);
+        if constexpr (D >= 2) axis<1, Fast>(acc_a, acc_b, lin, ln);
+        if constexpr (D >= 3) axis<2, Fast>(acc_a, acc_b, lin, ln);
+        finish(std::size_t(lin), acc_a, acc_b);
+    }
+
+    // the sample at entry i, in both sources
+    template <std::size_t A>
+    HD_GA_GRID_FORCE_INLINE void both(std::array<double, NA>& sa,
+                                      std::array<double, NB>& sb, std::ptrdiff_t i,
+                                      double wq) const
+    {
+        add_sample<TA, A, WA>(sa, in_a(i), wq);
+        add_sample<TB, A, WB>(sb, in_b(i), wq);
+    }
+
+    template <std::size_t A, bool Fast>
+    HD_GA_GRID_FORCE_INLINE void axis(RA& acc_a, RB& acc_b, std::ptrdiff_t lin,
+                                      sweep_line<M, D> const& ln) const
+    {
+        std::array<double, NA> sa{};
+        std::array<double, NB> sb{};
+        // the row's common form as in row_sum, else the row itself
+        bool done = false;
+        if constexpr (M > 0 && Fast) {
+            for (std::size_t q = 0; q < M; ++q)
+                both<A>(sa, sb, lin + ln.oc[A][q], wu[A][q]);
+            done = true;
+        }
+        else if constexpr (M > 0) {
+            if (ln.level[A] == 2 || (A > 0 && ln.level[A] == 1)) {
+                for (std::size_t q = 0; q < M; ++q)
+                    both<A>(sa, sb, lin + ln.oc[A][q], wu[A][q]);
+                done = true;
+            }
+            else if (ln.level[A] == 1) {
+                for (std::size_t q = 0; q < M; ++q)
+                    both<A>(sa, sb, lin + off[A][ln.qs[A] + q], wu[A][q]);
+                done = true;
+            }
+        }
+        if (!done) {
+            for (std::size_t q = ln.qs[A]; q < ln.qe[A]; ++q)
+                both<A>(sa, sb, lin + off[A][q], w[A][q]);
+        }
+        add_axis_term<A, WA, grid_placement::nodes, OpA, TA>(acc_a, sa, 0u);
+        add_axis_term<A, WB, grid_placement::nodes, OpB, TB>(acc_b, sb, 0u);
+    }
+};
+
+template <bool WA, typename RA, typename OpA, bool WB, typename RB, typename OpB,
           std::size_t M, typename G, std::size_t D, typename SA, typename SB,
           typename Finish>
 inline void axis_sweep_pair_m(grid_field<G, D> const& g, SA const& in_a, SB const& in_b,
                               std::array<axis_rows, D> const& rows, Finish& finish)
 {
-    using TA = typename SA::value_type;
-    using TB = typename SB::value_type;
-    constexpr std::size_t NA = grid_blades<TA>::axes.size();
-    constexpr std::size_t NB = grid_blades<TB>::axes.size();
-    std::array<double const*, D> w{};
-    std::array<std::ptrdiff_t const*, D> off{};
+    sweep_pair_node<WA, RA, OpA, WB, RB, OpB, M, D, SA, SB, Finish> node{
+        in_a, in_b, {}, {}, common_weights<M>(rows), finish};
     for (std::size_t a = 0; a < D; ++a) {
-        w[a] = rows[a].w.data();
-        off[a] = rows[a].off.data();
+        node.w[a] = rows[a].w.data();
+        node.off[a] = rows[a].off.data();
     }
-    auto const wu = common_weights<M>(rows);
-    sweep_entries<M>(
-        g, rows,
-        [&](std::ptrdiff_t lin, auto const& qs, auto const& qe, auto const& level,
-            auto const& oc, unsigned, auto fast) HD_GA_GRID_INLINE_LAMBDA {
-            RA acc_a{};
-            RB acc_b{};
-            auto axis = [&](auto ax) HD_GA_GRID_INLINE_LAMBDA {
-                constexpr std::size_t A = decltype(ax)::value;
-                std::array<double, NA> sa{};
-                std::array<double, NB> sb{};
-                // the sample at entry i, in both sources
-                auto both = [&](std::ptrdiff_t i, double wq) HD_GA_GRID_INLINE_LAMBDA {
-                    add_sample<TA, A, WA>(sa, in_a(i), wq);
-                    add_sample<TB, A, WB>(sb, in_b(i), wq);
-                };
-                // the row's common form as in row_sum, else the row itself
-                bool done = false;
-                if constexpr (M > 0 && decltype(fast)::value) {
-                    for (std::size_t q = 0; q < M; ++q)
-                        both(lin + oc[A][q], wu[A][q]);
-                    done = true;
-                }
-                else if constexpr (M > 0) {
-                    if (level[A] == 2 || (A > 0 && level[A] == 1)) {
-                        for (std::size_t q = 0; q < M; ++q)
-                            both(lin + oc[A][q], wu[A][q]);
-                        done = true;
-                    }
-                    else if (level[A] == 1) {
-                        for (std::size_t q = 0; q < M; ++q)
-                            both(lin + off[A][qs[A] + q], wu[A][q]);
-                        done = true;
-                    }
-                }
-                if (!done) {
-                    for (std::size_t q = qs[A]; q < qe[A]; ++q)
-                        both(lin + off[A][q], w[A][q]);
-                }
-                add_axis_term<A, WA, grid_placement::nodes, OpA, TA>(acc_a, sa, 0u);
-                add_axis_term<A, WB, grid_placement::nodes, OpB, TB>(acc_b, sb, 0u);
-            };
-            axis(std::integral_constant<std::size_t, 0>{});
-            if constexpr (D >= 2) axis(std::integral_constant<std::size_t, 1>{});
-            if constexpr (D >= 3) axis(std::integral_constant<std::size_t, 2>{});
-            finish(std::size_t(lin), acc_a, acc_b);
-        });
+    sweep_entries<M>(g, rows, node);
 }
 
 template <bool WA, typename RA, typename OpA, bool WB, typename RB, typename OpB,
@@ -1169,6 +1216,15 @@ inline std::array<axis_rows, D> stagger_rows_all(staggered_field<T, D> const& f,
     return rows;
 }
 
+// a sweep's finish that stores each entry's sum
+template <typename R> struct store_sum {
+    R* res;
+    HD_GA_GRID_FORCE_INLINE void operator()(std::size_t i, R const& acc) const
+    {
+        res[i] = acc;
+    }
+};
+
 // The staggered field of the sum over the axes of Op(e_i, D_i f) (see axis_sweep):
 // nabla_wdg (WithAxis false, Op the outer product) and nabla_dot (WithAxis true, Op the
 // lower grade of the geometric product) on a staggered field.
@@ -1177,10 +1233,7 @@ inline staggered_field<R, D> stagger_sum(staggered_field<T, D> const& f, int ord
 {
     auto const rows = stagger_rows_all(f, WithAxis, order);
     staggered_field<R, D> out = grid_like<R>(f);
-    R* res = out.values().data();
-    axis_sweep<WithAxis, R, Op>(f, rows,
-                                [res](std::size_t lin, R const& acc)
-                                    HD_GA_GRID_INLINE_LAMBDA { res[lin] = acc; });
+    axis_sweep<WithAxis, R, Op>(f, rows, store_sum<R>{out.values().data()});
     return out;
 }
 

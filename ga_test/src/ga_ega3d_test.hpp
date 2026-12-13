@@ -4833,7 +4833,9 @@ TEST_SUITE("EGA 3D Tests")
         // the rounding of a second difference grows with its weights, so the identity is
         // judged against the size of a second derivative the same operators produce:
         // the curl of a curl, which is not zero
-        value_t identity = 0.0, curl_curl = 1.0e300;
+        // the running minimum starts at the largest value_t (1.0e300 is out of float's
+        // range: undefined, and MSVC refuses it)
+        value_t identity = 0.0, curl_curl = std::numeric_limits<value_t>::max();
         for (int order : {2, 4, 6}) {
             staggered_field<scalar3d, 3> phi({9, 10, 8}, {0.1, 0.1, 0.1}, {},
                                              {B3::bounded, B3::periodic, B3::bounded});

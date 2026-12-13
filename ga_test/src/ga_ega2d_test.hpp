@@ -3849,7 +3849,9 @@ TEST_SUITE("EGA 2D Tests")
             state = state * 6364136223846793005u + 1442695040888963407u;
             return value_t(double(state >> 11) * 0x1.0p-53 * 2.0 - 1.0);
         };
-        value_t identity = 0.0, curl_curl = 1.0e300;
+        // the running minimum starts at the largest value_t (1.0e300 is out of float's
+        // range: undefined, and MSVC refuses it)
+        value_t identity = 0.0, curl_curl = std::numeric_limits<value_t>::max();
         for (int order : {2, 4, 6}) {
             staggered_field<scalar2d, 2> phi({11, 10}, {0.1, 0.1}, {},
                                              {B2::bounded, B2::periodic});
