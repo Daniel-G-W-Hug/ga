@@ -4020,6 +4020,149 @@ TEST_SUITE("EGA 2D Tests")
         }
     }
 
+    TEST_CASE("ega2d: Maxwell's equations on a grid -- the transverse electric field")
+    {
+        using cplx = std::complex<double>;
+        double const c = 1.0, tp = 2.0 * pi;
+        // f = E/c + B_z e12 as a plane wave along x, two wavelengths on the period 1:
+        // F0 = e2 + e12 satisfies the vacuum condition e1 F0 = F0
+        double const k = 2.0 * tp;
+        mvec2d const F0 = mvec2d{e2_2d} + mvec2d{pscalar2d{1.0}};
+        CHECK(is_close(mvec2d{e1_2d * F0}, F0));
+        auto modified = [k](fd_scheme const& sc, double h) {
+            double kt = 0.0;
+            for (std::size_t j = 0; j < sc.nodes.size(); ++j)
+                kt += sc.weights[j] * std::sin(k * h * sc.nodes[j]);
+            return kt / h;
+        };
+        std::size_t const N = 32;
+        int const steps = 200;
+        double const h = 1.0 / double(N), dt = 0.5 * h;
+
+        // ---- 1. collocated, central order 4 + RK4: the grid run IS the scheme's mode
+        // evolution R(z)^n, z = -i c kt dt; the energy falls by exactly |R|^{2n}
+        // ----------
+        grid_field<mvec2d, 2> f({N, 6}, {value_t(h), 1.0 / 6.0});
+        f.sample([&](vec2d const& r) { return F0 * value_t(std::cos(k * r.x)); });
+        double const W0 = maxwell_energy(f);
+        for (int n = 0; n < steps; ++n)
+            maxwell_step(f, value_t(dt), value_t(c), 4);
+        cplx const z{0.0, -c * modified(central_scheme(1, 4), h) * dt};
+        cplx const R = 1.0 + z + z * z / 2.0 + z * z * z / 6.0 + z * z * z * z / 24.0;
+        cplx rho = 1.0;
+        for (int n = 0; n < steps; ++n)
+            rho *= R;
+        double worst = 0.0;
+        for (std::size_t lin = 0; lin < f.size(); ++lin) {
+            double const x = f.point(f.index_of(lin)).x;
+            mvec2d const want =
+                F0 * value_t(rho.real() * std::cos(k * x) - rho.imag() * std::sin(k * x));
+            worst = std::max(worst, double(nrm(f.values()[lin] - want)));
+        }
+        CHECK(worst < scaled_tol(1.0e-12)); // measured 2026-12-13: 9.3e-15
+        CHECK(std::abs(maxwell_energy(f) / W0 - std::norm(rho)) <
+              scaled_tol(1.0e-12)); // measured 6.8e-15
+
+        // ---- 2. staggered, the leapfrog and Yoshida's composition: (E_y, B_z) follow
+        // the 2 x 2 complex step matrix of the staggered wavenumber K; the energy is
+        // bounded
+        double const cr = std::cbrt(2.0);
+        double const w1 = 1.0 / (2.0 - cr), w0 = -cr * w1;
+        for (auto const& [order, time_order] : {std::pair{2, 2}, std::pair{4, 4}}) {
+            staggered_field<vec2d, 2> E({N, 6}, {value_t(h), 1.0 / 6.0});
+            E.sample([&](vec2d const& r) { return e2_2d * value_t(std::cos(k * r.x)); });
+            auto B = grid_like<pscalar2d>(E);
+            B.sample(
+                [&](vec2d const& r) { return pscalar2d{value_t(std::cos(k * r.x))}; });
+            double const We = maxwell_energy(E, B, value_t(c));
+            double drift = 0.0;
+            for (int n = 0; n < steps; ++n) {
+                maxwell_step(E, B, value_t(dt), value_t(c), order, time_order);
+                drift = std::max(drift,
+                                 std::abs(maxwell_energy(E, B, value_t(c)) / We - 1.0));
+            }
+            double const K = modified(staggered_scheme(1, order), h);
+            cplx Eh = 1.0, Bh = 1.0;
+            auto leap = [&](double tau) {
+                cplx const iK{0.0, K};
+                Bh -= 0.5 * tau * iK * Eh;
+                Eh -= c * c * tau * iK * Bh;
+                Bh -= 0.5 * tau * iK * Eh;
+            };
+            for (int n = 0; n < steps; ++n) {
+                if (time_order == 2) {
+                    leap(dt);
+                }
+                else {
+                    leap(w1 * dt);
+                    leap(w0 * dt);
+                    leap(w1 * dt);
+                }
+            }
+            double wy = 0.0;
+            for (std::size_t lin = 0; lin < E.size(); ++lin) {
+                auto const idx = E.index_of(lin);
+                double const xe = E.point(idx, 2u).x, xb = E.point(idx, 3u).x;
+                double const ee = (Eh * std::exp(cplx{0.0, k * xe})).real();
+                double const bb = (Bh * std::exp(cplx{0.0, k * xb})).real();
+                wy = std::max({wy, std::abs(double(E.values()[lin].y) - ee),
+                               std::abs(double(E.values()[lin].x)),
+                               std::abs(double(B.values()[lin]) - bb)});
+            }
+            CAPTURE(order);
+            CHECK(wy < scaled_tol(1.0e-12)); // measured 6.9e-15 / 2.4e-14
+            CHECK(drift < 1.0e-3);           // measured 4.6e-5 / 6.8e-9
+        }
+
+        // ---- 3. the constraints, on a field that is not divergence-free
+        // -----------------
+        auto Ef = [tp](vec2d const& r) {
+            return vec2d{value_t(std::sin(tp * (r.x + r.y))),
+                         value_t(std::cos(tp * (r.y - 2.0 * r.x)))};
+        };
+        std::size_t const M = 16;
+        value_t const hm = value_t(1.0) / value_t(M), dtm = value_t(0.4) * hm;
+        grid_field<mvec2d, 2> g({M, M}, {hm, hm});
+        g.sample([&](vec2d const& r) {
+            return mvec2d{Ef(r)} + mvec2d{pscalar2d{value_t(std::cos(tp * (r.x - r.y)))}};
+        });
+        auto div = [](grid_field<mvec2d, 2> const& q) {
+            std::vector<value_t> v;
+            for (auto const& m : nabla(q, 4).values())
+                v.push_back(value_t(gr0(m)));
+            return v;
+        };
+        auto const before = div(g);
+        for (int n = 0; n < 30; ++n)
+            maxwell_step(g, dtm, value_t(1.0), 4);
+        auto const after = div(g);
+        value_t kept = 0.0, size = 0.0;
+        for (std::size_t i = 0; i < before.size(); ++i) {
+            kept = std::max(kept, std::abs(after[i] - before[i]));
+            size = std::max(size, std::abs(before[i]));
+        }
+        CHECK(size > 1.0);
+        CHECK(kept < scaled_tol(1.0e-13) * size); // measured 1.0e-15 relative
+        staggered_field<vec2d, 2> Es({M, M}, {hm, hm});
+        Es.sample(Ef);
+        auto Bs = grid_like<pscalar2d>(Es);
+        Bs.sample([&](vec2d const& r) {
+            return pscalar2d{value_t(std::cos(tp * (r.x - r.y)))};
+        });
+        auto const d0 = nabla_dot(Es, 2);
+        for (int n = 0; n < 30; ++n)
+            maxwell_step(Es, Bs, dtm, value_t(1.0));
+        auto const d1 = nabla_dot(Es, 2);
+        value_t skept = 0.0, ssize = 0.0;
+        for (std::size_t lin = 0; lin < Es.size(); ++lin) {
+            skept =
+                std::max(skept, std::abs(value_t(d1.values()[lin] - d0.values()[lin])));
+            ssize = std::max(ssize, std::abs(value_t(d0.values()[lin])));
+        }
+        CHECK(ssize > 1.0);
+        CHECK(skept < scaled_tol(1.0e-13) * ssize); // measured 2.1e-15 relative
+    }
+
     TEST_CASE("ega2d calculus: polar example 6 - the Green's function")
     {
         fmt::println("ega2d calculus: polar example 6 - the Green's function");

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-13T16:00:28+00:00",
+  "generated_at": "2026-12-13T16:15:59+00:00",
   "source_files": [
     "ga/ga_ega.hpp",
     "ga/ga_pga.hpp",
@@ -24553,6 +24553,92 @@
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
           "source_line": 344
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga::ega",
+      "name": "maxwell_energy",
+      "overloads": [
+        {
+          "return_type": "value_t",
+          "param_types": [
+            "const grid_field<MVec3d<value_t>, 3> &"
+          ],
+          "source_file": "ga/ga_usr_maxwell.hpp",
+          "source_line": 189
+        },
+        {
+          "return_type": "value_t",
+          "param_types": [
+            "const grid_field<MVec2d<value_t>, 2> &"
+          ],
+          "source_file": "ga/ga_usr_maxwell.hpp",
+          "source_line": 197
+        },
+        {
+          "return_type": "value_t",
+          "param_types": [
+            "const staggered_field<E_t, D> &",
+            "const staggered_field<B_t, D> &",
+            "value_t"
+          ],
+          "source_file": "ga/ga_usr_maxwell.hpp",
+          "source_line": 229
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga::ega",
+      "name": "maxwell_step",
+      "overloads": [
+        {
+          "return_type": "void",
+          "param_types": [
+            "grid_field<MVec3d<value_t>, 3> &",
+            "value_t",
+            "value_t",
+            "int"
+          ],
+          "source_file": "ga/ga_usr_maxwell.hpp",
+          "source_line": 163
+        },
+        {
+          "return_type": "void",
+          "param_types": [
+            "grid_field<MVec2d<value_t>, 2> &",
+            "value_t",
+            "value_t",
+            "int"
+          ],
+          "source_file": "ga/ga_usr_maxwell.hpp",
+          "source_line": 175
+        },
+        {
+          "return_type": "void",
+          "param_types": [
+            "staggered_field<Vec3d<value_t>, 3> &",
+            "staggered_field<BiVec3d<value_t>, 3> &",
+            "value_t",
+            "value_t",
+            "int",
+            "int"
+          ],
+          "source_file": "ga/ga_usr_maxwell.hpp",
+          "source_line": 209
+        },
+        {
+          "return_type": "void",
+          "param_types": [
+            "staggered_field<Vec2d<value_t>, 2> &",
+            "staggered_field<PScalar2d<value_t>, 2> &",
+            "value_t",
+            "value_t",
+            "int",
+            "int"
+          ],
+          "source_file": "ga/ga_usr_maxwell.hpp",
+          "source_line": 217
         }
       ]
     },

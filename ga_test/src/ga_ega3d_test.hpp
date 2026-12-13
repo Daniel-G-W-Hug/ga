@@ -5026,6 +5026,232 @@ TEST_SUITE("EGA 3D Tests")
         }
     }
 
+    TEST_CASE(
+        "ega3d: Maxwell's equations on a grid -- each scheme follows its dispersion "
+        "relation (gate 6)")
+    {
+        using cplx = std::complex<double>;
+        // c = 2, not 1: a c where c^2 belongs would survive c = 1
+        double const c = 2.0, tp = 2.0 * pi;
+        // a plane wave along x, two wavelengths on the period 1: f = F0 cos(k x),
+        // F0 = E0 + B0, B0 = dual(k^ x E0) -- the vacuum condition k^ F0 = F0 (f = E/c +
+        // B, so the electric field is c E0)
+        double const k = 2.0 * tp;
+        vec3d const E0 = e2_3d;
+        bivec3d const B0 = dual(cross(e1_3d, E0));
+        mvec3d const F0 = mvec3d{E0} + mvec3d{B0};
+        CHECK(is_close(mvec3d{e1_3d * F0}, F0));
+
+        // a first-derivative scheme's modified wavenumber: i kt for the mode e^{i k x}
+        auto modified = [k](fd_scheme const& sc, double h) {
+            double kt = 0.0;
+            for (std::size_t j = 0; j < sc.nodes.size(); ++j)
+                kt += sc.weights[j] * std::sin(k * h * sc.nodes[j]);
+            return kt / h;
+        };
+
+        // ---- 1. collocated, central order 4 + RK4: per step the mode is multiplied by
+        // R(z) = 1 + z + z^2/2 + z^3/6 + z^4/24, z = -i c kt dt; the grid run IS that
+        // ------
+        auto rk4_factor = [&](std::size_t N, double nu) {
+            double const h = 1.0 / double(N), dt = nu * h / c;
+            cplx const z{0.0, -c * modified(central_scheme(1, 4), h) * dt};
+            return 1.0 + z + z * z / 2.0 + z * z * z / 6.0 + z * z * z * z / 24.0;
+        };
+        auto rk4_run = [&](std::size_t N, int steps, double nu) {
+            double const h = 1.0 / double(N), dt = nu * h / c;
+            grid_field<mvec3d, 3> f({N, 6, 6}, {value_t(h), 1.0 / 6.0, 1.0 / 6.0});
+            f.sample([&](vec3d const& r) { return F0 * value_t(std::cos(k * r.x)); });
+            double const W0 = maxwell_energy(f);
+            // (1/2) |F0|^2 times the mean of cos^2 over the unit volume
+            CHECK(std::abs(W0 - 0.25 * double(nrm_sq(F0))) < scaled_tol(1.0e-13));
+            for (int n = 0; n < steps; ++n)
+                maxwell_step(f, value_t(dt), value_t(c), 4);
+            cplx rho = 1.0;
+            for (int n = 0; n < steps; ++n)
+                rho *= rk4_factor(N, nu);
+            double worst = 0.0;
+            for (std::size_t lin = 0; lin < f.size(); ++lin) {
+                double const x = f.point(f.index_of(lin)).x;
+                mvec3d const want = F0 * value_t(rho.real() * std::cos(k * x) -
+                                                 rho.imag() * std::sin(k * x));
+                worst = std::max(worst, double(nrm(f.values()[lin] - want)));
+            }
+            // the energy: W_n = W_0 |R|^{2n} exactly (RK4 damps the mode by |R| < 1)
+            double const energy = std::abs(maxwell_energy(f) / W0 - std::norm(rho));
+            return std::array<double, 2>{worst, energy};
+        };
+        auto const r1 = rk4_run(32, 200, 0.5); // three periods
+        CHECK(r1[0] < scaled_tol(1.0e-12));    // measured 2026-12-13: 9.3e-15
+        CHECK(r1[1] < scaled_tol(1.0e-12));    // measured 8.9e-16
+        // the numerical frequency -arg(R) / dt against c k: order 4 in h at a fixed
+        // Courant number (closed form only, so measured on the fine pair 64 -> 128;
+        // 3.92 / 3.98 / 4.00 from N = 16 on)
+        auto rk4_omega_error = [&](std::size_t N) {
+            double const dt = 0.5 / double(N) / c;
+            return std::abs(-std::arg(rk4_factor(N, 0.5)) / dt - c * k);
+        };
+        if constexpr (value_t_is_double) {
+            CHECK(std::abs(std::log2(rk4_omega_error(64) / rk4_omega_error(128)) - 4.0) <
+                  0.05); // measured 4.00
+        }
+
+        // ---- 2. staggered, leapfrog / Yoshida: the amplitudes (E_y, B_12) of the mode
+        // follow a 2 x 2 complex step matrix built from the staggered wavenumber K -----
+        double const cr = std::cbrt(2.0);
+        double const w1 = 1.0 / (2.0 - cr), w0 = -cr * w1;
+        auto mode_step = [&](cplx& Eh, cplx& Bh, double K, double dt, int time_order) {
+            auto leap = [&](double tau) {
+                cplx const iK{0.0, K};
+                Bh -= 0.5 * tau * iK * Eh;
+                Eh -= c * c * tau * iK * Bh;
+                Bh -= 0.5 * tau * iK * Eh;
+            };
+            if (time_order == 2) {
+                leap(dt);
+            }
+            else {
+                leap(w1 * dt);
+                leap(w0 * dt);
+                leap(w1 * dt);
+            }
+        };
+        auto yee_run = [&](std::size_t N, int steps, double nu, int order,
+                           int time_order) {
+            double const h = 1.0 / double(N), dt = nu * h / c;
+            staggered_field<vec3d, 3> E({N, 6, 6}, {value_t(h), 1.0 / 6.0, 1.0 / 6.0});
+            // E = c E0: with B0 = dual(k^ x E0) a pure wave along +x (b = |E| / c)
+            E.sample([&](vec3d const& r) { return E0 * value_t(c * std::cos(k * r.x)); });
+            auto B = grid_like<bivec3d>(E);
+            B.sample([&](vec3d const& r) { return B0 * value_t(std::cos(k * r.x)); });
+            double const W0 = maxwell_energy(E, B, value_t(c));
+            CHECK(std::abs(W0 - 0.25 * (1.0 + double(nrm_sq(B0)))) < scaled_tol(1.0e-13));
+            double drift = 0.0;
+            for (int n = 0; n < steps; ++n) {
+                maxwell_step(E, B, value_t(dt), value_t(c), order, time_order);
+                drift = std::max(drift,
+                                 std::abs(maxwell_energy(E, B, value_t(c)) / W0 - 1.0));
+            }
+            double const K = modified(staggered_scheme(1, order), h);
+            cplx Eh = c * double(E0.y), Bh = double(B0.z);
+            for (int n = 0; n < steps; ++n)
+                mode_step(Eh, Bh, K, dt, time_order);
+            double worst = 0.0;
+            for (std::size_t lin = 0; lin < E.size(); ++lin) {
+                auto const idx = E.index_of(lin);
+                double const xe = E.point(idx, 2u).x, xb = E.point(idx, 3u).x;
+                cplx const ee = Eh * std::exp(cplx{0.0, k * xe});
+                cplx const bb = Bh * std::exp(cplx{0.0, k * xb});
+                vec3d const e = E.values()[lin];
+                bivec3d const b = B.values()[lin];
+                worst = std::max({worst, std::abs(double(e.y) - ee.real()),
+                                  std::abs(double(e.x)), std::abs(double(e.z)),
+                                  std::abs(double(b.z) - bb.real()),
+                                  std::abs(double(b.x)), std::abs(double(b.y))});
+            }
+            return std::array<double, 2>{worst, drift};
+        };
+        for (auto const& [order, time_order] : {std::pair{2, 2}, std::pair{4, 4}}) {
+            auto const r = yee_run(32, 200, 0.5, order, time_order);
+            CAPTURE(order);
+            CHECK(r[0] < scaled_tol(1.0e-12)); // measured 1.0e-14 / 4.8e-14
+            CHECK(r[1] < 1.0e-3); // the energy bounded: measured 4.6e-5 / 6.8e-9
+        }
+        // the numerical frequency from the step matrix's eigenvalue e^{i w dt}: order 2
+        // for the leapfrog, 4 for Yoshida's composition with the staggered order 4, 2
+        // for the staggered order 4 under the leapfrog -- whose space and time errors
+        // have opposite signs and partly cancel on coarse grids (1.67 / 1.93 / 1.98 from
+        // N = 16 on), so all on the fine pair 64 -> 128
+        auto yee_omega_error = [&](std::size_t N, int order, int time_order) {
+            double const h = 1.0 / double(N), dt = 0.5 * h / c;
+            double const K = modified(staggered_scheme(1, order), h);
+            cplx a = 1.0, b = 0.0, cc = 0.0, d = 1.0; // the columns of the step matrix
+            mode_step(a, cc, K, dt, time_order);
+            mode_step(b, d, K, dt, time_order);
+            cplx const tr = a + d, det = a * d - b * cc;
+            cplx const lambda = 0.5 * tr + std::sqrt(0.25 * tr * tr - det);
+            return std::abs(std::abs(std::arg(lambda)) / dt - c * k);
+        };
+        if constexpr (value_t_is_double) {
+            for (auto const& [order, time_order, expect] :
+                 {std::tuple{2, 2, 2.0}, std::tuple{4, 4, 4.0}, std::tuple{4, 2, 2.0}}) {
+                double const measured =
+                    std::log2(yee_omega_error(64, order, time_order) /
+                              yee_omega_error(128, order, time_order));
+                CAPTURE(order);
+                CAPTURE(time_order);
+                CHECK(std::abs(measured - expect) < 0.05); // 2.00 / 4.00 / 1.98
+            }
+        }
+    }
+
+    TEST_CASE("ega3d: Maxwell's equations on a grid -- the constraints are kept")
+    {
+        // a field that is NOT divergence-free, periodic in all three axes: the
+        // divergences are the constraint grades, and the evolution leaves them where
+        // they were, at rounding, on both layouts
+        value_t const tp = 2.0 * pi;
+        auto Ef = [tp](vec3d const& r) {
+            return vec3d{std::sin(tp * (r.x + r.y)), std::cos(tp * (r.y - r.z)),
+                         std::sin(tp * r.z) * std::cos(tp * r.x)};
+        };
+        auto Bf = [tp](vec3d const& r) {
+            return bivec3d{std::cos(tp * r.x) * std::sin(tp * r.y),
+                           std::sin(tp * (r.z + r.x)), std::cos(tp * (r.x - r.y + r.z))};
+        };
+        std::size_t const N = 12;
+        value_t const h = value_t(1.0) / value_t(N), dt = value_t(0.4) * h;
+
+        // collocated: grade 0 of nabla f is div E / c, grade 3 is nabla ^ B
+        grid_field<mvec3d, 3> f({N, N, N}, {h, h, h});
+        f.sample([&](vec3d const& r) { return mvec3d{Ef(r)} + mvec3d{Bf(r)}; });
+        auto constraints = [](grid_field<mvec3d, 3> const& g) {
+            auto const N4 = nabla(g, 4);
+            std::vector<value_t> v;
+            for (auto const& m : N4.values()) {
+                v.push_back(value_t(gr0(m)));
+                v.push_back(value_t(gr3(m)));
+            }
+            return v;
+        };
+        auto const before = constraints(f);
+        for (int n = 0; n < 30; ++n)
+            maxwell_step(f, dt, value_t(1.0), 4);
+        auto const after = constraints(f);
+        value_t kept = 0.0, size = 0.0;
+        for (std::size_t i = 0; i < before.size(); ++i) {
+            kept = std::max(kept, std::abs(after[i] - before[i]));
+            size = std::max(size, std::abs(before[i]));
+        }
+        CHECK(size > 1.0);                        // the constraints are not zero
+        CHECK(kept < scaled_tol(1.0e-13) * size); // measured 1.0e-15 relative
+
+        // staggered: nabla_dot(E) at the nodes, nabla_wdg(B) in the cells
+        for (int order : {2, 4}) {
+            staggered_field<vec3d, 3> E({N, N, N}, {h, h, h});
+            E.sample(Ef);
+            auto B = grid_like<bivec3d>(E);
+            B.sample(Bf);
+            auto const d0 = nabla_dot(E, order);
+            auto const m0 = nabla_wdg(B, order);
+            for (int n = 0; n < 30; ++n)
+                maxwell_step(E, B, dt, value_t(1.0), order, order);
+            auto const d1 = nabla_dot(E, order);
+            auto const m1 = nabla_wdg(B, order);
+            value_t skept = 0.0, ssize = 0.0;
+            for (std::size_t lin = 0; lin < E.size(); ++lin) {
+                skept = std::max(
+                    {skept, std::abs(value_t(d1.values()[lin] - d0.values()[lin])),
+                     std::abs(value_t(m1.values()[lin] - m0.values()[lin]))});
+                ssize = std::max({ssize, std::abs(value_t(d0.values()[lin])),
+                                  std::abs(value_t(m0.values()[lin]))});
+            }
+            CAPTURE(order);
+            CHECK(ssize > 1.0);
+            CHECK(skept < scaled_tol(1.0e-13) * ssize); // measured 2.2e-15 / 3.6e-15 rel.
+        }
+    }
+
     TEST_CASE("ega3d calculus: polar example 7 - an outlook to 3D")
     {
         fmt::println("ega3d calculus: polar example 7 - an outlook to 3D");

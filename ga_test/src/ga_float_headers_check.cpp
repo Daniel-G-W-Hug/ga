@@ -20,6 +20,7 @@
 #include "ga/ga_usr_geodesics.hpp"
 #include "ga/ga_usr_grid.hpp"
 #include "ga/ga_usr_magnetostatics.hpp"
+#include "ga/ga_usr_maxwell.hpp"
 #include "ga/ga_usr_types_mechanics.hpp"
 
 #include "ga/detail/ga_quadrature.hpp"

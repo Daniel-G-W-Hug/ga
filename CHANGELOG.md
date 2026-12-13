@@ -798,3 +798,23 @@
            order 4 converges faster on the closed surface, 5.4 - 5.7 measured -- and 0
            with the charge outside, its divergence and curl vanishing off the source at
            the scheme's order).
+- 2026/12: Maxwell's equations on grid fields, the source-free time step (new header
+           ga/ga_usr_maxwell.hpp, in ga_ega.hpp). The field is ONE multivector, f = E/c +
+           B in EGA3D (E/c + B_z e12 in EGA2D, the transverse electric field), and (1/c)
+           d_t f + nabla f = 0: grades 1 and 2 evolve it, grades 0 and 3 are the
+           constraints. maxwell_step(f, dt, c, order) is one RK4 step of a collocated
+           field, d_t f = -c <nabla f>_{1,2} with central schemes of even order (4 by
+           default); maxwell_step(E, B, dt, c, order, time_order) one step of a staggered
+           pair (E on the edges, B on the faces), the symmetric leapfrog B -= (dt/2) nabla
+           ^ E, E -= c^2 dt nabla . B, B -= (dt/2) nabla ^ E, or Yoshida's fourth-order
+           composition of three (time_order 4); maxwell_energy the energy times mu0, (1/2)
+           integral <f rev(f)>_0 dV. The speed of light is an argument. Gated, EGA2D and
+           EGA3D: a plane wave on the grid follows the scheme's own mode evolution to
+           rounding after 200 steps (RK4: the factor R(-i c kt dt) per step; leapfrog and
+           Yoshida: the 2 x 2 step matrix of the staggered wavenumber) -- gate 6, the
+           discrete dispersion relation -- and that relation converges to c k at the
+           scheme's order (4.00 / 2.00 / 4.00, and 1.98 for the staggered order 4 under
+           the leapfrog); RK4 damps a mode's energy by exactly |R|^{2n}, the leapfrog
+           keeps it bounded (4.6e-5, Yoshida 6.8e-9 over 200 steps); the constraint grades
+           of a field that is not divergence-free stay where they were, at rounding, on
+           both layouts; run at c = 2, so a c where c^2 belongs fails.
