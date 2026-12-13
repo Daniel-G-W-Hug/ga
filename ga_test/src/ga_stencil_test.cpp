@@ -16,12 +16,14 @@
 #include "fmt/format.h"
 #include "fmt/ranges.h" // printing the node sets
 
-#include <algorithm> // std::max
+#include <algorithm> // std::max, std::sort
+#include <array>     // std::array
 #include <cmath>     // std::sin, std::cos, std::abs, std::log2, std::cbrt
 #include <cstdint>   // std::uint64_t
 #include <limits>    // std::numeric_limits
 #include <random>    // std::mt19937 (the seeded bvls sweep)
 #include <stdexcept> // std::invalid_argument
+#include <tuple>     // std::tuple
 #include <vector>    // std::vector
 
 #include "ga/detail/ga_solver.hpp"
@@ -2872,6 +2874,134 @@ TEST_SUITE("dense solver: lstsq_solve / nullspace_project")
         CHECK_THROWS_AS(pseudo_inverse(std::vector<double>{1.0, 2.0}, 2, 2),
                         Solver_error); // size mismatch
         fmt::println("");
+    }
+
+    TEST_CASE("sym_eigen: A = V diag(lambda) V^T with V orthonormal")
+    {
+        // seeded symmetric matrices of sizes 1 .. 8, positive definite (B B^T) and
+        // indefinite (B + B^T): the reconstruction, the orthonormality and the eigen
+        // equation A v_k = lambda_k v_k
+        std::mt19937 rng(20261213);
+        std::normal_distribution<double> nd(0.0, 1.0);
+        double worst_recon = 0.0;
+        double worst_orth = 0.0;
+        double worst_eq = 0.0;
+        double worst_rows = 0.0; // falsifier: V's ROWS taken as the eigenvectors
+        for (size_t n = 1; n <= 8; ++n) {
+            for (int rep = 0; rep < 40; ++rep) {
+                std::vector<double> b(n * n);
+                for (auto& x : b)
+                    x = nd(rng);
+                std::vector<double> a(n * n, 0.0);
+                for (size_t i = 0; i < n; ++i)
+                    for (size_t j = 0; j < n; ++j)
+                        a[i * n + j] = rep % 2 == 0 ? b[i * n + j] + b[j * n + i] : 0.0;
+                if (rep % 2 == 1) {
+                    for (size_t i = 0; i < n; ++i)
+                        for (size_t j = 0; j < n; ++j)
+                            for (size_t k = 0; k < n; ++k)
+                                a[i * n + j] += b[i * n + k] * b[j * n + k];
+                }
+                auto const e = detail::sym_eigen(a, n);
+                auto const& v = e.vectors;
+                double scale = 1.0; // the errors relative to the matrix's largest entry
+                for (double const x : a)
+                    scale = std::max(scale, std::abs(x));
+                for (size_t i = 0; i < n; ++i) {
+                    for (size_t j = 0; j < n; ++j) {
+                        double recon = 0.0;
+                        double orth = 0.0;
+                        for (size_t k = 0; k < n; ++k) {
+                            recon += v[i * n + k] * e.values[k] * v[j * n + k];
+                            orth += v[k * n + i] * v[k * n + j];
+                        }
+                        worst_recon =
+                            std::max(worst_recon, std::abs(recon - a[i * n + j]) / scale);
+                        worst_orth = std::max(worst_orth, std::abs(orth - (i == j)));
+                    }
+                }
+                for (size_t k = 0; k < n; ++k) {
+                    for (size_t i = 0; i < n; ++i) {
+                        double av = 0.0;
+                        double ar = 0.0;
+                        for (size_t j = 0; j < n; ++j) {
+                            av += a[i * n + j] * v[j * n + k];
+                            ar += a[i * n + j] * v[k * n + j];
+                        }
+                        worst_eq = std::max(
+                            worst_eq, std::abs(av - e.values[k] * v[i * n + k]) / scale);
+                        if (n > 1) {
+                            worst_rows = std::max(
+                                worst_rows,
+                                std::abs(ar - e.values[k] * v[k * n + i]) / scale);
+                        }
+                    }
+                }
+            }
+        }
+        CHECK(worst_recon < 1e-13);
+        CHECK(worst_orth < 1e-14);
+        CHECK(worst_eq < 1e-13);
+        CHECK(worst_rows > 0.1);
+    }
+
+    TEST_CASE("sym_eigen: known spectra, a double eigenvalue, float, refusals")
+    {
+        // a diagonal matrix needs no rotation; [[2, 1], [1, 2]] has 1 and 3
+        auto const d =
+            detail::sym_eigen(std::vector<double>{3, 0, 0, 0, -1, 0, 0, 0, 2}, 3);
+        CHECK(d.values == std::vector<double>{3, -1, 2});
+        CHECK(d.vectors == std::vector<double>{1, 0, 0, 0, 1, 0, 0, 0, 1});
+        auto two = detail::sym_eigen(std::vector<double>{2, 1, 1, 2}, 2).values;
+        std::sort(two.begin(), two.end());
+        CHECK(std::abs(two[0] - 1.0) < 1e-15);
+        CHECK(std::abs(two[1] - 3.0) < 1e-15);
+        // a double eigenvalue: Q diag(1, 1, 2, 3) Q^T, Q a product of plane rotations
+        std::vector<double> q{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+        for (auto [i, j, phi] : {std::tuple{0, 1, 0.3},
+                                 {1, 2, -0.7},
+                                 {2, 3, 1.1},
+                                 {0, 3, 0.45},
+                                 {1, 3, -0.2}}) {
+            double const c = std::cos(phi);
+            double const sn = std::sin(phi);
+            for (size_t k = 0; k < 4; ++k) {
+                double const ki = q[k * 4 + size_t(i)];
+                double const kj = q[k * 4 + size_t(j)];
+                q[k * 4 + size_t(i)] = c * ki - sn * kj;
+                q[k * 4 + size_t(j)] = sn * ki + c * kj;
+            }
+        }
+        std::array<double, 4> const lam{1, 1, 2, 3};
+        std::vector<double> a(16, 0.0);
+        for (size_t i = 0; i < 4; ++i)
+            for (size_t j = 0; j < 4; ++j)
+                for (size_t k = 0; k < 4; ++k)
+                    a[i * 4 + j] += q[i * 4 + k] * lam[k] * q[j * 4 + k];
+        for (size_t i = 0; i < 4; ++i)
+            for (size_t j = i + 1; j < 4; ++j)
+                a[j * 4 + i] = a[i * 4 + j];
+        auto vals = detail::sym_eigen(a, 4).values;
+        std::sort(vals.begin(), vals.end());
+        for (size_t k = 0; k < 4; ++k)
+            CHECK(std::abs(vals[k] - lam[k]) < 1e-14);
+        // float
+        auto f = detail::sym_eigen(std::vector<float>{2, 1, 1, 2}, 2).values;
+        std::sort(f.begin(), f.end());
+        CHECK(std::abs(f[0] - 1.0f) < 1e-6f);
+        CHECK(std::abs(f[1] - 3.0f) < 1e-6f);
+        // refused, each for its own reason: not n x n, not symmetric (a matrix the
+        // rotations would otherwise not diagonalize either -- the message tells the two
+        // apart), no convergence in the sweeps allowed
+        CHECK_THROWS_WITH_AS((void)detail::sym_eigen(std::vector<double>{1, 2, 3}, 2),
+                             "sym_eigen: the matrix is not n x n", Solver_error);
+        CHECK_THROWS_WITH_AS((void)detail::sym_eigen(std::vector<double>{1, 2, 0, 1}, 2),
+                             "sym_eigen: the matrix is not symmetric", Solver_error);
+        CHECK_THROWS_WITH_AS(
+            (void)detail::sym_eigen(std::vector<double>{2, 1, 1, 2}, 2, 0),
+            "sym_eigen: no convergence in max_sweeps sweeps", Solver_error);
+        // ... but a diagonal matrix needs no sweep
+        CHECK_NOTHROW((void)detail::sym_eigen(std::vector<double>{2, 0, 0, 5}, 2, 0));
     }
 }
 #include "ga_numerics_preconditions_test.hpp"

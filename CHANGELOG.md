@@ -658,3 +658,10 @@
            to one, each read-off falsified by a mutant; bound to Python and Lua. cga3dc
            gains the orthonormal pair of its null basis as constants, e_plus_3dc =
            (e4 - e5)/√2 and e_minus_3dc = (e4 + e5)/√2, squaring to +1 and -1.
+- 2026/12: the dense solver gains detail::sym_eigen, the symmetric eigenproblem
+           A = V diag(lambda) V^T by cyclic Jacobi rotations for small matrices: the
+           eigenvalues in the order the rotations leave them, column k of V the
+           eigenvector of values[k], convergence judged relative to the matrix's scale;
+           a non-square or non-symmetric input, or no convergence within max_sweeps,
+           throws Solver_error. Gated on seeded sizes 1-8, a double eigenvalue and float,
+           each refusal by its message.

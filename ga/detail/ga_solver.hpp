@@ -115,6 +115,16 @@
 //     next level only adds constraints that solution already meets. With E and C
 //     empty this is bvls_solve's problem and returns its answer.
 //
+// 7.) SYMMETRIC EIGENPROBLEM: A = V diag(lambda) V^T for a real symmetric A (n x n),
+//     by cyclic Jacobi rotations -- accurate to a few ulps and with eigenvectors that
+//     are orthonormal to rounding, on the small matrices of this file:
+//
+//       auto const e = hd::ga::detail::sym_eigen(A, n);   // e.values, e.vectors
+//
+//     The eigenvalues come in the order the rotations leave them, not sorted; column k
+//     of `vectors` (row-major) belongs to values[k]. A building block in `detail`, as
+//     the QR primitives are.
+//
 // Adapted from the hd utility library and made internal to the ga library so the
 // physics ops carry no external dependency.
 /////////////////////////////////////////////////////////////////////////////////////////
@@ -1854,5 +1864,97 @@ T det(std::mdspan<T, Extents, LayoutPolicy, AccessorPolicy> A)
 
     return static_cast<T>((swaps % 2 == 0) ? result : -result);
 }
+
+/////////////////////////////////////////////////////////////////////////////////////////
+// The symmetric eigenproblem by cyclic Jacobi rotations (Golub & Van Loan, Matrix
+// Computations, Sec. 8.5): every off-diagonal entry (i, j) in turn is zeroed by the plane
+// rotation J with t = tan(phi) the smaller root of t^2 + 2 theta t - 1 = 0,
+// theta = (a_jj - a_ii) / (2 a_ij), and A <- J^T A J, V <- V J; sweeps repeat until the
+// off-diagonal part is below (5 eps)^2 of the whole, relative to the matrix's own scale.
+// The iteration converges quadratically; a sweep count past `max_sweeps` throws rather
+// than return a matrix that is not diagonal, as does an input that is not square or not
+// symmetric (to 1000 eps of its largest entry). For the small matrices of this file --
+// each sweep is O(n^3) -- where it needs no workspace beyond V.
+/////////////////////////////////////////////////////////////////////////////////////////
+namespace detail {
+
+template <typename T> struct sym_eigen_result {
+    std::vector<T> values;  // the eigenvalues, in the order the rotations leave them
+    std::vector<T> vectors; // n x n, row-major: COLUMN k the eigenvector of values[k]
+};
+
+template <typename T>
+inline sym_eigen_result<T> sym_eigen(std::vector<T> a, size_t n, int max_sweeps = 50)
+{
+    if (a.size() != n * n) {
+        throw Solver_error("sym_eigen: the matrix is not n x n");
+    }
+    T scale = T(0);
+    for (T const x : a)
+        scale = std::max(scale, std::abs(x));
+    T const sym_tol = T(1000) * std::numeric_limits<T>::epsilon() * std::max(scale, T(1));
+    for (size_t i = 0; i < n; ++i) {
+        for (size_t j = i + 1; j < n; ++j) {
+            if (std::abs(a[i * n + j] - a[j * n + i]) > sym_tol) {
+                throw Solver_error("sym_eigen: the matrix is not symmetric");
+            }
+        }
+    }
+    std::vector<T> v(n * n, T(0));
+    for (size_t i = 0; i < n; ++i)
+        v[i * n + i] = T(1);
+    T const e = T(5) * std::numeric_limits<T>::epsilon();
+    for (int sweep = 0;; ++sweep) {
+        T off = T(0);
+        T total = T(0);
+        for (size_t i = 0; i < n; ++i) {
+            for (size_t j = 0; j < n; ++j) {
+                total += a[i * n + j] * a[i * n + j];
+                if (i != j) off += a[i * n + j] * a[i * n + j];
+            }
+        }
+        if (off <= e * e * total) break;
+        if (sweep == max_sweeps) {
+            throw Solver_error("sym_eigen: no convergence in max_sweeps sweeps");
+        }
+        for (size_t i = 0; i < n; ++i) {
+            for (size_t j = i + 1; j < n; ++j) {
+                T const aij = a[i * n + j];
+                if (aij == T(0)) continue;
+                T const theta = (a[j * n + j] - a[i * n + i]) / (T(2) * aij);
+                T const t = (theta >= T(0) ? T(1) : T(-1)) /
+                            (std::abs(theta) + std::sqrt(theta * theta + T(1)));
+                T const c = T(1) / std::sqrt(t * t + T(1));
+                T const sn = t * c;
+                for (size_t k = 0; k < n; ++k) { // A J
+                    T const ki = a[k * n + i];
+                    T const kj = a[k * n + j];
+                    a[k * n + i] = c * ki - sn * kj;
+                    a[k * n + j] = sn * ki + c * kj;
+                }
+                for (size_t k = 0; k < n; ++k) { // J^T (A J)
+                    T const ik = a[i * n + k];
+                    T const jk = a[j * n + k];
+                    a[i * n + k] = c * ik - sn * jk;
+                    a[j * n + k] = sn * ik + c * jk;
+                }
+                for (size_t k = 0; k < n; ++k) { // V J
+                    T const ki = v[k * n + i];
+                    T const kj = v[k * n + j];
+                    v[k * n + i] = c * ki - sn * kj;
+                    v[k * n + j] = sn * ki + c * kj;
+                }
+            }
+        }
+    }
+    sym_eigen_result<T> r;
+    r.values.resize(n);
+    for (size_t i = 0; i < n; ++i)
+        r.values[i] = a[i * n + i];
+    r.vectors = std::move(v);
+    return r;
+}
+
+} // namespace detail
 
 } // namespace hd::ga
