@@ -19,6 +19,9 @@
 //
 //     e3 = 0.5*(e- - e+),   e4 = e- + e+
 //     e- = e3 + 0.5*e4,     e+ = -e3 + 0.5*e4
+//
+// the generator's dyadic pair, as in the cga2dc and cga3dc configs -- not the
+// library's e_plus_3dc / e_minus_3dc, (e4 -/+ e5)/√2 (see the cga3dc config)
 
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include "doctest/doctest.h"

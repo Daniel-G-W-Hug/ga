@@ -20,6 +20,14 @@
 //     e4 = 0.5*(e- - e+)          e- =  e4 + 0.5*e5
 //     e5 = e- + e+                e+ = -e4 + 0.5*e5
 //
+// This pair is the generator's own and differs from the library's constants
+// e_plus_3dc = (e4 - e5)/√2 and e_minus_3dc = (e4 + e5)/√2, the pair of the
+// documentation (ga_docu.pdf, "Dot products, complements, duals, and reverses in
+// CGA"). Both are diagonal pairs of the same plane, related by a boost, and the
+// generated products do not depend on the choice. The generator keeps the dyadic one
+// because validate_metric_matrix_config() and the cross-check of the diagonal detour
+// compare exactly; with 1/√2 the change of basis would round and fail them.
+//
 // The normalized point embedding q = x*e1 + y*e2 + z*e3 + e4
 // + 0.5*(x²+y²+z²)*e5 is null: q ⟑ q = 0.
 ////////////////////////////////////////////////////////////////////////////////
