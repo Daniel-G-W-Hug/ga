@@ -30,6 +30,7 @@
 #include "ga_usr_utilities.hpp" // helper functions
 
 // STA-specific operations are in namespace hd::ga::sta
+#include "ga_usr_electrodynamics.hpp"     // the field bivector, Lorentz force, rotor EOM
 #include "sta/ga_sta4ds_ops.hpp"          // sta4ds operations (basics and products)
 #include "sta/ga_sta4ds_ops_calculus.hpp" // sta4ds field operators
 

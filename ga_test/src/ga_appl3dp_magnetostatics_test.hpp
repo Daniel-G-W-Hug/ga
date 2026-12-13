@@ -10,7 +10,8 @@
 #include <cstdio>    // std::printf
 #include <vector>    // std::vector
 
-#include "ga/ga_pga.hpp" // ga_usr_magnetostatics.hpp
+#include "ga/ga_pga.hpp"                 // ga_usr_magnetostatics.hpp
+#include "ga/ga_usr_electrodynamics.hpp" // speed_of_light
 
 /////////////////////////////////////////////////////////////////////////////////////////
 // The 3D magnetostatic primitives of ga_usr_magnetostatics.hpp, the 2D ones lifted.
@@ -315,6 +316,55 @@ TEST_SUITE("magnetostatics 3d")
         CHECK(worst < 1e-14);
         CHECK(worst_biv < 1e-14);
         CHECK(worst_flip > 0.1);
+    }
+
+    TEST_CASE("magnetostatics 3d: the closed-surface rule integrates a point charge's "
+              "flux to q / eps0 (Gauss's law)")
+    {
+        // The Coulomb field of a charge q at p, E(r) = q (r - p) / (4 pi eps0 |r - p|^3),
+        // with eps0 = 1 / (mu0 c^2) from the library's two constants. Gauss's law: its
+        // flux through a closed surface is q / eps0 with the charge inside, wherever
+        // inside, and 0 with it outside -- here through sphere_surface(), the rule the
+        // stress wrench integrates with. Near the surface the integrand peaks, and the
+        // rule needs more points; that resolution is stated as measured.
+        value_t const eps0 = 1.0 / (mu0 * speed_of_light * speed_of_light);
+        CHECK(eps0 == doctest::Approx(8.854187817e-12).epsilon(1.0e-9)); // CODATA 2014
+        value_t const q = 1.0e-9;                                        // [C]
+        vec3d const centre{0.1, -0.2, 0.3};
+        value_t const radius = 0.5;
+        auto flux = [&](vec3d const& p, size_t panels, size_t n_phi) {
+            value_t sum = 0.0;
+            for (auto const& sp : sphere_surface(centre, radius, panels, n_phi)) {
+                vec3d const d = sp.P - p;
+                value_t const r = nrm(d);
+                sum += q / (4.0 * pi * eps0 * r * r * r) * dot3(d, sp.n) * sp.dA;
+            }
+            return sum;
+        };
+        value_t const want = q / eps0;
+        vec3d const dir = vec3d{0.48, -0.6, 0.64}; // a unit direction off every axis
+        // measured 2026-12-13 (relative to q / eps0), 2 x 12 x 32 and 8 x 12 x 128
+        // points: centre 1.8e-15 / 9.5e-14, 0.5 R 8.9e-12 / 2.6e-15, 0.9 R 1.6e-3
+        // / 2.2e-7, 1.1 R (outside) 2.8e-3 / 7.6e-7, 1.5 R (outside) 6.1e-8 / 1.3e-16
+        struct cell {
+            value_t at;  // the charge at centre + at * radius * dir
+            value_t tol; // with the finer rule
+        };
+        for (auto const& c : {cell{0.0, 1.0e-12}, cell{0.5, 1.0e-12}, cell{0.9, 1.0e-5},
+                              cell{1.1, 1.0e-5}, cell{1.5, 1.0e-12}}) {
+            vec3d const p = centre + (c.at * radius) * dir;
+            value_t const enclosed = c.at < 1.0 ? want : 0.0;
+            CAPTURE(c.at);
+            CHECK(std::abs(flux(p, 8, 128) - enclosed) <= c.tol * want);
+        }
+        // a charge a tenth of the radius from the surface needs the finer rule: the
+        // coarse one misses by ~2e-3 there, against 6e-8 or less elsewhere
+        vec3d const close_in = centre + (0.9 * radius) * dir;
+        CHECK(std::abs(flux(close_in, 2, 32) - want) > 1.0e-4 * want);
+        CHECK(std::abs(flux(centre + (0.5 * radius) * dir, 2, 32) - want) <
+              1.0e-10 * want);
+        // falsifier: the enclosed charge decides -- outside, the inside answer is refused
+        CHECK(std::abs(flux(centre + (1.1 * radius) * dir, 8, 128) - want) > 0.5 * want);
     }
 
     TEST_CASE("magnetostatics 3d: the Lorentz force is I dl x b")

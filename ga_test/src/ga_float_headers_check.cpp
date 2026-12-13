@@ -15,6 +15,7 @@
 #include "ga/ga_pga.hpp"
 #include "ga/ga_sta.hpp"
 
+#include "ga/ga_usr_electrodynamics.hpp"
 #include "ga/ga_usr_fd.hpp"
 #include "ga/ga_usr_geodesics.hpp"
 #include "ga/ga_usr_magnetostatics.hpp"

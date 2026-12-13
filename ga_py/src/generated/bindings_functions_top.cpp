@@ -90,9 +90,14 @@ void register_functions_top(nb::module_& m)
           [](std::string const& a0, geo_angle const& a1) { return dms2rad(a0, a1); });
     m.def("etrs89_laea", []() { return etrs89_laea(); });
     m.def("fact", [](int a0) { return fact(a0); });
+    m.def("faraday_bivector", [](vec3d const& a0, vec3d const& a1, double a2) {
+        return faraday_bivector(a0, a1, a2);
+    });
     m.def("fd_derivative",
           [](std::vector<double> const& a0, std::vector<double> const& a1, int a2,
              fd_kind const& a3, int a4) { return fd_derivative(a0, a1, a2, a3, a4); });
+    m.def("four_velocity",
+          [](vec3d const& a0, double a1) { return four_velocity(a0, a1); });
     m.def("geodesic_direct",
           [](geo_pos const& a0, double a1, double a2, ellipsoid const& a3) {
               return geodesic_direct(a0, a1, a2, a3);
@@ -148,6 +153,13 @@ void register_functions_top(nb::module_& m)
           [](vec2d const& a0, pscalar2d const& a1) { return lorentz_force(a0, a1); });
     m.def("lorentz_force",
           [](vec3d const& a0, vec3d const& a1) { return lorentz_force(a0, a1); });
+    m.def("lorentz_force", [](bivec4ds const& a0, vec4ds const& a1, double a2) {
+        return lorentz_force(a0, a1, a2);
+    });
+    m.def("lorentz_rotor_rate",
+          [](bivec4ds const& a0, mvec4ds_e const& a1, double a2, double a3) {
+              return lorentz_rotor_rate(a0, a1, a2, a3);
+          });
     m.def("lstsq_solve", [](std::vector<double> const& a0, std::vector<double> const& a1,
                             int a2, double a3) { return lstsq_solve(a0, a1, a2, a3); });
     m.def("lu_solve", [](std::vector<double> const& a0, std::vector<double> const& a1,

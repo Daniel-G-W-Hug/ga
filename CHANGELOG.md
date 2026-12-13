@@ -681,3 +681,18 @@
            by a mutant. ga_stencil_test_no_fma builds the suite with -ffp-contract=off
            (not on MSVC, which computes the uncontracted path already), so a machine
            with FMA checks the arithmetic of one without.
+- 2026/12: the space-time algebra gains electrodynamics, ga_usr_electrodynamics.hpp
+           (included by ga_sta.hpp): speed_of_light; faraday_bivector(E, b, c), the
+           field bivector F = sum (E_k/c) g_k4 + sum b_k r_dual(g_k4) -- the documented
+           convention, which until now lived in two test lambdas; four_velocity(v, c),
+           u = gamma (c g4 + v), refusing |v| >= c; lorentz_force(F, u, q) = q gr1(F u),
+           the proper force, beside the two magnetostatic lorentz_force overloads; and
+           lorentz_rotor_rate(F, R, q, m) = (q/2m) F R. SI units with c defaulted; c = 1
+           gives natural units. The convention and the rotor-equation gates (cyclotron,
+           hyperbolic motion, E x B drift) call the functions now; a new case checks the
+           SI form against the classical gamma q (E + v x b) and against natural units,
+           and that the rotor rate moves u by K/m; four mutants are refused. Bound to
+           Python and Lua. The closed-surface rule sphere_surface() gains a Gauss's-law
+           gate: a point charge's flux is q/eps0 inside the sphere and 0 outside, with
+           eps0 = 1/(mu0 c^2) from the library's two constants. The glossary gains the
+           Faraday bivector, the four-current and proper time.

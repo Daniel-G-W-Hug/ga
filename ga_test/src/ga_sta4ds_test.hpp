@@ -7,7 +7,9 @@
 #include <chrono>
 #include <cmath>
 #include <iostream>
+#include <limits>
 #include <random>
+#include <stdexcept>
 #include <tuple>
 #include <variant>
 #include <vector>
@@ -930,12 +932,23 @@ TEST_SUITE("STA 3D Tests")
         // The PAIR is what matters: flipping either half alone breaks the physics, and
         // the field transformation law alone cannot see the difference. Natural units,
         // c = 1. Griffiths, Introduction to Electrodynamics 4th ed., Ch. 12.3.
+        // the library's construction (ga_usr_electrodynamics.hpp), in natural units
         auto faraday = [](value_t Ex, value_t Ey, value_t Ez, value_t Bx, value_t By,
-                          value_t Bz) { return bivec4ds{Ex, Ey, Ez, -Bx, -By, -Bz}; };
-        auto four_vel = [](value_t vx, value_t vy, value_t vz) {
-            value_t const g = 1.0 / std::sqrt(1.0 - (vx * vx + vy * vy + vz * vz));
-            return vec4ds{g * vx, g * vy, g * vz, g};
+                          value_t Bz) {
+            return faraday_bivector(vec3d{Ex, Ey, Ez}, vec3d{Bx, By, Bz}, 1.0);
         };
+        auto four_vel = [](value_t vx, value_t vy, value_t vz) {
+            return four_velocity(vec3d{vx, vy, vz}, 1.0);
+        };
+
+        // ---- 0. the functions ARE the convention written out ----------------------
+        CHECK(faraday(0.3, -1.2, 0.8, 1.1, 0.4, -0.6) ==
+              bivec4ds{0.3, -1.2, 0.8, -1.1, -0.4, 0.6});
+        {
+            value_t const vx = 0.2, vy = -0.35, vz = 0.1;
+            value_t const g = 1.0 / std::sqrt(1.0 - (vx * vx + vy * vy + vz * vz));
+            CHECK(is_close(four_vel(vx, vy, vz), vec4ds{g * vx, g * vy, g * vz, g}));
+        }
 
         // ---- 1. the boost sense the convention is matched to: ACTIVE ---------------
         value_t const phi = 0.55;
@@ -948,7 +961,8 @@ TEST_SUITE("STA 3D Tests")
         {
             value_t const Bz = 1.3, v = 0.4;
             value_t const g = 1.0 / std::sqrt(1.0 - v * v);
-            auto const K = gr1(faraday(0.0, 0.0, 0.0, 0.0, 0.0, Bz) * four_vel(v, 0, 0));
+            auto const K = lorentz_force(faraday(0.0, 0.0, 0.0, 0.0, 0.0, Bz),
+                                         four_vel(v, 0, 0), 1.0);
             CHECK(K.x == doctest::Approx(0.0).epsilon(1.0e-12));
             CHECK(K.y == doctest::Approx(-g * v * Bz));
             CHECK(K.z == doctest::Approx(0.0).epsilon(1.0e-12));
@@ -962,7 +976,7 @@ TEST_SUITE("STA 3D Tests")
         value_t const gv = 1.0 / std::sqrt(1.0 - (vx * vx + vy * vy + vz * vz));
         auto const F = faraday(Ex, Ey, Ez, Bx, By, Bz);
         auto const u = four_vel(vx, vy, vz);
-        auto const K = gr1(F * u);
+        auto const K = lorentz_force(F, u, 1.0);
         // classical reference v x B, written out independently
         value_t const cx = vy * Bz - vz * By;
         value_t const cy = vz * Bx - vx * Bz;
@@ -993,7 +1007,7 @@ TEST_SUITE("STA 3D Tests")
         auto const Fwb = transform(Fw, get_boost(g14_4ds, ph));
         CHECK(Fwb.vy == doctest::Approx(gam * (Ey - v * Bz))); // still passes
         CHECK(Fwb.mz == doctest::Approx(gam * (Bz - v * Ey))); // still passes
-        auto const Kw = gr1(Fw * u);
+        auto const Kw = lorentz_force(Fw, u, 1.0);
         CHECK(Kw.y != doctest::Approx(gv * (Ey + cy))); // only this fires ...
         CHECK(Kw.y == doctest::Approx(gv * (Ey - cy))); // ... it is E - v x B
 
@@ -1094,7 +1108,9 @@ TEST_SUITE("STA 3D Tests")
         // rk4_step) is checked against that closed form, and both against the textbook
         // answers. Same Faraday convention and natural units as the test above.
         auto faraday = [](value_t Ex, value_t Ey, value_t Ez, value_t Bx, value_t By,
-                          value_t Bz) { return bivec4ds{Ex, Ey, Ez, -Bx, -By, -Bz}; };
+                          value_t Bz) {
+            return faraday_bivector(vec3d{Ex, Ey, Ez}, vec3d{Bx, By, Bz}, 1.0);
+        };
         // the VERSOR norm -- NOT nrm_sq, which is the grade-wise Lorentzian sum and is
         // not 1 for a unit rotor (see the sqrt(rotor) note in the ops header)
         auto versor_nrm = [](mvec4ds_e const& R) {
@@ -1124,7 +1140,8 @@ TEST_SUITE("STA 3D Tests")
             for (int n = 0; n < nsteps; ++n) {
                 for (size_t rk = 1; rk <= 4; ++rk) {
                     auto const R = unpack_R();
-                    auto const dR = qo2m * (F * R); // bivector * even -> even
+                    // q / 2m = qo2m with m = 1: the library's rate, (q / 2m) F R
+                    auto const dR = lorentz_rotor_rate(F, R, 2.0 * qo2m, 1.0);
                     auto const uu = transform(g4_4ds, R);
                     rhs_mem = {dR.c0, dR.c1, dR.c2, dR.c3, dR.c4, dR.c5,
                                dR.c6, dR.c7, uu.x,  uu.y,  uu.z,  uu.w};
@@ -1236,6 +1253,68 @@ TEST_SUITE("STA 3D Tests")
         }
 
         fmt::println("rotor EOM: cyclotron orbit, hyperbolic motion and the E x B drift");
+    }
+
+    TEST_CASE("G<1,3,0>: electrodynamics in SI units -- the same physics as c = 1")
+    {
+        fmt::println(
+            "G<1,3,0>: electrodynamics in SI units -- the same physics as c = 1");
+        // ga_usr_electrodynamics.hpp takes SI quantities with the speed of light as a
+        // defaulted argument: E [V/m], b [T], v [m/s], q [C], F [T], K [N]. A field
+        // with E / c and b of comparable size, a particle at about 0.4 c
+        value_t const c = speed_of_light;
+        vec3d const E{3.0e7, -1.2e8, 8.0e7};
+        vec3d const b{1.1, 0.4, -0.6};
+        vec3d const v{value_t(0.2) * c, value_t(-0.35) * c, value_t(0.1) * c};
+        value_t const q = 2.0e-6, m = 3.0e-9;
+        bivec4ds const F = faraday_bivector(E, b);
+        vec4ds const u = four_velocity(v);
+        vec4ds const K = lorentz_force(F, u, q);
+
+        // the classical force, written out: gamma q (E + v x b), and the power over c
+        value_t const g =
+            1.0 / std::sqrt(1.0 - (v.x * v.x + v.y * v.y + v.z * v.z) / (c * c));
+        vec3d const vxb{v.y * b.z - v.z * b.y, v.z * b.x - v.x * b.z,
+                        v.x * b.y - v.y * b.x};
+        vec4ds const K_classical{g * q * (E.x + vxb.x), g * q * (E.y + vxb.y),
+                                 g * q * (E.z + vxb.z),
+                                 g * q * (E.x * v.x + E.y * v.y + E.z * v.z) / c};
+        CHECK(is_close(K, K_classical));
+        // u . u = c^2, and the force is orthogonal to u
+        CHECK(std::abs(value_t(dot(u, u)) - c * c) <= scaled_tol(1.0e-12) * c * c);
+        CHECK(std::abs(value_t(dot(K, u))) <=
+              scaled_tol(1.0e-12) * c *
+                  (std::abs(K.x) + std::abs(K.y) + std::abs(K.z) + std::abs(K.w)));
+
+        // the same physics in natural units: F depends on E / c and b only, u scales
+        // with c, and so does the force
+        bivec4ds const F_nat = faraday_bivector((value_t(1.0) / c) * E, b, 1.0);
+        vec4ds const u_nat = four_velocity((value_t(1.0) / c) * v, 1.0);
+        CHECK(is_close(F, F_nat));
+        CHECK(is_close(u, c * u_nat));
+        CHECK(is_close(K, c * lorentz_force(F_nat, u_nat, q)));
+
+        // the rotor equation and the force agree: u = c transform(g4, R), and the rate
+        // dR/dtau = (q / 2m) F R moves u by du/dtau = K / m -- for any rotor R
+        mvec4ds_e const R =
+            get_boost(g14_4ds, value_t(0.4)) * get_boost(g24_4ds, value_t(-0.3));
+        vec4ds const uR = c * transform(g4_4ds, R);
+        mvec4ds_e const dR = lorentz_rotor_rate(F, R, q, m);
+        vec4ds const du = c * gr1(dR * g4_4ds * rev(R) + R * g4_4ds * rev(dR));
+        CHECK(is_close(du, (value_t(1.0) / m) * lorentz_force(F, uR, q)));
+        // and the boost of a velocity along e1 is the four-velocity of that velocity
+        value_t const beta = 0.6;
+        CHECK(is_close(c * transform(g4_4ds, get_boost(g14_4ds, std::atanh(beta))),
+                       four_velocity(vec3d{beta * c, 0.0, 0.0})));
+
+        // a speed of c or more is refused, a NaN too
+        CHECK_THROWS_AS(four_velocity(vec3d{c, 0.0, 0.0}), std::invalid_argument);
+        CHECK_THROWS_AS(four_velocity(vec3d{value_t(0.6) * c, value_t(0.9) * c, 0.0}),
+                        std::invalid_argument);
+        CHECK_THROWS_AS(
+            four_velocity(vec3d{std::numeric_limits<value_t>::quiet_NaN(), 0.0, 0.0}),
+            std::invalid_argument);
+        CHECK_NOTHROW(four_velocity(vec3d{value_t(0.999) * c, 0.0, 0.0}));
     }
 
     ////////////////////////////////////////////////////////////////////////////////
