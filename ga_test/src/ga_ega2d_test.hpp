@@ -4180,7 +4180,9 @@ TEST_SUITE("EGA 2D Tests")
     {
         // As in 3D: one collocated step of the transverse electric field against the
         // classical RK4 written with nabla_dot and nabla_wdg on grid fields, on mixed
-        // boundaries and unequal spacings -- the same field to rounding.
+        // boundaries and unequal spacings -- the same field to rounding. The step zeroes
+        // the wall components first, so the reference starts from the field that holds
+        // the wall condition.
         using B2 = grid_boundary;
         value_t const c = 2.0, dt = 0.015;
         auto Ef = [](vec2d const& r) {
@@ -4193,13 +4195,15 @@ TEST_SUITE("EGA 2D Tests")
         using EG = grid_field<vec2d, 2>;
         using BG = grid_field<pscalar2d, 2>;
         for (int order : {2, 4, 6}) {
-            for (auto const& bnd : {std::array<B2, 2>{B2::bounded, B2::periodic},
-                                    std::array<B2, 2>{B2::periodic, B2::bounded},
-                                    std::array<B2, 2>{B2::bounded, B2::bounded}}) {
+            for (auto const& bnd : {std::array<B2, 2>{B2::conducting, B2::periodic},
+                                    std::array<B2, 2>{B2::periodic, B2::conducting},
+                                    std::array<B2, 2>{B2::conducting, B2::conducting}}) {
                 EG E({13, 11}, {0.1, 0.13}, {0.2, -0.1}, bnd);
                 E.sample(Ef);
                 BG B = grid_like<pscalar2d>(E);
                 B.sample(Bf);
+                hd::ga::detail::maxwell_zero_walls(E);
+                hd::ga::detail::maxwell_zero_walls(B);
                 auto rate = [&](EG const& e, BG const& b) {
                     EG ke = nabla_dot(b, order);
                     BG kb = nabla_wdg(e, order);
@@ -4254,7 +4258,7 @@ TEST_SUITE("EGA 2D Tests")
                 CAPTURE(order);
                 CHECK(moved > 0.01); // the step moved the field
                 CHECK(worst <
-                      scaled_tol(1.0e-14) * size); // measured 2026-12-13: <= 4.2e-16
+                      scaled_tol(1.0e-14) * size); // measured 2026-12-13: <= 1.6e-16
             }
         }
     }
@@ -4266,8 +4270,10 @@ TEST_SUITE("EGA 2D Tests")
         // exactly -c^2 times the integrator's quadrature of nabla . (mu0 J), and the
         // manufactured solution E = cos(w t) sin(k x) e2, B_z = -(k / w) sin(w t) cos(k
         // x) with mu0 J = (w / c^2 - k^2 / w) sin(w t) sin(k x) e2 is met at each
-        // scheme's order.
+        // scheme's order. Between conducting walls the step zeroes the wall components
+        // of E, B and the current; the reference does the same.
         using B2 = grid_boundary;
+        using hd::ga::detail::maxwell_zero_walls;
         value_t const c = 2.0;
         // ---- 1. the charge a time-dependent current deposits, node by node
         value_t const dt = 0.01, om = 7.0;
@@ -4288,17 +4294,20 @@ TEST_SUITE("EGA 2D Tests")
             }
             return d / m;
         };
-        std::array<B2, 2> const bnd{B2::bounded, B2::periodic};
+        std::array<B2, 2> const bnd{B2::conducting, B2::periodic};
         {
             grid_field<vec2d, 2> E({13, 11}, {0.1, 0.13}, {0.2, -0.1}, bnd);
             E.sample(Ef);
             auto B = grid_like<pscalar2d>(E);
             B.sample(Bf);
+            maxwell_zero_walls(E);
+            maxwell_zero_walls(B);
             auto const d0 = nabla_dot(E, 4);
             auto expect = grid_like<scalar2d>(E);
             auto div_J = [&](value_t t) {
                 auto J = grid_like<vec2d>(E);
                 J.sample([&](vec2d const& r) { return current(r, t); });
+                maxwell_zero_walls(J);
                 return nabla_dot(J, 4);
             };
             maxwell_workspace2d work;
@@ -4321,13 +4330,15 @@ TEST_SUITE("EGA 2D Tests")
             auto change = nabla_dot(E, 4);
             for (std::size_t i = 0; i < E.size(); ++i)
                 change.values()[i] = change.values()[i] - d0.values()[i];
-            CHECK(worst_rel(change, expect) < scaled_tol(1.0e-13)); // measured 9.7e-15
+            CHECK(worst_rel(change, expect) < scaled_tol(1.0e-13)); // measured 2.0e-15
         }
         {
             staggered_field<vec2d, 2> E({13, 11}, {0.1, 0.13}, {0.2, -0.1}, bnd);
             E.sample(Ef);
             auto B = grid_like<pscalar2d>(E);
             B.sample(Bf);
+            maxwell_zero_walls(E);
+            maxwell_zero_walls(B);
             auto const d0 = nabla_dot(E, 2);
             auto expect = grid_like<scalar2d>(E);
             auto source = [&](value_t t, staggered_field<vec2d, 2>& J) {
@@ -4338,6 +4349,7 @@ TEST_SUITE("EGA 2D Tests")
                 auto J = grid_like<vec2d>(E);
                 J.sample(
                     [&](vec2d const& r) { return current(r, t + value_t(0.5) * dt); });
+                maxwell_zero_walls(J);
                 auto const dj = nabla_dot(J, 2);
                 for (std::size_t i = 0; i < E.size(); ++i)
                     expect.values()[i] =
@@ -4347,7 +4359,7 @@ TEST_SUITE("EGA 2D Tests")
             auto change = nabla_dot(E, 2);
             for (std::size_t i = 0; i < E.size(); ++i)
                 change.values()[i] = change.values()[i] - d0.values()[i];
-            CHECK(worst_rel(change, expect) < scaled_tol(1.0e-13)); // measured 6.0e-15
+            CHECK(worst_rel(change, expect) < scaled_tol(1.0e-13)); // measured 3.3e-15
         }
 
         // ---- 2. the forced field at the scheme's order
@@ -4435,10 +4447,13 @@ TEST_SUITE("EGA 2D Tests")
         std::array<B2, 2> const walls{B2::conducting, B2::periodic};
         std::array<std::size_t, 2> const nd{2 * (nx - 1), ny};
         std::ptrdiff_t const n = std::ptrdiff_t(nx);
-        auto fold = [](std::ptrdiff_t i, std::ptrdiff_t n, bool half) {
-            std::ptrdiff_t const P = 2 * (n - 1);
-            if (!half) return (i <= n - 1) ? std::pair{i, false} : std::pair{P - i, true};
-            return (i <= n - 2) ? std::pair{i, false} : std::pair{P - i - 1, true};
+        // (the axis's node count is `len`, not `n`: GCC's -Wshadow counts a lambda's
+        // parameter as shadowing the enclosing `n`, captured or not)
+        auto fold = [](std::ptrdiff_t i, std::ptrdiff_t len, bool half) {
+            std::ptrdiff_t const P = 2 * (len - 1);
+            if (!half)
+                return (i <= len - 1) ? std::pair{i, false} : std::pair{P - i, true};
+            return (i <= len - 2) ? std::pair{i, false} : std::pair{P - i - 1, true};
         };
         auto mirror_into = [&](auto const& A, auto& M, bool staggered) {
             using T = std::remove_cvref_t<decltype(A.values()[0])>;

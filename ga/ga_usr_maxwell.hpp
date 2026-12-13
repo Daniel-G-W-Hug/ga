@@ -79,7 +79,8 @@
 //                             grid_boundary::periodic});
 //     auto B = grid_like<bivec3d>(E);        // the same grid, so the same walls
 //
-// (a staggered_field<vec3d, 3> takes the same arguments). The three kinds:
+// (a staggered_field<vec3d, 3> takes the same arguments). A step takes two of the
+// grid's three kinds:
 //
 //     periodic     the field repeats with the period n h -- no boundary at all
 //
@@ -89,18 +90,21 @@
 //                  centered scheme up to the wall, and the step IS the periodic step on
 //                  the domain doubled by the mirror: its energy, its constraints and its
 //                  order are those of the periodic step. A step sets the wall components
-//                  to zero before it starts (a source's current along the wall too), and
-//                  its derivatives keep them there.
+//                  to zero before its first update -- after the source's first values,
+//                  so a refused source leaves the field untouched -- and a source's
+//                  current along the wall too; its derivatives keep them zero.
 //
-//     bounded      the field ends at the first and last node, nothing imposed and
-//                  nothing absorbed: the derivatives there are one-sided closures, and
-//                  they are not stable under these steps above order 2. A pulse that
-//                  reaches such an end grows without bound: on 32 nodes the energy
-//                  passes 10^6 times its start after 8.4 (order 4) and 1.6 (order 6)
-//                  crossing times of the axis, collocated, and after 5.5 staggered at
-//                  order 4 -- the same at dt = h/(2c), h/(4c) and h/(8c), so it is the
-//                  closures and not the time step. At order 2 it stays bounded. A
-//                  bounded axis is for a run that ends before its waves reach the end.
+//     bounded      REFUSED by the steps (std::invalid_argument, before they write
+//                  anything). The field would end at the first and last node, nothing
+//                  imposed and nothing absorbed, the derivatives there one-sided
+//                  closures -- and those are not stable under these steps: a pulse that
+//                  reaches such an end grows without bound, on 32 nodes past 10^6 times
+//                  its start energy after 8.4 (order 4) and 1.6 (order 6) crossing times
+//                  of the axis, collocated, and after 5.5 staggered at order 4, the same
+//                  at dt = h/(2c), h/(4c) and h/(8c) -- the closures, not the time step.
+//                  At order 2 the energy stays bounded but grows (to 3.4 times its start
+//                  on the staggered layout), so no order is taken. The operators of
+//                  ga_usr_grid.hpp and maxwell_energy still take a bounded axis.
 //
 // An absorbing boundary (a perfectly matched layer) is not provided.
 //
@@ -183,6 +187,24 @@ inline void maxwell_same_grid(grid_field<E_t, D, P> const& E,
             E.boundary(a) != B.boundary(a)) {
             throw std::invalid_argument(std::string(op) +
                                         ": E and B must share one grid");
+        }
+    }
+}
+
+// a step's axes are periodic or conducting: an open (bounded) end differentiates
+// one-sidedly, and those closures make both steps unstable -- measured above order 2, a
+// pulse that reaches the end grows without bound after the same physical time at every
+// dt; at order 2 the energy stays bounded but grows (to 3.4 times its start on the
+// staggered layout). Refused before the step writes anything.
+template <typename T, std::size_t D, grid_placement P>
+inline void maxwell_no_open_axis(grid_field<T, D, P> const& E, char const* op)
+{
+    for (std::size_t a = 0; a < D; ++a) {
+        if (E.boundary(a) == grid_boundary::bounded) {
+            throw std::invalid_argument(
+                std::string(op) + ": axis " + std::to_string(a) +
+                " is bounded (an open end), which the step cannot keep stable -- "
+                "make it periodic or conducting");
         }
     }
 }
@@ -405,16 +427,19 @@ inline void collocated_rk4(grid_field<E_t, D>& E, grid_field<B_t, D>& B, value_t
     using P = std::pair<E_t, B_t>;
     constexpr bool sourced = !std::is_same_v<std::remove_cvref_t<Src>, no_source>;
     maxwell_same_grid(E, B, "maxwell_step");
+    maxwell_no_open_axis(E, "maxwell_step");
     maxwell_prepare(ws, E, order);
-    if (ws.walls) {
-        maxwell_zero_walls(E);
-        maxwell_zero_walls(B);
-    }
     E_t const* j0 = nullptr; // the source at the first and last stage
     E_t const* j1 = nullptr; // at the middle two
     if constexpr (sourced) {
         maxwell_prepare_source(ws, E);
         j0 = maxwell_source_at(source, t, ws.j[0]);
+    }
+    // the wall condition after the source's first values: a refused source leaves the
+    // field untouched
+    if (ws.walls) {
+        maxwell_zero_walls(E);
+        maxwell_zero_walls(B);
     }
     auto const& rows = ws.rows;
     E_t* e = E.values().data();
@@ -473,8 +498,7 @@ inline void yee_step(staggered_field<E_t, D>& E, staggered_field<B_t, D>& B, val
             "4 (Yoshida)");
     }
     maxwell_same_grid(E, B, "maxwell_step");
-    maxwell_zero_walls(E); // a conducting axis: e_a ^ f = 0 on its walls
-    maxwell_zero_walls(B);
+    maxwell_no_open_axis(E, "maxwell_step");
     // E's components are differentiated along the axes their blades do not span, B's
     // along those they do (and on a conducting axis they change sign across a wall, B's
     // keep it)
@@ -498,6 +522,11 @@ inline void yee_step(staggered_field<E_t, D>& E, staggered_field<B_t, D>& B, val
         else {
             (void)t0;
         }
+        // a conducting axis: e_a ^ f = 0 on its walls -- set after the source, so a
+        // refused one leaves the field untouched; once set, the step keeps it exactly,
+        // so Yoshida's second and third leapfrogs write zeros onto zeros
+        maxwell_zero_walls(E);
+        maxwell_zero_walls(B);
         kick(value_t(0.5) * tau);
         axis_sweep<true, E_t, OpL>(B, rows_b,
                                    leap_update<sourced, E_t>{e, j, c * c * tau});

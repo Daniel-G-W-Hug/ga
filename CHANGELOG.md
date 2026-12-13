@@ -967,3 +967,17 @@
            clang on arm64: the collocated step 9 - 10 % slower on 64^3 and 128^3 grids
            and 1 - 3 % elsewhere, an effect of the three folds together (no one of them
            alone moves it) -- 1.0 - 1.55x the classical kernel from 60 nodes per axis on.
+- 2026/12: maxwell_step refuses an open (bounded) axis. Its one-sided closures make both
+           steps unstable: a pulse that reaches the end grows without bound above order
+           2, after the same physical time at every time step, and gains energy at order
+           2 as well. The steps now throw std::invalid_argument on a bounded axis at every
+           order, on both placements, with and without a source, before they write
+           anything; periodic and conducting axes are taken as before, and the grid
+           operators and maxwell_energy keep taking bounded axes. The gates that stepped
+           open boxes run between conducting walls instead (the RK4 and leapfrog
+           identities, a kept workspace, the charge a current deposits). Also: with a
+           conducting axis the steps zeroed the wall components before the source's first
+           values, so a source refused for changing its field's grid left the walls
+           written; they now zero them after it (gated), outputs unchanged. And a test
+           lambda's parameter shadowed an enclosing local, which GCC's -Wshadow refuses
+           and clang's does not; renamed.

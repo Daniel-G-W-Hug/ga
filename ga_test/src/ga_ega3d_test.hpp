@@ -5272,9 +5272,11 @@ TEST_SUITE("EGA 3D Tests")
     {
         // One collocated step against the classical RK4 written with the operators on
         // grid fields (nabla_dot, nabla_wdg: grid_derivative's rows and the generic
-        // products): the step's fused sweep -- the closures at bounded ends, the common
-        // rows inside, each order's fixed-length path, the stage inputs kept together --
-        // gives the same field to rounding, on mixed boundaries and unequal spacings.
+        // products): the step's fused sweep -- the rows folded at conducting walls, the
+        // common rows inside, each order's fixed-length path, the stage inputs kept
+        // together -- gives the same field to rounding, on mixed boundaries and unequal
+        // spacings. The step zeroes the wall components first (e_a ^ f = 0), so the
+        // reference starts from the field that holds the wall condition.
         using B3 = grid_boundary;
         value_t const c = 2.0, dt = 0.015;
         auto Ef = [](vec3d const& r) {
@@ -5290,13 +5292,15 @@ TEST_SUITE("EGA 3D Tests")
         using BG = grid_field<bivec3d, 3>;
         for (int order : {2, 4, 6}) {
             for (auto const& bnd :
-                 {std::array<B3, 3>{B3::bounded, B3::periodic, B3::bounded},
-                  std::array<B3, 3>{B3::periodic, B3::bounded, B3::periodic},
-                  std::array<B3, 3>{B3::bounded, B3::bounded, B3::bounded}}) {
+                 {std::array<B3, 3>{B3::conducting, B3::periodic, B3::conducting},
+                  std::array<B3, 3>{B3::periodic, B3::conducting, B3::periodic},
+                  std::array<B3, 3>{B3::conducting, B3::conducting, B3::conducting}}) {
                 EG E({11, 9, 12}, {0.1, 0.13, 0.08}, {0.2, -0.1, 0.3}, bnd);
                 E.sample(Ef);
                 BG B = grid_like<bivec3d>(E);
                 B.sample(Bf);
+                hd::ga::detail::maxwell_zero_walls(E);
+                hd::ga::detail::maxwell_zero_walls(B);
                 // the reference: d_t E = -c^2 nabla . B, d_t B = -nabla ^ E
                 auto rate = [&](EG const& e, BG const& b) {
                     EG ke = nabla_dot(b, order);
@@ -5351,7 +5355,7 @@ TEST_SUITE("EGA 3D Tests")
                 CAPTURE(order);
                 CHECK(moved > 0.01); // the step moved the field
                 CHECK(worst <
-                      scaled_tol(1.0e-14) * size); // measured 2026-12-13: <= 2.0e-15
+                      scaled_tol(1.0e-14) * size); // measured 2026-12-13: <= 1.7e-16
             }
         }
     }
@@ -5388,7 +5392,7 @@ TEST_SUITE("EGA 3D Tests")
             return eq;
         };
         std::array<B3, 3> const per{B3::periodic, B3::periodic, B3::periodic};
-        std::array<B3, 3> const mixed{B3::bounded, B3::periodic, B3::bounded};
+        std::array<B3, 3> const mixed{B3::conducting, B3::periodic, B3::conducting};
         maxwell_workspace3d work;
         auto [E1, B1] = make({12, 12, 12}, per);
         auto [E2, B2] = make({12, 12, 12}, per);
@@ -5426,8 +5430,10 @@ TEST_SUITE("EGA 3D Tests")
     {
         // The staggered step updates the field in place, each kick and drift one sweep
         // whose sum goes straight into the update; written out with the operators on
-        // staggered fields (a derivative grid per kick) it is the same field, on bounded
-        // and periodic axes, for the leapfrog and for Yoshida's composition.
+        // staggered fields (a derivative grid per kick) it is the same field, on
+        // conducting and periodic axes, for the leapfrog and for Yoshida's composition.
+        // The step zeroes the wall components first, so the reference starts from the
+        // field that holds the wall condition.
         using B3 = grid_boundary;
         value_t const c = 2.0, dt = 0.01;
         auto Ef = [](vec3d const& r) {
@@ -5444,10 +5450,12 @@ TEST_SUITE("EGA 3D Tests")
         value_t const w1 = value_t(1.0) / (value_t(2.0) - cr), w0 = -cr * w1;
         for (auto const& [order, time_order] : {std::pair{2, 2}, std::pair{4, 4}}) {
             staggered_field<vec3d, 3> E({11, 9, 12}, {0.1, 0.13, 0.08}, {0.2, -0.1, 0.3},
-                                        {B3::bounded, B3::periodic, B3::bounded});
+                                        {B3::conducting, B3::periodic, B3::conducting});
             E.sample(Ef);
             auto B = grid_like<bivec3d>(E);
             B.sample(Bf);
+            hd::ga::detail::maxwell_zero_walls(E);
+            hd::ga::detail::maxwell_zero_walls(B);
             auto Er = E;
             auto Br = B;
             auto leap = [&](value_t tau) {
@@ -5495,8 +5503,11 @@ TEST_SUITE("EGA 3D Tests")
         // part has no divergence, so eps0 nabla . E is the grid's charge and the step
         // conserves it. Checked node by node from random fields, with a current that
         // varies in time (RK4 samples it at t, t + dt/2, t + dt; the leapfrog at each
-        // drift's midpoint), and nabla ^ B, which takes no source, unchanged.
+        // drift's midpoint), and nabla ^ B, which takes no source, unchanged. Between
+        // conducting walls the step zeroes the wall components of E, B and the current
+        // (no tangential current on a conductor); the reference does the same.
         using B3 = grid_boundary;
+        using hd::ga::detail::maxwell_zero_walls;
         value_t const c = 2.0, dt = 0.01, w = 7.0;
         auto J0 = [](vec3d const& r) {
             return vec3d{std::sin(value_t(2.0) * r.x + r.y), std::cos(r.z - r.y),
@@ -5526,7 +5537,7 @@ TEST_SUITE("EGA 3D Tests")
             }
             return d / m;
         };
-        std::array<B3, 3> const bnd{B3::bounded, B3::periodic, B3::bounded};
+        std::array<B3, 3> const bnd{B3::conducting, B3::periodic, B3::conducting};
         int const steps = 4;
 
         // ---- collocated, RK4: per step -c^2 dt/6 (D.J(t) + 4 D.J(t+dt/2) + D.J(t+dt))
@@ -5535,12 +5546,15 @@ TEST_SUITE("EGA 3D Tests")
             E.sample(Ef);
             auto B = grid_like<bivec3d>(E);
             B.sample(Bf);
+            maxwell_zero_walls(E);
+            maxwell_zero_walls(B);
             auto const d0 = nabla_dot(E, 4);
             auto const m0 = nabla_wdg(B, 4);
             auto expect = grid_like<scalar3d>(E);
             auto div_J = [&](value_t t) {
                 auto J = grid_like<vec3d>(E);
                 J.sample([&](vec3d const& r) { return current(r, t); });
+                maxwell_zero_walls(J);
                 return nabla_dot(J, 4);
             };
             maxwell_workspace3d work;
@@ -5564,7 +5578,7 @@ TEST_SUITE("EGA 3D Tests")
             auto change = grid_like<scalar3d>(E);
             for (std::size_t i = 0; i < E.size(); ++i)
                 change.values()[i] = d1.values()[i] - d0.values()[i];
-            CHECK(worst_rel(change, expect) < scaled_tol(1.0e-13)); // measured 1.9e-14
+            CHECK(worst_rel(change, expect) < scaled_tol(1.0e-13)); // measured 2.9e-15
             CHECK(worst_rel(nabla_wdg(B, 4), m0) < scaled_tol(1.0e-13));
 
             // the workspace's source fields follow the grid -- here only its origin
@@ -5600,6 +5614,8 @@ TEST_SUITE("EGA 3D Tests")
             E.sample(Ef);
             auto B = grid_like<bivec3d>(E);
             B.sample(Bf);
+            maxwell_zero_walls(E);
+            maxwell_zero_walls(B);
             auto const d0 = nabla_dot(E, order);
             auto const m0 = nabla_wdg(B, order);
             auto expect = grid_like<scalar3d>(E);
@@ -5607,6 +5623,7 @@ TEST_SUITE("EGA 3D Tests")
                 auto J = grid_like<vec3d>(E);
                 J.sample(
                     [&](vec3d const& r) { return current(r, t0 + value_t(0.5) * tau); });
+                maxwell_zero_walls(J);
                 auto const dj = nabla_dot(J, order);
                 for (std::size_t i = 0; i < E.size(); ++i)
                     expect.values()[i] =
@@ -5632,10 +5649,10 @@ TEST_SUITE("EGA 3D Tests")
             for (std::size_t i = 0; i < E.size(); ++i)
                 change.values()[i] = d1.values()[i] - d0.values()[i];
             CAPTURE(order);
-            // measured 2026-12-13: 1.2e-14 (leapfrog), 4.3e-13 (Yoshida, whose negative
-            // middle weight makes the three drifts' sums cancel)
-            CHECK(worst_rel(change, expect) <
-                  scaled_tol(time_order == 2 ? 1.0e-13 : 2.0e-12));
+            // measured 2026-12-13 between conducting walls: 6.7e-15 (leapfrog), 1.3e-14
+            // (Yoshida, whose negative middle weight makes the three drifts' sums cancel;
+            // 4.3e-13 on the open box this case used before open axes were refused)
+            CHECK(worst_rel(change, expect) < scaled_tol(1.0e-13));
             CHECK(worst_rel(nabla_wdg(B, order), m0) < scaled_tol(1.0e-13));
             auto const before = B.values();
             auto resize = [](value_t, staggered_field<vec3d, 3>& J) {
@@ -5807,6 +5824,92 @@ TEST_SUITE("EGA 3D Tests")
         }
     }
 
+    TEST_CASE(
+        "ega3d: Maxwell's equations on a grid -- an open axis is refused, in 2D and 3D")
+    {
+        // An open (bounded) axis ends in one-sided differences, which make both steps
+        // unstable: a pulse that reaches the end grows without bound above order 2, after
+        // the same physical time at every dt, and at order 2 it gains energy too. So the
+        // steps refuse an open axis -- at every order, on both placements, with and
+        // without a source -- before they write anything; maxwell_energy still takes it.
+        using B3 = grid_boundary;
+        value_t const c = 1.0, dt = 0.01;
+        char const* const msg3 = "maxwell_step: axis 2 is bounded (an open end), which "
+                                 "the step cannot keep stable -- make it periodic or "
+                                 "conducting";
+        char const* const msg2 = "maxwell_step: axis 1 is bounded (an open end), which "
+                                 "the step cannot keep stable -- make it periodic or "
+                                 "conducting";
+        auto Ef = [](vec3d const& r) {
+            return vec3d{std::sin(r.y + r.z), std::cos(r.x), std::sin(r.x - r.y)};
+        };
+        auto Bf = [](vec3d const& r) {
+            return bivec3d{std::cos(r.z), std::sin(r.x + r.y), std::cos(r.y)};
+        };
+        std::array<B3, 3> const open3{B3::periodic, B3::periodic, B3::bounded};
+        for (int order : {2, 4, 6}) {
+            CAPTURE(order);
+            grid_field<vec3d, 3> E({10, 9, 11}, {0.1, 0.1, 0.1}, {}, open3);
+            E.sample(Ef);
+            auto B = grid_like<bivec3d>(E);
+            B.sample(Bf);
+            auto const e0 = E.values();
+            auto const b0 = B.values();
+            maxwell_workspace3d work;
+            auto source = [](value_t, grid_field<vec3d, 3>& J) {
+                J.sample([](vec3d const& r) { return vec3d{r.y, 0.0, 0.0}; });
+            };
+            CHECK_THROWS_WITH_AS(maxwell_step(E, B, dt, c, order), msg3,
+                                 std::invalid_argument);
+            CHECK_THROWS_WITH_AS(maxwell_step(E, B, dt, c, order, work), msg3,
+                                 std::invalid_argument);
+            CHECK_THROWS_WITH_AS(
+                maxwell_step(E, B, dt, c, order, work, source, value_t(0.0)), msg3,
+                std::invalid_argument);
+            CHECK(E.values() == e0);
+            CHECK(B.values() == b0);
+            CHECK(maxwell_energy(E, B, c) > 0.0); // the energy takes an open axis
+        }
+        for (auto const& [order, time_order] : {std::pair{2, 2}, std::pair{4, 4}}) {
+            CAPTURE(order);
+            staggered_field<vec3d, 3> E({10, 9, 11}, {0.1, 0.1, 0.1}, {}, open3);
+            E.sample(Ef);
+            auto B = grid_like<bivec3d>(E);
+            B.sample(Bf);
+            auto const e0 = E.values();
+            auto const b0 = B.values();
+            auto source = [](value_t, staggered_field<vec3d, 3>& J) {
+                J.sample([](vec3d const& r) { return vec3d{r.y, 0.0, 0.0}; });
+            };
+            CHECK_THROWS_WITH_AS(maxwell_step(E, B, dt, c, order, time_order), msg3,
+                                 std::invalid_argument);
+            CHECK_THROWS_WITH_AS(
+                maxwell_step(E, B, dt, c, order, time_order, source, value_t(0.0)), msg3,
+                std::invalid_argument);
+            CHECK(E.values() == e0);
+            CHECK(B.values() == b0);
+            CHECK(maxwell_energy(E, B, c) > 0.0);
+        }
+        // the transverse electric field: the same rule, the same message
+        std::array<B3, 2> const open2{B3::periodic, B3::bounded};
+        grid_field<vec2d, 2> E2({10, 9}, {0.1, 0.1}, {}, open2);
+        E2.sample([](vec2d const& r) { return vec2d{std::sin(r.y), std::cos(r.x)}; });
+        auto B2 = grid_like<pscalar2d>(E2);
+        B2.sample([](vec2d const& r) { return pscalar2d{std::cos(r.x + r.y)}; });
+        CHECK_THROWS_WITH_AS(maxwell_step(E2, B2, dt, c, 4), msg2, std::invalid_argument);
+        staggered_field<vec2d, 2> S2({10, 9}, {0.1, 0.1}, {}, open2);
+        auto T2 = grid_like<pscalar2d>(S2);
+        CHECK_THROWS_WITH_AS(maxwell_step(S2, T2, dt, c, 2, 2), msg2,
+                             std::invalid_argument);
+        // a periodic or conducting axis in its place is taken
+        std::array<B3, 3> const walls3{B3::periodic, B3::periodic, B3::conducting};
+        grid_field<vec3d, 3> W({10, 9, 11}, {0.1, 0.1, 0.1}, {}, walls3);
+        W.sample(Ef);
+        auto WB = grid_like<bivec3d>(W);
+        WB.sample(Bf);
+        CHECK_NOTHROW(maxwell_step(W, WB, dt, c, 4));
+    }
+
     TEST_CASE("ega3d: Maxwell's equations on a grid -- conducting walls are the periodic "
               "scheme on the domain doubled by the image")
     {
@@ -5966,6 +6069,41 @@ TEST_SUITE("EGA 3D Tests")
             maxwell_step(sE, sB, dt, c, 2, 2);
             CHECK(on_walls(sE) == 0.0);
             CHECK(on_walls(sB) == 0.0);
+        }
+
+        // ---- the walls are set after a source's first values: a source the step
+        // refuses (it changes its field's grid) leaves a field that violates the wall
+        // condition untouched, on both placements
+        {
+            grid_field<vec3d, 3> E({nx, ny, nz}, {h, h, h}, {}, walls);
+            E.sample([&](vec3d const&) { return vec3d{draw(), draw(), draw()}; });
+            auto B = grid_like<bivec3d>(E);
+            B.sample([&](vec3d const&) { return bivec3d{draw(), draw(), draw()}; });
+            auto const e0 = E.values();
+            auto const b0 = B.values();
+            auto resize = [](value_t, grid_field<vec3d, 3>& J) {
+                J = grid_field<vec3d, 3>({5, 5, 5}, {1.0, 1.0, 1.0});
+            };
+            maxwell_workspace3d work;
+            CHECK(on_walls(E) > 0.1);
+            CHECK_THROWS_AS(maxwell_step(E, B, dt, c, 4, work, resize, value_t(0.0)),
+                            std::invalid_argument);
+            CHECK(E.values() == e0);
+            CHECK(B.values() == b0);
+            staggered_field<vec3d, 3> sE({nx, ny, nz}, {h, h, h}, {}, walls);
+            sE.sample([&](vec3d const&) { return vec3d{draw(), draw(), draw()}; });
+            auto sB = grid_like<bivec3d>(sE);
+            sB.sample([&](vec3d const&) { return bivec3d{draw(), draw(), draw()}; });
+            auto const es0 = sE.values();
+            auto const bs0 = sB.values();
+            auto sresize = [](value_t, staggered_field<vec3d, 3>& J) {
+                J = staggered_field<vec3d, 3>({5, 5, 5}, {1.0, 1.0, 1.0});
+            };
+            CHECK(on_walls(sE) > 0.1);
+            CHECK_THROWS_AS(maxwell_step(sE, sB, dt, c, 2, 2, sresize, value_t(0.0)),
+                            std::invalid_argument);
+            CHECK(sE.values() == es0);
+            CHECK(sB.values() == bs0);
         }
 
         // ---- what lies off the grid is never read: a staggered component half a

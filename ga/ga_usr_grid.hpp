@@ -60,7 +60,8 @@
 //                 (n[a] - 1) h[a], and an index outside them is refused. Near an end the
 //                 derivatives close one-sidedly, at the same order. That is a numerical
 //                 end, not a physical condition: nothing is imposed there, and nothing
-//                 absorbs a wave that reaches it.
+//                 absorbs a wave that reaches it. The Maxwell steps refuse it -- the
+//                 closures make them unstable (ga_usr_maxwell.hpp, "BOUNDARIES").
 //
 //     conducting  a perfect electric conductor at either end, the walls through node 0
 //                 and node n[a] - 1; the nodes and the length as for bounded. The field
