@@ -3658,4 +3658,110 @@ TEST_SUITE("the staggered grid field")
     }
 }
 
+TEST_SUITE("integrals over a grid")
+{
+    TEST_CASE(
+        "grid_integral: Gregory-type rules at the grid's own nodes, exact below the "
+        "order")
+    {
+        using B3 = grid_boundary;
+        // ---- 1. the per-axis weights: the trapezoid at order 2; at order 4 the end
+        // correction spans four nodes and the weights inside are h. Node 0 by hand: cell
+        // [0, 1]'s window 0 .. 3 gives it 9/24, cell [1, 2]'s centered window 0 .. 3
+        // gives it -1/24 (the cell rule (-1, 13, 13, -1) / 24), so 8/24 = 1/3
+        // ----------------
+        double const h = 0.125;
+        auto const w2 = detail::grid_axis_weights(12, h, 2);
+        auto const w4 = detail::grid_axis_weights(12, h, 4);
+        double trap = 0.0, ends = 0.0, inner = 0.0;
+        std::array<double, 4> const end4{1.0 / 3.0, 31.0 / 24.0, 5.0 / 6.0, 25.0 / 24.0};
+        for (std::size_t i = 0; i < 12; ++i) {
+            double const t = (i == 0 || i == 11) ? 0.5 * h : h;
+            trap = std::max(trap, std::abs(w2[i] - t));
+            if (i < 4) {
+                ends = std::max(ends, std::abs(w4[i] - h * end4[i]));
+                ends = std::max(ends, std::abs(w4[11 - i] - h * end4[i])); // symmetric
+            }
+            else if (i < 8) {
+                inner = std::max(inner, std::abs(w4[i] - h));
+            }
+        }
+        CHECK(trap < 1.0e-16);
+        CHECK(ends < 1.0e-15);
+        CHECK(inner < 1.0e-15);
+
+        // ---- 2. exact on polynomials of degree below the order in each variable, on a
+        // 3D box of a grid with one periodic axis -- and not at the order --------------
+        for (int order : {2, 4, 6}) {
+            auto poly = [](value_t t, int deg) { // 1 + t + ... + t^deg
+                value_t v = 0.0, tk = 1.0;
+                for (int k = 0; k <= deg; ++k, tk *= t)
+                    v += tk;
+                return v;
+            };
+            auto prim = [](value_t a, value_t b, int deg) { // its integral over [a, b]
+                value_t v = 0.0;
+                for (int k = 0; k <= deg; ++k)
+                    v += (std::pow(b, k + 1) - std::pow(a, k + 1)) / value_t(k + 1);
+                return v;
+            };
+            grid_field<value_t, 3> g({11, 12, 9}, {0.1, 0.08, 0.12}, {-0.3, 0.2, 0.05},
+                                     {B3::bounded, B3::periodic, B3::bounded});
+            int const d = order - 1;
+            g.sample([&](vec3d const& r) {
+                return poly(r.x, d) * poly(r.y, d) * poly(r.z, d);
+            });
+            // the box of nodes (1, 2, 0) .. (9, 10, 8)
+            value_t const want =
+                prim(-0.2, 0.6, d) * prim(0.36, 1.0, d) * prim(0.05, 1.01, d);
+            value_t const got = grid_integral(g, {1, 2, 0}, {9, 10, 8}, order);
+            CAPTURE(order);
+            CHECK(std::abs(got - want) < 1.0e-13 * std::abs(want)); // measured <= 2.7e-15
+            // one degree more along x is not exact
+            g.sample([&](vec3d const& r) { return std::pow(r.x, value_t(order)); });
+            value_t const px = grid_integral(g, {1, 2, 0}, {9, 10, 8}, order);
+            value_t const want_x = (std::pow(value_t(0.6), value_t(order + 1)) -
+                                    std::pow(value_t(-0.2), value_t(order + 1))) /
+                                   value_t(order + 1) * 0.64 * 0.96;
+            CHECK(std::abs(px - want_x) > 1.0e-9); // measured 8.2e-4 / 5.7e-6 / 1.4e-6
+        }
+
+        // ---- 3. the order under refinement, a smooth function on [0, 1] ---------------
+        auto err = [](std::size_t n, int order) {
+            grid_field<value_t, 1> g({n + 1}, {1.0 / value_t(n)}, {},
+                                     {grid_boundary::bounded});
+            g.sample([](value_t x) { return std::exp(x) * std::cos(3.0 * x); });
+            // the exact integral of e^x cos 3x over [0, 1]
+            value_t const want =
+                (std::exp(1.0) * (std::cos(3.0) + 3.0 * std::sin(3.0)) - 1.0) / 10.0;
+            return std::abs(grid_integral(g, {0}, {std::ptrdiff_t(n)}, order) - want);
+        };
+        for (int order : {2, 4, 6}) {
+            value_t const measured = std::log2(err(32, order) / err(64, order));
+            CAPTURE(order);
+            CHECK(std::abs(measured - order) < 0.1); // measured 2.000 / 4.026 / 6.049
+        }
+
+        // ---- 4. a staggered scalar: the midpoint rule over the nodes' cells
+        // -------------
+        staggered_field<scalar3d, 3> s({6, 5, 4}, {0.5, 0.25, 0.2}, {1.0, 0.0, -1.0},
+                                       {B3::bounded, B3::bounded, B3::periodic});
+        s.sample([](vec3d const& r) { return scalar3d{2.0 + r.x - 3.0 * r.y + r.z}; });
+        // nodes (1, 1, 0) .. (4, 3, 3): cells x in [1.25, 3.25], y in [0.125, 0.875],
+        // z in [-1.1, -0.3]; the midpoint rule is exact on a linear function
+        value_t const cells = 2.0 * 0.75 * 0.8;
+        value_t const mean = 2.0 + 2.25 - 3.0 * 0.5 + (-0.7);
+        CHECK(std::abs(value_t(grid_integral(s, {1, 1, 0}, {4, 3, 3})) - cells * mean) <
+              1.0e-13);
+
+        // ---- 5. refused: a box empty along an axis, too few nodes for the order
+        // --------
+        grid_field<value_t, 1> l({8}, {0.1}, {}, {grid_boundary::bounded});
+        CHECK_THROWS_AS((void)grid_integral(l, {3}, {3}, 2), std::invalid_argument);
+        CHECK_THROWS_WITH_AS((void)grid_integral(l, {0}, {4}, 6),
+                             "grid_integral: an axis of 5 nodes, order 6 needs 6",
+                             std::invalid_argument);
+    }
+}
+
 #include "ga_numerics_preconditions_test.hpp"

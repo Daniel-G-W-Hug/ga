@@ -11,8 +11,11 @@
 #include <array>       // std::array (a grid field's three partials)
 #include <cmath>       // std::sqrt, std::cbrt
 #include <limits>      // std::numeric_limits
+#include <stdexcept>   // std::invalid_argument (grid_flux)
+#include <string>      // std::to_string
 #include <type_traits> // std::invoke_result_t
 #include <utility>     // std::forward
+#include <vector>      // std::vector (grid_flux's weights)
 
 /////////////////////////////////////////////////////////////////////////////////////////
 // provides ega3d differential operations on multivector FIELDS:
@@ -35,6 +38,10 @@
 // component at the center of its blade's cell -- Yee's lattice, E on the edges, the
 // bivector B on the faces -- and return a staggered field again, without interpolation
 // (see the section at the end).
+//
+// grid_flux(E, lo, hi[, order]) is the outward flux of a vector field through the surface
+// of a box of nodes, the integral of E ^ dA (a pseudoscalar) -- with grid_integral of
+// nabla_dot(E) the discrete Gauss law, exact on a staggered field at order 2.
 /////////////////////////////////////////////////////////////////////////////////////////
 
 namespace hd::ga::detail {
@@ -445,6 +452,96 @@ template <typename T> inline auto nabla_dot(staggered_field<T, 3> const& f, int 
         }
         return out;
     }
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// the flux of a grid field through the surface of a box of nodes
+////////////////////////////////////////////////////////////////////////////////
+//
+// The outward flux of a vector field E through a closed surface is the integral of
+// E ^ dA, dA the surface's outward oriented area element: E ^ dA = (E . n) dA I, a
+// pseudoscalar. On a box aligned with the grid the elements are e23 dy dz on the face at
+// the upper x, -e23 dy dz on the lower one, and e31 dz dx, e12 dx dy alike. With
+// grid_integral of the divergence this is the discrete Gauss law: the flux equals the
+// integral of nabla_dot(E) over the box.
+
+// the faces through the nodes lo and hi of each axis, each by grid_integral's rule of the
+// given order at the face's own nodes
+inline PScalar3d<value_t> grid_flux(grid_field<Vec3d<value_t>, 3> const& E,
+                                    grid_field<Vec3d<value_t>, 3>::index const& lo,
+                                    grid_field<Vec3d<value_t>, 3>::index const& hi,
+                                    int order = 2)
+{
+    std::array<std::vector<double>, 3> w;
+    for (std::size_t a = 0; a < 3; ++a) {
+        if (hi[a] <= lo[a]) {
+            throw std::invalid_argument("grid_flux: the box is empty along axis " +
+                                        std::to_string(a));
+        }
+        w[a] = detail::grid_axis_weights(std::size_t(hi[a] - lo[a] + 1), E.spacing(a),
+                                         order);
+    }
+    std::array<BiVec3d<value_t>, 3> const dA{e23_3d, e31_3d, e12_3d}; // normal e1, e2, e3
+    PScalar3d<value_t> acc{};
+    for (std::size_t a = 0; a < 3; ++a) {
+        std::size_t const b = (a + 1) % 3, c = (a + 2) % 3;
+        for (std::ptrdiff_t j = lo[b]; j <= hi[b]; ++j) {
+            for (std::ptrdiff_t k = lo[c]; k <= hi[c]; ++k) {
+                value_t const wt =
+                    value_t(w[b][std::size_t(j - lo[b])] * w[c][std::size_t(k - lo[c])]);
+                grid_field<Vec3d<value_t>, 3>::index up{}, down{};
+                up[a] = hi[a];
+                down[a] = lo[a];
+                up[b] = down[b] = j;
+                up[c] = down[c] = k;
+                acc = acc + wt * (wdg(E(up), dA[a]) - wdg(E(down), dA[a]));
+            }
+        }
+    }
+    return acc;
+}
+
+// A staggered (edge) field: the faces of the DUAL box around the nodes lo .. hi, half a
+// spacing outside the outer nodes, where E's normal components sit at every face center
+// -- the midpoint rule. With nabla_dot of order 2 the discrete Gauss law then holds
+// exactly: the divergences summed over the nodes' cells, grid_integral(nabla_dot(E, 2),
+// lo, hi), telescope to this flux. On a bounded axis the dual box must lie on the grid,
+// lo >= 1 and hi <= n - 2.
+inline PScalar3d<value_t> grid_flux(staggered_field<Vec3d<value_t>, 3> const& E,
+                                    staggered_field<Vec3d<value_t>, 3>::index const& lo,
+                                    staggered_field<Vec3d<value_t>, 3>::index const& hi)
+{
+    for (std::size_t a = 0; a < 3; ++a) {
+        if (hi[a] < lo[a]) {
+            throw std::invalid_argument("grid_flux: the box is empty along axis " +
+                                        std::to_string(a));
+        }
+        if (E.boundary(a) == grid_boundary::bounded &&
+            (lo[a] < 1 || hi[a] + 2 > std::ptrdiff_t(E.extent(a)))) {
+            throw std::invalid_argument(
+                "grid_flux: the dual box leaves the bounded axis " + std::to_string(a) +
+                " (its nodes must lie in 1 .. " + std::to_string(E.extent(a) - 2) + ")");
+        }
+    }
+    std::array<BiVec3d<value_t>, 3> const dA{e23_3d, e31_3d, e12_3d};
+    PScalar3d<value_t> acc{};
+    for (std::size_t a = 0; a < 3; ++a) {
+        std::size_t const b = (a + 1) % 3, c = (a + 2) % 3;
+        value_t const area = E.spacing(b) * E.spacing(c);
+        for (std::ptrdiff_t j = lo[b]; j <= hi[b]; ++j) {
+            for (std::ptrdiff_t k = lo[c]; k <= hi[c]; ++k) {
+                // E_a of the entry i sits at i + 1/2: the upper face is entry hi, the
+                // lower one entry lo - 1
+                staggered_field<Vec3d<value_t>, 3>::index up{}, down{};
+                up[a] = hi[a];
+                down[a] = lo[a] - 1;
+                up[b] = down[b] = j;
+                up[c] = down[c] = k;
+                acc = acc + area * (wdg(E(up), dA[a]) - wdg(E(down), dA[a]));
+            }
+        }
+    }
+    return acc;
 }
 
 } // namespace hd::ga::ega

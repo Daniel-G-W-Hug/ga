@@ -71,6 +71,9 @@
 // - grid_derivative(g, axis, d, p)  : the d-th derivative along an axis, order p
 // - to_nodes(s, p)                  : a staggered field interpolated to the nodes
 // - to_staggered(g, p)              : a field at the nodes interpolated to its cells
+// - grid_integral(g, lo, hi, p)     : the integral over the box of nodes lo .. hi, order
+// p
+// - grid_integral(s, lo, hi)        : a staggered scalar over the nodes' cells (midpoint)
 /////////////////////////////////////////////////////////////////////////////////////////
 
 namespace hd::ga {
@@ -619,6 +622,118 @@ inline staggered_field<T, D> to_staggered(grid_field<T, D> const& g, int order =
             [done](unsigned ax) { return ax & done; }, true);
     }
     return cur;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// integrals over a box of nodes
+////////////////////////////////////////////////////////////////////////////////
+
+namespace detail {
+
+// The weights of the integral over [x_0, x_{n-1}] of data at n equispaced nodes, spacing
+// h, at the given even order: each cell [x_i, x_{i+1}] integrated by make_quadrature on
+// the `order` nodes around it -- centered on the cell inside, shifted into the range at
+// its ends -- and the cells' weights summed. That is the trapezoid rule at order 2 and a
+// Gregory-type rule above it (interior weights h, corrected near the ends), for any n of
+// at least `order` nodes; the cell rules depend only on where their window sits, so each
+// kind is built once.
+inline std::vector<double> grid_axis_weights(std::size_t n, double h, int order)
+{
+    if (order < 2 || order % 2 != 0) {
+        throw std::invalid_argument("grid_integral: the order must be even and >= 2");
+    }
+    if (n < std::size_t(order)) {
+        throw std::invalid_argument("grid_integral: an axis of " + std::to_string(n) +
+                                    " nodes, order " + std::to_string(order) + " needs " +
+                                    std::to_string(order));
+    }
+    std::ptrdiff_t const nn = std::ptrdiff_t(n), p = order;
+    std::vector<double> w(n, 0.0);
+    std::vector<std::vector<double>> by_shift(static_cast<std::size_t>(p)); // per window
+    for (std::ptrdiff_t i = 0; i + 1 < nn; ++i) {
+        std::ptrdiff_t const first = std::clamp(i - p / 2 + 1, std::ptrdiff_t(0), nn - p);
+        std::vector<double>& cell = by_shift[std::size_t(i - first)];
+        if (cell.empty()) {
+            std::vector<double> nodes; // the window's nodes, relative to the cell [0, 1]
+            for (std::ptrdiff_t k = 0; k < p; ++k)
+                nodes.push_back(double(first + k - i));
+            cell = make_quadrature(0.0, 1.0, std::move(nodes)).weights;
+        }
+        for (std::ptrdiff_t k = 0; k < p; ++k)
+            w[std::size_t(first + k)] += h * cell[std::size_t(k)];
+    }
+    return w;
+}
+
+} // namespace detail
+
+// The integral of a field over the box of nodes lo .. hi (inclusive, hi > lo along every
+// axis; a periodic axis may run across its period): the tensor product of the per-axis
+// rules of the given even order, at the box's own nodes -- the trapezoid rule at order 2.
+template <typename T, std::size_t D>
+inline T grid_integral(grid_field<T, D> const& f,
+                       typename grid_field<T, D>::index const& lo,
+                       typename grid_field<T, D>::index const& hi, int order = 2)
+{
+    std::array<std::vector<double>, D> w;
+    for (std::size_t a = 0; a < D; ++a) {
+        if (hi[a] <= lo[a]) {
+            throw std::invalid_argument("grid_integral: the box is empty along axis " +
+                                        std::to_string(a));
+        }
+        w[a] = detail::grid_axis_weights(std::size_t(hi[a] - lo[a] + 1), f.spacing(a),
+                                         order);
+    }
+    T acc{};
+    typename grid_field<T, D>::index idx = lo;
+    while (true) {
+        double wt = 1.0;
+        for (std::size_t a = 0; a < D; ++a)
+            wt *= w[a][std::size_t(idx[a] - lo[a])];
+        acc = acc + value_t(wt) * f(idx);
+        std::size_t a = 0;
+        for (; a < D; ++a) {
+            if (++idx[a] <= hi[a]) break;
+            idx[a] = lo[a];
+        }
+        if (a == D) break;
+    }
+    return acc;
+}
+
+// The integral of a staggered SCALAR field -- it sits at the nodes -- over the cells of
+// the nodes lo .. hi, each node's cell reaching half a spacing to either side (the dual
+// box): the midpoint rule, of order 2. It is the volume a staggered field's divergence is
+// summed over in the discrete Gauss law (grid_flux of a staggered field).
+template <typename T, std::size_t D>
+inline T grid_integral(staggered_field<T, D> const& f,
+                       typename staggered_field<T, D>::index const& lo,
+                       typename staggered_field<T, D>::index const& hi)
+{
+    static_assert(detail::grid_blades<T>::axes.size() == 1 &&
+                      detail::grid_blades<T>::axes[0] == 0u,
+                  "grid_integral: a staggered field is integrated over the nodes' cells "
+                  "only where it sits at the nodes (a scalar)");
+    double cell = 1.0;
+    for (std::size_t a = 0; a < D; ++a) {
+        if (hi[a] < lo[a]) {
+            throw std::invalid_argument("grid_integral: the box is empty along axis " +
+                                        std::to_string(a));
+        }
+        cell *= f.spacing(a);
+    }
+    T acc{};
+    typename staggered_field<T, D>::index idx = lo;
+    while (true) {
+        acc = acc + value_t(cell) * f(idx);
+        std::size_t a = 0;
+        for (; a < D; ++a) {
+            if (++idx[a] <= hi[a]) break;
+            idx[a] = lo[a];
+        }
+        if (a == D) break;
+    }
+    return acc;
 }
 
 } // namespace hd::ga

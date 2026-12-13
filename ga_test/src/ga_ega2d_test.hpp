@@ -3874,6 +3874,152 @@ TEST_SUITE("EGA 2D Tests")
         CHECK(curl_curl > 100.0);              // measured 694
     }
 
+    TEST_CASE("ega2d calculus: the discrete Gauss law -- the flux through a box of grid "
+              "sides")
+    {
+        using B2 = grid_boundary;
+        using sidx = staggered_field<vec2d, 2>::index;
+        std::uint64_t state = 0x6a055u; // a portable generator: no std distribution
+        auto draw = [&state]() {
+            state = state * 6364136223846793005u + 1442695040888963407u;
+            return value_t(double(state >> 11) * 0x1.0p-53 * 2.0 - 1.0);
+        };
+
+        // ---- 1. staggered: the divergences summed over the nodes' cells ARE the flux
+        // through the dual box, for any field, at order 2; inside, and across the
+        // periodic axis; the order-4 divergence does not telescope to it -------------
+        staggered_field<vec2d, 2> E({11, 10}, {0.1, 0.12}, {},
+                                    {B2::bounded, B2::periodic});
+        E.sample([&](vec2d const&) { return vec2d{draw(), draw()}; });
+        auto const div2 = nabla_dot(E, 2);
+        value_t identity = 0.0;
+        for (auto const& box : {std::array<sidx, 2>{sidx{1, 2}, sidx{9, 7}},
+                                std::array<sidx, 2>{sidx{2, -4}, sidx{8, 3}}}) {
+            identity = std::max(identity,
+                                std::abs(value_t(grid_flux(E, box[0], box[1])) -
+                                         value_t(grid_integral(div2, box[0], box[1]))));
+        }
+        CHECK(identity < scaled_tol(1.0e-14)); // measured 2026-12-13: 1.1e-16
+        value_t const off =
+            std::abs(value_t(grid_flux(E, {1, 2}, {9, 7})) -
+                     value_t(grid_integral(nabla_dot(E, 4), {1, 2}, {9, 7})));
+        CHECK(off > 1.0e-3); // measured 0.059
+
+        // ---- 2. collocated: exact on a polynomial field; on a smooth one the gap closes
+        // at the order, measured on the finest pair -------------------------------------
+        grid_field<vec2d, 2> P({9, 11}, {0.1, 0.08}, {0.2, -0.3},
+                               {B2::bounded, B2::bounded});
+        P.sample([](vec2d const& r) { return vec2d{r.x * r.x * r.y, r.y * r.y * r.x}; });
+        value_t poly = 0.0;
+        for (int order : {2, 4}) {
+            poly =
+                std::max(poly, std::abs(value_t(grid_flux(P, {0, 0}, {8, 10}, order)) -
+                                        value_t(grid_integral(nabla_dot(P, order), {0, 0},
+                                                              {8, 10}, order))));
+        }
+        CHECK(poly < scaled_tol(1.0e-14)); // measured 0
+        auto gauss_gap = [](std::size_t N, int order) {
+            std::size_t const m = N / 2 + 1;
+            value_t const h = value_t(1.0) / value_t(N);
+            grid_field<vec2d, 2> g({m, m}, {h, h}, {},
+                                   {grid_boundary::bounded, grid_boundary::bounded});
+            g.sample([](vec2d const& r) {
+                return vec2d{std::sin(r.x + value_t(2.0) * r.y), std::cos(r.y - r.x)};
+            });
+            std::ptrdiff_t const n = std::ptrdiff_t(m) - 1;
+            return std::abs(
+                value_t(grid_flux(g, {0, 0}, {n, n}, order)) -
+                value_t(grid_integral(nabla_dot(g, order), {0, 0}, {n, n}, order)));
+        };
+        if constexpr (value_t_is_double) {
+            for (int order : {2, 4}) {
+                value_t const measured =
+                    std::log2(gauss_gap(64, order) / gauss_gap(128, order));
+                CAPTURE(order);
+                CHECK(std::abs(measured - order) < 0.15); // measured 1.95 / 3.91
+            }
+        }
+
+        // ---- 3. Coulomb in the plane (gate 5): a line charge, lambda / eps0 = 1, off
+        // the nodes inside the unit square; its flux through the square is 1 at the
+        // rule's order, 0 for a charge outside; its divergence and curl vanish off the
+        // source --
+        auto coulomb = [](vec2d const& c) {
+            return [c](vec2d const& r) {
+                vec2d const d = r - c;
+                return d * (value_t(1.0) / (value_t(2.0) * pi * nrm_sq(d)));
+            };
+        };
+        vec2d const inside{0.5137, 0.4729}, outside{1.4, 0.45};
+        std::array<B2, 2> const box{B2::bounded, B2::bounded};
+        auto square = [](std::size_t N) {
+            value_t const h = value_t(1.0) / value_t(N);
+            return std::array<value_t, 2>{h, h};
+        };
+        auto collocated_flux = [&](std::size_t N, int order, vec2d const& c) {
+            grid_field<vec2d, 2> g({N + 1, N + 1}, square(N), {}, box);
+            g.sample(coulomb(c));
+            std::ptrdiff_t const n = std::ptrdiff_t(N);
+            return value_t(grid_flux(g, {0, 0}, {n, n}, order));
+        };
+        auto staggered_flux = [&](std::size_t N, vec2d const& c) {
+            staggered_field<vec2d, 2> g({N + 1, N + 1}, square(N), {}, box);
+            g.sample(coulomb(c));
+            std::ptrdiff_t const n = std::ptrdiff_t(N) - 1;
+            return value_t(grid_flux(g, {1, 1}, {n, n}));
+        };
+        CHECK(std::abs(collocated_flux(32, 4, inside) - 1.0) <
+              per_precision(1.0e-6, 1.0e-5)); // measured 2.1e-7 (float 2.4e-7)
+        CHECK(std::abs(staggered_flux(32, inside) - 1.0) <
+              per_precision(5.0e-4, 1.0e-3)); // measured 1.1e-4
+        CHECK(std::abs(collocated_flux(32, 4, outside)) <
+              per_precision(1.0e-7, 1.0e-5)); // measured 1.3e-8 (float 6.2e-8)
+        CHECK(std::abs(staggered_flux(32, outside)) <
+              per_precision(5.0e-4, 1.0e-3)); // measured 5.6e-5
+        if constexpr (value_t_is_double) {
+            for (int order : {2, 4}) {
+                value_t const measured =
+                    std::log2(std::abs(collocated_flux(16, order, inside) - 1.0) /
+                              std::abs(collocated_flux(32, order, inside) - 1.0));
+                CAPTURE(order);
+                CHECK(measured > order - 0.1); // measured 2.00 / 5.39
+            }
+            value_t const measured =
+                std::log2(std::abs(staggered_flux(16, inside) - 1.0) /
+                          std::abs(staggered_flux(32, inside) - 1.0));
+            CHECK(std::abs(measured - 2.0) < 0.2); // measured 2.09
+        }
+        // the divergence and the curl off the source: the box [0, 1/4]^2 with the charge
+        // outside, on the finest pair
+        auto off_source = [&](std::size_t N) {
+            std::size_t const m = N / 4 + 1;
+            value_t const h = value_t(1.0) / value_t(N);
+            grid_field<vec2d, 2> g({m, m}, {h, h}, {}, box);
+            g.sample(coulomb(outside));
+            staggered_field<vec2d, 2> s({m, m}, {h, h}, {}, box);
+            s.sample(coulomb(outside));
+            auto biggest = [](auto const& f) {
+                value_t w = 0.0;
+                for (auto const& v : f.values())
+                    w = std::max(w, value_t(nrm(v)));
+                return w;
+            };
+            return std::array<value_t, 4>{
+                biggest(nabla_dot(g, 4)), biggest(nabla_wdg(g, 4)),
+                biggest(nabla_dot(s, 2)), biggest(nabla_wdg(s, 2))};
+        };
+        if constexpr (value_t_is_double) {
+            auto const w64 = off_source(64);
+            auto const w128 = off_source(128);
+            std::array<int, 4> const orders{4, 4, 2, 2};
+            for (std::size_t m = 0; m < 4; ++m) {
+                value_t const measured = std::log2(w64[m] / w128[m]);
+                CAPTURE(m);
+                CHECK(std::abs(measured - orders[m]) < 0.3); // 3.81 / 3.95 / 1.96 / 1.98
+            }
+        }
+    }
+
     TEST_CASE("ega2d calculus: polar example 6 - the Green's function")
     {
         fmt::println("ega2d calculus: polar example 6 - the Green's function");

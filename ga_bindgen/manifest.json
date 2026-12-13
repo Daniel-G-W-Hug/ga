@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-13T15:30:43+00:00",
+  "generated_at": "2026-12-13T16:00:28+00:00",
   "source_files": [
     "ga/ga_ega.hpp",
     "ga/ga_pga.hpp",
@@ -28,7 +28,7 @@
       "constructors": [],
       "base_class": null,
       "source_file": "ga/ga_usr_grid.hpp",
-      "source_line": 293
+      "source_line": 296
     },
     {
       "namespace": "hd::ga",
@@ -3428,7 +3428,7 @@
       "constructors": [],
       "base_class": null,
       "source_file": "ga/ga_usr_grid.hpp",
-      "source_line": 373
+      "source_line": 376
     },
     {
       "namespace": "hd::ga",
@@ -4466,7 +4466,7 @@
       "constructors": [],
       "base_class": null,
       "source_file": "ga/ga_usr_grid.hpp",
-      "source_line": 150
+      "source_line": 153
     },
     {
       "namespace": "hd::ga",
@@ -7091,7 +7091,7 @@
       "constructors": [],
       "base_class": null,
       "source_file": "ga/ga_usr_grid.hpp",
-      "source_line": 152
+      "source_line": 155
     },
     {
       "namespace": "hd::ga",
@@ -7552,7 +7552,7 @@
       ],
       "base_class": null,
       "source_file": "ga/ga_usr_grid.hpp",
-      "source_line": 337
+      "source_line": 340
     },
     {
       "namespace": "hd::ga",
@@ -7871,7 +7871,7 @@
       "constructors": [],
       "base_class": null,
       "source_file": "ga/ga_usr_grid.hpp",
-      "source_line": 148
+      "source_line": 151
     },
     {
       "namespace": "hd::ga",
@@ -8334,7 +8334,7 @@
       ],
       "base_class": null,
       "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-      "source_line": 277
+      "source_line": 284
     },
     {
       "namespace": "hd::ga::ega",
@@ -8374,7 +8374,7 @@
       ],
       "base_class": null,
       "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-      "source_line": 346
+      "source_line": 353
     },
     {
       "namespace": "hd::ga::ega",
@@ -8396,7 +8396,7 @@
       "constructors": [],
       "base_class": null,
       "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-      "source_line": 169
+      "source_line": 176
     },
     {
       "namespace": "hd::ga::pga",
@@ -11007,7 +11007,34 @@
             "int"
           ],
           "source_file": "ga/ga_usr_grid.hpp",
-          "source_line": 393
+          "source_line": 396
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga",
+      "name": "grid_integral",
+      "overloads": [
+        {
+          "return_type": "T",
+          "param_types": [
+            "const grid_field<T, D> &",
+            "const typename grid_field<T, D>::index &",
+            "const typename grid_field<T, D>::index &",
+            "int"
+          ],
+          "source_file": "ga/ga_usr_grid.hpp",
+          "source_line": 674
+        },
+        {
+          "return_type": "T",
+          "param_types": [
+            "const staggered_field<T, D> &",
+            "const typename staggered_field<T, D>::index &",
+            "const typename staggered_field<T, D>::index &"
+          ],
+          "source_file": "ga/ga_usr_grid.hpp",
+          "source_line": 709
         }
       ]
     },
@@ -11021,7 +11048,7 @@
             "const grid_field<T, D, P> &"
           ],
           "source_file": "ga/ga_usr_grid.hpp",
-          "source_line": 362
+          "source_line": 365
         }
       ]
     },
@@ -11036,7 +11063,7 @@
             "F &&"
           ],
           "source_file": "ga/ga_usr_grid.hpp",
-          "source_line": 371
+          "source_line": 374
         }
       ]
     },
@@ -11820,7 +11847,7 @@
             "F &&"
           ],
           "source_file": "ga/ga_usr_grid.hpp",
-          "source_line": 286
+          "source_line": 289
         }
       ]
     },
@@ -12259,7 +12286,7 @@
             "int"
           ],
           "source_file": "ga/ga_usr_grid.hpp",
-          "source_line": 593
+          "source_line": 596
         }
       ]
     },
@@ -12274,7 +12301,7 @@
             "int"
           ],
           "source_file": "ga/ga_usr_grid.hpp",
-          "source_line": 611
+          "source_line": 614
         }
       ]
     },
@@ -23386,7 +23413,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 232
+          "source_line": 239
         },
         {
           "return_type": "auto",
@@ -23397,7 +23424,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 242
+          "source_line": 249
         },
         {
           "return_type": "auto",
@@ -23409,7 +23436,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 275
+          "source_line": 282
         },
         {
           "return_type": "auto",
@@ -23420,7 +23447,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 285
+          "source_line": 292
         }
       ]
     },
@@ -23839,6 +23866,54 @@
           ],
           "source_file": "ga/ega/ga_ega3d_ops_basics.hpp",
           "source_line": 85
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga::ega",
+      "name": "grid_flux",
+      "overloads": [
+        {
+          "return_type": "PScalar2d<value_t>",
+          "param_types": [
+            "const grid_field<Vec2d<value_t>, 2> &",
+            "const grid_field<Vec2d<value_t>, 2>::index &",
+            "const grid_field<Vec2d<value_t>, 2>::index &",
+            "int"
+          ],
+          "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
+          "source_line": 413
+        },
+        {
+          "return_type": "PScalar2d<value_t>",
+          "param_types": [
+            "const staggered_field<Vec2d<value_t>, 2> &",
+            "const staggered_field<Vec2d<value_t>, 2>::index &",
+            "const staggered_field<Vec2d<value_t>, 2>::index &"
+          ],
+          "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
+          "source_line": 448
+        },
+        {
+          "return_type": "PScalar3d<value_t>",
+          "param_types": [
+            "const grid_field<Vec3d<value_t>, 3> &",
+            "const grid_field<Vec3d<value_t>, 3>::index &",
+            "const grid_field<Vec3d<value_t>, 3>::index &",
+            "int"
+          ],
+          "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
+          "source_line": 470
+        },
+        {
+          "return_type": "PScalar3d<value_t>",
+          "param_types": [
+            "const staggered_field<Vec3d<value_t>, 3> &",
+            "const staggered_field<Vec3d<value_t>, 3>::index &",
+            "const staggered_field<Vec3d<value_t>, 3>::index &"
+          ],
+          "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
+          "source_line": 510
         }
       ]
     },
@@ -24406,7 +24481,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 209
+          "source_line": 216
         },
         {
           "return_type": "auto",
@@ -24416,7 +24491,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 223
+          "source_line": 230
         },
         {
           "return_type": "grid_field<MVec2d<value_t>, 2>",
@@ -24425,7 +24500,7 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 311
+          "source_line": 318
         },
         {
           "return_type": "auto",
@@ -24436,7 +24511,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 253
+          "source_line": 260
         },
         {
           "return_type": "auto",
@@ -24446,7 +24521,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 267
+          "source_line": 274
         },
         {
           "return_type": "grid_field<MVec3d<value_t>, 3>",
@@ -24455,7 +24530,7 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 360
+          "source_line": 367
         }
       ]
     },
@@ -24494,7 +24569,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 134
+          "source_line": 141
         },
         {
           "return_type": "auto",
@@ -24504,7 +24579,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 149
+          "source_line": 156
         },
         {
           "return_type": "auto",
@@ -24515,7 +24590,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 156
+          "source_line": 163
         },
         {
           "return_type": "grid_field<MVec2d<value_t>, 2>",
@@ -24524,7 +24599,7 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 258
+          "source_line": 265
         },
         {
           "return_type": "auto",
@@ -24535,7 +24610,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 170
+          "source_line": 177
         },
         {
           "return_type": "auto",
@@ -24545,7 +24620,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 185
+          "source_line": 192
         },
         {
           "return_type": "auto",
@@ -24556,7 +24631,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 192
+          "source_line": 199
         },
         {
           "return_type": "grid_field<MVec3d<value_t>, 3>",
@@ -24565,7 +24640,7 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 300
+          "source_line": 307
         }
       ]
     },
@@ -24581,7 +24656,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 167
+          "source_line": 174
         },
         {
           "return_type": "auto",
@@ -24590,7 +24665,7 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 274
+          "source_line": 281
         },
         {
           "return_type": "auto",
@@ -24599,7 +24674,7 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 361
+          "source_line": 368
         },
         {
           "return_type": "auto",
@@ -24609,7 +24684,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 205
+          "source_line": 212
         },
         {
           "return_type": "auto",
@@ -24618,7 +24693,7 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 317
+          "source_line": 324
         },
         {
           "return_type": "auto",
@@ -24627,7 +24702,7 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 414
+          "source_line": 421
         }
       ]
     },
@@ -24643,7 +24718,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 188
+          "source_line": 195
         },
         {
           "return_type": "auto",
@@ -24652,7 +24727,7 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 292
+          "source_line": 299
         },
         {
           "return_type": "auto",
@@ -24661,7 +24736,7 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 339
+          "source_line": 346
         },
         {
           "return_type": "auto",
@@ -24671,7 +24746,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 229
+          "source_line": 236
         },
         {
           "return_type": "auto",
@@ -24680,7 +24755,7 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 338
+          "source_line": 345
         },
         {
           "return_type": "auto",
@@ -24689,7 +24764,7 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 392
+          "source_line": 399
         }
       ]
     },
@@ -41075,7 +41150,7 @@
             "I..."
           ],
           "source_file": "ga/ga_usr_grid.hpp",
-          "source_line": 226
+          "source_line": 229
         },
         {
           "return_type": "const T &",
@@ -41083,7 +41158,7 @@
             "I..."
           ],
           "source_file": "ga/ga_usr_grid.hpp",
-          "source_line": 232
+          "source_line": 235
         }
       ]
     },
@@ -61708,7 +61783,7 @@
       ],
       "scoped": true,
       "source_file": "ga/ga_usr_grid.hpp",
-      "source_line": 78
+      "source_line": 81
     },
     {
       "namespace": "hd::ga",
@@ -61720,7 +61795,7 @@
       ],
       "scoped": true,
       "source_file": "ga/ga_usr_grid.hpp",
-      "source_line": 80
+      "source_line": 83
     },
     {
       "namespace": "hd::ga",

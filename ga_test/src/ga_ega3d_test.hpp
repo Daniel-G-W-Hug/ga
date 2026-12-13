@@ -4864,6 +4864,168 @@ TEST_SUITE("EGA 3D Tests")
         CHECK(curl_curl > 100.0);              // measured 1827
     }
 
+    TEST_CASE("ega3d calculus: the discrete Gauss law -- the flux through a box of grid "
+              "faces")
+    {
+        using B3 = grid_boundary;
+        using sidx = staggered_field<vec3d, 3>::index;
+        std::uint64_t state = 0x6a055u; // a portable generator: no std distribution
+        auto draw = [&state]() {
+            state = state * 6364136223846793005u + 1442695040888963407u;
+            return value_t(double(state >> 11) * 0x1.0p-53 * 2.0 - 1.0);
+        };
+
+        // ---- 1. staggered: the divergences summed over the nodes' cells ARE the flux
+        // through the dual box, for any field, at order 2 -- the sum telescopes. A box
+        // inside the grid, and one running across the periodic axis -----------------
+        staggered_field<vec3d, 3> E({10, 9, 8}, {0.1, 0.12, 0.09}, {},
+                                    {B3::bounded, B3::periodic, B3::bounded});
+        E.sample([&](vec3d const&) { return vec3d{draw(), draw(), draw()}; });
+        auto const div2 = nabla_dot(E, 2);
+        value_t identity = 0.0;
+        for (auto const& box : {std::array<sidx, 2>{sidx{1, 2, 1}, sidx{8, 6, 6}},
+                                std::array<sidx, 2>{sidx{2, -3, 1}, sidx{7, 4, 6}}}) {
+            value_t const flux = value_t(grid_flux(E, box[0], box[1]));
+            value_t const vol = value_t(grid_integral(div2, box[0], box[1]));
+            identity = std::max(identity, std::abs(flux - vol));
+        }
+        CHECK(identity <
+              scaled_tol(1.0e-14)); // measured 2026-12-13: 6.9e-17, fluxes ~0.1
+        // ... while the wider stencil of order 4 does not telescope to this flux
+        value_t const off =
+            std::abs(value_t(grid_flux(E, {1, 2, 1}, {8, 6, 6})) -
+                     value_t(grid_integral(nabla_dot(E, 4), {1, 2, 1}, {8, 6, 6})));
+        CHECK(off > 1.0e-3); // measured 0.087
+
+        // ---- 2. collocated: a polynomial field is integrated exactly, so the flux
+        // equals the integral of the divergence; on a smooth field the two agree at the
+        // order --
+        grid_field<vec3d, 3> P({9, 8, 10}, {0.1, 0.12, 0.09}, {0.2, -0.3, 0.1},
+                               {B3::bounded, B3::bounded, B3::bounded});
+        P.sample([](vec3d const& r) {
+            return vec3d{r.x * r.x * r.y, r.y * r.y * r.z, r.z * r.z * r.x};
+        });
+        value_t poly = 0.0;
+        for (int order : {2, 4}) {
+            value_t const flux = value_t(grid_flux(P, {0, 0, 0}, {8, 7, 9}, order));
+            value_t const vol =
+                value_t(grid_integral(nabla_dot(P, order), {0, 0, 0}, {8, 7, 9}, order));
+            poly = std::max(poly, std::abs(flux - vol));
+        }
+        CHECK(poly < scaled_tol(1.0e-14)); // measured 5.0e-16
+        // the gap between the two on a smooth field, over the box [0, 1/2]^3 at the
+        // spacing 1/N: it closes at the order, approached from below as the one-sided
+        // closures' terms fade (measured 1.78 / 1.90 / 1.95 and 3.45 / 3.79 / 3.91 from N
+        // = 16 on), so it is measured on the finest pair (29 ms at N = 128)
+        auto gauss_gap = [](std::size_t N, int order) {
+            std::size_t const m = N / 2 + 1;
+            value_t const h = value_t(1.0) / value_t(N);
+            grid_field<vec3d, 3> g(
+                {m, m, m}, {h, h, h}, {},
+                {grid_boundary::bounded, grid_boundary::bounded, grid_boundary::bounded});
+            g.sample([](vec3d const& r) {
+                return vec3d{std::sin(r.x + value_t(2.0) * r.y), std::cos(r.y - r.z),
+                             std::sin(r.z + r.x)};
+            });
+            std::ptrdiff_t const n = std::ptrdiff_t(m) - 1;
+            return std::abs(
+                value_t(grid_flux(g, {0, 0, 0}, {n, n, n}, order)) -
+                value_t(grid_integral(nabla_dot(g, order), {0, 0, 0}, {n, n, n}, order)));
+        };
+        if constexpr (value_t_is_double) {
+            for (int order : {2, 4}) {
+                value_t const measured =
+                    std::log2(gauss_gap(64, order) / gauss_gap(128, order));
+                CAPTURE(order);
+                CHECK(std::abs(measured - order) < 0.15); // measured 1.95 / 3.91
+            }
+        }
+
+        // ---- 3. Coulomb (gate 5): a point charge, q / eps0 = 1, off the nodes inside
+        // the unit box. Its flux through the box is 1 at the rule's order, 0 for a charge
+        // outside; its divergence and curl vanish off the source at the order ----------
+        auto coulomb = [](vec3d const& c) {
+            return [c](vec3d const& r) {
+                vec3d const d = r - c;
+                value_t const n = nrm(d);
+                return d * (value_t(1.0) / (value_t(4.0) * pi * n * n * n));
+            };
+        };
+        vec3d const inside{0.5137, 0.4729, 0.5311}, outside{1.4, 0.5, 0.45};
+        auto unit_box = [](std::size_t N) {
+            value_t const h = value_t(1.0) / value_t(N);
+            return std::array<value_t, 3>{h, h, h};
+        };
+        std::array<B3, 3> const box{B3::bounded, B3::bounded, B3::bounded};
+        auto collocated_flux = [&](std::size_t N, int order, vec3d const& c) {
+            grid_field<vec3d, 3> g({N + 1, N + 1, N + 1}, unit_box(N), {}, box);
+            g.sample(coulomb(c));
+            std::ptrdiff_t const n = std::ptrdiff_t(N);
+            return value_t(grid_flux(g, {0, 0, 0}, {n, n, n}, order));
+        };
+        auto staggered_flux = [&](std::size_t N, vec3d const& c) {
+            staggered_field<vec3d, 3> g({N + 1, N + 1, N + 1}, unit_box(N), {}, box);
+            g.sample(coulomb(c));
+            std::ptrdiff_t const n = std::ptrdiff_t(N) - 1;
+            return value_t(grid_flux(g, {1, 1, 1}, {n, n, n}));
+        };
+        CHECK(std::abs(collocated_flux(32, 4, inside) - 1.0) <
+              per_precision(2.0e-6, 1.0e-5)); // measured 4.0e-7 (float 7.2e-7)
+        CHECK(std::abs(staggered_flux(32, inside) - 1.0) <
+              per_precision(1.0e-3, 2.0e-3)); // measured 2.5e-4
+        CHECK(std::abs(collocated_flux(32, 4, outside)) <
+              per_precision(1.0e-6, 1.0e-5)); // measured 1.5e-7 (float 2.7e-7)
+        CHECK(std::abs(staggered_flux(32, outside)) <
+              per_precision(5.0e-4, 1.0e-3)); // measured 7.8e-5
+        if constexpr (value_t_is_double) {
+            // at least the rule's order: order 2 exactly, order 4 faster on this closed
+            // surface (measured 5.63 / 5.72 / 6.20 from N = 8 on)
+            for (int order : {2, 4}) {
+                value_t const measured =
+                    std::log2(std::abs(collocated_flux(16, order, inside) - 1.0) /
+                              std::abs(collocated_flux(32, order, inside) - 1.0));
+                CAPTURE(order);
+                CHECK(measured > order - 0.1); // measured 1.9993 / 5.72
+            }
+            value_t const measured =
+                std::log2(std::abs(staggered_flux(16, inside) - 1.0) /
+                          std::abs(staggered_flux(32, inside) - 1.0));
+            CHECK(std::abs(measured - 2.0) < 0.2); // measured 2.09
+        }
+        // the divergence and the curl off the source: the box [0, 1/4]^3 with the charge
+        // outside, at least 1.15 away (near the charge the field's high derivatives keep
+        // the order from settling until far finer grids), its faces' closures included --
+        // truncation errors that fall at the order, approached from below (measured
+        // 3.88 / 3.78 / 1.90 / 1.93 at 32 -> 64), so on the finest pair (17 ms)
+        auto off_source = [&](std::size_t N) {
+            std::size_t const m = N / 4 + 1;
+            value_t const h = value_t(1.0) / value_t(N);
+            grid_field<vec3d, 3> g({m, m, m}, {h, h, h}, {}, box);
+            g.sample(coulomb(outside));
+            staggered_field<vec3d, 3> s({m, m, m}, {h, h, h}, {}, box);
+            s.sample(coulomb(outside));
+            auto biggest = [](auto const& f) {
+                value_t w = 0.0;
+                for (auto const& v : f.values())
+                    w = std::max(w, value_t(nrm(v)));
+                return w;
+            };
+            return std::array<value_t, 4>{
+                biggest(nabla_dot(g, 4)), biggest(nabla_wdg(g, 4)),
+                biggest(nabla_dot(s, 2)), biggest(nabla_wdg(s, 2))};
+        };
+        if constexpr (value_t_is_double) {
+            auto const w64 = off_source(64);
+            auto const w128 = off_source(128);
+            std::array<int, 4> const orders{4, 4, 2, 2};
+            for (std::size_t m = 0; m < 4; ++m) {
+                value_t const measured = std::log2(w64[m] / w128[m]);
+                CAPTURE(m);
+                CHECK(std::abs(measured - orders[m]) < 0.3); // 3.81 / 3.89 / 1.95 / 1.97
+            }
+        }
+    }
+
     TEST_CASE("ega3d calculus: polar example 7 - an outlook to 3D")
     {
         fmt::println("ega3d calculus: polar example 7 - an outlook to 3D");

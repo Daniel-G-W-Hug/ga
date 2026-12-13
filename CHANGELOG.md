@@ -775,3 +775,26 @@
            / 5.975, the divergence of a curl zero at rounding, relative 4.1e-15, on a box
            with a periodic axis); eleven mutants refused. grid_placement is bound to
            Python, and stencil_lhs gains f0 there.
+- 2026/12: integrals and fluxes on grid fields -- the discrete Gauss law. ga_usr_grid.hpp
+           gains grid_integral(g, lo, hi, order): the integral over the box of nodes lo ..
+           hi by the tensor product of per-axis rules at the grid's own nodes, each cell
+           integrated by make_quadrature on the `order` nodes around it and the weights
+           summed -- the trapezoid rule at order 2, interior weights h with an end
+           correction above it, any node count; on a staggered scalar it is the midpoint
+           sum over the nodes' cells. The EGA2D / EGA3D calculus headers gain grid_flux(E,
+           lo, hi[, order]), the outward flux through the box's surface as the integral of
+           E ^ dA -- a pseudoscalar, (E . n) dA I -- on a collocated field by the same
+           rules at the faces' nodes, on a staggered field through the dual box whose
+           faces carry E's normal components at their centers (the midpoint rule). With
+           the staggered nabla_dot of order 2 the discrete Gauss law is exact:
+           grid_integral(nabla_dot(E, 2), lo, hi) == grid_flux(E, lo, hi) at rounding for
+           any field, the sum telescoping. Gated in ga_stencil_test (the weights, exact on
+           polynomials below the order and not at it, the order measured 2.000 / 4.026 /
+           6.049, the midpoint sum, refusals) and in ga_ega_test, 2D and 3D (the exact
+           identity at 6.9e-17 on random fields, a box across a periodic axis included,
+           the order-4 divergence's wider stencil not telescoping; collocated exact on a
+           polynomial, the gap at the order on a smooth field; a point charge, and in the
+           plane a line charge, off the nodes: its flux 1 at least at the rule's order --
+           order 4 converges faster on the closed surface, 5.4 - 5.7 measured -- and 0
+           with the charge outside, its divergence and curl vanishing off the source at
+           the scheme's order).
