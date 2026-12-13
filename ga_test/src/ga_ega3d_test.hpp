@@ -4943,7 +4943,7 @@ TEST_SUITE("EGA 3D Tests")
             }
         }
 
-        // ---- 3. Coulomb (gate 5): a point charge, q / eps0 = 1, off the nodes inside
+        // ---- 3. Coulomb: a point charge, q / eps0 = 1, off the nodes inside
         // the unit box. Its flux through the box is 1 at the rule's order, 0 for a charge
         // outside; its divergence and curl vanish off the source at the order ----------
         auto coulomb = [](vec3d const& c) {
@@ -5030,7 +5030,7 @@ TEST_SUITE("EGA 3D Tests")
 
     TEST_CASE(
         "ega3d: Maxwell's equations on a grid -- each scheme follows its dispersion "
-        "relation (gate 6)")
+        "relation")
     {
         using cplx = std::complex<double>;
         // c = 2, not 1: a c where c^2 belongs would survive c = 1
@@ -5667,7 +5667,7 @@ TEST_SUITE("EGA 3D Tests")
     TEST_CASE("ega3d: Maxwell's equations on a grid -- the field a current leaves behind "
               "obeys Gauss's law")
     {
-        // The sourced half of gate 5: a wire carries the current I for the time T and
+        // Gauss's law with a source: a wire carries the current I for the time T and
         // moves the charge q = I T from its start to its end. The field the step leaves
         // behind holds q / eps0 = c^2 mu0 q around the end, -q / eps0 around the start
         // and nothing around both: in the divergence summed over the nodes' cells, on

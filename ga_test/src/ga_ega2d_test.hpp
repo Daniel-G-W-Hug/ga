@@ -3942,7 +3942,7 @@ TEST_SUITE("EGA 2D Tests")
             }
         }
 
-        // ---- 3. Coulomb in the plane (gate 5): a line charge, lambda / eps0 = 1, off
+        // ---- 3. Coulomb in the plane: a line charge, lambda / eps0 = 1, off
         // the nodes inside the unit square; its flux through the square is 1 at the
         // rule's order, 0 for a charge outside; its divergence and curl vanish off the
         // source --

@@ -811,8 +811,8 @@
            integral <f rev(f)>_0 dV. The speed of light is an argument. Gated, EGA2D and
            EGA3D: a plane wave on the grid follows the scheme's own mode evolution to
            rounding after 200 steps (RK4: the factor R(-i c kt dt) per step; leapfrog and
-           Yoshida: the 2 x 2 step matrix of the staggered wavenumber) -- gate 6, the
-           discrete dispersion relation -- and that relation converges to c k at the
+           Yoshida: the 2 x 2 step matrix of the staggered wavenumber) -- the discrete
+           dispersion relation -- and that relation converges to c k at the
            scheme's order (4.00 / 2.00 / 4.00, and 1.98 for the staggered order 4 under
            the leapfrog); RK4 damps a mode's energy by exactly |R|^{2n}, the leapfrog
            keeps it bounded (4.6e-5, Yoshida 6.8e-9 over 200 steps); the constraint grades
