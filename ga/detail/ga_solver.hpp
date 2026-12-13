@@ -1170,8 +1170,8 @@ std::vector<T> bvls_solve(std::vector<T> const& A, std::vector<T> const& b, size
 // to the direction its release frees, its multiplier a ratio of two small numbers --
 // the solve can creep, each step blocked a little way on by a row it just released.
 // Measured on a consumer's instance (15 variables, 15 equalities, 52 rows): 3344
-// iterations, the objective lowered by 3e-5 of itself, about 10 ms; at 20 times the
-// size, the default until 2026-12-12, the cap threw.
+// iterations with FMA contraction (230 without), about 10 ms, from a start only
+// 1.3e-7 above the optimum; at 20 times the size, the default until 2026-12-12, it threw.
 //
 // WHAT IT DOES NOT DO: it is not a general QP with an arbitrary Hessian (the objective
 // is a least-squares residual, which is what every use here has), it does not scale

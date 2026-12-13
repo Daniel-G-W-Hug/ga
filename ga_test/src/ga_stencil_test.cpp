@@ -2633,8 +2633,8 @@ TEST_SUITE("dense solver: lstsq_solve / nullspace_project")
         // judged against the dot product's terms, 57 at -O2 and 131 at -O3 (the path, not
         // the answer, depends on the rounding), the same optimum. The FIRST: a released
         // row truly almost tangent to the freed direction (cos 2e-6), its multiplier a
-        // ratio of two small numbers -- it creeps whatever the test, 3344 iterations for
-        // 3e-5 of the objective, and the default cap is 100 * (n + q + r + 1) since. The
+        // ratio of two small numbers -- it creeps whatever the test, 3344 iterations with
+        // FMA (below), and the default cap is 100 * (n + q + r + 1) since. The
         // gate: no throw at the default cap, the second within 1000 iterations, the
         // answer feasible and AT the optimum. The first's count is printed, not bounded:
         // a creep's length is a property of the path.
