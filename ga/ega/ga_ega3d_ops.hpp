@@ -557,6 +557,7 @@ inline std::array<T, 3> euler_zyx(MVec3d_E<T> const& R)
     // the rebuilt rotor is R or -R; R_z(yaw + 2 pi) = -R_z(yaw) restores the sign
     MVec3d_E<T> const back = rotor_from_euler_zyx(yaw, pitch, roll);
     T const same = back.c0 * w - back.c1 * x - back.c2 * y - back.c3 * z;
+    using std::numbers::pi;
     if (same < T(0.0)) yaw += (yaw > T(0.0)) ? T(-2.0) * pi : T(2.0) * pi;
     return {yaw, pitch, roll};
 }

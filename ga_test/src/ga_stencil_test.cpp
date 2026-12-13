@@ -2636,17 +2636,44 @@ TEST_SUITE("dense solver: lstsq_solve / nullspace_project")
         // ratio of two small numbers -- it creeps whatever the test, 3344 iterations for
         // 3e-5 of the objective, and the default cap is 100 * (n + q + r + 1) since. The
         // gate: no throw at the default cap, the second within 1000 iterations, the
-        // answer feasible, the objective no higher than the optimum the solve reaches
-        // (measured, 2026-12-12). The first's count is printed, not bounded: a creep's
-        // length is a property of the path.
+        // answer feasible and AT the optimum. The first's count is printed, not bounded:
+        // a creep's length is a property of the path.
+        //
+        // The first's optimum is CERTIFIED (2026-12-13): every working set of its ten
+        // nearly active rows solved in 60-digit arithmetic, exactly one primal and dual
+        // feasible -- the vertex of rows 0, 36, 38, 40, 42, 48, 49, 50 and 51 of C,
+        // objective 1.0019017830709e+08, multipliers up to 1.9e13 (summing to 4.65e13:
+        // the nine rows are nearly dependent, smallest singular value 3e-10). The path
+        // depends on whether a * b + c is contracted into one FMA, and three were
+        // measured over sixteen builds: 3344 iterations (clang at -O2 and up on arm64),
+        // 388 (clang at -O0 and -O1, GCC at -O2 and up), 230 (no contraction: x86-64,
+        // or -ffp-contract=off). Every one ends ON that vertex, its rows violated by
+        // 7e-12 to 6.4e-11 -- inside the solver's tolerance -- which the multipliers
+        // turn into 4.2e-6 to 3.1e-5 of the objective BELOW the optimum. So the
+        // objective is checked in a band of 1e-4 on both sides of the optimum, and the
+        // vertex by its rows, to 1e-9: the start lies 1.3e-7 above the optimum, inside
+        // any band the paths fit in, but 135 off the vertex's rows -- which is checked
+        // too. (Until 2026-12-13 the reference was the first path's own end point,
+        // below the optimum, and the builds without contraction failed against it.)
+        // The second's optimum is the same on all sixteen builds to 14 digits (29 to
+        // 131 iterations), so its band is 1e-9; its vertex is not certified.
         struct expect {
             qp_crawl::instance (*make)();
             size_t max_iters; // 0: the default cap
             value_t optimum;
+            value_t band;                    // |objective - optimum| <= band * optimum
+            std::vector<size_t> vertex_rows; // rows of C active at the optimum
         };
-        std::vector<expect> const cases{
-            {qp_crawl::instance_1, 0, value_t(1.0018711716e+08)},
-            {qp_crawl::instance_2, 1000, value_t(1.3567088994e+05)}};
+        std::vector<expect> const cases{{qp_crawl::instance_1,
+                                         0,
+                                         value_t(1.0019017830709e+08),
+                                         value_t(1.0e-4),
+                                         {0, 36, 38, 40, 42, 48, 49, 50, 51}},
+                                        {qp_crawl::instance_2,
+                                         1000,
+                                         value_t(1.3567088994387e+05),
+                                         value_t(1.0e-9),
+                                         {}}};
         size_t k = 0;
         for (auto const& c : cases) {
             ++k;
@@ -2685,17 +2712,38 @@ TEST_SUITE("dense solver: lstsq_solve / nullspace_project")
                     s += in.C[i * n + j] * x[j];
                 worst = std::min(worst, s);
             }
+            // the largest |C_i v - d_i| over the optimum's rows: 0 at its vertex
+            auto off_vertex = [&](std::vector<value_t> const& v) {
+                value_t m = 0.0;
+                for (size_t i : c.vertex_rows) {
+                    value_t s = -in.d[i];
+                    for (size_t j = 0; j < n; ++j)
+                        s += in.C[i * n + j] * v[j];
+                    m = std::max(m, std::abs(s));
+                }
+                return m;
+            };
             value_t const obj = objective(x), obj0 = objective(in.x0);
+            value_t const gap = (obj - c.optimum) / c.optimum;
             fmt::println("    instance {}: {} iterations{}, objective {:.10e} (start "
-                         "{:.10e}), |E x - e| {:.1e}, worst row {:.1e}",
-                         k, it, threw ? " -- THREW" : "", obj, obj0, eq, worst);
+                         "{:.10e}), relative to the optimum {:.1e}, |E x - e| {:.1e}, "
+                         "worst row {:.1e}, off the vertex {:.1e} (start {:.1e})",
+                         k, it, threw ? " -- THREW" : "", obj, obj0, gap, eq, worst,
+                         off_vertex(x), off_vertex(in.x0));
             CAPTURE(k);
             CHECK(!threw);
             if (c.max_iters > 0) CHECK(it <= c.max_iters);
             CHECK(obj <= obj0);
-            CHECK(obj <= c.optimum * (1.0 + 1.0e-9));
-            CHECK(eq < 1.0e-8);     // measured 1.8e-11 / 2.3e-9
+            CHECK(std::abs(gap) <= c.band); // measured -3.1e-5 .. -4.2e-6 / 2e-14
+            CHECK(eq < 1.0e-8);             // measured 1.8e-11 / 2.3e-9
             CHECK(worst > -1.0e-6); // measured -6.4e-11 / -5.2e-8, rows of terms ~10
+            if (!c.vertex_rows.empty()) {
+                CHECK(off_vertex(x) <= 1.0e-9); // measured 7.1e-12 .. 6.4e-11
+                // the check sees a solve that stopped short: the start is feasible and
+                // inside the objective's band, but not on the vertex
+                CHECK(std::abs((obj0 - c.optimum) / c.optimum) <= c.band);
+                CHECK(off_vertex(in.x0) > 1.0); // measured 135
+            }
         }
     }
 

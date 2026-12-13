@@ -42,6 +42,7 @@ When in doubt, leave the working tree for review and say it is ready.
 │   ├── ga_appl3dp_test                             #   PGA3D applications (generic geometry/kinematics/mechanics)
 │   ├── ga_integrator_test                          #   ODE integrators: RK4 vs ABM2 (+ timing)
 │   ├── ga_stencil_test                             #   FD stencil generator (detail/ga_stencil.hpp)
+│   ├── ga_stencil_test_no_fma                      #   the same without FMA contraction (not on MSVC)
 │   ├── ga_export_python_cases                      #   emits cross-check JSON for ga_py tests (python_utilities/)
 │   └── ga_sta_bench_transform                      #   STA transform_opt micro-benchmark
 ├── ga_prdxpr/                                      # Code generator + its own tests/tools

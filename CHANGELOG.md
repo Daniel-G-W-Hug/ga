@@ -665,3 +665,19 @@
            a non-square or non-symmetric input, or no convergence within max_sweeps,
            throws Solver_error. Gated on seeded sizes 1-8, a double eigenvalue and float,
            each refusal by its message.
+- 2026/12: the gate of qp_ls_solve's crept instances corrected, and ga_stencil_test also
+           built without FMA contraction; the solver is unchanged. The gate took the
+           objective one build reached for the optimum, and builds that round
+           differently failed it. Certified in 60-digit arithmetic (every working set of
+           the ten nearly active rows), the optimum is a vertex of nine nearly dependent
+           rows, its multipliers up to 1.9e13. Whether a * b + c is contracted into one
+           FMA decides the path -- 3344, 388 or 230 iterations over sixteen builds --
+           and every path ends on that vertex, its rows violated by 7e-12 to 6.4e-11,
+           inside the tolerance, which the multipliers turn into 4e-6 to 3e-5 of the
+           objective below the optimum; the start lies 1.3e-7 above it. So the 3e-5 by
+           which the creep lowered the objective (the 2026/12 entry on the creep) is
+           that path's rounding, not progress. The gate now checks the vertex's rows and
+           the objective in a band of 1e-4 around the certified optimum, each falsified
+           by a mutant. ga_stencil_test_no_fma builds the suite with -ffp-contract=off
+           (not on MSVC, which computes the uncontracted path already), so a machine
+           with FMA checks the arithmetic of one without.
