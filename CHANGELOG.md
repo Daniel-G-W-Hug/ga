@@ -722,3 +722,19 @@
            every power below the order and not at it, the composite order measured
            (2.00, 4.00), the formatter, the refusals; two mutants refused (the Hermite
            sign, the length scaling). Bound to Python (quadrature_rule in ga_py.ega).
+- 2026/12: discrete operators on grid fields. ga_usr_grid.hpp gains grid_derivative(g,
+           axis, deriv, order) -- the first or second derivative along one axis by
+           explicit schemes of even order: centered across a periodic axis (its neighbours
+           taken across the period), scheme_at()'s one-sided closures of the same order at
+           a bounded axis's ends -- with grid_like and grid_map. ga_ega2d / ga_ega3d's
+           calculus headers gain nabla, nabla_dot, nabla_wdg and laplacian on a
+           grid_field<T, 2 / 3>: the same sums and grade projections as for a callable
+           field, at every node. Gated: grid_derivative exact on every power up to its
+           degree (the order for the first derivative, one more for the second) with the
+           closures, its order measured on periodic and bounded axes (1.98 - 5.94), the
+           closures' error stated beside the interior's; nabla of a vacuum plane wave
+           E0 + dual(b0) on a periodic 3D grid against -sin(k.r) k F0, i.e. Maxwell's
+           nabla f = -d_t f, at orders 2 and 4 (measured 1.99, 3.98); the grade split;
+           the Laplacian; a quadratic field exact on a bounded grid; the 2D gradient and
+           Laplacian. Four mutants refused (the offsets reversed, 1/h for 1/h^2, the
+           closures fixed at order 2, e_i and d_i f swapped).

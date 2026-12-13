@@ -3688,6 +3688,68 @@ TEST_SUITE("EGA 2D Tests")
     }
 
 
+    TEST_CASE("ega2d calculus: nabla on a grid field -- a plane wave")
+    {
+        // phi(r) = cos(k . r) on a periodic grid of period 1, k = 2 pi (1, 2): its
+        // gradient is -sin(k . r) k, its Laplacian -|k|^2 phi; a vector field's inner
+        // and outer derivative add up to nabla on the grid as they do pointwise
+        value_t const tp = 2.0 * pi;
+        vec2d const k{tp, value_t(2.0) * tp};
+        value_t const kn = nrm(k);
+        auto grad_error = [&](std::size_t N, int order) {
+            grid_field<scalar2d, 2> g(
+                {N, N}, {value_t(1.0) / value_t(N), value_t(1.0) / value_t(N)});
+            g.sample(
+                [&](vec2d const& r) { return scalar2d(std::cos(value_t(dot(k, r)))); });
+            auto const G = nabla_wdg(g, order);
+            auto const Z = nabla_dot(g, order);
+            value_t worst = 0.0, zero = 0.0;
+            for (std::size_t lin = 0; lin < g.size(); ++lin) {
+                vec2d const r = g.point(g.index_of(lin));
+                vec2d const want = k * (-std::sin(value_t(dot(k, r))));
+                worst = std::max(worst, nrm(G.values()[lin] - want));
+                zero = std::max(zero, std::abs(value_t(Z.values()[lin])));
+            }
+            CHECK(zero == 0.0); // a scalar has no inner derivative
+            return worst;
+        };
+        if constexpr (value_t_is_double) {
+            for (int order : {2, 4}) {
+                value_t const measured =
+                    std::log2(grad_error(32, order) / grad_error(64, order));
+                CAPTURE(order);
+                CHECK(std::abs(measured - order) < 0.1);
+            }
+        }
+        CHECK(grad_error(32, 4) < per_precision(2.0e-3, 1.0e-2) * kn);
+
+        // a vector field: nabla_dot + nabla_wdg = nabla, node by node, exactly
+        grid_field<vec2d, 2> gA({16, 16}, {1.0 / 16.0, 1.0 / 16.0});
+        gA.sample([&](vec2d const& r) {
+            return vec2d{-k.y, k.x} * std::cos(value_t(dot(k, r)));
+        });
+        auto const N = nabla(gA, 2);
+        auto const div = nabla_dot(gA, 2);
+        auto const curl = nabla_wdg(gA, 2);
+        value_t split = 0.0;
+        for (std::size_t lin = 0; lin < gA.size(); ++lin) {
+            mvec2d const sum = mvec2d{div.values()[lin]} + mvec2d{curl.values()[lin]};
+            split = std::max(split, std::sqrt(value_t(nrm_sq(sum - N.values()[lin]))));
+        }
+        CHECK(split == 0.0);
+
+        // the Laplacian is -|k|^2 phi
+        grid_field<scalar2d, 2> gL({32, 32}, {1.0 / 32.0, 1.0 / 32.0});
+        gL.sample([&](vec2d const& r) { return scalar2d(std::cos(value_t(dot(k, r)))); });
+        auto const L = laplacian(gL, 4);
+        value_t lap = 0.0;
+        for (std::size_t lin = 0; lin < gL.size(); ++lin) {
+            value_t const want = -kn * kn * value_t(gL.values()[lin]);
+            lap = std::max(lap, std::abs(value_t(gr0(L.values()[lin])) - want));
+        }
+        CHECK(lap < per_precision(2.0e-3, 1.0e-2) * kn * kn);
+    }
+
     TEST_CASE("ega2d calculus: polar example 6 - the Green's function")
     {
         fmt::println("ega2d calculus: polar example 6 - the Green's function");

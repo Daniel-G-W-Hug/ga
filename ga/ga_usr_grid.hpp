@@ -8,9 +8,10 @@
 #include <cstddef>     // std::size_t, std::ptrdiff_t
 #include <stdexcept>   // std::invalid_argument
 #include <string>      // std::to_string (the refusal messages)
-#include <type_traits> // std::conditional_t
+#include <type_traits> // std::conditional_t, std::remove_cvref_t
 #include <vector>      // std::vector
 
+#include "ga_usr_fd.hpp"    // central_scheme, scheme_at (grid_derivative)
 #include "ga_usr_types.hpp" // vec2d, vec3d
 #include "ga_value_t.hpp"   // value_t
 
@@ -46,6 +47,9 @@
 // - grid_field::linear(index)       : the storage entry of a node
 // - grid_field::index_of(entry)     : the node of a storage entry
 // - grid_field::sample(f)           : every node set to f(point(node))
+// - grid_like<U>(g)                 : a grid of U values with g's geometry, all zero
+// - grid_map(g, fn)                 : the grid of fn(value), node by node
+// - grid_derivative(g, axis, d, p)  : the d-th derivative along an axis, order p
 /////////////////////////////////////////////////////////////////////////////////////////
 
 namespace hd::ga {
@@ -197,5 +201,111 @@ class grid_field {
     std::array<grid_boundary, D> boundary_;
     std::vector<T> values_;
 };
+
+// a grid of U values with the geometry of g (extents, spacings, origin, boundary
+// kinds), every value U{}
+template <typename U, typename T, std::size_t D>
+inline grid_field<U, D> grid_like(grid_field<T, D> const& g)
+{
+    std::array<std::size_t, D> n{};
+    std::array<value_t, D> h{}, origin{};
+    std::array<grid_boundary, D> boundary{};
+    for (std::size_t a = 0; a < D; ++a) {
+        n[a] = g.extent(a);
+        h[a] = g.spacing(a);
+        origin[a] = g.origin(a);
+        boundary[a] = g.boundary(a);
+    }
+    return grid_field<U, D>(n, h, origin, boundary);
+}
+
+// the grid of fn(value) at every node, with the geometry of g
+template <typename T, std::size_t D, typename F>
+inline auto grid_map(grid_field<T, D> const& g, F&& fn)
+{
+    using U = std::remove_cvref_t<decltype(fn(g.values()[0]))>;
+    grid_field<U, D> out = grid_like<U>(g);
+    for (std::size_t lin = 0; lin < g.size(); ++lin)
+        out.values()[lin] = fn(g.values()[lin]);
+    return out;
+}
+
+// the deriv-th derivative (1 or 2) of the field along one axis, by explicit difference
+// schemes of the given (even) order:
+//
+//     periodic axis   the centered scheme central_scheme(deriv, order) at every node,
+//                     its neighbours taken across the period
+//     bounded axis    scheme_at() per node: the centered scheme inside, a one-sided
+//                     closure of the same order (order + deriv nodes) at either end
+//
+// Either way the result has the scheme's order everywhere, which the derivative's
+// gate measures (ga_stencil_test).
+template <typename T, std::size_t D>
+inline grid_field<T, D> grid_derivative(grid_field<T, D> const& g, std::size_t axis,
+                                        int deriv, int order = 2)
+{
+    if (axis >= D) {
+        throw std::invalid_argument("grid_derivative: axis " + std::to_string(axis) +
+                                    " of a grid with " + std::to_string(D) + " axes");
+    }
+    if (deriv != 1 && deriv != 2) {
+        throw std::invalid_argument("grid_derivative: deriv must be 1 or 2");
+    }
+    if (order < 2 || order % 2 != 0) {
+        throw std::invalid_argument("grid_derivative: the order must be even and >= 2");
+    }
+    std::size_t const n = g.extent(axis);
+    // the centered stencil's width across a period; a one-sided closure's at an end
+    std::size_t const needed =
+        std::size_t(order) + (g.boundary(axis) == grid_boundary::periodic
+                                  ? std::size_t(1)
+                                  : std::size_t(deriv));
+    if (n < needed) {
+        throw std::invalid_argument("grid_derivative: axis " + std::to_string(axis) +
+                                    " has " + std::to_string(n) + " nodes, order " +
+                                    std::to_string(order) + " needs " +
+                                    std::to_string(needed));
+    }
+    grid_field<T, D> out = grid_like<T>(g);
+    double const h = g.spacing(axis);
+
+    if (g.boundary(axis) == grid_boundary::periodic) {
+        fd_scheme const sc = central_scheme(deriv, order);
+        double const scale = (deriv == 1) ? 1.0 / h : 1.0 / (h * h);
+        for (std::size_t lin = 0; lin < g.size(); ++lin) {
+            auto idx = g.index_of(lin);
+            std::ptrdiff_t const i = idx[axis];
+            T acc{};
+            for (std::size_t k = 0; k < sc.nodes.size(); ++k) {
+                if (sc.weights[k] == 0.0) continue;
+                idx[axis] = i + std::ptrdiff_t(sc.nodes[k]); // integer offsets
+                acc = acc + (scale * sc.weights[k]) * g(idx);
+            }
+            out.values()[lin] = acc;
+        }
+        return out;
+    }
+
+    // bounded: the schemes depend only on the position along the axis -- build each once
+    std::vector<double> x(n);
+    for (std::size_t i = 0; i < n; ++i)
+        x[i] = double(i) * h;
+    std::vector<fd_scheme> per_node;
+    per_node.reserve(n);
+    for (std::size_t i = 0; i < n; ++i)
+        per_node.push_back(scheme_at(x, i, deriv, fd_kind::explicit_fd, order));
+    for (std::size_t lin = 0; lin < g.size(); ++lin) {
+        auto idx = g.index_of(lin);
+        fd_scheme const& sc = per_node[std::size_t(idx[axis])];
+        T acc{};
+        for (std::size_t k = 0; k < sc.nodes.size(); ++k) {
+            if (sc.weights[k] == 0.0) continue;
+            idx[axis] = std::ptrdiff_t(sc.node0 + k);
+            acc = acc + sc.weights[k] * g(idx);
+        }
+        out.values()[lin] = acc;
+    }
+    return out;
+}
 
 } // namespace hd::ga

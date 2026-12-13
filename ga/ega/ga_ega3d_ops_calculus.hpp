@@ -5,8 +5,10 @@
 
 #include "../ga_usr_consts.hpp" // named basis-blade constants
 #include "../ga_usr_fd.hpp"     // fd_scheme, central/compact schemes, fd_derivative
+#include "../ga_usr_grid.hpp"   // grid_field, grid_derivative (the grid operators)
 #include "ga_ega3d_ops.hpp"     // ega3d ops (products, basics, exp/log, rotations)
 
+#include <array>       // std::array (a grid field's three partials)
 #include <cmath>       // std::sqrt, std::cbrt
 #include <limits>      // std::numeric_limits
 #include <type_traits> // std::invoke_result_t
@@ -24,6 +26,10 @@
 // A FIELD here is any callable, f(r) or f(r, t), returning a multivector type. Nothing
 // is stored: the operators sample the callable, so analytic and tabulated fields are
 // treated alike and no grid, no ownership and no allocation are involved.
+//
+// nabla, nabla_dot, nabla_wdg and laplacian also take a GRID field, grid_field<T, 3>
+// of ga_usr_grid.hpp, and an even scheme order, and return a grid of the same
+// geometry: the same sums at every node, the partials from grid_derivative().
 /////////////////////////////////////////////////////////////////////////////////////////
 
 namespace hd::ga::detail {
@@ -274,6 +280,91 @@ template <typename F>
 inline auto d_dt(F&& f, Vec3d<value_t> const& r, value_t t, value_t h = value_t(0.0))
 {
     return d_dt(std::forward<F>(f), r, t, detail::ega3d_default_scheme(1), h);
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// the operators on a GRID field (ga_usr_grid.hpp)
+////////////////////////////////////////////////////////////////////////////////
+//
+// The same sums as above at every node of a grid, each partial derivative from
+// grid_derivative() along its axis by explicit schemes of the given even order:
+// centered across a periodic axis, with one-sided closures of the same order at the
+// ends of a bounded one. The grades are projected as for a callable field.
+
+template <typename T>
+inline grid_field<MVec3d<value_t>, 3> nabla(grid_field<T, 3> const& f, int order = 2)
+{
+    std::array<grid_field<T, 3>, 3> const d{grid_derivative(f, 0, 1, order),
+                                            grid_derivative(f, 1, 1, order),
+                                            grid_derivative(f, 2, 1, order)};
+    grid_field<MVec3d<value_t>, 3> out = grid_like<MVec3d<value_t>>(f);
+    for (std::size_t lin = 0; lin < f.size(); ++lin) {
+        MVec3d<value_t> acc{};
+        for (std::size_t i = 0; i < 3; ++i) {
+            acc = acc + MVec3d<value_t>(detail::ega3d_basis<value_t>(int(i))) *
+                            MVec3d<value_t>(d[i].values()[lin]);
+        }
+        out.values()[lin] = acc;
+    }
+    return out;
+}
+
+template <typename T> inline auto nabla_dot(grid_field<T, 3> const& f, int order = 2)
+{
+    auto const N = nabla(f, order);
+    using M = MVec3d<value_t>;
+    if constexpr (std::is_same_v<T, Scalar3d<value_t>>) {
+        return grid_map(N, [](M const&) { return Scalar3d<value_t>(0.0); });
+    }
+    else if constexpr (std::is_same_v<T, Vec3d<value_t>>) {
+        return grid_map(N, [](M const& m) { return gr0(m); }); // div
+    }
+    else if constexpr (std::is_same_v<T, BiVec3d<value_t>>) {
+        return grid_map(N, [](M const& m) { return gr1(m); });
+    }
+    else if constexpr (std::is_same_v<T, PScalar3d<value_t>>) {
+        return grid_map(N, [](M const& m) { return gr2(m); });
+    }
+    else {
+        return N; // mixed-grade field: the caller projects
+    }
+}
+
+template <typename T> inline auto nabla_wdg(grid_field<T, 3> const& f, int order = 2)
+{
+    auto const N = nabla(f, order);
+    using M = MVec3d<value_t>;
+    if constexpr (std::is_same_v<T, Scalar3d<value_t>>) {
+        return grid_map(N, [](M const& m) { return gr1(m); }); // grad
+    }
+    else if constexpr (std::is_same_v<T, Vec3d<value_t>>) {
+        return grid_map(N, [](M const& m) { return gr2(m); }); // dual(curl A)
+    }
+    else if constexpr (std::is_same_v<T, BiVec3d<value_t>>) {
+        return grid_map(N, [](M const& m) { return gr3(m); });
+    }
+    else if constexpr (std::is_same_v<T, PScalar3d<value_t>>) {
+        return grid_map(N, [](M const&) { return PScalar3d<value_t>(0.0); });
+    }
+    else {
+        return N; // mixed-grade field: the caller projects
+    }
+}
+
+template <typename T>
+inline grid_field<MVec3d<value_t>, 3> laplacian(grid_field<T, 3> const& f, int order = 2)
+{
+    std::array<grid_field<T, 3>, 3> const d{grid_derivative(f, 0, 2, order),
+                                            grid_derivative(f, 1, 2, order),
+                                            grid_derivative(f, 2, 2, order)};
+    grid_field<MVec3d<value_t>, 3> out = grid_like<MVec3d<value_t>>(f);
+    for (std::size_t lin = 0; lin < f.size(); ++lin) {
+        MVec3d<value_t> acc{};
+        for (std::size_t i = 0; i < 3; ++i)
+            acc = acc + MVec3d<value_t>(d[i].values()[lin]);
+        out.values()[lin] = acc;
+    }
+    return out;
 }
 
 } // namespace hd::ga::ega

@@ -5,8 +5,10 @@
 
 #include "../ga_usr_consts.hpp" // named basis-blade constants
 #include "../ga_usr_fd.hpp"     // fd_scheme, central/compact schemes, fd_derivative
+#include "../ga_usr_grid.hpp"   // grid_field, grid_derivative (the grid operators)
 #include "ga_ega2d_ops.hpp"     // ega2d ops (products, basics, exp/log, rotations)
 
+#include <array>       // std::array (a grid field's two partials)
 #include <cmath>       // std::sqrt
 #include <type_traits> // std::invoke_result_t, std::is_same_v
 #include <utility>     // std::forward
@@ -66,6 +68,10 @@
 //
 // The 2d curl is a pseudoscalar rather than a bivector-valued object, which is the
 // usual "curl is a scalar in the plane" statement read off the grade structure.
+//
+// nabla, nabla_dot, nabla_wdg and laplacian also take a GRID field, grid_field<T, 2>
+// of ga_usr_grid.hpp, and an even scheme order, and return a grid of the same
+// geometry: the same sums at every node, the partials from grid_derivative().
 /////////////////////////////////////////////////////////////////////////////////////////
 
 namespace hd::ga::detail {
@@ -232,6 +238,80 @@ inline auto d_dt(F&& f, Vec2d<value_t> const& r, value_t t, value_t h = value_t(
 {
     static fd_scheme const d1 = central_scheme(1, 2);
     return d_dt(std::forward<F>(f), r, t, d1, h);
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// the operators on a GRID field (ga_usr_grid.hpp)
+////////////////////////////////////////////////////////////////////////////////
+//
+// The same sums as above at every node of a grid, each partial derivative from
+// grid_derivative() along its axis by explicit schemes of the given even order:
+// centered across a periodic axis, with one-sided closures of the same order at the
+// ends of a bounded one. The grades are projected as for a callable field.
+
+template <typename T>
+inline grid_field<MVec2d<value_t>, 2> nabla(grid_field<T, 2> const& f, int order = 2)
+{
+    std::array<grid_field<T, 2>, 2> const d{grid_derivative(f, 0, 1, order),
+                                            grid_derivative(f, 1, 1, order)};
+    grid_field<MVec2d<value_t>, 2> out = grid_like<MVec2d<value_t>>(f);
+    for (std::size_t lin = 0; lin < f.size(); ++lin) {
+        MVec2d<value_t> acc{};
+        for (std::size_t i = 0; i < 2; ++i) {
+            acc = acc + MVec2d<value_t>(detail::ega2d_basis<value_t>(int(i))) *
+                            MVec2d<value_t>(d[i].values()[lin]);
+        }
+        out.values()[lin] = acc;
+    }
+    return out;
+}
+
+template <typename T> inline auto nabla_dot(grid_field<T, 2> const& f, int order = 2)
+{
+    auto const N = nabla(f, order);
+    using M = MVec2d<value_t>;
+    if constexpr (std::is_same_v<T, Scalar2d<value_t>>) {
+        return grid_map(N, [](M const&) { return Scalar2d<value_t>(0.0); });
+    }
+    else if constexpr (std::is_same_v<T, Vec2d<value_t>>) {
+        return grid_map(N, [](M const& m) { return gr0(m); }); // div
+    }
+    else if constexpr (std::is_same_v<T, PScalar2d<value_t>>) {
+        return grid_map(N, [](M const& m) { return gr1(m); });
+    }
+    else {
+        return N; // mixed-grade field: the caller projects
+    }
+}
+
+template <typename T> inline auto nabla_wdg(grid_field<T, 2> const& f, int order = 2)
+{
+    auto const N = nabla(f, order);
+    using M = MVec2d<value_t>;
+    if constexpr (std::is_same_v<T, Scalar2d<value_t>>) {
+        return grid_map(N, [](M const& m) { return gr1(m); }); // grad
+    }
+    else if constexpr (std::is_same_v<T, Vec2d<value_t>>) {
+        return grid_map(N, [](M const& m) { return gr2(m); }); // the scalar curl
+    }
+    else if constexpr (std::is_same_v<T, PScalar2d<value_t>>) {
+        return grid_map(N, [](M const&) { return PScalar2d<value_t>(0.0); });
+    }
+    else {
+        return N; // mixed-grade field: the caller projects
+    }
+}
+
+template <typename T>
+inline grid_field<MVec2d<value_t>, 2> laplacian(grid_field<T, 2> const& f, int order = 2)
+{
+    std::array<grid_field<T, 2>, 2> const d{grid_derivative(f, 0, 2, order),
+                                            grid_derivative(f, 1, 2, order)};
+    grid_field<MVec2d<value_t>, 2> out = grid_like<MVec2d<value_t>>(f);
+    for (std::size_t lin = 0; lin < f.size(); ++lin)
+        out.values()[lin] =
+            MVec2d<value_t>(d[0].values()[lin]) + MVec2d<value_t>(d[1].values()[lin]);
+    return out;
 }
 
 } // namespace hd::ga::ega

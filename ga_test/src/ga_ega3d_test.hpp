@@ -4614,6 +4614,94 @@ TEST_SUITE("EGA 3D Tests")
     // The step in space of ga_docu.pdf, "Curvilinear coordinates and the Green's function
     // in space"; the planar steps are the cases "ega2d calculus: polar example 1" to "6"
     // in ga_ega2d_test.hpp, and -tc='*polar example*' runs all seven.
+    TEST_CASE("ega3d calculus: nabla on a grid field -- a vacuum plane wave (SE7)")
+    {
+        // f = E0 + dual(b0) (c = 1) as a plane wave on a periodic 3D grid of period 1:
+        // f(r) = F0 cos(k . r), k = 2 pi (1, 2, 0), E0 perpendicular to k, b0 = k^ x E0.
+        // Its exact vector derivative is -sin(k . r) k F0, and in vacuum k F0 = |k| F0,
+        // which is Maxwell's (1/c) d_t f + nabla f = 0 for the wave moving along k
+        value_t const tp = 2.0 * pi;
+        vec3d const k{tp, value_t(2.0) * tp, 0.0};
+        value_t const kn = nrm(k);
+        vec3d const E0 = vec3d{-2.0, 1.0, 0.0} * value_t(1.0 / std::sqrt(5.0));
+        vec3d const b0 = cross(k, E0) * (value_t(1.0) / kn); // k^ x E0
+        mvec3d const F0 = mvec3d{E0} + mvec3d{dual(b0)};
+        CHECK(is_close(mvec3d{k * F0}, kn * F0)); // the vacuum condition, exactly
+
+        auto wave = [&](vec3d const& r) { return F0 * std::cos(value_t(dot(k, r))); };
+        auto exact_nabla = [&](vec3d const& r) {
+            return mvec3d{k * F0} * (-std::sin(value_t(dot(k, r))));
+        };
+        auto error = [&](std::size_t N, int order) {
+            grid_field<mvec3d, 3> g({N, N, 6}, {value_t(1.0) / value_t(N),
+                                                value_t(1.0) / value_t(N), 1.0 / 6.0});
+            g.sample(wave);
+            auto const D = nabla(g, order);
+            value_t worst = 0.0;
+            for (std::size_t lin = 0; lin < g.size(); ++lin) {
+                mvec3d const d = D.values()[lin] - exact_nabla(g.point(g.index_of(lin)));
+                worst = std::max(worst, std::sqrt(value_t(nrm_sq(d))));
+            }
+            return worst;
+        };
+        // the order measured on N = 32 -> 64 (k h = 0.79 at N = 16 is not yet
+        // asymptotic for order 4); the field is constant along z
+        if constexpr (value_t_is_double) {
+            for (int order : {2, 4}) {
+                value_t const measured = std::log2(error(32, order) / error(64, order));
+                CAPTURE(order);
+                CHECK(std::abs(measured - order) < 0.1);
+            }
+        }
+        CHECK(error(32, 4) < per_precision(2.0e-3, 1.0e-2) * kn); // measured 9.8e-4 kn
+
+        // the grade split of a vector field: nabla_dot + nabla_wdg = nabla, exactly,
+        // and the divergence of the transverse E converges to zero at the order
+        grid_field<vec3d, 3> gE({32, 32, 6}, {1.0 / 32.0, 1.0 / 32.0, 1.0 / 6.0});
+        gE.sample([&](vec3d const& r) { return E0 * std::cos(value_t(dot(k, r))); });
+        auto const DE = nabla(gE, 4);
+        auto const div = nabla_dot(gE, 4);
+        auto const curl = nabla_wdg(gE, 4);
+        value_t split = 0.0, div_max = 0.0;
+        for (std::size_t lin = 0; lin < gE.size(); ++lin) {
+            mvec3d const sum = mvec3d{div.values()[lin]} + mvec3d{curl.values()[lin]};
+            split = std::max(split, std::sqrt(value_t(nrm_sq(sum - DE.values()[lin]))));
+            div_max = std::max(div_max, std::abs(value_t(div.values()[lin])));
+        }
+        CHECK(split == 0.0);
+        CHECK(div_max < per_precision(1.0e-3, 1.0e-2) * kn);
+
+        // the Laplacian is -|k|^2 f
+        grid_field<mvec3d, 3> gL({32, 32, 6}, {1.0 / 32.0, 1.0 / 32.0, 1.0 / 6.0});
+        gL.sample(wave);
+        auto const L = laplacian(gL, 4);
+        value_t lap = 0.0;
+        for (std::size_t lin = 0; lin < gL.size(); ++lin) {
+            mvec3d const want = (-kn * kn) * gL.values()[lin];
+            lap = std::max(lap, std::sqrt(value_t(nrm_sq(L.values()[lin] - want))));
+        }
+        CHECK(lap < per_precision(1.0e-3, 1.0e-2) * kn * kn);
+
+        // a bounded grid: a quadratic vector field is differentiated exactly at order 2,
+        // its one-sided closures at every face included
+        grid_field<vec3d, 3> gq(
+            {5, 6, 4}, {0.3, 0.2, 0.25}, {-0.4, 0.1, 0.3},
+            {grid_boundary::bounded, grid_boundary::bounded, grid_boundary::bounded});
+        gq.sample([](vec3d const& r) { return vec3d{r.x * r.x, r.y * r.z, r.z}; });
+        auto const Dq = nabla(gq, 2);
+        value_t quad = 0.0;
+        for (std::size_t lin = 0; lin < gq.size(); ++lin) {
+            vec3d const r = gq.point(gq.index_of(lin));
+            // div = 2x + z + 1; the bivector part sum_i e_i ^ d_i A: e2^e3 y + ...
+            mvec3d const want =
+                mvec3d{e1_3d} * mvec3d{vec3d{value_t(2.0) * r.x, 0.0, 0.0}} +
+                mvec3d{e2_3d} * mvec3d{vec3d{0.0, r.z, 0.0}} +
+                mvec3d{e3_3d} * mvec3d{vec3d{0.0, r.y, 1.0}};
+            quad = std::max(quad, std::sqrt(value_t(nrm_sq(Dq.values()[lin] - want))));
+        }
+        CHECK(quad < scaled_tol(1.0e-12));
+    }
+
     TEST_CASE("ega3d calculus: polar example 7 - an outlook to 3D")
     {
         fmt::println("ega3d calculus: polar example 7 - an outlook to 3D");

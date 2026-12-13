@@ -38,6 +38,9 @@ void register_enums_top(nb::module_& m)
     nb::enum_<geo_angle>(m, "geo_angle")
         .value("latitude", geo_angle::latitude)
         .value("longitude", geo_angle::longitude);
+    nb::enum_<grid_boundary>(m, "grid_boundary")
+        .value("periodic", grid_boundary::periodic)
+        .value("bounded", grid_boundary::bounded);
     nb::enum_<stencil_lhs>(m, "stencil_lhs")
         .value("f1", stencil_lhs::f1)
         .value("f2", stencil_lhs::f2);

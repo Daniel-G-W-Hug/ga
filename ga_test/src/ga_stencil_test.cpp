@@ -3236,4 +3236,139 @@ TEST_SUITE("grid field")
     }
 }
 
+TEST_SUITE("grid derivative")
+{
+    TEST_CASE("grid_derivative: exact on polynomials, its order on periodic and bounded "
+              "axes (SE7, SE8)")
+    {
+        // ---- 1. a bounded axis: every power up to the scheme's degree is
+        // differentiated exactly -- the one-sided closures at both ends included -- and
+        // the next power is not. The degree is the order for the first derivative and
+        // one more for the second, which a centered scheme gains from symmetry and the
+        // closures (order + 2 nodes) reach as well
+        for (int deriv : {1, 2}) {
+            for (int order : {2, 4, 6}) {
+                CAPTURE(deriv);
+                CAPTURE(order);
+                grid_field<value_t, 1> g({13}, {0.15}, {-0.7}, {grid_boundary::bounded});
+                int const degree = order + (deriv == 2 ? 1 : 0);
+                for (int k = 0; k <= degree + 1; ++k) {
+                    g.sample([k](value_t x) { return std::pow(x, k); });
+                    auto const d = grid_derivative(g, 0, deriv, order);
+                    value_t worst = 0.0, scale = 1.0;
+                    for (std::ptrdiff_t i = 0; i < 13; ++i) {
+                        value_t const x = g.point({i});
+                        value_t const exact =
+                            deriv == 1 ? (k == 0 ? 0.0 : k * std::pow(x, k - 1))
+                                       : (k < 2 ? 0.0 : k * (k - 1) * std::pow(x, k - 2));
+                        worst = std::max(worst, std::abs(d(i) - exact));
+                        scale = std::max(scale, std::abs(exact));
+                    }
+                    CAPTURE(k);
+                    if (k <= degree) {
+                        CHECK(worst < 1.0e-10 * scale);
+                    }
+                    else {
+                        CHECK(worst > 1.0e-8 * scale); // the first power it cannot reach
+                    }
+                }
+            }
+        }
+
+        // ---- 2. a periodic axis: the measured order on a sine, N = 32 -> 64 --------
+        auto periodic_error = [](int N, int deriv, int order) {
+            value_t const L = 2.0 * pi;
+            grid_field<value_t, 1> g({std::size_t(N)}, {L / N}, {0.3});
+            g.sample([](value_t x) { return std::sin(3.0 * x); });
+            auto const d = grid_derivative(g, 0, deriv, order);
+            value_t worst = 0.0;
+            for (std::ptrdiff_t i = 0; i < N; ++i) {
+                value_t const x = g.point({i});
+                value_t const exact =
+                    deriv == 1 ? 3.0 * std::cos(3.0 * x) : -9.0 * std::sin(3.0 * x);
+                worst = std::max(worst, std::abs(d(i) - exact));
+            }
+            return worst;
+        };
+        for (int deriv : {1, 2}) {
+            for (int order : {2, 4, 6}) {
+                value_t const measured = std::log2(periodic_error(32, deriv, order) /
+                                                   periodic_error(64, deriv, order));
+                CAPTURE(deriv);
+                CAPTURE(order);
+                // measured 1.98 / 3.95 / 5.92 (deriv 1), 1.98 / 3.96 / 5.94 (deriv 2)
+                CHECK(std::abs(measured - order) < 0.1);
+            }
+        }
+
+        // ---- 3. a bounded axis on a smooth non-periodic function: the same order
+        // globally, the closures' error at the ends stated beside the interior's -------
+        auto bounded_errors = [](int N, int deriv, int order) {
+            grid_field<value_t, 1> g({std::size_t(N + 1)}, {1.0 / N}, {0.2},
+                                     {grid_boundary::bounded});
+            g.sample([](value_t x) { return std::exp(1.5 * x); });
+            auto const d = grid_derivative(g, 0, deriv, order);
+            value_t end = 0.0, inside = 0.0;
+            for (std::ptrdiff_t i = 0; i <= N; ++i) {
+                value_t const exact =
+                    (deriv == 1 ? 1.5 : 2.25) * std::exp(1.5 * g.point({i}));
+                value_t const e = std::abs(d(i) - exact);
+                bool const near_end = i < order / 2 + 1 || i > N - order / 2 - 1;
+                (near_end ? end : inside) = std::max(near_end ? end : inside, e);
+            }
+            return std::pair{end, inside};
+        };
+        for (int deriv : {1, 2}) {
+            for (int order : {2, 4, 6}) {
+                // N = 16 -> 32: at N = 64 the order-6 second derivative's interior
+                // error (5.6e-12) meets the rounding floor eps |f| / h^2 ~ 2e-12
+                auto const [e32, i32] = bounded_errors(16, deriv, order);
+                auto const [e64, i64] = bounded_errors(32, deriv, order);
+                CAPTURE(deriv);
+                CAPTURE(order);
+                // measured at the ends 1.95 / 3.89 / 5.82, inside 1.87 / 3.80 / 5.73
+                // (deriv 1; deriv 2 within 0.03 of these): N = 16 is not yet asymptotic
+                CHECK(std::abs(std::log2(e32 / e64) - order) < 0.3);
+                CHECK(std::abs(std::log2(i32 / i64) - order) < 0.3);
+                fmt::println(
+                    "    grid_derivative, bounded: deriv {}, order {}: end error "
+                    "{:.2e}, inside {:.2e} (N = 32)",
+                    deriv, order, e64, i64);
+            }
+        }
+
+        // ---- 4. a 3D grid: the derivative along each axis is the field's -------------
+        grid_field<value_t, 3> g3(
+            {16, 12, 10}, {0.1, 0.12, 0.15}, {0.0, -0.3, 0.2},
+            {grid_boundary::periodic, grid_boundary::bounded, grid_boundary::bounded});
+        g3.sample([](vec3d const& r) {
+            return std::sin(2.0 * pi * r.x / 1.6) * r.y * r.y + r.z;
+        });
+        value_t w0 = 0.0, w1 = 0.0, w2 = 0.0;
+        auto const d0 = grid_derivative(g3, 0, 1, 6);
+        auto const d1 = grid_derivative(g3, 1, 1, 2); // exact: quadratic in y
+        auto const d2 = grid_derivative(g3, 2, 1, 2); // exact: linear in z
+        for (std::size_t lin = 0; lin < g3.size(); ++lin) {
+            auto const idx = g3.index_of(lin);
+            vec3d const r = g3.point(idx);
+            value_t const s = std::sin(2.0 * pi * r.x / 1.6);
+            value_t const c = std::cos(2.0 * pi * r.x / 1.6) * 2.0 * pi / 1.6;
+            w0 = std::max(w0, std::abs(d0(idx) - c * r.y * r.y));
+            w1 = std::max(w1, std::abs(d1(idx) - s * 2.0 * r.y));
+            w2 = std::max(w2, std::abs(d2(idx) - 1.0));
+        }
+        CHECK(w0 < 2.0e-4);  // order 6, 16 points per period: measured 1.04e-4
+        CHECK(w1 < 1.0e-12); // exact
+        CHECK(w2 < 1.0e-12); // exact
+
+        // ---- 5. refused: no such axis, a third derivative, an odd order, too few nodes
+        // -
+        CHECK_THROWS_AS((void)grid_derivative(g3, 3, 1), std::invalid_argument);
+        CHECK_THROWS_AS((void)grid_derivative(g3, 0, 3), std::invalid_argument);
+        CHECK_THROWS_AS((void)grid_derivative(g3, 0, 1, 3), std::invalid_argument);
+        grid_field<value_t, 1> tiny({4}, {0.1});
+        CHECK_THROWS_AS((void)grid_derivative(tiny, 0, 1, 4), std::invalid_argument);
+    }
+}
+
 #include "ga_numerics_preconditions_test.hpp"

@@ -20,6 +20,11 @@ class geo_angle(enum.Enum):
 
     longitude = 1
 
+class grid_boundary(enum.Enum):
+    periodic = 0
+
+    bounded = 1
+
 class stencil_lhs(enum.Enum):
     f1 = 0
 
