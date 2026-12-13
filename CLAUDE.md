@@ -44,7 +44,8 @@ When in doubt, leave the working tree for review and say it is ready.
 │   ├── ga_stencil_test                             #   FD stencil generator (detail/ga_stencil.hpp)
 │   ├── ga_stencil_test_no_fma                      #   the same without FMA contraction (not on MSVC)
 │   ├── ga_export_python_cases                      #   emits cross-check JSON for ga_py tests (python_utilities/)
-│   └── ga_sta_bench_transform                      #   STA transform_opt micro-benchmark
+│   ├── ga_sta_bench_transform                      #   STA transform_opt micro-benchmark
+│   └── ga_bench_maxwell_grid                       #   Maxwell on a grid: GA forms vs classical Yee
 ├── ga_prdxpr/                                      # Code generator + its own tests/tools
 │   ├── ga_prdxpr                                   #   main product-expression generator
 │   ├── ga_prdxpr_parser_test                       #   sandwich expression parser tests

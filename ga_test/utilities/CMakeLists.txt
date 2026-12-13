@@ -38,6 +38,21 @@ else()
     target_compile_options(${BENCH_IK} PRIVATE -O3)
 endif()
 
+# Maxwell's equations on a 3D grid: the GA forms against a hand-written classical Yee
+set(BENCH_MAXWELL ga_bench_maxwell_grid)
+add_executable(${BENCH_MAXWELL} bench_maxwell_grid.cpp)
+target_link_libraries(${BENCH_MAXWELL} PRIVATE ga)
+link_fmt_to_target(${BENCH_MAXWELL})
+set_target_properties(${BENCH_MAXWELL} PROPERTIES
+    EXCLUDE_FROM_ALL TRUE
+    RUNTIME_OUTPUT_DIRECTORY "${_BENCH_OUTPUT_DIR}")
+target_compile_definitions(${BENCH_MAXWELL} PRIVATE NDEBUG)
+if(MSVC)
+    target_compile_options(${BENCH_MAXWELL} PRIVATE /O2)
+else()
+    target_compile_options(${BENCH_MAXWELL} PRIVATE -O3)
+endif()
+
 set(BENCH_TRANSFORM ga_sta_bench_transform)
 add_executable(${BENCH_TRANSFORM} bench_sta4ds_transform.cpp)
 target_include_directories(${BENCH_TRANSFORM} PRIVATE ${GA_ROOT})

@@ -832,3 +832,16 @@
            scheme's order -- 3.98 collocated + RK4, 1.99 leapfrog, 4.00 Yoshida; a boost
            inconsistent between the field and the events is refused. ga_sta_test now
            includes ga_ega.hpp beside ga_sta.hpp.
+- 2026/12: a benchmark of Maxwell's equations on a grid
+           (ga_test/utilities/bench_maxwell_grid.cpp, target ga_bench_maxwell_grid, built
+           on demand): the library's maxwell_step, staggered and collocated, against a
+           hand-written classical Yee update of six arrays of doubles, a null control (the
+           same code again) and the same update written as a loop over the GA types
+           (wdg(e_i, D_i E), gr1(e_i * D_i B)); the Yee kernels are first checked to give
+           the same fields. Measured on one machine (64^3, ns per node and step):
+           classical 3.4, GA loop 5.7, the library 165 staggered and 326 collocated -- the
+           GA formulation costs about twice the classical arithmetic, the library's
+           generic grid machinery about fifty times. It also states the cost at equal
+           accuracy from the dispersion relations: for a phase error of 1e-3 per period
+           classical Yee needs 88 points per wavelength, the collocated order 4 with RK4
+           24, the staggered order 4 with Yoshida 17.
