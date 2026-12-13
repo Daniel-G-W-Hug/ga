@@ -696,3 +696,15 @@
            gate: a point charge's flux is q/eps0 inside the sphere and 0 outside, with
            eps0 = 1/(mu0 c^2) from the library's two constants. The glossary gains the
            Faraday bivector, the four-current and proper time.
+- 2026/12: ga_usr_grid.hpp: grid_field<T, D>, a regular grid of values in one, two or
+           three dimensions -- the storage a discretized field lives in. n nodes per
+           axis, spacing h, an origin, and per axis a boundary kind: periodic (any
+           integer index taken modulo n, the period n h) or bounded (an index outside
+           0 .. n - 1 refused, the length (n - 1) h). One value per node, axis 0
+           fastest; point(index) is origin + index h, not wrapped, as value_t / vec2d /
+           vec3d, so the callable that samples a grid (sample(f)) is the one the calculus
+           operators take. Algebra-independent like ga_usr_fd.hpp, in no umbrella yet.
+           Gated in ga_stencil_test ("grid_field: layout, wrap-around, refusal and
+           sampling"): the layout on a non-cubic grid, the wrap-around of large negative
+           indices, a periodic field read at wrapped indices, the bounded axis's
+           refusal, the refused constructions; four mutants refused, one per invariant.

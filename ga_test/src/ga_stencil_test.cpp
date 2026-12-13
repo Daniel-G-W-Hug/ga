@@ -29,6 +29,8 @@
 #include "ga/detail/ga_solver.hpp"
 #include "ga/detail/ga_stencil.hpp"
 #include "ga/ga_usr_fd.hpp"
+#include "ga/ga_usr_grid.hpp"
+#include "ga/ga_usr_utilities.hpp" // pi
 
 #include "ga_qp_crawl_instances.hpp" // the two instances of the crawl gate
 
@@ -3052,4 +3054,81 @@ TEST_SUITE("dense solver: lstsq_solve / nullspace_project")
         CHECK_NOTHROW((void)detail::sym_eigen(std::vector<double>{2, 0, 0, 5}, 2, 0));
     }
 }
+TEST_SUITE("grid field")
+{
+    TEST_CASE("grid_field: layout, wrap-around, refusal and sampling (SE6)")
+    {
+        // a non-cubic grid, so a swapped axis order cannot coincide with the right one
+        grid_field<vec3d, 3> g({3, 4, 5}, {0.5, 0.25, 0.1}, {1.0, -2.0, 0.3});
+        using idx3 = grid_field<vec3d, 3>::index;
+
+        // ---- 1. the layout: axis 0 fastest, every entry once, index_of inverts it ----
+        CHECK(g.size() == 60);
+        CHECK(g.linear({1, 0, 0}) == 1);
+        CHECK(g.linear({0, 1, 0}) == 3);
+        CHECK(g.linear({0, 0, 1}) == 12);
+        std::vector<int> seen(g.size(), 0);
+        bool inverted = true;
+        for (std::ptrdiff_t k = 0; k < 5; ++k)
+            for (std::ptrdiff_t j = 0; j < 4; ++j)
+                for (std::ptrdiff_t i = 0; i < 3; ++i) {
+                    std::size_t const lin = g.linear({i, j, k});
+                    ++seen[lin];
+                    inverted = inverted && g.index_of(lin) == idx3{i, j, k};
+                }
+        CHECK(inverted);
+        CHECK(std::all_of(seen.begin(), seen.end(), [](int c) { return c == 1; }));
+        CHECK_THROWS_AS((void)g.index_of(60), std::invalid_argument);
+
+        // ---- 2. positions and sampling: every node holds f(origin + index h) ----------
+        g.sample([](vec3d const& r) { return r; }); // the position field itself
+        bool sampled = true;
+        for (std::ptrdiff_t k = 0; k < 5; ++k)
+            for (std::ptrdiff_t j = 0; j < 4; ++j)
+                for (std::ptrdiff_t i = 0; i < 3; ++i) {
+                    // the library's equality (a few ulps): a * b + c may or may not be
+                    // contracted into one FMA, here and in the header alike
+                    sampled = sampled && g(i, j, k) == vec3d{1.0 + value_t(i) * 0.5,
+                                                             -2.0 + value_t(j) * 0.25,
+                                                             0.3 + value_t(k) * 0.1};
+                }
+        CHECK(sampled);
+
+        // ---- 3. wrap-around: a periodic axis takes every integer index modulo n -------
+        CHECK(&g(-1, 0, 0) == &g(2, 0, 0));
+        CHECK(&g(3, 4, 5) == &g(0, 0, 0));
+        CHECK(&g(-7, 9, -11) == &g(2, 1, 4)); // -7 = 2 mod 3, 9 = 1 mod 4, -11 = 4 mod 5
+        // ... the value repeats, the position does not: one spacing before the origin
+        CHECK(g.point({-1, 0, 0}).x == 0.5);
+        // a periodic field read at a wrapped index is the field at the unwrapped position
+        grid_field<value_t, 1> p({16}, {pi / 8.0});
+        p.sample([](value_t x) { return std::sin(x); });
+        value_t worst = 0.0;
+        for (std::ptrdiff_t i = -40; i <= 40; ++i)
+            worst = std::max(worst, std::abs(p(i) - std::sin(p.point({i}))));
+        CHECK(worst < 1.0e-14); // measured 2026-12-13: 1.1e-15
+        CHECK(p.length(0) == doctest::Approx(2.0 * pi));
+
+        // ---- 4. a bounded axis refuses an index outside 0 .. n - 1 --------------------
+        grid_field<value_t, 2> b({4, 5}, {0.1, 0.2}, {},
+                                 {grid_boundary::bounded, grid_boundary::periodic});
+        CHECK_THROWS_AS((void)b(-1, 0), std::invalid_argument);
+        CHECK_THROWS_AS((void)b(4, 0), std::invalid_argument);
+        CHECK(&b(3, -1) == &b(3, 4)); // the periodic axis beside it still wraps
+        CHECK(b.length(0) == doctest::Approx(0.3));
+        CHECK(b.length(1) == doctest::Approx(1.0));
+        b.sample([](vec2d const& r) { return r.x + 10.0 * r.y; });
+        CHECK(std::abs(b(3, 2) - 4.3) < 1.0e-14); // 0.3 + 10 * 0.4
+
+        // ---- 5. a grid without nodes, or with a spacing that is no length, is refused
+        // --
+        CHECK_THROWS_AS((grid_field<value_t, 1>({0}, {0.1})), std::invalid_argument);
+        CHECK_THROWS_AS((grid_field<value_t, 1>({4}, {0.0})), std::invalid_argument);
+        CHECK_THROWS_AS((grid_field<value_t, 1>({4}, {-0.1})), std::invalid_argument);
+        CHECK_THROWS_AS(
+            (grid_field<value_t, 1>({4}, {std::numeric_limits<value_t>::quiet_NaN()})),
+            std::invalid_argument);
+    }
+}
+
 #include "ga_numerics_preconditions_test.hpp"
