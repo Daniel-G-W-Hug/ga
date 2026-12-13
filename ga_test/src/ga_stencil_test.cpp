@@ -3371,4 +3371,58 @@ TEST_SUITE("grid derivative")
     }
 }
 
+TEST_SUITE("the layouts of a discretized field")
+{
+    TEST_CASE("fd schemes: dispersion of the central and the staggered first derivative, "
+              "and the zigzag mode (SE9)")
+    {
+        // A first-derivative scheme with offsets x_j (in steps h) and weights w_j maps
+        // exp(i k x) to i kt exp(i k x), kt h = sum_j w_j sin(k h x_j): its dispersion.
+        // The library's schemes against the textbook (S3c of the STA electrodynamics
+        // plan; the full comparison of the two layouts is a probe beside the plan)
+        auto kt = [](fd_scheme const& sc, double kh) {
+            double s = 0.0;
+            for (std::size_t j = 0; j < sc.nodes.size(); ++j)
+                s += sc.weights[j] * std::sin(kh * sc.nodes[j]);
+            return s;
+        };
+        fd_scheme const c2 = central_scheme(1, 2), c4 = central_scheme(1, 4);
+        fd_scheme const s2 = staggered_scheme(1, 2), s4 = staggered_scheme(1, 4);
+        for (double kh : {0.25 * pi, 0.5 * pi, 0.75 * pi, pi}) {
+            CAPTURE(kh);
+            CHECK(std::abs(kt(c2, kh) - std::sin(kh)) < 1.0e-14);
+            CHECK(std::abs(kt(c4, kh) - (8.0 * std::sin(kh) - std::sin(2.0 * kh)) / 6.0) <
+                  1.0e-14);
+            CHECK(std::abs(kt(s2, kh) - 2.0 * std::sin(0.5 * kh)) < 1.0e-14);
+            CHECK(std::abs(kt(s4, kh) - (27.0 * std::sin(0.5 * kh) - std::sin(1.5 * kh)) /
+                                            12.0) < 1.0e-14);
+        }
+        // the zigzag (-1)^i, kh = pi: a centered collocated scheme cannot see it, the
+        // staggered one resolves it
+        CHECK(std::abs(kt(c2, pi)) < 1.0e-15);
+        CHECK(std::abs(kt(c4, pi)) < 1.0e-15);
+        CHECK(kt(s2, pi) == doctest::Approx(2.0));
+        CHECK(kt(s4, pi) == doctest::Approx(7.0 / 3.0));
+
+        // ... so on a periodic grid the zigzag is a frozen mode of grid_derivative, at
+        // every order, while a resolved mode is not annihilated
+        for (int order : {2, 4, 6}) {
+            grid_field<value_t, 1> z({64}, {1.0 / 64.0});
+            z.sample([&](value_t x) { return std::cos(64.0 * pi * x); }); // (-1)^i
+            auto const dz = grid_derivative(z, 0, 1, order);
+            value_t zig = 0.0;
+            for (value_t v : dz.values())
+                zig = std::max(zig, std::abs(v));
+            CAPTURE(order);
+            CHECK(zig < 1.0e-12); // measured 0 / 1.2e-14 / 7.6e-14: the rounding of cos
+            z.sample([&](value_t x) { return std::cos(16.0 * pi * x); }); // kh = pi / 4
+            auto const dr = grid_derivative(z, 0, 1, order);
+            value_t res = 0.0;
+            for (value_t v : dr.values())
+                res = std::max(res, std::abs(v));
+            CHECK(res > 10.0);
+        }
+    }
+}
+
 #include "ga_numerics_preconditions_test.hpp"

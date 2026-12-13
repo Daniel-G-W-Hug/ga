@@ -738,3 +738,10 @@
            the Laplacian; a quadratic field exact on a bounded grid; the 2D gradient and
            Laplacian. Four mutants refused (the offsets reversed, 1/h for 1/h^2, the
            closures fixed at order 2, e_i and d_i f swapped).
+- 2026/12: a gate of the first-derivative schemes' dispersion (ga_stencil_test, "fd
+           schemes: dispersion of the central and the staggered first derivative, and the
+           zigzag mode"): central_scheme(1, 2 / 4) and staggered_scheme(1, 2 / 4) against
+           their textbook modified wavenumbers, and the zigzag mode (-1)^i, which a
+           centered collocated scheme cannot see (kt h = 0 at kh = pi) -- a frozen mode of
+           grid_derivative at every order -- while a staggered one resolves it (kt h = 2,
+           7/3). Test-only.
