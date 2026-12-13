@@ -17,6 +17,19 @@
 #include "ga_usr_types.hpp" // vec2d, vec3d
 #include "ga_value_t.hpp"   // value_t
 
+// Force a function (and, where the compiler allows it, a lambda) inline: the grid sweeps
+// call their per-entry and per-axis work once per entry, and left out of line it passes
+// its state through memory (measured: the staggered sweep 2.5x slower). MSVC spells it
+// __forceinline and takes no attribute on a lambda; an unknown attribute would be fatal
+// under /WX.
+#if defined(_MSC_VER) && !defined(__clang__)
+#define HD_GA_GRID_FORCE_INLINE __forceinline
+#define HD_GA_GRID_INLINE_LAMBDA
+#else
+#define HD_GA_GRID_FORCE_INLINE [[gnu::always_inline]] inline
+#define HD_GA_GRID_INLINE_LAMBDA __attribute__((always_inline))
+#endif
+
 /////////////////////////////////////////////////////////////////////////////////////////
 // A regular grid of values in one, two or three dimensions: the storage a discretized
 // field lives in. Algebra-independent like ga_usr_fd.hpp -- the value type is generic,
@@ -72,8 +85,7 @@
 // - grid_derivative(g, axis, d, p)  : the d-th derivative along an axis, order p
 // - to_nodes(s, p)                  : a staggered field interpolated to the nodes
 // - to_staggered(g, p)              : a field at the nodes interpolated to its cells
-// - grid_integral(g, lo, hi, p)     : the integral over the box of nodes lo .. hi, order
-// p
+// - grid_integral(g, lo, hi, p)     : the integral over the box lo .. hi, order p
 // - grid_integral(s, lo, hi)        : a staggered scalar over the nodes' cells (midpoint)
 /////////////////////////////////////////////////////////////////////////////////////////
 
@@ -95,50 +107,56 @@ template <typename T> struct grid_blades;
 
 template <typename T> struct grid_blades<Scalar2d<T>> {
     static constexpr std::array<unsigned, 1> axes{0u};
-    static T get(Scalar2d<T> const& v, std::size_t) { return T(v); }
-    static void set(Scalar2d<T>& v, std::size_t, T x) { v = Scalar2d<T>(x); }
+    static constexpr T get(Scalar2d<T> const& v, std::size_t) { return T(v); }
+    static constexpr void set(Scalar2d<T>& v, std::size_t, T x) { v = Scalar2d<T>(x); }
 };
 template <typename T> struct grid_blades<Vec2d<T>> {
     static constexpr std::array<unsigned, 2> axes{1u, 2u}; // e1, e2
-    static T get(Vec2d<T> const& v, std::size_t c) { return (c == 0) ? v.x : v.y; }
-    static void set(Vec2d<T>& v, std::size_t c, T x) { ((c == 0) ? v.x : v.y) = x; }
+    static constexpr T get(Vec2d<T> const& v, std::size_t c)
+    {
+        return (c == 0) ? v.x : v.y;
+    }
+    static constexpr void set(Vec2d<T>& v, std::size_t c, T x)
+    {
+        ((c == 0) ? v.x : v.y) = x;
+    }
 };
 template <typename T> struct grid_blades<PScalar2d<T>> {
     static constexpr std::array<unsigned, 1> axes{3u}; // e12
-    static T get(PScalar2d<T> const& v, std::size_t) { return T(v); }
-    static void set(PScalar2d<T>& v, std::size_t, T x) { v = PScalar2d<T>(x); }
+    static constexpr T get(PScalar2d<T> const& v, std::size_t) { return T(v); }
+    static constexpr void set(PScalar2d<T>& v, std::size_t, T x) { v = PScalar2d<T>(x); }
 };
 template <typename T> struct grid_blades<Scalar3d<T>> {
     static constexpr std::array<unsigned, 1> axes{0u};
-    static T get(Scalar3d<T> const& v, std::size_t) { return T(v); }
-    static void set(Scalar3d<T>& v, std::size_t, T x) { v = Scalar3d<T>(x); }
+    static constexpr T get(Scalar3d<T> const& v, std::size_t) { return T(v); }
+    static constexpr void set(Scalar3d<T>& v, std::size_t, T x) { v = Scalar3d<T>(x); }
 };
 template <typename T> struct grid_blades<Vec3d<T>> {
     static constexpr std::array<unsigned, 3> axes{1u, 2u, 4u}; // e1, e2, e3
-    static T get(Vec3d<T> const& v, std::size_t c)
+    static constexpr T get(Vec3d<T> const& v, std::size_t c)
     {
         return (c == 0) ? v.x : ((c == 1) ? v.y : v.z);
     }
-    static void set(Vec3d<T>& v, std::size_t c, T x)
+    static constexpr void set(Vec3d<T>& v, std::size_t c, T x)
     {
         ((c == 0) ? v.x : ((c == 1) ? v.y : v.z)) = x;
     }
 };
 template <typename T> struct grid_blades<BiVec3d<T>> {
     static constexpr std::array<unsigned, 3> axes{6u, 5u, 3u}; // e23, e31, e12
-    static T get(BiVec3d<T> const& v, std::size_t c)
+    static constexpr T get(BiVec3d<T> const& v, std::size_t c)
     {
         return (c == 0) ? v.x : ((c == 1) ? v.y : v.z);
     }
-    static void set(BiVec3d<T>& v, std::size_t c, T x)
+    static constexpr void set(BiVec3d<T>& v, std::size_t c, T x)
     {
         ((c == 0) ? v.x : ((c == 1) ? v.y : v.z)) = x;
     }
 };
 template <typename T> struct grid_blades<PScalar3d<T>> {
     static constexpr std::array<unsigned, 1> axes{7u}; // e123
-    static T get(PScalar3d<T> const& v, std::size_t) { return T(v); }
-    static void set(PScalar3d<T>& v, std::size_t, T x) { v = PScalar3d<T>(x); }
+    static constexpr T get(PScalar3d<T> const& v, std::size_t) { return T(v); }
+    static constexpr void set(PScalar3d<T>& v, std::size_t, T x) { v = PScalar3d<T>(x); }
 };
 
 } // namespace detail
@@ -383,13 +401,110 @@ inline auto grid_map(grid_field<T, D, P> const& g, F&& fn)
     return out;
 }
 
+namespace detail {
+
+// One axis's difference rows, in the form the loops over a grid read them: the entry at
+// position t along the axis takes the weights w[q] of the samples at storage offsets
+// off[q] from it, q = start[t] .. start[t + 1] - 1. The offsets carry the axis's stride
+// and are wrapped once across a periodic axis, so a sample is one addition away; an
+// empty row is a result past the end of a bounded axis, which is zero.
+struct axis_rows {
+    std::vector<std::size_t> start{0};
+    std::vector<double> w;
+    std::vector<std::ptrdiff_t> off;
+    // the rows' common form, the middle row's: um weights uw at the offsets uoff. Every
+    // row of a periodic axis and the inside of a bounded one has its weights (level 1),
+    // and those away from a wrap or an end its offsets too (level 2); the sweeps apply
+    // such a row with a fixed count, its weights and offsets in registers
+    std::size_t um{0};
+    std::vector<double> uw;
+    std::vector<std::ptrdiff_t> uoff;
+    std::vector<unsigned char> uniform;
+
+    void add(double weight, std::ptrdiff_t offset)
+    {
+        w.push_back(weight);
+        off.push_back(offset);
+    }
+    void end_row() { start.push_back(w.size()); }
+    // after the last row
+    void find_common_form()
+    {
+        std::size_t const n = start.size() - 1;
+        uniform.assign(n, 0);
+        if (n == 0) return;
+        std::size_t const mid = n / 2;
+        um = start[mid + 1] - start[mid];
+        uw.assign(w.begin() + std::ptrdiff_t(start[mid]),
+                  w.begin() + std::ptrdiff_t(start[mid + 1]));
+        uoff.assign(off.begin() + std::ptrdiff_t(start[mid]),
+                    off.begin() + std::ptrdiff_t(start[mid + 1]));
+        for (std::size_t t = 0; t < n; ++t) {
+            bool same_w = (start[t + 1] - start[t] == um);
+            for (std::size_t q = 0; q < um && same_w; ++q)
+                same_w = (w[start[t] + q] == uw[q]);
+            bool same_o = same_w;
+            for (std::size_t q = 0; q < um && same_o; ++q)
+                same_o = (off[start[t] + q] == uoff[q]);
+            uniform[t] = same_o ? 2 : (same_w ? 1 : 0);
+        }
+    }
+};
+
+// The rows of the deriv-th derivative (1 or 2), of the given even order, at the nodes of
+// an axis of n nodes h apart: the centered scheme central_scheme(deriv, order) across a
+// periodic axis and inside a bounded one, scheme_at()'s one-sided closures of the same
+// order (order + deriv nodes) near the ends of a bounded axis. The weights carry
+// 1/h^deriv; the exact zeros of a centered scheme (the middle weight of a first
+// derivative) are left out.
+inline axis_rows node_axis_rows(std::size_t n, grid_boundary b, int deriv, int order,
+                                double h, std::size_t stride)
+{
+    std::ptrdiff_t const nn = std::ptrdiff_t(n);
+    std::ptrdiff_t const m = order / 2;
+    std::ptrdiff_t const st = std::ptrdiff_t(stride);
+    bool const periodic = (b == grid_boundary::periodic);
+    fd_scheme const sc = central_scheme(deriv, order);
+    double const scale = (deriv == 1) ? 1.0 / h : 1.0 / (h * h);
+    std::vector<double> x; // a bounded axis's coordinates, for its closures
+    if (!periodic) {
+        x.resize(n);
+        for (std::size_t i = 0; i < n; ++i)
+            x[i] = double(i) * h;
+    }
+    axis_rows r;
+    for (std::ptrdiff_t i = 0; i < nn; ++i) {
+        if (periodic || (i >= m && i + m < nn)) {
+            for (std::size_t k = 0; k < sc.nodes.size(); ++k) {
+                if (sc.weights[k] == 0.0) continue;
+                std::ptrdiff_t j = i + std::ptrdiff_t(sc.nodes[k]);
+                if (periodic) j = ((j % nn) + nn) % nn;
+                r.add(scale * sc.weights[k], (j - i) * st);
+            }
+        }
+        else {
+            fd_scheme const s =
+                scheme_at(x, std::size_t(i), deriv, fd_kind::explicit_fd, order);
+            for (std::size_t k = 0; k < s.nodes.size(); ++k) {
+                if (s.weights[k] == 0.0) continue;
+                r.add(s.weights[k], (std::ptrdiff_t(s.node0 + k) - i) * st);
+            }
+        }
+        r.end_row();
+    }
+    r.find_common_form();
+    return r;
+}
+
+} // namespace detail
+
 // the deriv-th derivative (1 or 2) of the field along one axis, by explicit difference
 // schemes of the given (even) order:
 //
 //     periodic axis   the centered scheme central_scheme(deriv, order) at every node,
 //                     its neighbours taken across the period
-//     bounded axis    scheme_at() per node: the centered scheme inside, a one-sided
-//                     closure of the same order (order + deriv nodes) at either end
+//     bounded axis    the same centered scheme inside, scheme_at()'s one-sided closures
+//                     of the same order (order + deriv nodes) near either end
 //
 // Either way the result has the scheme's order everywhere, which the derivative's
 // gate measures (ga_stencil_test).
@@ -419,64 +534,24 @@ inline grid_field<T, D> grid_derivative(grid_field<T, D> const& g, std::size_t a
                                     std::to_string(order) + " needs " +
                                     std::to_string(needed));
     }
-    grid_field<T, D> out = grid_like<T>(g);
-    double const h = g.spacing(axis);
-    // along lines of the axis, entry (.., i, ..) = base + i stride (see stagger_axis);
-    // the sums are the same, term for term, as an entry-by-entry one
+    // along lines of the axis, entry (.., i, ..) = base + i stride
     std::size_t stride = 1;
     for (std::size_t a = 0; a < axis; ++a)
         stride *= g.extent(a);
+    detail::axis_rows const rows = detail::node_axis_rows(n, g.boundary(axis), deriv,
+                                                          order, g.spacing(axis), stride);
+    grid_field<T, D> out = grid_like<T>(g);
     std::size_t const lines = g.size() / n;
-    auto const& in = g.values();
-    auto& res = out.values();
-    auto base_of = [stride, n](std::size_t line) {
-        return (line / stride) * stride * n + line % stride;
-    };
-
-    if (g.boundary(axis) == grid_boundary::periodic) {
-        fd_scheme const sc = central_scheme(deriv, order);
-        double const scale = (deriv == 1) ? 1.0 / h : 1.0 / (h * h);
-        // the neighbours of node i across the period, wrapped once
-        std::ptrdiff_t const nn = std::ptrdiff_t(n);
-        std::vector<std::vector<std::size_t>> src(n);
-        for (std::size_t i = 0; i < n; ++i) {
-            for (std::size_t k = 0; k < sc.nodes.size(); ++k) {
-                std::ptrdiff_t const j = std::ptrdiff_t(i) + std::ptrdiff_t(sc.nodes[k]);
-                src[i].push_back(std::size_t(((j % nn) + nn) % nn));
-            }
-        }
-        for (std::size_t line = 0; line < lines; ++line) {
-            std::size_t const base = base_of(line);
-            for (std::size_t i = 0; i < n; ++i) {
-                T acc{};
-                for (std::size_t k = 0; k < sc.nodes.size(); ++k) {
-                    if (sc.weights[k] == 0.0) continue;
-                    acc = acc + (scale * sc.weights[k]) * in[base + src[i][k] * stride];
-                }
-                res[base + i * stride] = acc;
-            }
-        }
-        return out;
-    }
-
-    // bounded: the schemes depend only on the position along the axis -- build each once
-    std::vector<double> x(n);
-    for (std::size_t i = 0; i < n; ++i)
-        x[i] = double(i) * h;
-    std::vector<fd_scheme> per_node;
-    per_node.reserve(n);
-    for (std::size_t i = 0; i < n; ++i)
-        per_node.push_back(scheme_at(x, i, deriv, fd_kind::explicit_fd, order));
+    T const* in = g.values().data();
+    T* res = out.values().data();
     for (std::size_t line = 0; line < lines; ++line) {
-        std::size_t const base = base_of(line);
+        std::size_t const base = (line / stride) * stride * n + line % stride;
         for (std::size_t i = 0; i < n; ++i) {
-            fd_scheme const& sc = per_node[i];
+            std::size_t const at = base + i * stride;
             T acc{};
-            for (std::size_t k = 0; k < sc.nodes.size(); ++k) {
-                if (sc.weights[k] == 0.0) continue;
-                acc = acc + sc.weights[k] * in[base + (sc.node0 + k) * stride];
-            }
-            res[base + i * stride] = acc;
+            for (std::size_t q = rows.start[i]; q < rows.start[i + 1]; ++q)
+                acc = acc + rows.w[q] * in[std::ptrdiff_t(at) + rows.off[q]];
+            res[at] = acc;
         }
     }
     return out;
@@ -644,90 +719,468 @@ inline grid_field<T, D, Q> stagger_axis(grid_field<T, D, P> const& f, std::size_
     return out;
 }
 
-// The sum over the axes of op(i, D_i f), node by node in one pass: D_i f holds, for the
-// components whose blade spans the axis i (with_axis) or does not (otherwise), the
-// derivative along i at the place its result sits, and zero in the other components --
-// the per-axis result of stagger_axis -- and the sum runs in the axis order. A result off
-// the grid along another bounded axis is zero, as is one past a bounded end of the axis
-// itself (an empty row). nabla_wdg and nabla_dot on a staggered field are this sum; the
-// source of each sample is an index difference, wrapped once per axis.
-template <typename R, typename T, std::size_t D, typename Op>
-inline staggered_field<R, D> stagger_sum(staggered_field<T, D> const& f, int order,
-                                         bool with_axis, Op&& op)
+// the rows of stagger_rows() in the form the sweeps read them (axis_rows): the offsets
+// from each result to its samples, the stride included, wrapped once across a period
+inline axis_rows stagger_axis_rows(std::size_t n, grid_boundary b, bool src_half,
+                                   int deriv, int order, double h, std::size_t stride)
+{
+    std::ptrdiff_t const nn = std::ptrdiff_t(n);
+    bool const periodic = (b == grid_boundary::periodic);
+    axis_rows r;
+    auto const rows = stagger_rows(n, b, src_half, deriv, order, h);
+    for (std::size_t t = 0; t < n; ++t) {
+        for (std::size_t k = 0; k < rows[t].w.size(); ++k) {
+            std::ptrdiff_t j = rows[t].first + std::ptrdiff_t(k);
+            if (periodic) j = ((j % nn) + nn) % nn;
+            r.add(rows[t].w[k], (j - std::ptrdiff_t(t)) * std::ptrdiff_t(stride));
+        }
+        r.end_row();
+    }
+    r.find_common_form();
+    return r;
+}
+
+// THE PRODUCT WITH A BASIS VECTOR AS WHAT IT IS. The grid operators sum, over the axes
+// i, products of the basis vector e_i with a derivative: e_i ^ d, or the lower grade of
+// e_i * d. Each is a signed permutation of the components -- e1 ^ (x e1 + y e2 + z e3)
+// = y e12 - z e31 -- but the generic product also multiplies by e_i's zeros, which IEEE
+// arithmetic must carry out (0 * x is not 0 for an infinite x, and adding it is not free
+// either). Op(axis, blade) is the library's own product; evaluated at compile time on
+// each unit blade of T, it gives the table of the permutation (entries -1, 0, +1, any
+// other value refused), and add_basis_product applies it to a value: one addition or
+// subtraction per term, nothing for a zero. The values are those of the generic product,
+// term for term (a result component of exactly zero may differ in its sign).
+template <typename R, typename T, std::size_t A, typename Op>
+consteval auto basis_product_table()
+{
+    using BT = grid_blades<T>;
+    using BR = grid_blades<R>;
+    std::array<std::array<int, BT::axes.size()>, BR::axes.size()> m{};
+    for (std::size_t i = 0; i < BT::axes.size(); ++i) {
+        T blade{};
+        BT::set(blade, i, 1);
+        R const r = Op{}(std::integral_constant<std::size_t, A>{}, blade);
+        for (std::size_t o = 0; o < BR::axes.size(); ++o) {
+            auto const v = BR::get(r, o);
+            if (v != 0 && v != 1 && v != -1) {
+                throw "basis_product_table: the product is not a signed permutation";
+            }
+            m[o][i] = int(v);
+        }
+    }
+    return m;
+}
+
+template <std::size_t A, typename Op, typename R, typename T>
+HD_GA_GRID_FORCE_INLINE void add_basis_product(R& acc, T const& d)
+{
+    using BT = grid_blades<T>;
+    using BR = grid_blades<R>;
+    static constexpr auto m = basis_product_table<R, T, A, Op>();
+    // loops over the constant table: unrolled, every zero entry folds away
+    for (std::size_t o = 0; o < BR::axes.size(); ++o) {
+        for (std::size_t i = 0; i < BT::axes.size(); ++i) {
+            if (m[o][i] == 1) BR::set(acc, o, BR::get(acc, o) + BT::get(d, i));
+            if (m[o][i] == -1) BR::set(acc, o, BR::get(acc, o) - BT::get(d, i));
+        }
+    }
+}
+
+// Per sweep, the axes' common row forms: their length M if every axis has the same one
+// and it is one the sweeps unroll (2, 4, 6, 8: the first derivatives of order 2 - 8),
+// else 0; and each axis's common weights, copied where the compiler keeps them in
+// registers.
+template <std::size_t D>
+inline std::size_t common_row_length(std::array<axis_rows, D> const& rows)
+{
+    std::size_t const m = rows[0].um;
+    for (std::size_t a = 1; a < D; ++a) {
+        if (rows[a].um != m) return 0;
+    }
+    return (m == 2 || m == 4 || m == 6 || m == 8) ? m : 0;
+}
+
+template <std::size_t M, std::size_t D>
+inline std::array<std::array<double, M>, D>
+common_weights(std::array<axis_rows, D> const& rows)
+{
+    std::array<std::array<double, M>, D> wu{};
+    if constexpr (M > 0) {
+        for (std::size_t a = 0; a < D; ++a) {
+            for (std::size_t q = 0; q < M; ++q)
+                wu[a][q] = rows[a].uw[q];
+        }
+    }
+    return wu;
+}
+
+// the components of T that an axis A differentiates: those whose blade spans it
+// (WithAxis) or does not
+template <typename T, std::size_t A, bool WithAxis>
+inline constexpr auto picked_components = [] {
+    using B = grid_blades<T>;
+    std::array<bool, B::axes.size()> p{};
+    for (std::size_t c = 0; c < B::axes.size(); ++c)
+        p[c] = (((B::axes[c] >> A) & 1u) != 0u) == WithAxis;
+    return p;
+}();
+
+// one sample's contribution to the derivatives of the picked components
+template <typename T, std::size_t A, bool WithAxis, std::size_t NC>
+HD_GA_GRID_FORCE_INLINE void add_sample(std::array<double, NC>& s, T const& v, double wq)
 {
     using B = grid_blades<T>;
-    if (order < 2 || order % 2 != 0) {
-        throw std::invalid_argument("staggered grid: the order must be even and >= 2");
+    constexpr auto picked = picked_components<T, A, WithAxis>;
+    for (std::size_t c = 0; c < NC; ++c) {
+        if (picked[c]) s[c] += wq * double(B::get(v, c));
     }
-    std::array<std::size_t, D> n{}, stride{};
-    std::array<bool, D> bounded{};
-    std::size_t st = 1;
-    for (std::size_t a = 0; a < D; ++a) {
-        n[a] = f.extent(a);
-        stride[a] = st;
-        st *= n[a];
-        bounded[a] = (f.boundary(a) == grid_boundary::bounded);
-    }
-    // per axis and target: the weights, and the offsets of the samples from the target
-    std::array<std::vector<std::vector<double>>, D> w;
-    std::array<std::vector<std::vector<std::ptrdiff_t>>, D> dl;
-    for (std::size_t a = 0; a < D; ++a) {
-        auto const rows =
-            stagger_rows(n[a], f.boundary(a), with_axis, 1, order, f.spacing(a));
-        std::ptrdiff_t const nn = std::ptrdiff_t(n[a]);
-        w[a].resize(n[a]);
-        dl[a].resize(n[a]);
-        for (std::size_t t = 0; t < n[a]; ++t) {
-            w[a][t] = rows[t].w;
-            for (std::size_t k = 0; k < rows[t].w.size(); ++k) {
-                std::ptrdiff_t j = rows[t].first + std::ptrdiff_t(k);
-                if (!bounded[a]) j = ((j % nn) + nn) % nn;
-                dl[a][t].push_back((j - std::ptrdiff_t(t)) * std::ptrdiff_t(stride[a]));
-            }
-        }
-    }
+}
 
-    staggered_field<R, D> out = grid_like<R>(f);
-    auto const& in = f.values();
-    auto& res = out.values();
-    std::array<std::size_t, D> k{};
-    for (std::size_t lin = 0; lin < in.size(); ++lin) {
-        R acc{};
-        for (std::size_t a = 0; a < D; ++a) {
-            T d{};
-            std::vector<double> const& wt = w[a][k[a]];
-            std::vector<std::ptrdiff_t> const& dt = dl[a][k[a]];
-            if (!wt.empty()) {
-                [&]<std::size_t... C>(std::index_sequence<C...>) {
-                    auto one = [&](auto cc) {
-                        constexpr std::size_t c = decltype(cc)::value;
-                        unsigned const mask = B::axes[c];
-                        if ((((mask >> a) & 1u) != 0u) != with_axis) return;
-                        for (std::size_t b = 0; b < D; ++b) { // off the grid elsewhere
-                            if (b != a && ((mask >> b) & 1u) && bounded[b] &&
-                                k[b] + 1 >= n[b]) {
-                                return;
-                            }
-                        }
-                        double s = 0.0;
-                        for (std::size_t q = 0; q < wt.size(); ++q) {
-                            s += wt[q] *
-                                 double(B::get(
-                                     in[std::size_t(std::ptrdiff_t(lin) + dt[q])], c));
-                        }
-                        B::set(d, c, value_t(s));
-                    };
-                    (one(std::integral_constant<std::size_t, C>{}), ...);
-                }(std::make_index_sequence<B::axes.size()>{});
-            }
-            acc = acc + op(a, d);
+// one axis's derivative of the picked components at the entry lin, by the row q = qs ..
+// qe - 1 -- with M fixed, the common weights wu and the offsets oc where the row has its
+// axis's common form (level 2 on axis 0; level 1 or 2 on the others, whose offsets the
+// line copies into oc)
+template <std::size_t A, bool WithAxis, std::size_t M, bool Common, typename T,
+          typename Src>
+HD_GA_GRID_FORCE_INLINE auto
+row_sum(Src const& in, std::ptrdiff_t lin, std::size_t qs, std::size_t qe,
+        double const* w, std::ptrdiff_t const* off, std::array<double, M> const& wu,
+        std::array<std::ptrdiff_t, M> const& oc, unsigned char level)
+{
+    constexpr std::size_t NC = grid_blades<T>::axes.size();
+    std::array<double, NC> s{};
+    if constexpr (M > 0 && Common) { // known to have the common form: no test
+        for (std::size_t q = 0; q < M; ++q)
+            add_sample<T, A, WithAxis>(s, in(lin + oc[q]), wu[q]);
+        return s;
+    }
+    if constexpr (M > 0) {
+        if (level == 2 || (A > 0 && level == 1)) {
+            for (std::size_t q = 0; q < M; ++q)
+                add_sample<T, A, WithAxis>(s, in(lin + oc[q]), wu[q]);
+            return s;
         }
-        res[lin] = acc;
-        for (std::size_t a = 0; a < D; ++a) { // the next node, axis 0 fastest
+        if (level == 1) {
+            for (std::size_t q = 0; q < M; ++q)
+                add_sample<T, A, WithAxis>(s, in(lin + off[qs + q]), wu[q]);
+            return s;
+        }
+    }
+    for (std::size_t q = qs; q < qe; ++q)
+        add_sample<T, A, WithAxis>(s, in(lin + off[q]), w[q]);
+    return s;
+}
+
+// the picked components of a derivative as a value of T (a component off the grid of a
+// staggered field along another bounded axis -- a bit of at_last -- is zero), its product
+// with e_A added to acc
+template <std::size_t A, bool WithAxis, grid_placement P, typename Op, typename T,
+          typename R, std::size_t NC>
+HD_GA_GRID_FORCE_INLINE void add_axis_term(R& acc, std::array<double, NC> const& s,
+                                           unsigned at_last)
+{
+    using B = grid_blades<T>;
+    constexpr auto picked = picked_components<T, A, WithAxis>;
+    T d{};
+    for (std::size_t c = 0; c < NC; ++c) {
+        if (!picked[c]) continue;
+        if constexpr (P == grid_placement::staggered) {
+            if ((B::axes[c] & at_last & ~(1u << A)) != 0u) continue;
+        }
+        B::set(d, c, value_t(s[c]));
+    }
+    add_basis_product<A, Op>(acc, d);
+}
+
+// The sources of a sweep: the values of a grid field, or one member of each entry of an
+// array of pairs (a stage input that keeps two fields together per node, read as one
+// stream) -- entry i at base + i Stride bytes, the stride a constant.
+template <typename T, std::size_t Stride> struct strided_source {
+    using value_type = T;
+    char const* base;
+    HD_GA_GRID_FORCE_INLINE T const& operator()(std::ptrdiff_t i) const
+    {
+        return *reinterpret_cast<T const*>(base + i * std::ptrdiff_t(Stride));
+    }
+};
+
+template <typename T> inline auto field_source(T const* p)
+{
+    return strided_source<T, sizeof(T)>{reinterpret_cast<char const*>(p)};
+}
+template <typename Pair> inline auto pair_first(Pair const* p)
+{
+    return strided_source<decltype(Pair::first), sizeof(Pair)>{
+        reinterpret_cast<char const*>(&p->first)};
+}
+template <typename Pair> inline auto pair_second(Pair const* p)
+{
+    return strided_source<decltype(Pair::second), sizeof(Pair)>{
+        reinterpret_cast<char const*>(&p->second)};
+}
+
+// the loop of a sweep over the entries of the grid g, along lines of axis 0, whose rows
+// along the other axes are fixed: node(lin, qs, qe, level, oc, at_last, fast) per entry,
+// with each axis's row bounds, its level (the rows' common form, see axis_rows), the
+// offsets a row of that form takes (axis 0's common ones; the others' copied per line),
+// the bounded axes at their last node, and fast (std::true_type) where every axis's row
+// is known to have the common form -- the inside of a line whose other rows have it
+template <std::size_t M, typename G, std::size_t D, grid_placement P, typename Node>
+HD_GA_GRID_FORCE_INLINE void sweep_entries(grid_field<G, D, P> const& g,
+                                           std::array<axis_rows, D> const& rows,
+                                           Node&& node)
+{
+    std::array<std::size_t, D> n{};
+    std::array<bool, D> bounded{};
+    for (std::size_t a = 0; a < D; ++a) {
+        n[a] = g.extent(a);
+        bounded[a] = (g.boundary(a) == grid_boundary::bounded);
+    }
+    std::size_t const* start0 = rows[0].start.data();
+    unsigned char const* uni0 = rows[0].uniform.data();
+    std::array<std::array<std::ptrdiff_t, M>, D> oc{};
+    if constexpr (M > 0) {
+        for (std::size_t q = 0; q < M; ++q)
+            oc[0][q] = rows[0].uoff[q];
+    }
+    // the range of level-2 rows around the middle of axis 0
+    std::size_t lo0 = n[0] / 2, hi0 = n[0] / 2;
+    while (lo0 > 0 && uni0[lo0 - 1] == 2)
+        --lo0;
+    while (hi0 < n[0] && uni0[hi0] == 2)
+        ++hi0;
+    if (lo0 == hi0) hi0 = lo0; // none: every entry tests its row
+    std::size_t const n0 = n[0];
+    std::size_t const lines = g.size() / n0;
+    std::array<std::size_t, D> k{}; // the line's position along axes 1 .. D - 1
+    for (std::size_t line = 0; line < lines; ++line) {
+        std::array<std::size_t, D> qs{}, qe{};
+        std::array<unsigned char, D> level{};
+        unsigned last = 0u; // bounded axes at their last node (bit a = axis a)
+        for (std::size_t a = 1; a < D; ++a) {
+            qs[a] = rows[a].start[k[a]];
+            qe[a] = rows[a].start[k[a] + 1];
+            level[a] = rows[a].uniform[k[a]];
+            if constexpr (M > 0) {
+                if (level[a] != 0) {
+                    for (std::size_t q = 0; q < M; ++q)
+                        oc[a][q] = rows[a].off[qs[a] + q];
+                }
+            }
+            if (bounded[a] && k[a] + 1 == n[a]) last |= 1u << a;
+        }
+        std::size_t const base = line * n0;
+        // the entries t0 .. t1 - 1 along axis 0 whose rows have the common form and its
+        // offsets (level 2), with the other axes' rows of the common form too, take the
+        // fast path known at compile time; the rest test each row
+        bool others = (M > 0);
+        for (std::size_t a = 1; a < D; ++a)
+            others = others && level[a] != 0;
+        auto entry = [&](std::size_t t, auto fast) HD_GA_GRID_INLINE_LAMBDA {
+            level[0] = uni0[t];
+            qs[0] = start0[t];
+            qe[0] = start0[t + 1];
+            unsigned const at_last = last | ((bounded[0] && t + 1 == n0) ? 1u : 0u);
+            node(std::ptrdiff_t(base + t), qs, qe, level, oc, at_last, fast);
+        };
+        std::size_t const t0 = others ? lo0 : n0, t1 = others ? hi0 : n0;
+        for (std::size_t t = 0; t < t0; ++t)
+            entry(t, std::false_type{});
+        for (std::size_t t = t0; t < t1; ++t)
+            entry(t, std::true_type{});
+        for (std::size_t t = std::max(t0, t1); t < n0; ++t)
+            entry(t, std::false_type{});
+        for (std::size_t a = 1; a < D; ++a) { // the next line
             if (++k[a] < n[a]) break;
             k[a] = 0;
         }
     }
+}
+
+// THE SWEEP: in one pass over the entries of f, the sum over the axes i of the products
+// Op(e_i, D_i f) -- D_i f the derivative along axis i by rows[i] of the components whose
+// blade spans the axis (WithAxis) or does not (otherwise), the others zero -- handed to
+// finish(entry, sum). Per entry and axis every picked component is summed in one pass
+// over the samples, in double, in the rows' order. On a staggered field a component whose
+// position lies past the end of another, bounded axis is off the grid and counts zero
+// (along the axis itself its row is empty). nabla_wdg and nabla_dot on a staggered field
+// are this sweep with finish storing the sum; a time step's finish updates the field
+// instead, so no derivative grid is ever stored.
+template <bool WithAxis, typename R, typename Op, std::size_t M, typename T,
+          std::size_t D, grid_placement P, typename Finish>
+inline void axis_sweep_m(grid_field<T, D, P> const& f,
+                         std::array<axis_rows, D> const& rows, Finish& finish)
+{
+    auto const in = field_source(f.values().data());
+    std::array<double const*, D> w{};
+    std::array<std::ptrdiff_t const*, D> off{};
+    for (std::size_t a = 0; a < D; ++a) {
+        w[a] = rows[a].w.data();
+        off[a] = rows[a].off.data();
+    }
+    auto const wu = common_weights<M>(rows);
+    sweep_entries<M>(
+        f, rows,
+        [&](std::ptrdiff_t lin, auto const& qs, auto const& qe, auto const& level,
+            auto const& oc, unsigned at_last, auto fast) HD_GA_GRID_INLINE_LAMBDA {
+            R acc{};
+            auto axis = [&](auto ax) HD_GA_GRID_INLINE_LAMBDA {
+                constexpr std::size_t A = decltype(ax)::value;
+                auto const s = row_sum<A, WithAxis, M, decltype(fast)::value, T>(
+                    in, lin, qs[A], qe[A], w[A], off[A], wu[A], oc[A], level[A]);
+                add_axis_term<A, WithAxis, P, Op, T>(acc, s, at_last);
+            };
+            axis(std::integral_constant<std::size_t, 0>{});
+            if constexpr (D >= 2) axis(std::integral_constant<std::size_t, 1>{});
+            if constexpr (D >= 3) axis(std::integral_constant<std::size_t, 2>{});
+            finish(std::size_t(lin), acc);
+        });
+}
+
+template <bool WithAxis, typename R, typename Op, typename T, std::size_t D,
+          grid_placement P, typename Finish>
+inline void axis_sweep(grid_field<T, D, P> const& f, std::array<axis_rows, D> const& rows,
+                       Finish&& finish)
+{
+    switch (common_row_length(rows)) {
+        case 2:
+            return axis_sweep_m<WithAxis, R, Op, 2>(f, rows, finish);
+        case 4:
+            return axis_sweep_m<WithAxis, R, Op, 4>(f, rows, finish);
+        case 6:
+            return axis_sweep_m<WithAxis, R, Op, 6>(f, rows, finish);
+        case 8:
+            return axis_sweep_m<WithAxis, R, Op, 8>(f, rows, finish);
+        default:
+            return axis_sweep_m<WithAxis, R, Op, 0>(f, rows, finish);
+    }
+}
+
+// TWO SWEEPS IN ONE, over two fields a and b at the NODES of the grid g (the rows are
+// shared), read through the sources in_a and in_b: per entry the sum of OpA(e_i, D_i a)
+// over the components of a that WA picks and that of OpB(e_i, D_i b), handed to
+// finish(entry, sum_a, sum_b). Each sum is the one axis_sweep gives, term for term; the
+// pass reads every sample's offset once for both.
+template <bool WA, typename RA, typename OpA, bool WB, typename RB, typename OpB,
+          std::size_t M, typename G, std::size_t D, typename SA, typename SB,
+          typename Finish>
+inline void axis_sweep_pair_m(grid_field<G, D> const& g, SA const& in_a, SB const& in_b,
+                              std::array<axis_rows, D> const& rows, Finish& finish)
+{
+    using TA = typename SA::value_type;
+    using TB = typename SB::value_type;
+    constexpr std::size_t NA = grid_blades<TA>::axes.size();
+    constexpr std::size_t NB = grid_blades<TB>::axes.size();
+    std::array<double const*, D> w{};
+    std::array<std::ptrdiff_t const*, D> off{};
+    for (std::size_t a = 0; a < D; ++a) {
+        w[a] = rows[a].w.data();
+        off[a] = rows[a].off.data();
+    }
+    auto const wu = common_weights<M>(rows);
+    sweep_entries<M>(
+        g, rows,
+        [&](std::ptrdiff_t lin, auto const& qs, auto const& qe, auto const& level,
+            auto const& oc, unsigned, auto fast) HD_GA_GRID_INLINE_LAMBDA {
+            RA acc_a{};
+            RB acc_b{};
+            auto axis = [&](auto ax) HD_GA_GRID_INLINE_LAMBDA {
+                constexpr std::size_t A = decltype(ax)::value;
+                std::array<double, NA> sa{};
+                std::array<double, NB> sb{};
+                // the sample at entry i, in both sources
+                auto both = [&](std::ptrdiff_t i, double wq) HD_GA_GRID_INLINE_LAMBDA {
+                    add_sample<TA, A, WA>(sa, in_a(i), wq);
+                    add_sample<TB, A, WB>(sb, in_b(i), wq);
+                };
+                // the row's common form as in row_sum, else the row itself
+                bool done = false;
+                if constexpr (M > 0 && decltype(fast)::value) {
+                    for (std::size_t q = 0; q < M; ++q)
+                        both(lin + oc[A][q], wu[A][q]);
+                    done = true;
+                }
+                else if constexpr (M > 0) {
+                    if (level[A] == 2 || (A > 0 && level[A] == 1)) {
+                        for (std::size_t q = 0; q < M; ++q)
+                            both(lin + oc[A][q], wu[A][q]);
+                        done = true;
+                    }
+                    else if (level[A] == 1) {
+                        for (std::size_t q = 0; q < M; ++q)
+                            both(lin + off[A][qs[A] + q], wu[A][q]);
+                        done = true;
+                    }
+                }
+                if (!done) {
+                    for (std::size_t q = qs[A]; q < qe[A]; ++q)
+                        both(lin + off[A][q], w[A][q]);
+                }
+                add_axis_term<A, WA, grid_placement::nodes, OpA, TA>(acc_a, sa, 0u);
+                add_axis_term<A, WB, grid_placement::nodes, OpB, TB>(acc_b, sb, 0u);
+            };
+            axis(std::integral_constant<std::size_t, 0>{});
+            if constexpr (D >= 2) axis(std::integral_constant<std::size_t, 1>{});
+            if constexpr (D >= 3) axis(std::integral_constant<std::size_t, 2>{});
+            finish(std::size_t(lin), acc_a, acc_b);
+        });
+}
+
+template <bool WA, typename RA, typename OpA, bool WB, typename RB, typename OpB,
+          typename G, std::size_t D, typename SA, typename SB, typename Finish>
+inline void axis_sweep_pair(grid_field<G, D> const& g, SA const& in_a, SB const& in_b,
+                            std::array<axis_rows, D> const& rows, Finish&& finish)
+{
+    switch (common_row_length(rows)) {
+        case 2:
+            return axis_sweep_pair_m<WA, RA, OpA, WB, RB, OpB, 2>(g, in_a, in_b, rows,
+                                                                  finish);
+        case 4:
+            return axis_sweep_pair_m<WA, RA, OpA, WB, RB, OpB, 4>(g, in_a, in_b, rows,
+                                                                  finish);
+        case 6:
+            return axis_sweep_pair_m<WA, RA, OpA, WB, RB, OpB, 6>(g, in_a, in_b, rows,
+                                                                  finish);
+        case 8:
+            return axis_sweep_pair_m<WA, RA, OpA, WB, RB, OpB, 8>(g, in_a, in_b, rows,
+                                                                  finish);
+        default:
+            return axis_sweep_pair_m<WA, RA, OpA, WB, RB, OpB, 0>(g, in_a, in_b, rows,
+                                                                  finish);
+    }
+}
+
+// the rows of the first derivative along every axis of a staggered field, for the
+// components whose blade spans the axis (src_half) or does not
+template <typename T, std::size_t D>
+inline std::array<axis_rows, D> stagger_rows_all(staggered_field<T, D> const& f,
+                                                 bool src_half, int order)
+{
+    if (order < 2 || order % 2 != 0) {
+        throw std::invalid_argument("staggered grid: the order must be even and >= 2");
+    }
+    std::array<axis_rows, D> rows;
+    std::size_t stride = 1;
+    for (std::size_t a = 0; a < D; ++a) {
+        rows[a] = stagger_axis_rows(f.extent(a), f.boundary(a), src_half, 1, order,
+                                    f.spacing(a), stride);
+        stride *= f.extent(a);
+    }
+    return rows;
+}
+
+// The staggered field of the sum over the axes of Op(e_i, D_i f) (see axis_sweep):
+// nabla_wdg (WithAxis false, Op the outer product) and nabla_dot (WithAxis true, Op the
+// lower grade of the geometric product) on a staggered field.
+template <typename R, bool WithAxis, typename Op, typename T, std::size_t D>
+inline staggered_field<R, D> stagger_sum(staggered_field<T, D> const& f, int order)
+{
+    auto const rows = stagger_rows_all(f, WithAxis, order);
+    staggered_field<R, D> out = grid_like<R>(f);
+    R* res = out.values().data();
+    axis_sweep<WithAxis, R, Op>(f, rows,
+                                [res](std::size_t lin, R const& acc)
+                                    HD_GA_GRID_INLINE_LAMBDA { res[lin] = acc; });
     return out;
 }
 

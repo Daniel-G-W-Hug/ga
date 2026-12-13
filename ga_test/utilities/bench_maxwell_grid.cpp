@@ -2,32 +2,39 @@
 // hand-written classical code of the same schemes.
 //
 // Standalone utility (ga + fmt, no doctest), built on demand: the `ga_bench_maxwell_grid`
-// target, -O3/NDEBUG regardless of CMAKE_BUILD_TYPE. Six kernels advance the same field
-// on a periodic N^3 grid:
+// target, -O3/NDEBUG regardless of CMAKE_BUILD_TYPE. The kernels advance the same field
+// on a periodic N^3 grid.
 //
-//   classical Yee: six arrays of doubles, the symmetric leapfrog (half kick, drift, half
-//   kick), the derivatives written out per component.
+// The staggered scheme (Yee), the symmetric leapfrog (half kick, drift, half kick):
+//
+//   classical Yee: six arrays of doubles, the derivatives written out per component.
 //
 //   null control: the same code again, in a function of its own -- the noise.
 //
 //   GA loop: the same update in the GA types, one vec3d E and one bivec3d B per node,
-//   B -= s sum_i wdg(e_i, D+_i E), E -= s' sum_i gr1(e_i D-_i B).
+//   B -= s sum_i wdg(e_i, D+_i E), E -= s' sum_i gr1(e_i D-_i B), the generic products.
 //
 //   library, Yee: maxwell_step(E, B, dt, c, 2, 2) on staggered_field
 //   (ga_usr_maxwell.hpp).
 //
-//   library, collocated: maxwell_step(f, dt, c, 4), f = E/c + B at every node, central
-//   order 4, RK4 -- a different scheme, more work per step and more accuracy.
+// The collocated scheme, central order 4 and RK4 -- more work per step, and more
+// accuracy:
 //
-//   classical, collocated: the same scheme by hand, six arrays of doubles, the library's
-//   order-4 weights, RK4 -- the collocated GA form's own reference.
+//   library, collocated: maxwell_step(E, B, dt, c, 4, work), E and B at every node, the
+//   workspace kept between steps; and once more without it, allocating per step.
 //
-// The four Yee kernels compute the same thing, and so do the two collocated ones; the
-// bench checks both first. The costs per node and step do not compare schemes of
-// different accuracy, so the bench also states the cost at EQUAL accuracy: from each
-// scheme's dispersion relation (the closed forms the tests pin), the points per
-// wavelength it needs for a phase error of 1e-3 per period, and from them the cost of one
-// cubic wavelength over one period.
+//   classical, collocated: the same scheme in its best classical form -- E and B together
+//   per node (six doubles), only the 12 derivatives the two curls take, the order-4
+//   stencil written out (the library's weights as constants, the neighbours by wrapped
+//   indices), each RK4 stage one pass that writes the sum of the rates and the next
+//   stage's input, the work arrays allocated once.
+//
+// The Yee kernels compute the same thing, and so do the collocated ones; the bench
+// checks both first. The costs per node and step do not compare schemes of different
+// accuracy, so the bench also states the cost at EQUAL accuracy: from each scheme's
+// dispersion relation (the closed forms the tests pin), the points per wavelength it
+// needs for a phase error of 1e-3 per period, and from them the cost of one cubic
+// wavelength over one period.
 
 #include "ga/ga_ega.hpp"
 
@@ -38,6 +45,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <string>
 #include <vector>
 
 #if defined(_MSC_VER)
@@ -207,205 +215,131 @@ BENCH_NOINLINE void library_yee_step(staggered_field<vec3d, 3>& E,
     maxwell_step(E, B, value_t(dt), value_t(c), 2, 2);
 }
 
-BENCH_NOINLINE void library_ga_step(grid_field<mvec3d, 3>& f, double dt, double c)
+BENCH_NOINLINE void library_col_step(grid_field<vec3d, 3>& E, grid_field<bivec3d, 3>& B,
+                                     maxwell_workspace3d& work, double dt, double c)
 {
-    maxwell_step(f, value_t(dt), value_t(c), 4);
+    maxwell_step(E, B, value_t(dt), value_t(c), 4, work);
 }
 
-// the collocated scheme by hand: E/c and B at every node, d_t f = -c <nabla f>_{1,2} with
-// the central order-4 first derivative (the library's weights, in its order) and RK4. The
-// work arrays are allocated once, each sample addressed as node + offset.
-struct col_state {
-    std::vector<double> ex, ey, ez, b23, b31, b12; // ex = E_x / c, and so on
-    explicit col_state(std::size_t n) : ex(n), ey(n), ez(n), b23(n), b31(n), b12(n) {}
-};
-
-struct col_work {
-    std::size_t N, m;
-    std::vector<double> w;                  // the weights, 1/h included
-    std::vector<std::ptrdiff_t> ox, oy, oz; // per position along an axis: m offsets
-    col_state k1, k2, k3, k4, y;
-    col_work(std::size_t n, double h) :
-        N(n), m(0), k1(n * n * n), k2(n * n * n), k3(n * n * n), k4(n * n * n),
-        y(n * n * n)
-    {
-        // the weights the library takes, in its order: every one not exactly zero (the
-        // central weight of the order-4 scheme is -1.2e-16, a rounding residue, and
-        // counts)
-        fd_scheme const sc = central_scheme(1, 4);
-        std::vector<std::ptrdiff_t> o;
-        for (std::size_t q = 0; q < sc.nodes.size(); ++q) {
-            if (sc.weights[q] == 0.0) continue;
-            w.push_back((1.0 / h) * sc.weights[q]);
-            o.push_back(std::ptrdiff_t(sc.nodes[q]));
-        }
-        m = w.size();
-        std::ptrdiff_t const nn = std::ptrdiff_t(n);
-        for (std::size_t i = 0; i < n; ++i) {
-            for (std::size_t q = 0; q < m; ++q) {
-                std::ptrdiff_t const j = ((std::ptrdiff_t(i) + o[q]) % nn + nn) % nn;
-                std::ptrdiff_t const d = j - std::ptrdiff_t(i);
-                ox.push_back(d);
-                oy.push_back(d * nn);
-                oz.push_back(d * nn * nn);
-            }
-        }
-    }
-};
-
-BENCH_NOINLINE void classical_collocated_rhs(col_state const& f, col_state& k,
-                                             col_work const& cw, double c)
+BENCH_NOINLINE void library_col_step_alloc(grid_field<vec3d, 3>& E,
+                                           grid_field<bivec3d, 3>& B, double dt, double c)
 {
-    std::size_t const N = cw.N, m = cw.m;
-    double const* w = cw.w.data();
-    for (std::size_t kz = 0; kz < N; ++kz) {
-        std::ptrdiff_t const* oz = cw.oz.data() + kz * m;
-        for (std::size_t ky = 0; ky < N; ++ky) {
-            std::ptrdiff_t const* oy = cw.oy.data() + ky * m;
-            for (std::size_t kx = 0; kx < N; ++kx) {
-                std::ptrdiff_t const* ox = cw.ox.data() + kx * m;
-                std::ptrdiff_t const nd = std::ptrdiff_t(kx + N * (ky + N * kz));
-                auto d = [&](std::vector<double> const& a, std::ptrdiff_t const* off) {
-                    double acc = 0.0;
-                    for (std::size_t q = 0; q < m; ++q)
-                        acc = acc + w[q] * a[std::size_t(nd + off[q])];
-                    return acc;
-                };
-                // Ampere: the vector part, nabla . B; Faraday: the bivector part, nabla ^
-                // E
-                std::size_t const n = std::size_t(nd);
-                k.ex[n] = -c * (d(f.b31, oz) - d(f.b12, oy));
-                k.ey[n] = -c * (d(f.b12, ox) - d(f.b23, oz));
-                k.ez[n] = -c * (d(f.b23, oy) - d(f.b31, ox));
-                k.b23[n] = -c * (d(f.ez, oy) - d(f.ey, oz));
-                k.b31[n] = -c * (d(f.ex, oz) - d(f.ez, ox));
-                k.b12[n] = -c * (d(f.ey, ox) - d(f.ex, oy));
-            }
-        }
-    }
+    maxwell_step(E, B, value_t(dt), value_t(c), 4);
 }
 
-BENCH_NOINLINE void classical_collocated_step(col_state& f, col_work& cw, double dt,
-                                              double c)
-{
-    std::size_t const nodes = f.ex.size();
-    auto stage = [&](col_state const& k, double s) {
-        auto one = [&](std::vector<double>& out, std::vector<double> const& a,
-                       std::vector<double> const& b) {
-            for (std::size_t i = 0; i < nodes; ++i)
-                out[i] = a[i] + s * b[i];
-        };
-        one(cw.y.ex, f.ex, k.ex), one(cw.y.ey, f.ey, k.ey), one(cw.y.ez, f.ez, k.ez);
-        one(cw.y.b23, f.b23, k.b23), one(cw.y.b31, f.b31, k.b31),
-            one(cw.y.b12, f.b12, k.b12);
-    };
-    classical_collocated_rhs(f, cw.k1, cw, c);
-    stage(cw.k1, 0.5 * dt);
-    classical_collocated_rhs(cw.y, cw.k2, cw, c);
-    stage(cw.k2, 0.5 * dt);
-    classical_collocated_rhs(cw.y, cw.k3, cw, c);
-    stage(cw.k3, dt);
-    classical_collocated_rhs(cw.y, cw.k4, cw, c);
-    double const w = dt / 6.0;
-    auto fin = [&](std::vector<double>& a, std::vector<double> const& p1,
-                   std::vector<double> const& p2, std::vector<double> const& p3,
-                   std::vector<double> const& p4) {
-        for (std::size_t i = 0; i < nodes; ++i)
-            a[i] = a[i] + w * (p1[i] + 2.0 * p2[i] + 2.0 * p3[i] + p4[i]);
-    };
-    fin(f.ex, cw.k1.ex, cw.k2.ex, cw.k3.ex, cw.k4.ex);
-    fin(f.ey, cw.k1.ey, cw.k2.ey, cw.k3.ey, cw.k4.ey);
-    fin(f.ez, cw.k1.ez, cw.k2.ez, cw.k3.ez, cw.k4.ez);
-    fin(f.b23, cw.k1.b23, cw.k2.b23, cw.k3.b23, cw.k4.b23);
-    fin(f.b31, cw.k1.b31, cw.k2.b31, cw.k3.b31, cw.k4.b31);
-    fin(f.b12, cw.k1.b12, cw.k2.b12, cw.k3.b12, cw.k4.b12);
-}
-
-// the same scheme with the six components together per node (48 bytes) and only the 12
-// derivatives the curl and the divergence take -- the minimal classical form
+// the collocated scheme by hand: E and B together per node
 struct six {
     double ex, ey, ez, b23, b31, b12;
 };
 
-BENCH_NOINLINE void classical_collocated6_rhs(std::vector<six> const& f,
-                                              std::vector<six>& k, col_work const& cw,
-                                              double c)
+struct col_work {
+    std::size_t N;
+    double w[4];                // the order-4 weights at -2, -1, 1, 2, 1/h included
+    std::vector<six> k, y1, y2; // the rate sum and the two stage inputs
+    col_work(std::size_t n, double h) : N(n), k(n * n * n), y1(n * n * n), y2(n * n * n)
+    {
+        // the library's weights, the middle one (exactly zero) left out
+        fd_scheme const sc = central_scheme(1, 4);
+        w[0] = (1.0 / h) * sc.weights[0], w[1] = (1.0 / h) * sc.weights[1];
+        w[2] = (1.0 / h) * sc.weights[3], w[3] = (1.0 / h) * sc.weights[4];
+    }
+};
+
+// one RK4 stage, the order-4 stencil written out: the rates from src (d_t E = -c^2
+// (curl b) in components, d_t B = -curl E as the bivector), then by Stage the sum of the
+// rates, the next input, or the field; the neighbours by wrapped indices, the weights in
+// registers
+template <int Stage>
+BENCH_NOINLINE void classical_col_stage(std::vector<six> const& src, std::vector<six>& f,
+                                        col_work& cw, double dt, double c)
 {
-    std::size_t const N = cw.N, m = cw.m;
-    double const* w = cw.w.data();
+    std::size_t const N = cw.N;
+    double const w0 = cw.w[0], w1 = cw.w[1], w2 = cw.w[2], w3 = cw.w[3];
+    double const se = -c * c, sb = -1.0;
+    double const half = 0.5 * dt, sixth = dt / 6.0;
+    double const ae = (Stage == 3 ? dt : (Stage == 4 ? sixth : half)) * se;
+    double const ab = (Stage == 3 ? dt : (Stage == 4 ? sixth : half)) * sb;
+    six* k = cw.k.data();
+    six* y = (Stage == 2) ? cw.y2.data() : cw.y1.data();
+    six* x = f.data();
+    six const* in = src.data();
+    auto wrap = [N](std::size_t i, std::ptrdiff_t d) {
+        return std::size_t((std::ptrdiff_t(i) + d + std::ptrdiff_t(N)) %
+                           std::ptrdiff_t(N));
+    };
+    std::size_t const NN = N * N;
     for (std::size_t kz = 0; kz < N; ++kz) {
-        std::ptrdiff_t const* oz = cw.oz.data() + kz * m;
+        std::size_t const z0 = wrap(kz, -2) * NN, z1 = wrap(kz, -1) * NN,
+                          z2 = wrap(kz, 1) * NN, z3 = wrap(kz, 2) * NN, zc = kz * NN;
         for (std::size_t ky = 0; ky < N; ++ky) {
-            std::ptrdiff_t const* oy = cw.oy.data() + ky * m;
+            std::size_t const y0 = wrap(ky, -2) * N, y1 = wrap(ky, -1) * N,
+                              y2 = wrap(ky, 1) * N, y3 = wrap(ky, 2) * N, yc = ky * N;
             for (std::size_t kx = 0; kx < N; ++kx) {
-                std::ptrdiff_t const* ox = cw.ox.data() + kx * m;
-                std::ptrdiff_t const nd = std::ptrdiff_t(kx + N * (ky + N * kz));
-                double xb12 = 0.0, xb31 = 0.0, xez = 0.0, xey = 0.0;
-                for (std::size_t q = 0; q < m; ++q) {
-                    six const& v = f[std::size_t(nd + ox[q])];
-                    xb12 = xb12 + w[q] * v.b12, xb31 = xb31 + w[q] * v.b31;
-                    xez = xez + w[q] * v.ez, xey = xey + w[q] * v.ey;
+                std::size_t const x0 = (kx >= 2) ? kx - 2 : kx + N - 2;
+                std::size_t const x1 = (kx >= 1) ? kx - 1 : N - 1;
+                std::size_t const x2 = (kx + 1 < N) ? kx + 1 : kx + 1 - N;
+                std::size_t const x3 = (kx + 2 < N) ? kx + 2 : kx + 2 - N;
+                std::size_t const nd = kx + yc + zc;
+                six const& a0 = in[x0 + yc + zc];
+                six const& a1 = in[x1 + yc + zc];
+                six const& a2 = in[x2 + yc + zc];
+                six const& a3 = in[x3 + yc + zc];
+                six const& b0 = in[kx + y0 + zc];
+                six const& b1 = in[kx + y1 + zc];
+                six const& b2 = in[kx + y2 + zc];
+                six const& b3 = in[kx + y3 + zc];
+                six const& c0 = in[kx + yc + z0];
+                six const& c1 = in[kx + yc + z1];
+                six const& c2 = in[kx + yc + z2];
+                six const& c3 = in[kx + yc + z3];
+                auto d = [&](double v0, double v1, double v2, double v3) {
+                    double s = 0.0;
+                    s += w0 * v0, s += w1 * v1, s += w2 * v2, s += w3 * v3;
+                    return s;
+                };
+                double const xb12 = d(a0.b12, a1.b12, a2.b12, a3.b12);
+                double const xb31 = d(a0.b31, a1.b31, a2.b31, a3.b31);
+                double const xez = d(a0.ez, a1.ez, a2.ez, a3.ez);
+                double const xey = d(a0.ey, a1.ey, a2.ey, a3.ey);
+                double const yb12 = d(b0.b12, b1.b12, b2.b12, b3.b12);
+                double const yb23 = d(b0.b23, b1.b23, b2.b23, b3.b23);
+                double const yez = d(b0.ez, b1.ez, b2.ez, b3.ez);
+                double const yex = d(b0.ex, b1.ex, b2.ex, b3.ex);
+                double const zb31 = d(c0.b31, c1.b31, c2.b31, c3.b31);
+                double const zb23 = d(c0.b23, c1.b23, c2.b23, c3.b23);
+                double const zey = d(c0.ey, c1.ey, c2.ey, c3.ey);
+                double const zex = d(c0.ex, c1.ex, c2.ex, c3.ex);
+                double const g[6] = {zb31 - yb12, xb12 - zb23, yb23 - xb31,
+                                     yez - zey,   zex - xez,   xey - yex};
+                double* kk = &k[nd].ex;
+                double* xx = &x[nd].ex;
+                double* yy = &y[nd].ex;
+                for (int i = 0; i < 6; ++i) {
+                    double const a = (i < 3) ? ae : ab;
+                    if constexpr (Stage == 1) {
+                        kk[i] = g[i];
+                        yy[i] = xx[i] + a * g[i];
+                    }
+                    else if constexpr (Stage == 2 || Stage == 3) {
+                        kk[i] = kk[i] + 2.0 * g[i];
+                        yy[i] = xx[i] + a * g[i];
+                    }
+                    else {
+                        xx[i] = xx[i] + a * (kk[i] + g[i]);
+                    }
                 }
-                double yb12 = 0.0, yb23 = 0.0, yez = 0.0, yex = 0.0;
-                for (std::size_t q = 0; q < m; ++q) {
-                    six const& v = f[std::size_t(nd + oy[q])];
-                    yb12 = yb12 + w[q] * v.b12, yb23 = yb23 + w[q] * v.b23;
-                    yez = yez + w[q] * v.ez, yex = yex + w[q] * v.ex;
-                }
-                double zb31 = 0.0, zb23 = 0.0, zey = 0.0, zex = 0.0;
-                for (std::size_t q = 0; q < m; ++q) {
-                    six const& v = f[std::size_t(nd + oz[q])];
-                    zb31 = zb31 + w[q] * v.b31, zb23 = zb23 + w[q] * v.b23;
-                    zey = zey + w[q] * v.ey, zex = zex + w[q] * v.ex;
-                }
-                six& o = k[std::size_t(nd)];
-                o.ex = -c * (zb31 - yb12);
-                o.ey = -c * (xb12 - zb23);
-                o.ez = -c * (yb23 - xb31);
-                o.b23 = -c * (yez - zey);
-                o.b31 = -c * (zex - xez);
-                o.b12 = -c * (xey - yex);
             }
         }
     }
 }
 
-struct col6_work {
-    std::vector<six> k1, k2, k3, k4, y;
-    explicit col6_work(std::size_t n) : k1(n), k2(n), k3(n), k4(n), y(n) {}
-};
-
-BENCH_NOINLINE void classical_collocated6_step(std::vector<six>& f, col6_work& ws,
-                                               col_work const& cw, double dt, double c)
+BENCH_NOINLINE void classical_col_step(std::vector<six>& f, col_work& cw, double dt,
+                                       double c)
 {
-    std::size_t const nodes = f.size();
-    auto stage = [&](std::vector<six> const& k, double s) {
-        for (std::size_t i = 0; i < nodes; ++i) {
-            ws.y[i] = six{f[i].ex + s * k[i].ex,   f[i].ey + s * k[i].ey,
-                          f[i].ez + s * k[i].ez,   f[i].b23 + s * k[i].b23,
-                          f[i].b31 + s * k[i].b31, f[i].b12 + s * k[i].b12};
-        }
-    };
-    classical_collocated6_rhs(f, ws.k1, cw, c);
-    stage(ws.k1, 0.5 * dt);
-    classical_collocated6_rhs(ws.y, ws.k2, cw, c);
-    stage(ws.k2, 0.5 * dt);
-    classical_collocated6_rhs(ws.y, ws.k3, cw, c);
-    stage(ws.k3, dt);
-    classical_collocated6_rhs(ws.y, ws.k4, cw, c);
-    double const w = dt / 6.0;
-    for (std::size_t i = 0; i < nodes; ++i) {
-        auto fin = [&](double a, double p1, double p2, double p3, double p4) {
-            return a + w * (p1 + 2.0 * p2 + 2.0 * p3 + p4);
-        };
-        six const& a = f[i];
-        f[i] = six{fin(a.ex, ws.k1[i].ex, ws.k2[i].ex, ws.k3[i].ex, ws.k4[i].ex),
-                   fin(a.ey, ws.k1[i].ey, ws.k2[i].ey, ws.k3[i].ey, ws.k4[i].ey),
-                   fin(a.ez, ws.k1[i].ez, ws.k2[i].ez, ws.k3[i].ez, ws.k4[i].ez),
-                   fin(a.b23, ws.k1[i].b23, ws.k2[i].b23, ws.k3[i].b23, ws.k4[i].b23),
-                   fin(a.b31, ws.k1[i].b31, ws.k2[i].b31, ws.k3[i].b31, ws.k4[i].b31),
-                   fin(a.b12, ws.k1[i].b12, ws.k2[i].b12, ws.k3[i].b12, ws.k4[i].b12)};
-    }
+    classical_col_stage<1>(f, f, cw, dt, c);
+    classical_col_stage<2>(cw.y1, f, cw, dt, c);
+    classical_col_stage<3>(cw.y2, f, cw, dt, c);
+    classical_col_stage<4>(cw.y1, f, cw, dt, c);
 }
 
 // a portable generator for the initial field
@@ -497,15 +431,18 @@ template <typename E> double points_for(E&& rel_error, double tol)
     return hi;
 }
 
-} // namespace
+// the whole bench at one grid size: the kernels' agreement after three steps (each one's
+// largest difference from its reference), then the cost of each per node and step
+struct result {
+    double d_again, d_ga, d_lib, d_col, d_alloc;
+    double t_cl, t_null, t_ga, t_lib, t_ccl, t_col, t_alloc;
+};
 
-int main(int argc, char** argv)
+result measure(std::size_t N, int steps, int reps)
 {
-    std::size_t const N = (argc > 1) ? std::size_t(std::atoi(argv[1])) : 64;
-    int const steps = (argc > 2) ? std::atoi(argv[2]) : 10;
-    int const reps = 7;
     double const c = opaque(1.0), h = opaque(1.0 / double(N)), dt = opaque(0.5 * h);
     std::size_t const nodes = N * N * N;
+    result r{};
 
     // the initial field: random values at every component's position
     lcg rng{0x5eed2026u};
@@ -514,7 +451,9 @@ int main(int argc, char** argv)
     std::vector<bivec3d> Bg(nodes);
     staggered_field<vec3d, 3> El({N, N, N}, {value_t(h), value_t(h), value_t(h)});
     staggered_field<bivec3d, 3> Bl = grid_like<bivec3d>(El);
-    grid_field<mvec3d, 3> fl({N, N, N}, {value_t(h), value_t(h), value_t(h)});
+    grid_field<vec3d, 3> Ec({N, N, N}, {value_t(h), value_t(h), value_t(h)});
+    grid_field<bivec3d, 3> Bc = grid_like<bivec3d>(Ec);
+    std::vector<six> c6(nodes);
     for (std::size_t n = 0; n < nodes; ++n) {
         double const v[6] = {rng(), rng(), rng(), rng(), rng(), rng()};
         ref.ex[n] = v[0], ref.ey[n] = v[1], ref.ez[n] = v[2];
@@ -523,31 +462,28 @@ int main(int argc, char** argv)
         Bg[n] = bivec3d{value_t(v[3]), value_t(v[4]), value_t(v[5])};
         El.values()[n] = Eg[n];
         Bl.values()[n] = Bg[n];
-        fl.values()[n] = mvec3d{Eg[n] * value_t(1.0 / c)} + mvec3d{Bg[n]};
+        Ec.values()[n] = Eg[n];
+        Bc.values()[n] = Bg[n];
+        c6[n] = six{v[0], v[1], v[2], v[3], v[4], v[5]};
     }
     soa again = ref;
-    col_state cc(nodes);
+    grid_field<vec3d, 3> Ea = Ec;
+    grid_field<bivec3d, 3> Ba = Bc;
+    maxwell_workspace3d work;
     col_work cw(N, h);
-    std::vector<six> c6(nodes);
-    col6_work w6(nodes);
-    for (std::size_t n = 0; n < nodes; ++n) {
-        mvec3d const& m = fl.values()[n];
-        cc.ex[n] = m.c1, cc.ey[n] = m.c2, cc.ez[n] = m.c3;
-        cc.b23[n] = m.c4, cc.b31[n] = m.c5, cc.b12[n] = m.c6;
-        c6[n] = six{m.c1, m.c2, m.c3, m.c4, m.c5, m.c6};
-    }
 
-    // ---- 1. the four Yee kernels compute the same thing
-    // --------------------------------
+    // ---- 1. the Yee kernels compute the same thing, and so do the collocated ones ----
     for (int s = 0; s < 3; ++s) {
         classical_step(ref, N, h, dt, c);
         classical_step_again(again, N, h, dt, c);
         ga_loop_step(Eg, Bg, N, h, dt, c);
         library_yee_step(El, Bl, dt, c);
+        library_col_step(Ec, Bc, work, dt, c);
+        library_col_step_alloc(Ea, Ba, dt, c);
+        classical_col_step(c6, cw, dt, c);
     }
-    double d_again = 0.0, d_ga = 0.0, d_lib = 0.0;
     for (std::size_t n = 0; n < nodes; ++n) {
-        double const r[6] = {ref.ex[n],  ref.ey[n],  ref.ez[n],
+        double const y[6] = {ref.ex[n],  ref.ey[n],  ref.ez[n],
                              ref.b23[n], ref.b31[n], ref.b12[n]};
         double const a[6] = {again.ex[n],  again.ey[n],  again.ez[n],
                              again.b23[n], again.b31[n], again.b12[n]};
@@ -555,75 +491,96 @@ int main(int argc, char** argv)
         vec3d const le = El.values()[n];
         bivec3d const lb = Bl.values()[n];
         double const l[6] = {le.x, le.y, le.z, lb.x, lb.y, lb.z};
+        vec3d const& e = Ec.values()[n];
+        bivec3d const& b = Bc.values()[n];
+        double const col[6] = {e.x, e.y, e.z, b.x, b.y, b.z};
+        double const cl[6] = {c6[n].ex,  c6[n].ey,  c6[n].ez,
+                              c6[n].b23, c6[n].b31, c6[n].b12};
+        double const al[6] = {Ea.values()[n].x, Ea.values()[n].y, Ea.values()[n].z,
+                              Ba.values()[n].x, Ba.values()[n].y, Ba.values()[n].z};
         for (int m = 0; m < 6; ++m) {
-            d_again = std::max(d_again, std::abs(a[m] - r[m]));
-            d_ga = std::max(d_ga, std::abs(g[m] - r[m]));
-            d_lib = std::max(d_lib, std::abs(l[m] - r[m]));
+            r.d_again = std::max(r.d_again, std::abs(a[m] - y[m]));
+            r.d_ga = std::max(r.d_ga, std::abs(g[m] - y[m]));
+            r.d_lib = std::max(r.d_lib, std::abs(l[m] - y[m]));
+            r.d_col = std::max(r.d_col, std::abs(col[m] - cl[m]));
+            r.d_alloc = std::max(r.d_alloc, std::abs(al[m] - col[m]));
         }
     }
+
+    // ---- 2. the cost per node and step -----------------------------------------------
+    int const col_steps = std::max(1, steps / 5);
+    r.t_cl =
+        ns_per_node_step([&] { classical_step(ref, N, h, dt, c); }, nodes, steps, reps);
+    r.t_null = ns_per_node_step([&] { classical_step_again(again, N, h, dt, c); }, nodes,
+                                steps, reps);
+    r.t_ga =
+        ns_per_node_step([&] { ga_loop_step(Eg, Bg, N, h, dt, c); }, nodes, steps, reps);
+    r.t_lib =
+        ns_per_node_step([&] { library_yee_step(El, Bl, dt, c); }, nodes, steps, reps);
+    r.t_ccl = ns_per_node_step([&] { classical_col_step(c6, cw, dt, c); }, nodes,
+                               col_steps, reps);
+    r.t_col = ns_per_node_step([&] { library_col_step(Ec, Bc, work, dt, c); }, nodes,
+                               col_steps, reps);
+    r.t_alloc = ns_per_node_step([&] { library_col_step_alloc(Ea, Ba, dt, c); }, nodes,
+                                 col_steps, reps);
+    return r;
+}
+
+} // namespace
+
+// ga_bench_maxwell_grid [N [steps]]   one grid size (64 by default), every table
+// ga_bench_maxwell_grid --scan [steps] the costs over grid sizes, one line each
+int main(int argc, char** argv)
+{
+    int const reps = 7;
+    if (argc > 1 && std::string(argv[1]) == "--scan") {
+        int const steps = (argc > 2) ? std::atoi(argv[2]) : 10;
+        // sizes with and without a plane stride that is a multiple of 16 KiB (the L1
+        // ways): on those, arrays of separate fields fall into the same cache sets
+        std::printf("Maxwell on N^3 periodic grids, %d steps x %d repetitions (median), "
+                    "ns per node and step\n",
+                    steps, reps);
+        std::printf("%5s | %9s %9s %9s %6s | %9s %9s %6s | %s\n", "N", "Yee cl.",
+                    "GA loop", "library", "x cl.", "coll. cl.", "library", "x cl.",
+                    "agree (Yee, coll.)");
+        for (std::size_t N : {24, 48, 60, 63, 64, 72, 96, 128}) {
+            result const r = measure(N, steps, reps);
+            std::printf(
+                "%5zu | %9.2f %9.2f %9.2f %6.2f | %9.2f %9.2f %6.2f | %.1e %.1e\n", N,
+                r.t_cl, r.t_ga, r.t_lib, r.t_lib / r.t_cl, r.t_ccl, r.t_col,
+                r.t_col / r.t_ccl, std::max(r.d_ga, r.d_lib), r.d_col);
+        }
+        return 0;
+    }
+    std::size_t const N = (argc > 1) ? std::size_t(std::atoi(argv[1])) : 64;
+    int const steps = (argc > 2) ? std::atoi(argv[2]) : 10;
+    result const r = measure(N, steps, reps);
     std::printf("Maxwell on a %zu^3 periodic grid, %d steps x %d repetitions (median)\n",
                 N, steps, reps);
     std::printf("the Yee kernels agree after 3 steps: null control %.1e, GA loop %.1e, "
                 "library %.1e\n",
-                d_again, d_ga, d_lib);
-    for (int s = 0; s < 3; ++s) {
-        library_ga_step(fl, dt, c);
-        classical_collocated_step(cc, cw, dt, c);
-        classical_collocated6_step(c6, w6, cw, dt, c);
-    }
-    double d_col = 0.0, d_col6 = 0.0;
-    for (std::size_t n = 0; n < nodes; ++n) {
-        mvec3d const& m = fl.values()[n];
-        double const a[6] = {m.c1, m.c2, m.c3, m.c4, m.c5, m.c6};
-        double const b[6] = {cc.ex[n],  cc.ey[n],  cc.ez[n],
-                             cc.b23[n], cc.b31[n], cc.b12[n]};
-        double const e6[6] = {c6[n].ex,  c6[n].ey,  c6[n].ez,
-                              c6[n].b23, c6[n].b31, c6[n].b12};
-        for (int q = 0; q < 6; ++q) {
-            d_col = std::max(d_col, std::abs(a[q] - b[q]));
-            d_col6 = std::max(d_col6, std::abs(e6[q] - b[q]));
-        }
-    }
-    std::printf(
-        "the collocated kernels agree after 3 steps: library against classical %.1e, the "
-        "minimal classical against it %.1e\n\n",
-        d_col, d_col6);
+                r.d_again, r.d_ga, r.d_lib);
+    std::printf("the collocated kernels agree after 3 steps: library against classical "
+                "%.1e, without the workspace against with it %.1e\n\n",
+                r.d_col, r.d_alloc);
+    std::printf("  %-50s %10s %9s\n", "kernel", "ns/node", "x classical");
+    std::printf("  %-50s %10.2f %9.2f\n", "classical Yee (arrays of doubles)", r.t_cl,
+                1.0);
+    std::printf("  %-50s %10.2f %9.2f\n", "null control (the same code again)", r.t_null,
+                r.t_null / r.t_cl);
+    std::printf("  %-50s %10.2f %9.2f\n", "GA loop (vec3d / bivec3d, generic products)",
+                r.t_ga, r.t_ga / r.t_cl);
+    std::printf("  %-50s %10.2f %9.2f\n", "library maxwell_step, staggered (Yee)",
+                r.t_lib, r.t_lib / r.t_cl);
+    std::printf("  %-50s %10.2f %9.2f\n", "classical collocated (order 4, RK4)", r.t_ccl,
+                r.t_ccl / r.t_cl);
+    std::printf("  %-50s %10.2f %9.2f\n", "library maxwell_step, collocated (workspace)",
+                r.t_col, r.t_col / r.t_cl);
+    std::printf("  %-50s %10.2f %9.2f\n\n",
+                "library maxwell_step, collocated (no workspace)", r.t_alloc,
+                r.t_alloc / r.t_cl);
 
-    // ---- 2. the cost per node and step
-    // -------------------------------------------------
-    double const t_cl =
-        ns_per_node_step([&] { classical_step(ref, N, h, dt, c); }, nodes, steps, reps);
-    double const t_null = ns_per_node_step(
-        [&] { classical_step_again(again, N, h, dt, c); }, nodes, steps, reps);
-    double const t_ga =
-        ns_per_node_step([&] { ga_loop_step(Eg, Bg, N, h, dt, c); }, nodes, steps, reps);
-    double const t_lib =
-        ns_per_node_step([&] { library_yee_step(El, Bl, dt, c); }, nodes, steps, reps);
-    double const t_col = ns_per_node_step([&] { library_ga_step(fl, dt, c); }, nodes,
-                                          std::max(1, steps / 5), reps);
-    double const t_ccl =
-        ns_per_node_step([&] { classical_collocated_step(cc, cw, dt, c); }, nodes,
-                         std::max(1, steps / 5), reps);
-    double const t_c6 =
-        ns_per_node_step([&] { classical_collocated6_step(c6, w6, cw, dt, c); }, nodes,
-                         std::max(1, steps / 5), reps);
-    std::printf("  %-44s %10s %9s\n", "kernel", "ns/node", "x classical");
-    std::printf("  %-44s %10.2f %9.2f\n", "classical Yee (arrays of doubles)", t_cl, 1.0);
-    std::printf("  %-44s %10.2f %9.2f\n", "null control (the same code again)", t_null,
-                t_null / t_cl);
-    std::printf("  %-44s %10.2f %9.2f\n", "GA loop (vec3d / bivec3d per node)", t_ga,
-                t_ga / t_cl);
-    std::printf("  %-44s %10.2f %9.2f\n", "library maxwell_step, staggered (Yee)", t_lib,
-                t_lib / t_cl);
-    std::printf("  %-44s %10.2f %9.2f\n",
-                "library maxwell_step, collocated (order 4, RK4)", t_col, t_col / t_cl);
-    std::printf("  %-44s %10.2f %9.2f\n", "classical collocated, six arrays", t_ccl,
-                t_ccl / t_cl);
-    std::printf("  %-44s %10.2f %9.2f\n\n", "classical collocated, minimal (6 per node)",
-                t_c6, t_c6 / t_cl);
-
-    // ---- 3. the cost at equal accuracy: one cubic wavelength over one period
-    // -----------
+    // ---- 3. the cost at equal accuracy: one cubic wavelength over one period -------
     double const nu = 0.5;
     double const tol = 1.0e-3;
     double const p_yee =
@@ -637,11 +594,14 @@ int main(int argc, char** argv)
         "at a phase error of %.0e per period (Courant %.1f): points per wavelength and "
         "the cost of one cubic wavelength over one period\n",
         tol, nu);
-    std::printf("  %-44s %8.1f  %12.0f ns\n", "classical Yee", p_yee, cell(p_yee, t_cl));
+    std::printf("  %-44s %8.1f  %12.0f ns\n", "classical Yee", p_yee,
+                cell(p_yee, r.t_cl));
+    std::printf("  %-44s %8.1f  %12.0f ns\n", "library, Yee", p_yee,
+                cell(p_yee, r.t_lib));
+    std::printf("  %-44s %8.1f  %12.0f ns\n", "classical, collocated order 4 + RK4",
+                p_col, cell(p_col, r.t_ccl));
     std::printf("  %-44s %8.1f  %12.0f ns\n", "library, collocated order 4 + RK4", p_col,
-                cell(p_col, t_col));
-    std::printf("  %-44s %8.1f  %12.0f ns\n", "classical, collocated, minimal", p_col,
-                cell(p_col, t_c6));
+                cell(p_col, r.t_col));
     std::printf("  %-44s %8.1f  %12s\n", "staggered order 4 + Yoshida (points only)",
                 p_yos, "-");
     return 0;

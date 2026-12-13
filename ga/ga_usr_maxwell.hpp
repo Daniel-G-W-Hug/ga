@@ -3,18 +3,17 @@
 // Copyright 2024-2026, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include <array>       // std::array (whole_grid)
-#include <cmath>       // std::cbrt, std::isfinite
-#include <cstddef>     // std::size_t
-#include <stdexcept>   // std::invalid_argument
-#include <string>      // std::to_string (the refusal messages)
-#include <type_traits> // std::is_same_v, std::remove_cvref_t
-#include <utility>     // std::index_sequence
-#include <vector>      // std::vector
+#include <array>     // std::array (whole_grid, the rows)
+#include <cmath>     // std::cbrt, std::isfinite
+#include <cstddef>   // std::size_t
+#include <stdexcept> // std::invalid_argument
+#include <string>    // std::to_string (the refusal messages)
+#include <utility>   // std::pair (the workspace)
+#include <vector>    // std::vector (the workspace)
 
-#include "ega/ga_ega2d_ops_calculus.hpp" // nabla, nabla_wdg, nabla_dot (EGA2D grid fields)
+#include "ega/ga_ega2d_ops_calculus.hpp" // ega2d_basis_wdg / _lower (the EGA2D products)
 #include "ega/ga_ega3d_ops_calculus.hpp" // the same in EGA3D
-#include "ga_usr_grid.hpp"               // grid_field, staggered_field, grid_integral
+#include "ga_usr_grid.hpp"               // grid_field, staggered_field, axis_sweep
 #include "ga_value_t.hpp"                // value_t
 
 /////////////////////////////////////////////////////////////////////////////////////////
@@ -32,23 +31,40 @@
 // vanishes, on a grid as in the continuum. In EGA2D the transverse electric field
 // f = E/c + B_z e12 obeys the same equation.
 //
+// The steps hold f by its grades, E and B, each in a grid field of its own type, so no
+// zero grade is stored or computed. Grade 1 of the equation moves E, grade 2 moves B:
+//
+//     d_t E = -c^2 <nabla B>_1 = -c^2 sum_i <e_i d_i B>_1
+//     d_t B = -nabla ^ E       = -sum_i e_i ^ d_i E
+//
 // Two discretizations, on the fields of ga_usr_grid.hpp:
 //
-//     collocated   f at every node, its derivatives by central schemes of even order
-//                  (4 by default), the time by the classical RK4:
-//
-//                      d_t f = -c <nabla f>_{1,2}
+//     collocated   E and B at every node, the derivatives by central schemes of even
+//                  order (4 by default), the time by the classical RK4
 //
 //     staggered    E on the edges and B on the faces (Yee's lattice, staggered_field),
-//     the
-//                  derivatives by staggered schemes of even order, the time by the
+//                  the derivatives by staggered schemes of even order, the time by the
 //                  symmetric leapfrog (kick, drift, kick)
 //
-//                      B -= (dt/2) nabla ^ E,   E -= c^2 dt nabla . B,   B -= (dt/2)
-//                      nabla ^ E
+//                      B -= (dt/2) nabla ^ E
+//                      E -= c^2 dt nabla . B
+//                      B -= (dt/2) nabla ^ E
 //
 //                  or by Yoshida's fourth-order composition of three such steps
 //                  (time_order 4)
+//
+// Each sum over the axes is one sweep over the grid (detail::axis_sweep): per node and
+// axis it differentiates only the components the product with e_i takes, and applies
+// that product as the signed permutation it is, read off the library's own product at
+// compile time; the sweep's sum goes straight into the update, so no derivative grid is
+// stored. The collocated RK4 runs each stage as one sweep for both grades (E's and B's
+// neighbours read in one pass), the stage's input, the sum of the rates and the update
+// fused; its work arrays (the difference rows, the sum of the rates and two stage inputs,
+// E and B together per node) live in a maxwell_workspace the caller may keep between
+// steps. Measured against hand-written classical code of the same schemes
+// (ga_bench_maxwell_grid): the staggered step as fast as the GA loop of the classical
+// update, the collocated one within 1.0 - 1.4x of the classical order-4 kernel on grids
+// of 60 - 128 nodes per axis.
 //
 // The energy is (1/(2 mu0)) times the integral of <f rev(f)>_0 = |E/c|^2 + |B|^2;
 // maxwell_energy returns it times mu0. The speed of light is an argument: the grid tier
@@ -56,13 +72,36 @@
 //
 // provides:
 //
-// - maxwell_step(f, dt, c, order)                 one RK4 step of a collocated field
+// - maxwell_workspace{2,3}d                       the work arrays of the collocated step
+// - maxwell_step(E, B, dt, c, order[, work])      one RK4 step of a collocated pair
 // - maxwell_step(E, B, dt, c, order, time_order)  one leapfrog (or Yoshida) step of a
 //                                                 staggered pair
-// - maxwell_energy(f), maxwell_energy(E, B, c)    the field energy, times mu0
+// - maxwell_energy(E, B, c)                       the field energy, times mu0
 //
 // each in EGA2D (the transverse electric field) and EGA3D.
 /////////////////////////////////////////////////////////////////////////////////////////
+
+namespace hd::ga::ega {
+
+// The work arrays of the collocated maxwell_step: the first-derivative rows of every
+// axis, the sum of the stage rates and two stage inputs. Each holds E and B together per
+// node, so a stage reads its input as one stream (kept apart, the two arrays' neighbours
+// fell into the same cache sets on grids of 64 or 128 nodes per axis: 2x slower there). A
+// step fills it on first use and again whenever the grid or the order change, so a run
+// that keeps it allocates them once; it holds no state of the field between steps.
+template <typename E_t, typename B_t, std::size_t D> struct maxwell_workspace {
+    std::array<std::size_t, D> n{};
+    std::array<value_t, D> h{};
+    std::array<grid_boundary, D> boundary{};
+    int order{0};
+    std::array<detail::axis_rows, D> rows;
+    std::vector<std::pair<E_t, B_t>> k, y1, y2; // the rate sum, the two stage inputs
+};
+
+using maxwell_workspace3d = maxwell_workspace<Vec3d<value_t>, BiVec3d<value_t>, 3>;
+using maxwell_workspace2d = maxwell_workspace<Vec2d<value_t>, PScalar2d<value_t>, 2>;
+
+} // namespace hd::ga::ega
 
 namespace hd::ga::detail {
 
@@ -77,30 +116,121 @@ inline void maxwell_check(value_t dt, value_t c, char const* op)
     }
 }
 
-// the classical RK4 step of d_t f = rhs(f) for a grid field
-template <typename M, std::size_t D, typename Rhs>
-inline void grid_rk4(grid_field<M, D>& f, value_t dt, Rhs&& rhs)
+template <typename E_t, typename B_t, std::size_t D, grid_placement P>
+inline void maxwell_same_grid(grid_field<E_t, D, P> const& E,
+                              grid_field<B_t, D, P> const& B, char const* op)
 {
-    auto stage = [&f](grid_field<M, D> const& k, value_t s) {
-        grid_field<M, D> y = f;
-        for (std::size_t lin = 0; lin < y.size(); ++lin)
-            y.values()[lin] = y.values()[lin] + s * k.values()[lin];
-        return y;
-    };
-    auto const k1 = rhs(f);
-    auto const k2 = rhs(stage(k1, value_t(0.5) * dt));
-    auto const k3 = rhs(stage(k2, value_t(0.5) * dt));
-    auto const k4 = rhs(stage(k3, dt));
-    value_t const w = dt / value_t(6.0);
-    for (std::size_t lin = 0; lin < f.size(); ++lin) {
-        f.values()[lin] =
-            f.values()[lin] + w * (k1.values()[lin] + value_t(2.0) * k2.values()[lin] +
-                                   value_t(2.0) * k3.values()[lin] + k4.values()[lin]);
+    for (std::size_t a = 0; a < D; ++a) {
+        if (E.extent(a) != B.extent(a) || E.spacing(a) != B.spacing(a) ||
+            E.boundary(a) != B.boundary(a)) {
+            throw std::invalid_argument(std::string(op) +
+                                        ": E and B must share one grid");
+        }
     }
 }
 
-// the symmetric leapfrog of a staggered pair, or Yoshida's composition of three
+// the workspace for E's grid and the order: kept if it was made for them, else rebuilt
 template <typename E_t, typename B_t, std::size_t D>
+inline void maxwell_prepare(ega::maxwell_workspace<E_t, B_t, D>& ws,
+                            grid_field<E_t, D> const& E, int order)
+{
+    bool same = (ws.order == order) && (ws.k.size() == E.size());
+    for (std::size_t a = 0; a < D && same; ++a) {
+        same = ws.n[a] == E.extent(a) && ws.h[a] == E.spacing(a) &&
+               ws.boundary[a] == E.boundary(a);
+    }
+    if (same) return;
+    std::size_t stride = 1;
+    for (std::size_t a = 0; a < D; ++a) {
+        std::size_t const n = E.extent(a);
+        // a first derivative: order + 1 nodes, centered across a period or one-sided
+        std::size_t const needed = std::size_t(order) + 1;
+        if (order < 2 || order % 2 != 0 || n < needed) {
+            throw std::invalid_argument("maxwell_step: axis " + std::to_string(a) +
+                                        " has " + std::to_string(n) + " nodes, order " +
+                                        std::to_string(order) + " needs " +
+                                        std::to_string(needed));
+        }
+        ws.rows[a] = node_axis_rows(n, E.boundary(a), 1, order, E.spacing(a), stride);
+        stride *= n;
+        ws.n[a] = n;
+        ws.h[a] = E.spacing(a);
+        ws.boundary[a] = E.boundary(a);
+    }
+    ws.k.assign(E.size(), {});
+    ws.y1.assign(E.size(), {});
+    ws.y2.assign(E.size(), {});
+    ws.order = order;
+}
+
+// The classical RK4 step of the collocated pair, d_t E = s_E g_E with g_E the sum over
+// the axes of the lower grade of e_i * d_i B (OpL) and s_E = -c^2, d_t B = s_B g_B with
+// g_B the sum of e_i ^ d_i E (OpW) and s_B = -1. Each stage is one sweep that gives both
+// sums (axis_sweep_pair), and its finish fuses what the textbook form does in separate
+// passes: the stage's rate goes into the sum K = g_1 + 2 g_2 + 2 g_3 and into the next
+// stage's input X + a s g, and the last stage's into X + (dt/6) s (K + g_4) -- the same
+// step, since the rate is linear in g. The stage inputs alternate between two arrays, as
+// a stage reads its input's neighbours while it writes the next one.
+template <typename OpW, typename OpL, typename E_t, typename B_t, std::size_t D>
+inline void collocated_rk4(grid_field<E_t, D>& E, grid_field<B_t, D>& B, value_t dt,
+                           value_t c, int order, ega::maxwell_workspace<E_t, B_t, D>& ws)
+{
+    using P = std::pair<E_t, B_t>;
+    maxwell_same_grid(E, B, "maxwell_step");
+    maxwell_prepare(ws, E, order);
+    auto const& rows = ws.rows;
+    E_t* e = E.values().data();
+    B_t* b = B.values().data();
+    P* k = ws.k.data();
+    P* y1 = ws.y1.data();
+    P* y2 = ws.y2.data();
+
+    value_t const se = -c * c, sb = value_t(-1.0);
+    value_t const half = value_t(0.5) * dt, sixth = dt / value_t(6.0);
+    value_t const two = value_t(2.0);
+    value_t const e_half = half * se, e_full = dt * se, e_last = sixth * se;
+    value_t const b_half = half * sb, b_full = dt * sb, b_last = sixth * sb;
+
+    // one sweep per stage: from the stage's input the sums g_E (the lower grade of
+    // e_i * d_i B, from B's samples) and g_B (e_i ^ d_i E, from E's), handed to the
+    // update
+    auto stage = [&](auto in_b, auto in_e, auto&& update) {
+        axis_sweep_pair<true, E_t, OpL, false, B_t, OpW>(E, in_b, in_e, rows, update);
+    };
+    stage(field_source(b), field_source(e), // from (E, B)
+          [=](std::size_t i, E_t const& ge, B_t const& gb) HD_GA_GRID_INLINE_LAMBDA {
+              k[i].first = ge;
+              y1[i].first = e[i] + e_half * ge;
+              k[i].second = gb;
+              y1[i].second = b[i] + b_half * gb;
+          });
+    stage(pair_second(y1), pair_first(y1),
+          [=](std::size_t i, E_t const& ge, B_t const& gb) HD_GA_GRID_INLINE_LAMBDA {
+              k[i].first = k[i].first + two * ge;
+              y2[i].first = e[i] + e_half * ge;
+              k[i].second = k[i].second + two * gb;
+              y2[i].second = b[i] + b_half * gb;
+          });
+    // the third stage's input goes where the first one's was
+    stage(pair_second(y2), pair_first(y2),
+          [=](std::size_t i, E_t const& ge, B_t const& gb) HD_GA_GRID_INLINE_LAMBDA {
+              k[i].first = k[i].first + two * ge;
+              y1[i].first = e[i] + e_full * ge;
+              k[i].second = k[i].second + two * gb;
+              y1[i].second = b[i] + b_full * gb;
+          });
+    // the last stage, into the field: it reads only the inputs, never E or B themselves
+    stage(pair_second(y1), pair_first(y1),
+          [=](std::size_t i, E_t const& ge, B_t const& gb) HD_GA_GRID_INLINE_LAMBDA {
+              e[i] = e[i] + e_last * (k[i].first + ge);
+              b[i] = b[i] + b_last * (k[i].second + gb);
+          });
+}
+
+// The symmetric leapfrog of a staggered pair, or Yoshida's composition of three: each
+// kick and drift one sweep, its sum subtracted in place (the sweep reads one grade and
+// writes the other).
+template <typename OpW, typename OpL, typename E_t, typename B_t, std::size_t D>
 inline void yee_step(staggered_field<E_t, D>& E, staggered_field<B_t, D>& B, value_t dt,
                      value_t c, int order, int time_order)
 {
@@ -109,23 +239,25 @@ inline void yee_step(staggered_field<E_t, D>& E, staggered_field<B_t, D>& B, val
             "maxwell_step: the time order must be 2 (leapfrog) or "
             "4 (Yoshida)");
     }
-    for (std::size_t a = 0; a < D; ++a) {
-        if (E.extent(a) != B.extent(a) || E.spacing(a) != B.spacing(a) ||
-            E.boundary(a) != B.boundary(a)) {
-            throw std::invalid_argument("maxwell_step: E and B must share one grid");
-        }
-    }
+    maxwell_same_grid(E, B, "maxwell_step");
+    // E's components are differentiated along the axes their blades do not span, B's
+    // along those they do
+    auto const rows_e = stagger_rows_all(E, false, order);
+    auto const rows_b = stagger_rows_all(B, true, order);
+    E_t* e = E.values().data();
+    B_t* b = B.values().data();
     auto leapfrog = [&](value_t tau) {
         auto kick = [&](value_t s) {
-            auto const W = ega::nabla_wdg(E, order);
-            for (std::size_t lin = 0; lin < B.size(); ++lin)
-                B.values()[lin] = B.values()[lin] - s * W.values()[lin];
+            axis_sweep<false, B_t, OpW>(
+                E, rows_e, [b, s](std::size_t i, B_t const& g) HD_GA_GRID_INLINE_LAMBDA {
+                    b[i] = b[i] - s * g;
+                });
         };
         kick(value_t(0.5) * tau);
-        auto const Dv = ega::nabla_dot(B, order);
         value_t const s = c * c * tau;
-        for (std::size_t lin = 0; lin < E.size(); ++lin)
-            E.values()[lin] = E.values()[lin] - s * Dv.values()[lin];
+        axis_sweep<true, E_t, OpL>(B, rows_b,
+                                   [e, s](std::size_t i, E_t const& g)
+                                       HD_GA_GRID_INLINE_LAMBDA { e[i] = e[i] - s * g; });
         kick(value_t(0.5) * tau);
     };
     if (time_order == 2) {
@@ -155,183 +287,62 @@ whole_grid(grid_field<T, D, P> const& g)
     return {lo, hi};
 }
 
-// The first derivative along each axis of a collocated grid, as grid_derivative takes it:
-// per axis and node the nonzero weights (1/h included) and the offsets of their samples,
-// wrapped once across a periodic axis -- the central scheme inside and across a period,
-// scheme_at's one-sided closures at a bounded end.
-template <typename T, std::size_t D>
-inline void collocated_rows(grid_field<T, D> const& g, int order,
-                            std::array<std::vector<std::vector<double>>, D>& w,
-                            std::array<std::vector<std::vector<std::ptrdiff_t>>, D>& off)
-{
-    std::size_t stride = 1;
-    for (std::size_t a = 0; a < D; ++a) {
-        std::size_t const n = g.extent(a);
-        double const h = g.spacing(a);
-        // a first derivative: order + 1 nodes, centered across a period or one-sided
-        std::size_t const needed = std::size_t(order) + 1;
-        if (order < 2 || order % 2 != 0 || n < needed) {
-            throw std::invalid_argument("maxwell_step: axis " + std::to_string(a) +
-                                        " has " + std::to_string(n) + " nodes, order " +
-                                        std::to_string(order) + " needs " +
-                                        std::to_string(needed));
-        }
-        w[a].assign(n, {});
-        off[a].assign(n, {});
-        if (g.boundary(a) == grid_boundary::periodic) {
-            fd_scheme const sc = central_scheme(1, order);
-            double const scale = 1.0 / h;
-            std::ptrdiff_t const nn = std::ptrdiff_t(n);
-            for (std::size_t i = 0; i < n; ++i) {
-                for (std::size_t k = 0; k < sc.nodes.size(); ++k) {
-                    if (sc.weights[k] == 0.0) continue;
-                    std::ptrdiff_t const j0 =
-                        std::ptrdiff_t(i) + std::ptrdiff_t(sc.nodes[k]);
-                    std::ptrdiff_t const j = ((j0 % nn) + nn) % nn;
-                    w[a][i].push_back(scale * sc.weights[k]);
-                    off[a][i].push_back((j - std::ptrdiff_t(i)) * std::ptrdiff_t(stride));
-                }
-            }
-        }
-        else {
-            std::vector<double> x(n);
-            for (std::size_t i = 0; i < n; ++i)
-                x[i] = double(i) * h;
-            for (std::size_t i = 0; i < n; ++i) {
-                fd_scheme const sc = scheme_at(x, i, 1, fd_kind::explicit_fd, order);
-                for (std::size_t k = 0; k < sc.nodes.size(); ++k) {
-                    if (sc.weights[k] == 0.0) continue;
-                    std::ptrdiff_t const j = std::ptrdiff_t(sc.node0 + k);
-                    w[a][i].push_back(sc.weights[k]);
-                    off[a][i].push_back((j - std::ptrdiff_t(i)) * std::ptrdiff_t(stride));
-                }
-            }
-        }
-        stride *= n;
-    }
-}
-
-// The right-hand side -c <nabla f>_{1,2} of a collocated field, from the grades it needs:
-// grade 1 is the lower part of e_i * d_i B (Ampere), grade 2 is e_i ^ d_i (E/c)
-// (Faraday), so only the vector and the bivector part are differentiated and only those
-// two products formed -- where the full product of nabla with f would also carry the
-// constraint grades the step discards. Vec is the vector type, Biv the bivector part
-// (the pseudoscalar e12 in 2D), get_v / get_b read them from a multivector.
-template <typename M, std::size_t D, typename Vec, typename Biv, typename Basis>
-inline grid_field<M, D> graded_maxwell_rhs(grid_field<M, D> const& g, value_t c,
-                                           int order, Basis&& basis)
-{
-    using namespace hd::ga::ega; // the products: the types live in hd::ga, not in ega
-    std::array<std::vector<std::vector<double>>, D> w;
-    std::array<std::vector<std::vector<std::ptrdiff_t>>, D> off;
-    collocated_rows(g, order, w, off);
-    using BV = grid_blades<Vec>;
-    using BB = grid_blades<Biv>;
-    grid_field<M, D> out = grid_like<M>(g);
-    auto const& in = g.values();
-    auto& res = out.values();
-    std::array<std::size_t, D> k{};
-    for (std::size_t lin = 0; lin < in.size(); ++lin) {
-        Vec gv{};
-        Biv gb{};
-        for (std::size_t a = 0; a < D; ++a) {
-            std::vector<double> const& wt = w[a][k[a]];
-            std::vector<std::ptrdiff_t> const& ot = off[a][k[a]];
-            Vec dv{};
-            Biv db{};
-            [&]<std::size_t... C>(std::index_sequence<C...>) {
-                auto one_v = [&](auto cc) {
-                    constexpr std::size_t comp = decltype(cc)::value;
-                    double acc = 0.0;
-                    for (std::size_t q = 0; q < wt.size(); ++q) {
-                        acc =
-                            acc +
-                            wt[q] * double(BV::get(
-                                        gr1(in[std::size_t(std::ptrdiff_t(lin) + ot[q])]),
-                                        comp));
-                    }
-                    BV::set(dv, comp, value_t(acc));
-                };
-                (one_v(std::integral_constant<std::size_t, C>{}), ...);
-            }(std::make_index_sequence<BV::axes.size()>{});
-            [&]<std::size_t... C>(std::index_sequence<C...>) {
-                auto one_b = [&](auto cc) {
-                    constexpr std::size_t comp = decltype(cc)::value;
-                    double acc = 0.0;
-                    for (std::size_t q = 0; q < wt.size(); ++q) {
-                        acc =
-                            acc +
-                            wt[q] * double(BB::get(
-                                        gr2(in[std::size_t(std::ptrdiff_t(lin) + ot[q])]),
-                                        comp));
-                    }
-                    BB::set(db, comp, value_t(acc));
-                };
-                (one_b(std::integral_constant<std::size_t, C>{}), ...);
-            }(std::make_index_sequence<BB::axes.size()>{});
-            Vec const e = basis(int(a));
-            auto const lower = e * db; // grade 1 and 3 in 3D, a vector in 2D
-            if constexpr (std::is_same_v<std::remove_cvref_t<decltype(lower)>, Vec>) {
-                gv = gv + lower;
-            }
-            else {
-                gv = gv + gr1(lower);
-            }
-            gb = gb + wdg(e, dv);
-        }
-        res[lin] = -c * (M(gv) + M(gb));
-        for (std::size_t a = 0; a < D; ++a) { // the next node, axis 0 fastest
-            if (++k[a] < g.extent(a)) break;
-            k[a] = 0;
-        }
-    }
-    return out;
-}
-
 } // namespace hd::ga::detail
 
 namespace hd::ga::ega {
 
 ////////////////////////////////////////////////////////////////////////////////
-// collocated: f at every node, RK4
+// collocated: E and B at every node, RK4
 ////////////////////////////////////////////////////////////////////////////////
 
-inline void maxwell_step(grid_field<MVec3d<value_t>, 3>& f, value_t dt, value_t c,
-                         int order = 4)
+inline void maxwell_step(grid_field<Vec3d<value_t>, 3>& E,
+                         grid_field<BiVec3d<value_t>, 3>& B, value_t dt, value_t c,
+                         int order, maxwell_workspace3d& work)
 {
     detail::maxwell_check(dt, c, "maxwell_step");
-    detail::grid_rk4(f, dt, [c, order](grid_field<MVec3d<value_t>, 3> const& g) {
-        return detail::graded_maxwell_rhs<MVec3d<value_t>, 3, Vec3d<value_t>,
-                                          BiVec3d<value_t>>(
-            g, c, order, [](int i) { return detail::ega3d_basis<value_t>(i); });
-    });
+    detail::collocated_rk4<detail::ega3d_basis_wdg, detail::ega3d_basis_lower>(
+        E, B, dt, c, order, work);
 }
 
-inline void maxwell_step(grid_field<MVec2d<value_t>, 2>& f, value_t dt, value_t c,
+inline void maxwell_step(grid_field<Vec3d<value_t>, 3>& E,
+                         grid_field<BiVec3d<value_t>, 3>& B, value_t dt, value_t c,
                          int order = 4)
 {
-    detail::maxwell_check(dt, c, "maxwell_step");
-    detail::grid_rk4(f, dt, [c, order](grid_field<MVec2d<value_t>, 2> const& g) {
-        return detail::graded_maxwell_rhs<MVec2d<value_t>, 2, Vec2d<value_t>,
-                                          PScalar2d<value_t>>(
-            g, c, order, [](int i) { return detail::ega2d_basis<value_t>(i); });
-    });
+    maxwell_workspace3d work;
+    maxwell_step(E, B, dt, c, order, work);
 }
 
-// the energy, times mu0: (1/2) integral <f rev(f)>_0 dV over the whole grid (the
+inline void maxwell_step(grid_field<Vec2d<value_t>, 2>& E,
+                         grid_field<PScalar2d<value_t>, 2>& B, value_t dt, value_t c,
+                         int order, maxwell_workspace2d& work)
+{
+    detail::maxwell_check(dt, c, "maxwell_step");
+    detail::collocated_rk4<detail::ega2d_basis_wdg, detail::ega2d_basis_lower>(
+        E, B, dt, c, order, work);
+}
+
+inline void maxwell_step(grid_field<Vec2d<value_t>, 2>& E,
+                         grid_field<PScalar2d<value_t>, 2>& B, value_t dt, value_t c,
+                         int order = 4)
+{
+    maxwell_workspace2d work;
+    maxwell_step(E, B, dt, c, order, work);
+}
+
+// the energy, times mu0: (1/2) integral (|E/c|^2 + |B|^2) dV over the whole grid (the
 // trapezoid rule; across a periodic axis the plain sum over one period)
-inline value_t maxwell_energy(grid_field<MVec3d<value_t>, 3> const& f)
+template <typename E_t, typename B_t, std::size_t D>
+inline value_t maxwell_energy(grid_field<E_t, D> const& E, grid_field<B_t, D> const& B,
+                              value_t c)
 {
-    auto const u =
-        grid_map(f, [](MVec3d<value_t> const& m) { return value_t(nrm_sq(m)); });
-    auto const box = detail::whole_grid(u);
-    return value_t(0.5) * grid_integral(u, box[0], box[1], 2);
-}
-
-inline value_t maxwell_energy(grid_field<MVec2d<value_t>, 2> const& f)
-{
-    auto const u =
-        grid_map(f, [](MVec2d<value_t> const& m) { return value_t(nrm_sq(m)); });
+    detail::maxwell_check(value_t(0.0), c, "maxwell_energy");
+    detail::maxwell_same_grid(E, B, "maxwell_energy");
+    grid_field<value_t, D> u = grid_like<value_t>(E);
+    value_t const cc = c * c;
+    for (std::size_t lin = 0; lin < E.size(); ++lin) {
+        u.values()[lin] =
+            value_t(nrm_sq(E.values()[lin])) / cc + value_t(nrm_sq(B.values()[lin]));
+    }
     auto const box = detail::whole_grid(u);
     return value_t(0.5) * grid_integral(u, box[0], box[1], 2);
 }
@@ -345,7 +356,8 @@ inline void maxwell_step(staggered_field<Vec3d<value_t>, 3>& E,
                          int order = 2, int time_order = 2)
 {
     detail::maxwell_check(dt, c, "maxwell_step");
-    detail::yee_step(E, B, dt, c, order, time_order);
+    detail::yee_step<detail::ega3d_basis_wdg, detail::ega3d_basis_lower>(
+        E, B, dt, c, order, time_order);
 }
 
 inline void maxwell_step(staggered_field<Vec2d<value_t>, 2>& E,
@@ -353,7 +365,8 @@ inline void maxwell_step(staggered_field<Vec2d<value_t>, 2>& E,
                          int order = 2, int time_order = 2)
 {
     detail::maxwell_check(dt, c, "maxwell_step");
-    detail::yee_step(E, B, dt, c, order, time_order);
+    detail::yee_step<detail::ega2d_basis_wdg, detail::ega2d_basis_lower>(
+        E, B, dt, c, order, time_order);
 }
 
 // the energy, times mu0: (1/2) sum (|E/c|^2 + |B|^2) over every component at its own

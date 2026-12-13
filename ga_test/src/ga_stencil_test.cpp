@@ -3370,6 +3370,81 @@ TEST_SUITE("grid derivative")
         grid_field<value_t, 1> tiny({4}, {0.1});
         CHECK_THROWS_AS((void)grid_derivative(tiny, 0, 1, 4), std::invalid_argument);
     }
+
+    TEST_CASE("fd schemes: the centered and the staggered schemes are exactly symmetric")
+    {
+        // On nodes placed symmetrically about x0 the weights are even (an interpolation,
+        // a second derivative) or odd (a first derivative), and the middle weight of an
+        // odd centered scheme is zero. The solve that finds them leaves a few ulps of
+        // asymmetry, which central_scheme and staggered_scheme take out -- so a centered
+        // first derivative applies 2m weights, not 2m + 1 with a middle one of 1e-16.
+        auto check = [](fd_scheme const& sc, fd_scheme const& raw) {
+            std::size_t const n = sc.weights.size();
+            bool const odd = (sc.deriv % 2) != 0;
+            double big = 0.0, moved = 0.0;
+            for (std::size_t k = 0; k < n; ++k) {
+                double const mirror = sc.weights[n - 1 - k];
+                CHECK(sc.weights[k] == (odd ? -mirror : mirror));
+                big = std::max(big, std::abs(raw.weights[k]));
+                moved = std::max(moved, std::abs(sc.weights[k] - raw.weights[k]));
+            }
+            if (odd && n % 2 == 1) CHECK(sc.weights[n / 2] == 0.0);
+            // the solve's own weights to a few ulps: measured 2026-12-13 up to 2.2e-15
+            // relative, 4.3e-15 compiled without FMA contraction
+            CHECK(moved <= 32.0 * std::numeric_limits<double>::epsilon() * big);
+        };
+        for (int order : {2, 4, 6, 8}) {
+            CAPTURE(order);
+            int const m = order / 2;
+            for (int deriv : {1, 2}) {
+                std::vector<double> nodes;
+                for (int i = -m; i <= m; ++i)
+                    nodes.push_back(double(i));
+                check(central_scheme(deriv, order),
+                      make_scheme(0.0, deriv, nodes, {0.0}));
+            }
+            for (int deriv : {0, 1, 2}) {
+                int const ms = (deriv == 0) ? m : m + deriv - 1;
+                std::vector<double> nodes;
+                for (int i = -ms; i <= ms; ++i) {
+                    if (i != 0)
+                        nodes.push_back((i < 0) ? double(i) + 0.5 : double(i) - 0.5);
+                }
+                check(staggered_scheme(deriv, order),
+                      make_scheme(0.0, deriv, nodes, {0.0}));
+            }
+        }
+    }
+
+    TEST_CASE("grid_derivative: a bounded axis takes the centered scheme inside")
+    {
+        // Inside a bounded axis -- wherever the centered footprint fits -- the derivative
+        // is the periodic axis's, the same weights on the same samples, to the bit; only
+        // the closures near the ends differ.
+        std::size_t const n = 23;
+        value_t const h = 0.07;
+        auto f = [](value_t x) { return std::sin(value_t(1.3) * x) + x * x; };
+        grid_field<value_t, 1> per({n}, {h});
+        grid_field<value_t, 1> bnd({n}, {h}, {}, {grid_boundary::bounded});
+        per.sample(f);
+        bnd.sample(f);
+        for (int deriv : {1, 2}) {
+            for (int order : {2, 4, 6}) {
+                CAPTURE(deriv);
+                CAPTURE(order);
+                auto const dp = grid_derivative(per, 0, deriv, order);
+                auto const db = grid_derivative(bnd, 0, deriv, order);
+                std::size_t const m = std::size_t(order / 2);
+                int same = 0;
+                for (std::size_t i = m; i + m < n; ++i)
+                    same += (dp.values()[i] == db.values()[i]) ? 1 : 0;
+                CHECK(same == int(n - 2 * m));
+                // the falsifier: at the first node the periodic scheme wraps, the bounded
+                // one closes one-sidedly
+                CHECK(dp.values()[0] != db.values()[0]);
+            }
+        }
+    }
 }
 
 TEST_SUITE("the layouts of a discretized field")

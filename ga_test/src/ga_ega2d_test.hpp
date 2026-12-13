@@ -4042,25 +4042,33 @@ TEST_SUITE("EGA 2D Tests")
         // ---- 1. collocated, central order 4 + RK4: the grid run IS the scheme's mode
         // evolution R(z)^n, z = -i c kt dt; the energy falls by exactly |R|^{2n}
         // ----------
-        grid_field<mvec2d, 2> f({N, 6}, {value_t(h), 1.0 / 6.0});
-        f.sample([&](vec2d const& r) { return F0 * value_t(std::cos(k * r.x)); });
-        double const W0 = maxwell_energy(f);
+        // the field by its grades: E = c e2 cos(k x), B = e12 cos(k x)
+        grid_field<vec2d, 2> Ec({N, 6}, {value_t(h), 1.0 / 6.0});
+        Ec.sample([&](vec2d const& r) { return e2_2d * value_t(c * std::cos(k * r.x)); });
+        auto Bc = grid_like<pscalar2d>(Ec);
+        Bc.sample([&](vec2d const& r) { return pscalar2d{value_t(std::cos(k * r.x))}; });
+        double const W0 = maxwell_energy(Ec, Bc, value_t(c));
+        maxwell_workspace2d work;
         for (int n = 0; n < steps; ++n)
-            maxwell_step(f, value_t(dt), value_t(c), 4);
+            maxwell_step(Ec, Bc, value_t(dt), value_t(c), 4, work);
         cplx const z{0.0, -c * modified(central_scheme(1, 4), h) * dt};
         cplx const R = 1.0 + z + z * z / 2.0 + z * z * z / 6.0 + z * z * z * z / 24.0;
         cplx rho = 1.0;
         for (int n = 0; n < steps; ++n)
             rho *= R;
         double worst = 0.0;
-        for (std::size_t lin = 0; lin < f.size(); ++lin) {
-            double const x = f.point(f.index_of(lin)).x;
-            mvec2d const want =
-                F0 * value_t(rho.real() * std::cos(k * x) - rho.imag() * std::sin(k * x));
-            worst = std::max(worst, double(nrm(f.values()[lin] - want)));
+        for (std::size_t lin = 0; lin < Ec.size(); ++lin) {
+            double const x = Ec.point(Ec.index_of(lin)).x;
+            value_t const re =
+                value_t(rho.real() * std::cos(k * x) - rho.imag() * std::sin(k * x));
+            // |f - want| with f = E/c + B_z e12
+            double const d2 =
+                double(nrm_sq(Ec.values()[lin] - e2_2d * value_t(c * re))) / (c * c) +
+                double(nrm_sq(Bc.values()[lin] - pscalar2d{re}));
+            worst = std::max(worst, std::sqrt(d2));
         }
         CHECK(worst < scaled_tol(1.0e-12)); // measured 2026-12-13: 9.3e-15
-        CHECK(std::abs(maxwell_energy(f) / W0 - std::norm(rho)) <
+        CHECK(std::abs(maxwell_energy(Ec, Bc, value_t(c)) / W0 - std::norm(rho)) <
               scaled_tol(1.0e-12)); // measured 6.8e-15
 
         // ---- 2. staggered, the leapfrog and Yoshida's composition: (E_y, B_z) follow
@@ -4122,20 +4130,22 @@ TEST_SUITE("EGA 2D Tests")
         };
         std::size_t const M = 16;
         value_t const hm = value_t(1.0) / value_t(M), dtm = value_t(0.4) * hm;
-        grid_field<mvec2d, 2> g({M, M}, {hm, hm});
-        g.sample([&](vec2d const& r) {
-            return mvec2d{Ef(r)} + mvec2d{pscalar2d{value_t(std::cos(tp * (r.x - r.y)))}};
+        grid_field<vec2d, 2> Eg({M, M}, {hm, hm});
+        Eg.sample(Ef);
+        auto Bg = grid_like<pscalar2d>(Eg);
+        Bg.sample([&](vec2d const& r) {
+            return pscalar2d{value_t(std::cos(tp * (r.x - r.y)))};
         });
-        auto div = [](grid_field<mvec2d, 2> const& q) {
+        auto div = [](grid_field<vec2d, 2> const& q) {
             std::vector<value_t> v;
-            for (auto const& m : nabla(q, 4).values())
-                v.push_back(value_t(gr0(m)));
+            for (auto const& d : nabla_dot(q, 4).values())
+                v.push_back(value_t(d));
             return v;
         };
-        auto const before = div(g);
+        auto const before = div(Eg);
         for (int n = 0; n < 30; ++n)
-            maxwell_step(g, dtm, value_t(1.0), 4);
-        auto const after = div(g);
+            maxwell_step(Eg, Bg, dtm, value_t(1.0), 4);
+        auto const after = div(Eg);
         value_t kept = 0.0, size = 0.0;
         for (std::size_t i = 0; i < before.size(); ++i) {
             kept = std::max(kept, std::abs(after[i] - before[i]));
@@ -4161,6 +4171,90 @@ TEST_SUITE("EGA 2D Tests")
         }
         CHECK(ssize > 1.0);
         CHECK(skept < scaled_tol(1.0e-13) * ssize); // measured 2.1e-15 relative
+    }
+
+    TEST_CASE("ega2d: Maxwell's equations on a grid -- the collocated step is the RK4 "
+              "of the grid operators, on any boundary")
+    {
+        // As in 3D: one collocated step of the transverse electric field against the
+        // classical RK4 written with nabla_dot and nabla_wdg on grid fields, on mixed
+        // boundaries and unequal spacings -- the same field to rounding.
+        using B2 = grid_boundary;
+        value_t const c = 2.0, dt = 0.015;
+        auto Ef = [](vec2d const& r) {
+            return vec2d{std::sin(value_t(2.0) * r.x + r.y),
+                         std::cos(r.y - value_t(3.0) * r.x)};
+        };
+        auto Bf = [](vec2d const& r) {
+            return pscalar2d{std::cos(r.x) * std::sin(value_t(2.0) * r.y)};
+        };
+        using EG = grid_field<vec2d, 2>;
+        using BG = grid_field<pscalar2d, 2>;
+        for (int order : {2, 4, 6}) {
+            for (auto const& bnd : {std::array<B2, 2>{B2::bounded, B2::periodic},
+                                    std::array<B2, 2>{B2::periodic, B2::bounded},
+                                    std::array<B2, 2>{B2::bounded, B2::bounded}}) {
+                EG E({13, 11}, {0.1, 0.13}, {0.2, -0.1}, bnd);
+                E.sample(Ef);
+                BG B = grid_like<pscalar2d>(E);
+                B.sample(Bf);
+                auto rate = [&](EG const& e, BG const& b) {
+                    EG ke = nabla_dot(b, order);
+                    BG kb = nabla_wdg(e, order);
+                    for (std::size_t i = 0; i < e.size(); ++i) {
+                        ke.values()[i] = (-c * c) * ke.values()[i];
+                        kb.values()[i] = value_t(-1.0) * kb.values()[i];
+                    }
+                    return std::pair{ke, kb};
+                };
+                auto stage = [&](auto const& k, value_t a) {
+                    EG e = E;
+                    BG b = B;
+                    for (std::size_t i = 0; i < E.size(); ++i) {
+                        e.values()[i] = e.values()[i] + a * k.first.values()[i];
+                        b.values()[i] = b.values()[i] + a * k.second.values()[i];
+                    }
+                    return std::pair{e, b};
+                };
+                auto const k1 = rate(E, B);
+                auto const y2 = stage(k1, value_t(0.5) * dt);
+                auto const k2 = rate(y2.first, y2.second);
+                auto const y3 = stage(k2, value_t(0.5) * dt);
+                auto const k3 = rate(y3.first, y3.second);
+                auto const y4 = stage(k3, dt);
+                auto const k4 = rate(y4.first, y4.second);
+                EG Er = E;
+                BG Br = B;
+                for (std::size_t i = 0; i < E.size(); ++i) {
+                    auto sum = [&](auto const& f) {
+                        return f(k1) + value_t(2.0) * f(k2) + value_t(2.0) * f(k3) +
+                               f(k4);
+                    };
+                    Er.values()[i] =
+                        Er.values()[i] + (dt / value_t(6.0)) * sum([&](auto const& k) {
+                                             return k.first.values()[i];
+                                         });
+                    Br.values()[i] =
+                        Br.values()[i] + (dt / value_t(6.0)) * sum([&](auto const& k) {
+                                             return k.second.values()[i];
+                                         });
+                }
+                maxwell_step(E, B, dt, c, order);
+                value_t worst = 0.0, size = 0.0, moved = 0.0;
+                for (std::size_t i = 0; i < E.size(); ++i) {
+                    worst = std::max(
+                        {worst, value_t(nrm(E.values()[i] - Er.values()[i])),
+                         std::abs(value_t(B.values()[i]) - value_t(Br.values()[i]))});
+                    size = std::max(size, value_t(nrm(Er.values()[i])));
+                    moved = std::max(
+                        moved, value_t(nrm(Er.values()[i] - Ef(E.point(E.index_of(i))))));
+                }
+                CAPTURE(order);
+                CHECK(moved > 0.01); // the step moved the field
+                CHECK(worst <
+                      scaled_tol(1.0e-14) * size); // measured 2026-12-13: <= 4.2e-16
+            }
+        }
     }
 
     TEST_CASE("ega2d calculus: polar example 6 - the Green's function")

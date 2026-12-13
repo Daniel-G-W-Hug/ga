@@ -1302,15 +1302,23 @@ TEST_SUITE("STA 3D Tests")
             value_t const h = value_t(1.0) / value_t(N);
             int const steps = int(N); // dt = T / N
             value_t const dt = T / value_t(steps);
-            grid_field<mvec3d, 3> f({N, 6, 6},
-                                    {h, value_t(1.0 / 6.0), value_t(1.0 / 6.0)});
-            f.sample([&](vec3d const& r) { return as_f(boosted(r.x, 0.0)); });
+            grid_field<vec3d, 3> E({N, 6, 6},
+                                   {h, value_t(1.0 / 6.0), value_t(1.0 / 6.0)});
+            E.sample(
+                [&](vec3d const& r) { return electric_field(boosted(r.x, 0.0), c); });
+            auto B = grid_like<bivec3d>(E);
+            B.sample([&](vec3d const& r) {
+                return ega::dual(magnetic_field(boosted(r.x, 0.0)));
+            });
+            ega::maxwell_workspace3d work;
             for (int n = 0; n < steps; ++n)
-                ega::maxwell_step(f, dt, c, 4);
+                ega::maxwell_step(E, B, dt, c, 4, work);
             value_t worst = 0.0;
-            for (std::size_t lin = 0; lin < f.size(); ++lin) {
-                mvec3d const want = as_f(boosted(f.point(f.index_of(lin)).x, T));
-                worst = std::max(worst, value_t(ega::nrm(f.values()[lin] - want)));
+            for (std::size_t lin = 0; lin < E.size(); ++lin) {
+                mvec3d const f = mvec3d{(value_t(1.0) / c) * E.values()[lin]} +
+                                 mvec3d{B.values()[lin]};
+                mvec3d const want = as_f(boosted(E.point(E.index_of(lin)).x, T));
+                worst = std::max(worst, value_t(ega::nrm(f - want)));
             }
             return worst;
         };

@@ -182,6 +182,31 @@ inline fd_scheme make_scheme(double x0, int deriv, std::vector<double> nodes,
     return out;
 }
 
+namespace detail {
+
+// A scheme on nodes placed symmetrically about its development point has even weights
+// (an interpolation, a second derivative) or odd ones (a first derivative). The solve
+// that finds them leaves a few ulps of asymmetry -- and in a centered first derivative a
+// middle weight of about 1e-16 instead of zero, a term every application then carries
+// (measured: -1.19e-16 at order 4, 2.9e-16 at order 6). The symmetry is restored here:
+// each mirrored pair gets the mean of its two magnitudes, and the middle weight of an
+// odd scheme is zero.
+inline void make_symmetric(fd_scheme& sc)
+{
+    std::size_t const n = sc.weights.size();
+    bool const odd = (sc.deriv % 2) != 0;
+    for (std::size_t k = 0; k < n / 2; ++k) {
+        double& a = sc.weights[k];
+        double& b = sc.weights[n - 1 - k];
+        double const v = odd ? 0.5 * (b - a) : 0.5 * (a + b);
+        a = odd ? -v : v;
+        b = v;
+    }
+    if (odd && n % 2 == 1) sc.weights[n / 2] = 0.0;
+}
+
+} // namespace detail
+
 // central EXPLICIT scheme of the requested even accuracy order, equidistant/normalised.
 // A centred node set annihilates one Taylor order by parity, so order+1 nodes reach
 // accuracy `order` for the first AND the second derivative alike.
@@ -195,6 +220,7 @@ inline fd_scheme central_scheme(int deriv, int order = 2)
     for (int i = -m; i <= m; ++i)
         nodes.push_back(double(i));
     fd_scheme sc = make_scheme(0.0, deriv, std::move(nodes), {0.0});
+    detail::make_symmetric(sc); // the nodes -m .. m
     sc.offset = true;
     return sc;
 }
@@ -226,6 +252,7 @@ inline fd_scheme staggered_scheme(int deriv, int order = 2)
         nodes.push_back((i < 0) ? (double(i) + 0.5) : (double(i) - 0.5));
     }
     fd_scheme sc = make_scheme(0.0, deriv, std::move(nodes), {0.0});
+    detail::make_symmetric(sc); // the nodes +-1/2, +-3/2, ...
     sc.offset = true;
     return sc;
 }

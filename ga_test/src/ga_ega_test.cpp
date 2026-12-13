@@ -15,7 +15,10 @@
 #include <complex> // std::complex (the Maxwell grid gates' mode evolution)
 #include <cstdint> // std::uint64_t (the staggered gates' portable generator)
 #include <iostream>
+#include <limits> // std::numeric_limits (an infinite component)
 #include <tuple>
+#include <type_traits> // std::remove_cvref_t, std::integral_constant
+#include <utility>     // std::pair
 #include <variant>
 #include <vector>
 

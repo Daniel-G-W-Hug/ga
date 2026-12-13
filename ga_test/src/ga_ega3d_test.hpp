@@ -5060,25 +5060,34 @@ TEST_SUITE("EGA 3D Tests")
         };
         auto rk4_run = [&](std::size_t N, int steps, double nu) {
             double const h = 1.0 / double(N), dt = nu * h / c;
-            grid_field<mvec3d, 3> f({N, 6, 6}, {value_t(h), 1.0 / 6.0, 1.0 / 6.0});
-            f.sample([&](vec3d const& r) { return F0 * value_t(std::cos(k * r.x)); });
-            double const W0 = maxwell_energy(f);
+            // the field by its grades: E = c E0 cos(k x), B = B0 cos(k x)
+            grid_field<vec3d, 3> E({N, 6, 6}, {value_t(h), 1.0 / 6.0, 1.0 / 6.0});
+            E.sample([&](vec3d const& r) { return E0 * value_t(c * std::cos(k * r.x)); });
+            auto B = grid_like<bivec3d>(E);
+            B.sample([&](vec3d const& r) { return B0 * value_t(std::cos(k * r.x)); });
+            double const W0 = maxwell_energy(E, B, value_t(c));
             // (1/2) |F0|^2 times the mean of cos^2 over the unit volume
             CHECK(std::abs(W0 - 0.25 * double(nrm_sq(F0))) < scaled_tol(1.0e-13));
+            maxwell_workspace3d work;
             for (int n = 0; n < steps; ++n)
-                maxwell_step(f, value_t(dt), value_t(c), 4);
+                maxwell_step(E, B, value_t(dt), value_t(c), 4, work);
             cplx rho = 1.0;
             for (int n = 0; n < steps; ++n)
                 rho *= rk4_factor(N, nu);
             double worst = 0.0;
-            for (std::size_t lin = 0; lin < f.size(); ++lin) {
-                double const x = f.point(f.index_of(lin)).x;
-                mvec3d const want = F0 * value_t(rho.real() * std::cos(k * x) -
-                                                 rho.imag() * std::sin(k * x));
-                worst = std::max(worst, double(nrm(f.values()[lin] - want)));
+            for (std::size_t lin = 0; lin < E.size(); ++lin) {
+                double const x = E.point(E.index_of(lin)).x;
+                value_t const re =
+                    value_t(rho.real() * std::cos(k * x) - rho.imag() * std::sin(k * x));
+                // |f - want| with f = E/c + B
+                double const d2 =
+                    double(nrm_sq(E.values()[lin] - E0 * value_t(c * re))) / (c * c) +
+                    double(nrm_sq(B.values()[lin] - B0 * re));
+                worst = std::max(worst, std::sqrt(d2));
             }
             // the energy: W_n = W_0 |R|^{2n} exactly (RK4 damps the mode by |R| < 1)
-            double const energy = std::abs(maxwell_energy(f) / W0 - std::norm(rho));
+            double const energy =
+                std::abs(maxwell_energy(E, B, value_t(c)) / W0 - std::norm(rho));
             return std::array<double, 2>{worst, energy};
         };
         auto const r1 = rk4_run(32, 200, 0.5); // three periods
@@ -5203,21 +5212,25 @@ TEST_SUITE("EGA 3D Tests")
         value_t const h = value_t(1.0) / value_t(N), dt = value_t(0.4) * h;
 
         // collocated: grade 0 of nabla f is div E / c, grade 3 is nabla ^ B
-        grid_field<mvec3d, 3> f({N, N, N}, {h, h, h});
-        f.sample([&](vec3d const& r) { return mvec3d{Ef(r)} + mvec3d{Bf(r)}; });
-        auto constraints = [](grid_field<mvec3d, 3> const& g) {
-            auto const N4 = nabla(g, 4);
+        grid_field<vec3d, 3> Ec({N, N, N}, {h, h, h});
+        Ec.sample(Ef);
+        auto Bc = grid_like<bivec3d>(Ec);
+        Bc.sample(Bf);
+        auto constraints = [](grid_field<vec3d, 3> const& e,
+                              grid_field<bivec3d, 3> const& b) {
+            auto const div = nabla_dot(e, 4);
+            auto const mono = nabla_wdg(b, 4);
             std::vector<value_t> v;
-            for (auto const& m : N4.values()) {
-                v.push_back(value_t(gr0(m)));
-                v.push_back(value_t(gr3(m)));
+            for (std::size_t lin = 0; lin < div.size(); ++lin) {
+                v.push_back(value_t(div.values()[lin]));
+                v.push_back(value_t(mono.values()[lin]));
             }
             return v;
         };
-        auto const before = constraints(f);
+        auto const before = constraints(Ec, Bc);
         for (int n = 0; n < 30; ++n)
-            maxwell_step(f, dt, value_t(1.0), 4);
-        auto const after = constraints(f);
+            maxwell_step(Ec, Bc, dt, value_t(1.0), 4);
+        auto const after = constraints(Ec, Bc);
         value_t kept = 0.0, size = 0.0;
         for (std::size_t i = 0; i < before.size(); ++i) {
             kept = std::max(kept, std::abs(after[i] - before[i]));
@@ -5250,6 +5263,283 @@ TEST_SUITE("EGA 3D Tests")
             CHECK(ssize > 1.0);
             CHECK(skept < scaled_tol(1.0e-13) * ssize); // measured 2.2e-15 / 3.6e-15 rel.
         }
+    }
+
+    TEST_CASE("ega3d: Maxwell's equations on a grid -- the collocated step is the RK4 "
+              "of the grid operators, on any boundary")
+    {
+        // One collocated step against the classical RK4 written with the operators on
+        // grid fields (nabla_dot, nabla_wdg: grid_derivative's rows and the generic
+        // products): the step's fused sweep -- the closures at bounded ends, the common
+        // rows inside, each order's fixed-length path, the stage inputs kept together --
+        // gives the same field to rounding, on mixed boundaries and unequal spacings.
+        using B3 = grid_boundary;
+        value_t const c = 2.0, dt = 0.015;
+        auto Ef = [](vec3d const& r) {
+            return vec3d{std::sin(value_t(2.0) * r.x + r.y),
+                         std::cos(r.y - value_t(3.0) * r.z),
+                         std::sin(r.z) * std::cos(value_t(2.0) * r.x)};
+        };
+        auto Bf = [](vec3d const& r) {
+            return bivec3d{std::cos(r.x) * std::sin(value_t(2.0) * r.y),
+                           std::sin(r.z + r.x), std::cos(r.x - r.y + value_t(2.0) * r.z)};
+        };
+        using EG = grid_field<vec3d, 3>;
+        using BG = grid_field<bivec3d, 3>;
+        for (int order : {2, 4, 6}) {
+            for (auto const& bnd :
+                 {std::array<B3, 3>{B3::bounded, B3::periodic, B3::bounded},
+                  std::array<B3, 3>{B3::periodic, B3::bounded, B3::periodic},
+                  std::array<B3, 3>{B3::bounded, B3::bounded, B3::bounded}}) {
+                EG E({11, 9, 12}, {0.1, 0.13, 0.08}, {0.2, -0.1, 0.3}, bnd);
+                E.sample(Ef);
+                BG B = grid_like<bivec3d>(E);
+                B.sample(Bf);
+                // the reference: d_t E = -c^2 nabla . B, d_t B = -nabla ^ E
+                auto rate = [&](EG const& e, BG const& b) {
+                    EG ke = nabla_dot(b, order);
+                    BG kb = nabla_wdg(e, order);
+                    for (std::size_t i = 0; i < e.size(); ++i) {
+                        ke.values()[i] = (-c * c) * ke.values()[i];
+                        kb.values()[i] = value_t(-1.0) * kb.values()[i];
+                    }
+                    return std::pair{ke, kb};
+                };
+                auto stage = [&](auto const& k, value_t a) {
+                    EG e = E;
+                    BG b = B;
+                    for (std::size_t i = 0; i < E.size(); ++i) {
+                        e.values()[i] = e.values()[i] + a * k.first.values()[i];
+                        b.values()[i] = b.values()[i] + a * k.second.values()[i];
+                    }
+                    return std::pair{e, b};
+                };
+                auto const k1 = rate(E, B);
+                auto const y2 = stage(k1, value_t(0.5) * dt);
+                auto const k2 = rate(y2.first, y2.second);
+                auto const y3 = stage(k2, value_t(0.5) * dt);
+                auto const k3 = rate(y3.first, y3.second);
+                auto const y4 = stage(k3, dt);
+                auto const k4 = rate(y4.first, y4.second);
+                EG Er = E;
+                BG Br = B;
+                for (std::size_t i = 0; i < E.size(); ++i) {
+                    auto sum = [&](auto const& f) {
+                        return f(k1) + value_t(2.0) * f(k2) + value_t(2.0) * f(k3) +
+                               f(k4);
+                    };
+                    Er.values()[i] =
+                        Er.values()[i] + (dt / value_t(6.0)) * sum([&](auto const& k) {
+                                             return k.first.values()[i];
+                                         });
+                    Br.values()[i] =
+                        Br.values()[i] + (dt / value_t(6.0)) * sum([&](auto const& k) {
+                                             return k.second.values()[i];
+                                         });
+                }
+                maxwell_step(E, B, dt, c, order);
+                value_t worst = 0.0, size = 0.0, moved = 0.0;
+                for (std::size_t i = 0; i < E.size(); ++i) {
+                    worst = std::max({worst, value_t(nrm(E.values()[i] - Er.values()[i])),
+                                      value_t(nrm(B.values()[i] - Br.values()[i]))});
+                    size = std::max(size, value_t(nrm(Er.values()[i])));
+                    moved = std::max(
+                        moved, value_t(nrm(Er.values()[i] - Ef(E.point(E.index_of(i))))));
+                }
+                CAPTURE(order);
+                CHECK(moved > 0.01); // the step moved the field
+                CHECK(worst <
+                      scaled_tol(1.0e-14) * size); // measured 2026-12-13: <= 2.0e-15
+            }
+        }
+    }
+
+    TEST_CASE("ega3d: Maxwell's equations on a grid -- a kept workspace")
+    {
+        // A workspace kept between collocated steps gives the steps a fresh one gives,
+        // to the bit, and is rebuilt when the grid or the order changes -- had it kept
+        // the rows or the arrays of another grid, the second and third comparisons fail.
+        using B3 = grid_boundary;
+        value_t const c = 1.5, dt = 0.01;
+        auto Ef = [](vec3d const& r) {
+            return vec3d{std::sin(r.x + value_t(2.0) * r.z), std::cos(value_t(3.0) * r.y),
+                         std::sin(r.x * r.y)};
+        };
+        auto Bf = [](vec3d const& r) {
+            return bivec3d{std::cos(r.z), std::sin(value_t(2.0) * r.x - r.y),
+                           std::cos(r.y + r.z)};
+        };
+        auto make = [&](std::array<std::size_t, 3> n, std::array<B3, 3> b) {
+            grid_field<vec3d, 3> E(n, {0.11, 0.09, 0.1}, {}, b);
+            E.sample(Ef);
+            grid_field<bivec3d, 3> B = grid_like<bivec3d>(E);
+            B.sample(Bf);
+            return std::pair{E, B};
+        };
+        auto same = [](auto const& f, auto const& g) {
+            bool eq = f.size() == g.size();
+            for (std::size_t i = 0; eq && i < f.size(); ++i) {
+                auto const& a = f.values()[i];
+                auto const& b = g.values()[i];
+                eq = (a.x == b.x) && (a.y == b.y) && (a.z == b.z);
+            }
+            return eq;
+        };
+        std::array<B3, 3> const per{B3::periodic, B3::periodic, B3::periodic};
+        std::array<B3, 3> const mixed{B3::bounded, B3::periodic, B3::bounded};
+        maxwell_workspace3d work;
+        auto [E1, B1] = make({12, 12, 12}, per);
+        auto [E2, B2] = make({12, 12, 12}, per);
+        for (int n = 0; n < 3; ++n) {
+            maxwell_step(E1, B1, dt, c, 4, work);
+            maxwell_step(E2, B2, dt, c, 4);
+        }
+        CHECK(same(E1, E2));
+        CHECK(same(B1, B2));
+        auto [E3, B3f] = make({10, 8, 9}, mixed); // another grid and order, one workspace
+        auto [E4, B4] = make({10, 8, 9}, mixed);
+        maxwell_step(E3, B3f, dt, c, 6, work);
+        maxwell_step(E4, B4, dt, c, 6);
+        CHECK(same(E3, E4));
+        CHECK(same(B3f, B4));
+        maxwell_step(E1, B1, dt, c, 4, work); // and back
+        maxwell_step(E2, B2, dt, c, 4);
+        CHECK(same(E1, E2));
+        CHECK(same(B1, B2));
+        maxwell_step(E1, B1, dt, c, 2, work); // the same grid, another order
+        maxwell_step(E2, B2, dt, c, 2);
+        CHECK(same(E1, E2));
+        CHECK(same(B1, B2));
+        auto [E5, B5] = make({12, 12, 12}, mixed); // the same size, other boundaries
+        auto [E6, B6] = make({12, 12, 12}, mixed);
+        maxwell_step(E5, B5, dt, c, 2, work);
+        maxwell_step(E6, B6, dt, c, 2);
+        CHECK(same(E5, E6));
+        CHECK(same(B5, B6));
+    }
+
+    TEST_CASE(
+        "ega3d: Maxwell's equations on a grid -- the staggered step is the leapfrog "
+        "of nabla_wdg and nabla_dot")
+    {
+        // The staggered step updates the field in place, each kick and drift one sweep
+        // whose sum goes straight into the update; written out with the operators on
+        // staggered fields (a derivative grid per kick) it is the same field, on bounded
+        // and periodic axes, for the leapfrog and for Yoshida's composition.
+        using B3 = grid_boundary;
+        value_t const c = 2.0, dt = 0.01;
+        auto Ef = [](vec3d const& r) {
+            return vec3d{std::sin(value_t(2.0) * r.x + r.y),
+                         std::cos(r.y - value_t(3.0) * r.z),
+                         std::sin(r.z) * std::cos(value_t(2.0) * r.x)};
+        };
+        auto Bf = [](vec3d const& r) {
+            return bivec3d{std::cos(r.x) * std::sin(value_t(2.0) * r.y),
+                           std::sin(r.z + r.x), std::cos(r.x - r.y + value_t(2.0) * r.z)};
+        };
+        // Yoshida's weights in value_t, as the step computes them
+        value_t const cr = std::cbrt(value_t(2.0));
+        value_t const w1 = value_t(1.0) / (value_t(2.0) - cr), w0 = -cr * w1;
+        for (auto const& [order, time_order] : {std::pair{2, 2}, std::pair{4, 4}}) {
+            staggered_field<vec3d, 3> E({11, 9, 12}, {0.1, 0.13, 0.08}, {0.2, -0.1, 0.3},
+                                        {B3::bounded, B3::periodic, B3::bounded});
+            E.sample(Ef);
+            auto B = grid_like<bivec3d>(E);
+            B.sample(Bf);
+            auto Er = E;
+            auto Br = B;
+            auto leap = [&](value_t tau) {
+                auto kick = [&] {
+                    auto const W = nabla_wdg(Er, order);
+                    for (std::size_t i = 0; i < Br.size(); ++i)
+                        Br.values()[i] =
+                            Br.values()[i] - (value_t(0.5) * tau) * W.values()[i];
+                };
+                kick();
+                auto const Dv = nabla_dot(Br, order);
+                for (std::size_t i = 0; i < Er.size(); ++i)
+                    Er.values()[i] = Er.values()[i] - (c * c * tau) * Dv.values()[i];
+                kick();
+            };
+            for (int n = 0; n < 3; ++n) {
+                maxwell_step(E, B, dt, c, order, time_order);
+                if (time_order == 2) {
+                    leap(dt);
+                }
+                else {
+                    leap(w1 * dt);
+                    leap(w0 * dt);
+                    leap(w1 * dt);
+                }
+            }
+            value_t worst = 0.0, size = 0.0;
+            for (std::size_t i = 0; i < E.size(); ++i) {
+                worst = std::max({worst, value_t(nrm(E.values()[i] - Er.values()[i])),
+                                  value_t(nrm(B.values()[i] - Br.values()[i]))});
+                size = std::max(size, value_t(nrm(Er.values()[i])));
+            }
+            CAPTURE(order);
+            CHECK(size > 0.5);
+            CHECK(worst <=
+                  scaled_tol(1.0e-15) * size); // measured 2026-12-13: 0, to the bit
+        }
+    }
+
+    TEST_CASE("ega3d calculus: a product with a basis vector is a signed permutation")
+    {
+        // The grid operators sum e_i ^ d and the lower grade of e_i * d over the axes,
+        // and apply each as the signed permutation of components it is, read off the
+        // library's own products at compile time (detail::add_basis_product): no
+        // multiplication, nothing for a zero. Pinned on every type a staggered field
+        // holds and every axis against the products themselves, two tables against the
+        // algebra written out, and on an infinite component, where the product's
+        // multiplications by e_i's zeros give NaN (0 * inf) and the permutation does not.
+        using namespace hd::ga::detail;
+        auto exact = [](auto const& a, auto const& b) {
+            using G = grid_blades<std::remove_cvref_t<decltype(a)>>;
+            bool eq = true;
+            for (std::size_t k = 0; k < G::axes.size(); ++k)
+                eq = eq && (G::get(a, k) == G::get(b, k));
+            return eq;
+        };
+        auto one = [&](auto ax, auto const& acc0, auto const& d, auto op) {
+            using Op = decltype(op);
+            constexpr std::size_t A = decltype(ax)::value;
+            auto acc = acc0;
+            add_basis_product<A, Op>(acc, d);
+            return exact(acc, acc0 + op(ax, d));
+        };
+        auto all_axes = [&](auto const& acc0, auto const& d, auto op) {
+            return one(std::integral_constant<std::size_t, 0>{}, acc0, d, op) &&
+                   one(std::integral_constant<std::size_t, 1>{}, acc0, d, op) &&
+                   one(std::integral_constant<std::size_t, 2>{}, acc0, d, op);
+        };
+        scalar3d const s{0.7};
+        vec3d const v{0.3, -1.1, 2.5};
+        bivec3d const b{-0.6, 1.9, 0.45};
+        pscalar3d const p{-1.3};
+        CHECK(all_axes(vec3d{0.2, 0.4, -0.8}, s, ega3d_basis_wdg{}));
+        CHECK(all_axes(bivec3d{0.2, 0.4, -0.8}, v, ega3d_basis_wdg{}));
+        CHECK(all_axes(pscalar3d{0.9}, b, ega3d_basis_wdg{}));
+        CHECK(all_axes(scalar3d{0.9}, v, ega3d_basis_lower{}));
+        CHECK(all_axes(vec3d{0.2, 0.4, -0.8}, b, ega3d_basis_lower{}));
+        CHECK(all_axes(bivec3d{0.2, 0.4, -0.8}, p, ega3d_basis_lower{}));
+
+        // rows the result's blades (e23, e31, e12), columns the argument's: e1 ^ e2 =
+        // e12, e1 ^ e3 = -e31; e2 * e23 = e3, e2 * e12 = -e1
+        constexpr auto mw = basis_product_table<bivec3d, vec3d, 0, ega3d_basis_wdg>();
+        CHECK(mw ==
+              std::array<std::array<int, 3>, 3>{{{0, 0, 0}, {0, 0, -1}, {0, 1, 0}}});
+        constexpr auto ml = basis_product_table<vec3d, bivec3d, 1, ega3d_basis_lower>();
+        CHECK(ml ==
+              std::array<std::array<int, 3>, 3>{{{0, 0, -1}, {0, 0, 0}, {1, 0, 0}}});
+
+        value_t const inf = std::numeric_limits<value_t>::infinity();
+        vec3d const d{inf, 1.0, 2.0};
+        CHECK(std::isnan(wdg(e1_3d, d).y));
+        bivec3d acc{};
+        add_basis_product<0, ega3d_basis_wdg>(acc, d);
+        CHECK(exact(acc, bivec3d{0.0, -2.0, 1.0}));
     }
 
     TEST_CASE("ega3d calculus: polar example 7 - an outlook to 3D")

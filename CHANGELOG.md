@@ -858,7 +858,40 @@
            order and boundary kind); with contraction the compiler fuses differently in
            the new loop shape, a few ulps (7e-15 on values of 20) in the order-4 and
            order-6 bivector operators, and the order-2 results the bench compares with the
-           classical update stay bit-identical. The collocated right-hand side differentiates
-           only the grades it needs, the vector and the bivector part of f (about 200 ->
-           119); the bench adds two classical collocated references with the same weights
-           (six arrays 215, six doubles per node with only the 12 derivatives taken 27.8).
+           classical update stay bit-identical. The collocated right-hand side
+           differentiates only the grades it needs, the vector and the bivector part of f
+           (about 200 -> 119); the bench adds two classical collocated references with the
+           same weights (six arrays 215, six doubles per node with only the 12 derivatives
+           taken 27.8).
+- 2026/12: the Maxwell steps at the cost of hand-written classical code. The collocated
+           maxwell_step now takes the field by its grades, maxwell_step(E, B, dt, c, order
+           [, work]) with E and B grid fields at the nodes (as the staggered step does),
+           so no zero grade is stored or computed; maxwell_energy(E, B, c) for both
+           placements; the old maxwell_step(f, ...) on a multivector grid is gone. Each
+           RK4 stage is ONE sweep over the grid that reads E's and B's neighbours
+           together, differentiates only the 12 components the two curls take, applies the
+           products with the basis vectors as the signed permutations they are (read off
+           the library's own wdg and geometric product at compile time; the generic
+           product multiplies by e_i's zeros, which IEEE arithmetic must carry out, and
+           gives NaN on an infinite component), and writes the sum of the rates and the
+           next stage's input in the same pass. The work arrays live in a
+           maxwell_workspace the caller may keep between steps; they hold E and B together
+           per node, since kept apart the two arrays' neighbours fell into the same cache
+           sets on grids of 64 or 128 nodes per axis (2x slower there). The staggered step
+           updates in place, one sweep per kick and drift. The sweeps apply a row of the
+           common form (every periodic row, the inside of a bounded axis) with its length
+           fixed at compile time and its weights in registers, and force their per-entry
+           work inline (left out of line it cost the staggered step 2.5x). central_scheme
+           and staggered_scheme are exactly symmetric now (the solve left a few ulps of
+           asymmetry and a middle weight of 1.2e-16 in a centered first derivative, a
+           fifth term in every application), and a bounded axis of grid_derivative takes
+           the centered scheme inside. Measured with ga_bench_maxwell_grid (64^3, ns per
+           node and step, one session): the staggered step 168.6 at the tag
+           sta-grid-cost-baseline -> 5.7, as fast as the GA loop (5.7) and 1.6x the
+           classical Yee update (3.6); the collocated step 332.5 -> 27.9 against a
+           hand-written classical order-4 kernel at 20.9 (E and B together per node, the
+           stencil written out, the RK4 stages fused). Over grids of 24 - 128 nodes per
+           axis (--scan) the collocated ratio is 1.0 - 1.4 from 60 nodes on and 1.5 - 1.7
+           on the small grids the classical kernel runs from cache. Every operator's
+           output agrees with the previous state to 7.5e-16 relative, the order-2 ones to
+           the bit.

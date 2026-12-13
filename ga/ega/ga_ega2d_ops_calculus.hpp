@@ -94,10 +94,40 @@ namespace hd::ga::detail {
 // that breaks the build then depends on include order.
 
 // i-th cartesian basis vector of ega2d
-template <typename T> inline Vec2d<T> ega2d_basis(int i)
+template <typename T> constexpr Vec2d<T> ega2d_basis(int i)
 {
     return (i == 0) ? Vec2d<T>(T(1.0), T(0.0)) : Vec2d<T>(T(0.0), T(1.0));
 }
+
+// The products of the basis vector of axis A with a staggered field's component that
+// its nabla_wdg and nabla_dot sum over the axes, for detail::axis_sweep, which evaluates
+// them on the basis blades at compile time and applies them as the signed permutations
+// they are: the outer product, and the grade-lowering part of the geometric product --
+// not the contraction e_i << d, which differs from it by a sign on the pseudoscalar
+// (e1 << e12 = -e2, while e1 * e12 = e2).
+struct ega2d_basis_wdg {
+    template <std::size_t A, typename T>
+    constexpr auto operator()(std::integral_constant<std::size_t, A>, T const& d) const
+    {
+        using namespace hd::ga::ega; // the products: the types live in hd::ga
+        return wdg(ega2d_basis<value_t>(int(A)), d);
+    }
+};
+
+struct ega2d_basis_lower {
+    template <std::size_t A, typename T>
+    constexpr auto operator()(std::integral_constant<std::size_t, A>, T const& d) const
+    {
+        using namespace hd::ga::ega;
+        Vec2d<value_t> const e = ega2d_basis<value_t>(int(A));
+        if constexpr (std::is_same_v<T, Vec2d<value_t>>) {
+            return gr0(e * d);
+        }
+        else {
+            return e * d; // a vector times the pseudoscalar is a vector
+        }
+    }
+};
 
 // directional derivative of a field along axis i -- apply_scheme() owns the weight
 // loop and rejects a scheme that cannot be evaluated at a single point
@@ -351,9 +381,7 @@ template <typename T> inline auto nabla_wdg(staggered_field<T, 2> const& f, int 
     }
     else {
         using R = decltype(wdg(Vec2d<value_t>{}, T{}));
-        return detail::stagger_sum<R>(f, order, false, [](std::size_t i, T const& d) {
-            return wdg(detail::ega2d_basis<value_t>(int(i)), d);
-        });
+        return detail::stagger_sum<R, false, detail::ega2d_basis_wdg>(f, order);
     }
 }
 
@@ -364,22 +392,10 @@ template <typename T> inline auto nabla_dot(staggered_field<T, 2> const& f, int 
         return grid_like<Scalar2d<value_t>>(f); // nothing below the scalar
     }
     else {
-        // the grade-lowering part of e_i * d, as the collocated nabla_dot takes it --
-        // not the contraction e_i << d, which differs from it by a sign on the
-        // pseudoscalar (e1 << e12 = -e2, while e1 * e12 = e2)
-        auto lower = [](Vec2d<value_t> const& e, T const& d) {
-            if constexpr (std::is_same_v<T, Vec2d<value_t>>) {
-                return gr0(e * d);
-            }
-            else {
-                return e * d; // a vector times the pseudoscalar is a vector
-            }
-        };
-        using R = decltype(lower(Vec2d<value_t>{}, T{}));
-        return detail::stagger_sum<R>(
-            f, order, true, [&lower](std::size_t i, T const& d) {
-                return lower(detail::ega2d_basis<value_t>(int(i)), d);
-            });
+        // the grade-lowering part of e_i * d, as the collocated nabla_dot takes it
+        using R = decltype(detail::ega2d_basis_lower{}(
+            std::integral_constant<std::size_t, 0>{}, T{}));
+        return detail::stagger_sum<R, true, detail::ega2d_basis_lower>(f, order);
     }
 }
 
