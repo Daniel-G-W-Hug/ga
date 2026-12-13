@@ -51,6 +51,8 @@
 //
 // - speed_of_light                  : c in vacuum, 299792458 m/s (exact)
 // - faraday_bivector(E, b, c)       : the field bivector F from E [V/m] and b [T]
+// - electric_field(F, c)            : E back from F, the inverse's electric half
+// - magnetic_field(F)               : b back from F, its magnetic half
 // - four_velocity(v, c)             : u = gamma (c g4 + v); refuses |v| >= c
 // - lorentz_force(F, u, q)          : the proper force K = q gr1(F u)
 // - lorentz_rotor_rate(F, R, q, m)  : dR/dtau = (q / 2m) F R
@@ -70,6 +72,28 @@ inline bivec4ds faraday_bivector(vec3d const& E, vec3d const& b,
     bivec4ds const magnetic =
         b.x * r_dual(g14_4ds) + b.y * r_dual(g24_4ds) + b.z * r_dual(g34_4ds);
     return electric + magnetic;
+}
+
+// The inverse of faraday_bivector: each component is F's coefficient on the basis
+// bivector faraday_bivector puts it on, read with the scalar product, under which the six
+// basis bivectors are orthogonal -- so the convention keeps one home. With them, a field
+// transformation is one sandwich: transform(F, R), then E and b read back.
+inline vec3d electric_field(bivec4ds const& F, value_t c = speed_of_light)
+{
+    using namespace sta;
+    auto coeff = [&F](bivec4ds const& g) {
+        return value_t(dot(F, g)) / value_t(dot(g, g));
+    };
+    return vec3d{c * coeff(g14_4ds), c * coeff(g24_4ds), c * coeff(g34_4ds)};
+}
+
+inline vec3d magnetic_field(bivec4ds const& F)
+{
+    using namespace sta;
+    auto coeff = [&F](bivec4ds const& g) {
+        return value_t(dot(F, g)) / value_t(dot(g, g));
+    };
+    return vec3d{coeff(r_dual(g14_4ds)), coeff(r_dual(g24_4ds)), coeff(r_dual(g34_4ds))};
 }
 
 // u = gamma (c g4 + v), gamma = 1 / sqrt(1 - v^2 / c^2) [m/s]; |v| < c is required

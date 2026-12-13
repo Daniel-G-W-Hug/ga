@@ -818,3 +818,17 @@
            keeps it bounded (4.6e-5, Yoshida 6.8e-9 over 200 steps); the constraint grades
            of a field that is not divergence-free stay where they were, at rounding, on
            both layouts; run at c = 2, so a c where c^2 belongs fails.
+- 2026/12: the field transformation on a grid. ga_usr_electrodynamics.hpp gains
+           electric_field(F, c) and magnetic_field(F), the inverse of faraday_bivector:
+           each component read with the scalar product on the basis bivector
+           faraday_bivector puts it on, so the convention keeps one home; a field
+           transformation is then one sandwich, transform(F, R), and E and b read back.
+           Bound to Python (c explicit) and Lua (c optional). Gated in ga_sta_test
+           ("electrodynamics on a grid -- a boosted plane wave evolves into the boost of
+           the evolved wave"): the round trip at c = 1, 2 and SI; a plane wave along x
+           boosted along x is scaled with its wave number, R F0 rev(R) = e^phi F0; the
+           boosted configuration R F(rev(R) X R) rev(R), sampled at t = 0 on an EGA3D grid
+           and evolved by maxwell_step, is the boost of the exactly evolved wave at the
+           scheme's order -- 3.98 collocated + RK4, 1.99 leapfrog, 4.00 Yoshida; a boost
+           inconsistent between the field and the events is refused. ga_sta_test now
+           includes ga_ega.hpp beside ga_sta.hpp.

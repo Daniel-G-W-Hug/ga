@@ -1255,6 +1255,117 @@ TEST_SUITE("STA 3D Tests")
         fmt::println("rotor EOM: cyclotron orbit, hyperbolic motion and the E x B drift");
     }
 
+    TEST_CASE("G<1,3,0>: electrodynamics on a grid -- a boosted plane wave evolves into "
+              "the boost of the evolved wave")
+    {
+        fmt::println(
+            "G<1,3,0>: electrodynamics on a grid -- a boosted plane wave evolves into "
+            "the boost of the evolved wave");
+        value_t const c = 2.0;
+        double const k = 2.0 * pi * 4.0; // four wavelengths on the period 1
+
+        // ---- 1. electric_field / magnetic_field invert faraday_bivector
+        // ----------------
+        vec3d const Er{0.3, -1.2, 0.7}, br{-0.4, 0.25, 1.1};
+        for (value_t cc : {value_t(1.0), c, speed_of_light}) {
+            bivec4ds const F = faraday_bivector(Er, br, cc);
+            CHECK(ega::is_close(electric_field(F, cc), Er));
+            CHECK(ega::is_close(magnetic_field(F), br));
+        }
+
+        // ---- 2. a plane wave along +x, E = c e2 and b = e3, boosted along x: a null
+        // field boosted along its direction is scaled, R F0 rev(R) = e^phi F0, and so is
+        // its wave number -- phi = -ln 2 halves both, leaving two wavelengths on the
+        // period ----
+        bivec4ds const F0 = faraday_bivector(vec3d{0.0, c, 0.0}, vec3d{0.0, 0.0, 1.0}, c);
+        value_t const phi = -std::log(value_t(2.0));
+        auto const R = get_boost(g14_4ds, phi);
+        CHECK(is_close(transform(F0, R), value_t(0.5) * F0));
+
+        // the boosted configuration F'(X) = R F(rev(R) X R) rev(R), F the EXACT evolved
+        // wave F0 cos(k (x - c t)): at the time t it is the boost of the evolved wave
+        auto boosted = [&](value_t x, value_t t) {
+            vec4ds const Xb = transform(vec4ds{x, 0.0, 0.0, c * t}, rev(R));
+            value_t const phase = value_t(k) * (Xb.x - Xb.w); // k (x_b - c t_b)
+            return transform(F0 * std::cos(phase), R);
+        };
+        auto as_f = [c](bivec4ds const& F) { // f = E/c + dual(b), EGA3D
+            return mvec3d{(value_t(1.0) / c) * electric_field(F, c)} +
+                   mvec3d{ega::dual(magnetic_field(F))};
+        };
+        // one period of the boosted wave: wavelength 1/2, so T = 1 / (2 c)
+        value_t const T = value_t(1.0) / (value_t(2.0) * c);
+
+        // ---- 3. collocated, central order 4 + RK4: grid-evolving the boosted data gives
+        // the boost of the evolved wave, at the order ----------------------------------
+        auto collocated_error = [&](std::size_t N) {
+            value_t const h = value_t(1.0) / value_t(N);
+            int const steps = int(N); // dt = T / N
+            value_t const dt = T / value_t(steps);
+            grid_field<mvec3d, 3> f({N, 6, 6},
+                                    {h, value_t(1.0 / 6.0), value_t(1.0 / 6.0)});
+            f.sample([&](vec3d const& r) { return as_f(boosted(r.x, 0.0)); });
+            for (int n = 0; n < steps; ++n)
+                ega::maxwell_step(f, dt, c, 4);
+            value_t worst = 0.0;
+            for (std::size_t lin = 0; lin < f.size(); ++lin) {
+                mvec3d const want = as_f(boosted(f.point(f.index_of(lin)).x, T));
+                worst = std::max(worst, value_t(ega::nrm(f.values()[lin] - want)));
+            }
+            return worst;
+        };
+        CHECK(collocated_error(32) <
+              per_precision(1.0e-2, 1.0e-2)); // measured 3.5e-3, of 0.5
+        if constexpr (value_t_is_double) {
+            CHECK(std::abs(std::log2(collocated_error(32) / collocated_error(64)) - 4.0) <
+                  0.1); // measured 3.98
+        }
+
+        // ---- 4. staggered, the leapfrog and Yoshida: each component sampled at its own
+        // position, from the same boosted field
+        // ------------------------------------------
+        auto staggered_error = [&](std::size_t N, int order, int time_order) {
+            value_t const h = value_t(1.0) / value_t(N);
+            int const steps = int(N);
+            value_t const dt = T / value_t(steps);
+            staggered_field<vec3d, 3> E({N, 6, 6},
+                                        {h, value_t(1.0 / 6.0), value_t(1.0 / 6.0)});
+            E.sample(
+                [&](vec3d const& r) { return electric_field(boosted(r.x, 0.0), c); });
+            auto B = grid_like<bivec3d>(E);
+            B.sample([&](vec3d const& r) {
+                return ega::dual(magnetic_field(boosted(r.x, 0.0)));
+            });
+            for (int n = 0; n < steps; ++n)
+                ega::maxwell_step(E, B, dt, c, order, time_order);
+            auto Ew = grid_like<vec3d>(E);
+            Ew.sample([&](vec3d const& r) { return electric_field(boosted(r.x, T), c); });
+            auto Bw = grid_like<bivec3d>(E);
+            Bw.sample([&](vec3d const& r) {
+                return ega::dual(magnetic_field(boosted(r.x, T)));
+            });
+            value_t worst = 0.0;
+            for (std::size_t lin = 0; lin < E.size(); ++lin) {
+                worst = std::max(
+                    {worst, value_t(ega::nrm(E.values()[lin] - Ew.values()[lin])) / c,
+                     value_t(ega::nrm(B.values()[lin] - Bw.values()[lin]))});
+            }
+            return worst;
+        };
+        // measured at N = 32: 1.5e-2 (leapfrog) and 6.6e-4 (Yoshida), orders 1.99 / 4.00
+        for (auto const& [order, time_order, expect, bound] :
+             {std::tuple{2, 2, 2.0, 5.0e-2}, std::tuple{4, 4, 4.0, 2.0e-3}}) {
+            CAPTURE(order);
+            // a truncation error: the same bound in float
+            CHECK(staggered_error(32, order, time_order) < value_t(bound));
+            if constexpr (value_t_is_double) {
+                CHECK(std::abs(std::log2(staggered_error(32, order, time_order) /
+                                         staggered_error(64, order, time_order)) -
+                               expect) < 0.1);
+            }
+        }
+    }
+
     TEST_CASE("G<1,3,0>: electrodynamics in SI units -- the same physics as c = 1")
     {
         fmt::println(

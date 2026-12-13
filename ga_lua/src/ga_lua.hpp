@@ -8438,6 +8438,13 @@ void register_electrodynamics(sol::state& lua)
                                    [](vec3d const& E, vec3d const& b, value_t c) {
                                        return faraday_bivector(E, b, c);
                                    }));
+    // ... and its inverse, E and b read back from F
+    lua.set_function(
+        "electric_field",
+        sol::overload([](bivec4ds const& F) { return electric_field(F); },
+                      [](bivec4ds const& F, value_t c) { return electric_field(F, c); }));
+    lua.set_function("magnetic_field",
+                     [](bivec4ds const& F) { return magnetic_field(F); });
     lua.set_function(
         "four_velocity",
         sol::overload([](vec3d const& v) { return four_velocity(v); },

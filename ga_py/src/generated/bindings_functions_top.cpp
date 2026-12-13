@@ -88,6 +88,8 @@ void register_functions_top(nb::module_& m)
           [](std::string const& a0, geo_angle const& a1) { return dms2deg(a0, a1); });
     m.def("dms2rad",
           [](std::string const& a0, geo_angle const& a1) { return dms2rad(a0, a1); });
+    m.def("electric_field",
+          [](bivec4ds const& a0, double a1) { return electric_field(a0, a1); });
     m.def("etrs89_laea", []() { return etrs89_laea(); });
     m.def("fact", [](int a0) { return fact(a0); });
     m.def("faraday_bivector", [](vec3d const& a0, vec3d const& a1, double a2) {
@@ -164,6 +166,7 @@ void register_functions_top(nb::module_& m)
                             int a2, double a3) { return lstsq_solve(a0, a1, a2, a3); });
     m.def("lu_solve", [](std::vector<double> const& a0, std::vector<double> const& a1,
                          int a2) { return lu_solve(a0, a1, a2); });
+    m.def("magnetic_field", [](bivec4ds const& a0) { return magnetic_field(a0); });
     m.def("magnetised_disc_currents",
           [](vec2d const& a0, double a1, vec2d const& a2, int a3) {
               return magnetised_disc_currents(a0, a1, a2, a3);

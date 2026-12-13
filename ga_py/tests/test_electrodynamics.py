@@ -31,6 +31,20 @@ def test_faraday_bivector_is_the_convention():
     assert max(abs(g - w) for g, w in zip(got, want)) < 1e-15
 
 
+
+def test_electric_and_magnetic_field_invert_the_bivector():
+    # electric_field / magnetic_field read F back on the same basis bivectors, so a
+    # round trip returns E and b; and a hand-built F with the convention reads right
+    E, b = (3.0e7, -1.2e8, 8.0e7), (1.1, 0.4, -0.6)
+    for c in (C, 1.0, 2.0):
+        F = ga_py.faraday_bivector(ega.vec3d(*E), ega.vec3d(*b), c)
+        Eb, bb = ga_py.electric_field(F, c), ga_py.magnetic_field(F)
+        assert max(abs(g - w) for g, w in zip((Eb.x, Eb.y, Eb.z), E)) <= 1e-15 * 1.2e8
+        assert max(abs(g - w) for g, w in zip((bb.x, bb.y, bb.z), b)) <= 1e-15
+    F = sta.bivec4ds(0.5, 0.0, 0.0, 0.0, 0.0, -2.0)  # E_x / c = 0.5, b_z = 2
+    assert ga_py.electric_field(F, 4.0).x == 2.0
+    assert ga_py.magnetic_field(F).z == 2.0
+
 def test_four_velocity_and_its_refusal():
     v = (0.2 * C, -0.35 * C, 0.1 * C)
     u = ga_py.four_velocity(ega.vec3d(*v), C)

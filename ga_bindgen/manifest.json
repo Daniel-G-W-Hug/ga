@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-13T16:15:59+00:00",
+  "generated_at": "2026-12-13T16:27:12+00:00",
   "source_files": [
     "ga/ga_ega.hpp",
     "ga/ga_pga.hpp",
@@ -10022,6 +10022,21 @@
     },
     {
       "namespace": "hd::ga",
+      "name": "electric_field",
+      "overloads": [
+        {
+          "return_type": "vec3d",
+          "param_types": [
+            "const bivec4ds &",
+            "value_t"
+          ],
+          "source_file": "ga/ga_usr_electrodynamics.hpp",
+          "source_line": 81
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga",
       "name": "etrs89_laea",
       "overloads": [
         {
@@ -10058,7 +10073,7 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_electrodynamics.hpp",
-          "source_line": 64
+          "source_line": 66
         }
       ]
     },
@@ -10106,7 +10121,7 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_electrodynamics.hpp",
-          "source_line": 76
+          "source_line": 100
         }
       ]
     },
@@ -11265,7 +11280,7 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_electrodynamics.hpp",
-          "source_line": 89
+          "source_line": 113
         }
       ]
     },
@@ -11282,7 +11297,7 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_electrodynamics.hpp",
-          "source_line": 97
+          "source_line": 121
         }
       ]
     },
@@ -11347,6 +11362,20 @@
           ],
           "source_file": "ga/detail/ga_solver.hpp",
           "source_line": 305
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga",
+      "name": "magnetic_field",
+      "overloads": [
+        {
+          "return_type": "vec3d",
+          "param_types": [
+            "const bivec4ds &"
+          ],
+          "source_file": "ga/ga_usr_electrodynamics.hpp",
+          "source_line": 90
         }
       ]
     },
@@ -59598,7 +59627,7 @@
       "name": "speed_of_light",
       "type": "const value_t",
       "source_file": "ga/ga_usr_electrodynamics.hpp",
-      "source_line": 61
+      "source_line": 63
     },
     {
       "namespace": "hd::ga",

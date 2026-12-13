@@ -10,6 +10,7 @@
 #include "fmt/ranges.h"  // support printing of (nested) containers & tuples
 
 // include functions to be tested
+#include "ga/ga_ega.hpp" // the EGA3D grid fields of the field-on-a-grid case
 #include "ga/ga_sta.hpp"
 
 // tolerances shared by the double and the value_t = float build
