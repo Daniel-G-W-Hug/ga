@@ -4627,7 +4627,7 @@ TEST_SUITE("EGA 3D Tests")
         //
         // R_theta turning e3 toward e1 by theta, R_phi turning about e3 by phi. Along a
         // coordinate q the unit frame changes by a commutator with the rate bivector of
-        // ga_docu.pdf, "Modeling motion" (Omega_w = -2 Mdot rev(M), Xdot = cmt(X,
+        // ga_docu.pdf, "Motion" (Omega_w = -2 Mdot rev(M), Xdot = cmt(X,
         // Omega_w)), q in place of the time,
         //
         //     d_q u = cmt(u, W_q),   W_q = -2 (d_q R) rev(R),

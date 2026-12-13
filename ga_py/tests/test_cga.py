@@ -90,7 +90,7 @@ def test_properties_car_con_par():
 
 # --------------------------------------------------------------------------- #
 # intersections: one chain, no case distinction
-# (ga_docu.pdf, "Modeling conformal geometry in CGA", "Worked constructions")
+# (ga_docu.pdf, "Conformal geometry", "Worked constructions")
 # --------------------------------------------------------------------------- #
 
 
