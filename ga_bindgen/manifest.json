@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-13T18:49:26+00:00",
+  "generated_at": "2026-12-13T21:09:07+00:00",
   "source_files": [
     "ga/ga_ega.hpp",
     "ga/ga_pga.hpp",
@@ -28,7 +28,7 @@
       "constructors": [],
       "base_class": null,
       "source_file": "ga/ga_usr_grid.hpp",
-      "source_line": 315
+      "source_line": 345
     },
     {
       "namespace": "hd::ga",
@@ -3428,7 +3428,7 @@
       "constructors": [],
       "base_class": null,
       "source_file": "ga/ga_usr_grid.hpp",
-      "source_line": 395
+      "source_line": 425
     },
     {
       "namespace": "hd::ga",
@@ -4466,7 +4466,7 @@
       "constructors": [],
       "base_class": null,
       "source_file": "ga/ga_usr_grid.hpp",
-      "source_line": 172
+      "source_line": 202
     },
     {
       "namespace": "hd::ga",
@@ -7091,7 +7091,7 @@
       "constructors": [],
       "base_class": null,
       "source_file": "ga/ga_usr_grid.hpp",
-      "source_line": 174
+      "source_line": 204
     },
     {
       "namespace": "hd::ga",
@@ -7552,7 +7552,7 @@
       ],
       "base_class": null,
       "source_file": "ga/ga_usr_grid.hpp",
-      "source_line": 359
+      "source_line": 389
     },
     {
       "namespace": "hd::ga",
@@ -7871,7 +7871,7 @@
       "constructors": [],
       "base_class": null,
       "source_file": "ga/ga_usr_grid.hpp",
-      "source_line": 170
+      "source_line": 200
     },
     {
       "namespace": "hd::ga",
@@ -8414,6 +8414,14 @@
           "type": "std::array<detail::axis_rows, D>"
         },
         {
+          "name": "rows_odd",
+          "type": "std::array<detail::axis_rows, D>"
+        },
+        {
+          "name": "walls",
+          "type": "bool"
+        },
+        {
           "name": "k",
           "type": "std::vector<std::pair<E_t, B_t>>"
         },
@@ -8433,7 +8441,7 @@
       "constructors": [],
       "base_class": null,
       "source_file": "ga/ga_usr_maxwell.hpp",
-      "source_line": 122
+      "source_line": 158
     },
     {
       "namespace": "hd::ga::ega",
@@ -8462,6 +8470,14 @@
           "type": "std::array<detail::axis_rows, D>"
         },
         {
+          "name": "rows_odd",
+          "type": "std::array<detail::axis_rows, D>"
+        },
+        {
+          "name": "walls",
+          "type": "bool"
+        },
+        {
           "name": "k",
           "type": "std::vector<std::pair<E_t, B_t>>"
         },
@@ -8481,7 +8497,7 @@
       "constructors": [],
       "base_class": null,
       "source_file": "ga/ga_usr_maxwell.hpp",
-      "source_line": 121
+      "source_line": 157
     },
     {
       "namespace": "hd::ga::ega",
@@ -11118,7 +11134,7 @@
             "int"
           ],
           "source_file": "ga/ga_usr_grid.hpp",
-          "source_line": 512
+          "source_line": 615
         }
       ]
     },
@@ -11135,7 +11151,7 @@
             "int"
           ],
           "source_file": "ga/ga_usr_grid.hpp",
-          "source_line": 1271
+          "source_line": 1524
         },
         {
           "return_type": "T",
@@ -11145,7 +11161,7 @@
             "const typename staggered_field<T, D>::index &"
           ],
           "source_file": "ga/ga_usr_grid.hpp",
-          "source_line": 1306
+          "source_line": 1559
         }
       ]
     },
@@ -11159,7 +11175,7 @@
             "const grid_field<T, D, P> &"
           ],
           "source_file": "ga/ga_usr_grid.hpp",
-          "source_line": 384
+          "source_line": 414
         }
       ]
     },
@@ -11174,7 +11190,7 @@
             "F &&"
           ],
           "source_file": "ga/ga_usr_grid.hpp",
-          "source_line": 393
+          "source_line": 423
         }
       ]
     },
@@ -11972,7 +11988,7 @@
             "F &&"
           ],
           "source_file": "ga/ga_usr_grid.hpp",
-          "source_line": 308
+          "source_line": 338
         }
       ]
     },
@@ -12411,7 +12427,7 @@
             "int"
           ],
           "source_file": "ga/ga_usr_grid.hpp",
-          "source_line": 1193
+          "source_line": 1446
         }
       ]
     },
@@ -12426,7 +12442,7 @@
             "int"
           ],
           "source_file": "ga/ga_usr_grid.hpp",
-          "source_line": 1211
+          "source_line": 1464
         }
       ]
     },
@@ -24693,7 +24709,7 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_maxwell.hpp",
-          "source_line": 463
+          "source_line": 598
         },
         {
           "return_type": "value_t",
@@ -24703,7 +24719,7 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_maxwell.hpp",
-          "source_line": 526
+          "source_line": 661
         }
       ]
     },
@@ -24722,7 +24738,7 @@
             "maxwell_workspace3d &"
           ],
           "source_file": "ga/ga_usr_maxwell.hpp",
-          "source_line": 404
+          "source_line": 539
         },
         {
           "return_type": "void",
@@ -24734,7 +24750,7 @@
             "int"
           ],
           "source_file": "ga/ga_usr_maxwell.hpp",
-          "source_line": 413
+          "source_line": 548
         },
         {
           "return_type": "void",
@@ -24747,7 +24763,7 @@
             "maxwell_workspace2d &"
           ],
           "source_file": "ga/ga_usr_maxwell.hpp",
-          "source_line": 421
+          "source_line": 556
         },
         {
           "return_type": "void",
@@ -24759,7 +24775,7 @@
             "int"
           ],
           "source_file": "ga/ga_usr_maxwell.hpp",
-          "source_line": 430
+          "source_line": 565
         },
         {
           "return_type": "void",
@@ -24774,7 +24790,7 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_maxwell.hpp",
-          "source_line": 441
+          "source_line": 576
         },
         {
           "return_type": "void",
@@ -24789,7 +24805,7 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_maxwell.hpp",
-          "source_line": 451
+          "source_line": 586
         },
         {
           "return_type": "void",
@@ -24802,7 +24818,7 @@
             "int"
           ],
           "source_file": "ga/ga_usr_maxwell.hpp",
-          "source_line": 482
+          "source_line": 617
         },
         {
           "return_type": "void",
@@ -24815,7 +24831,7 @@
             "int"
           ],
           "source_file": "ga/ga_usr_maxwell.hpp",
-          "source_line": 491
+          "source_line": 626
         },
         {
           "return_type": "void",
@@ -24830,7 +24846,7 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_maxwell.hpp",
-          "source_line": 503
+          "source_line": 638
         },
         {
           "return_type": "void",
@@ -24845,7 +24861,7 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_maxwell.hpp",
-          "source_line": 513
+          "source_line": 648
         }
       ]
     },
@@ -41443,7 +41459,7 @@
             "I..."
           ],
           "source_file": "ga/ga_usr_grid.hpp",
-          "source_line": 248
+          "source_line": 278
         },
         {
           "return_type": "const T &",
@@ -41451,7 +41467,7 @@
             "I..."
           ],
           "source_file": "ga/ga_usr_grid.hpp",
-          "source_line": 254
+          "source_line": 284
         }
       ]
     },
@@ -62072,11 +62088,12 @@
       "canonical": "hd::ga::grid_boundary",
       "enumerators": [
         "periodic",
-        "bounded"
+        "bounded",
+        "conducting"
       ],
       "scoped": true,
       "source_file": "ga/ga_usr_grid.hpp",
-      "source_line": 94
+      "source_line": 124
     },
     {
       "namespace": "hd::ga",
@@ -62088,7 +62105,7 @@
       ],
       "scoped": true,
       "source_file": "ga/ga_usr_grid.hpp",
-      "source_line": 96
+      "source_line": 126
     },
     {
       "namespace": "hd::ga",

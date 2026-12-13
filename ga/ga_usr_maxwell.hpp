@@ -70,6 +70,40 @@
 //                  or by Yoshida's fourth-order composition of three such steps
 //                  (time_order 4)
 //
+// BOUNDARIES are set per axis by the grid the fields live on -- the boundary kinds a
+// grid_field is built with (ga_usr_grid.hpp) -- and nowhere else: E, B and a source share
+// one grid, and a step reads the kinds from E. A waveguide along z, walls in x and y:
+//
+//     grid_field<vec3d, 3> E({nx, ny, nz}, {hx, hy, hz}, origin,
+//                            {grid_boundary::conducting, grid_boundary::conducting,
+//                             grid_boundary::periodic});
+//     auto B = grid_like<bivec3d>(E);        // the same grid, so the same walls
+//
+// (a staggered_field<vec3d, 3> takes the same arguments). The three kinds:
+//
+//     periodic     the field repeats with the period n h -- no boundary at all
+//
+//     conducting   a perfect electric conductor through the axis's first and last node:
+//                  no tangential E and no normal b on the walls, e_a ^ f = 0. Past a
+//                  wall the field continues as its image, so every derivative is the
+//                  centered scheme up to the wall, and the step IS the periodic step on
+//                  the domain doubled by the mirror: its energy, its constraints and its
+//                  order are those of the periodic step. A step sets the wall components
+//                  to zero before it starts (a source's current along the wall too), and
+//                  its derivatives keep them there.
+//
+//     bounded      the field ends at the first and last node, nothing imposed and
+//                  nothing absorbed: the derivatives there are one-sided closures, and
+//                  they are not stable under these steps above order 2. A pulse that
+//                  reaches such an end grows without bound: on 32 nodes the energy
+//                  passes 10^6 times its start after 8.4 (order 4) and 1.6 (order 6)
+//                  crossing times of the axis, collocated, and after 5.5 staggered at
+//                  order 4 -- the same at dt = h/(2c), h/(4c) and h/(8c), so it is the
+//                  closures and not the time step. At order 2 it stays bounded. A
+//                  bounded axis is for a run that ends before its waves reach the end.
+//
+// An absorbing boundary (a perfectly matched layer) is not provided.
+//
 // Each sum over the axes is one sweep over the grid (detail::axis_sweep): per node and
 // axis it differentiates only the components the product with e_i takes, and applies
 // that product as the signed permutation it is, read off the library's own product at
@@ -113,7 +147,9 @@ template <typename E_t, typename B_t, std::size_t D> struct maxwell_workspace {
     std::array<value_t, D> h{};
     std::array<grid_boundary, D> boundary{};
     int order{0};
-    std::array<detail::axis_rows, D> rows;
+    std::array<detail::axis_rows, D> rows;      // for components spanning the axis
+    std::array<detail::axis_rows, D> rows_odd;  // for the others (differ at a wall only)
+    bool walls{false};                          // a conducting axis
     std::vector<std::pair<E_t, B_t>> k, y1, y2; // the rate sum, the two stage inputs
     std::vector<grid_field<E_t, D>> j;          // a source's values (sourced steps only)
 };
@@ -163,20 +199,28 @@ inline void maxwell_prepare(ega::maxwell_workspace<E_t, B_t, D>& ws,
     std::size_t stride = 1;
     for (std::size_t a = 0; a < D; ++a) {
         std::size_t const n = E.extent(a);
-        // a first derivative: order + 1 nodes, centered across a period or one-sided
-        std::size_t const needed = std::size_t(order) + 1;
+        // a first derivative: order + 1 nodes, centered across a period or one-sided; a
+        // conducting axis holds its samples in the domain doubled by the image
+        std::size_t const needed = (E.boundary(a) == grid_boundary::conducting)
+                                       ? std::size_t(order / 2 + 2)
+                                       : std::size_t(order) + 1;
         if (order < 2 || order % 2 != 0 || n < needed) {
             throw std::invalid_argument("maxwell_step: axis " + std::to_string(a) +
                                         " has " + std::to_string(n) + " nodes, order " +
                                         std::to_string(order) + " needs " +
                                         std::to_string(needed));
         }
-        ws.rows[a] = node_axis_rows(n, E.boundary(a), 1, order, E.spacing(a), stride);
+        ws.rows[a] = node_axis_rows(n, E.boundary(a), 1, order, E.spacing(a), stride, 1);
+        ws.rows_odd[a] =
+            node_axis_rows(n, E.boundary(a), 1, order, E.spacing(a), stride, -1);
         stride *= n;
         ws.n[a] = n;
         ws.h[a] = E.spacing(a);
         ws.boundary[a] = E.boundary(a);
     }
+    ws.walls = false;
+    for (std::size_t a = 0; a < D; ++a)
+        ws.walls = ws.walls || (E.boundary(a) == grid_boundary::conducting);
     ws.k.assign(E.size(), {});
     ws.y1.assign(E.size(), {});
     ws.y2.assign(E.size(), {});
@@ -185,6 +229,37 @@ inline void maxwell_prepare(ega::maxwell_workspace<E_t, B_t, D>& ws,
 
 // a step without a source
 struct no_source {};
+
+// THE WALL CONDITION. On the walls of a conducting axis a (its first and last node) the
+// components whose blade does not span the axis are zero: e_a ^ f = 0, no tangential E,
+// no normal b (and no tangential current). A step sets them so before it starts -- an
+// analytic field sampled on the far wall holds sin(k L) for k L = m pi, ~1e-16 and not 0
+// -- and its mirrored derivatives keep them there exactly. On a staggered field these
+// components sit at the axis's nodes, so the rule and the entries are the same.
+template <typename T, std::size_t D, grid_placement P>
+inline void maxwell_zero_walls(grid_field<T, D, P>& f)
+{
+    using B = grid_blades<T>;
+    std::size_t stride = 1;
+    for (std::size_t a = 0; a < D; ++a) {
+        std::size_t const n = f.extent(a);
+        if (f.boundary(a) == grid_boundary::conducting) {
+            unsigned const bit = 1u << a;
+            std::size_t const outer = f.size() / (stride * n);
+            for (std::size_t o = 0; o < outer; ++o) {
+                for (std::size_t i0 = 0; i0 < stride; ++i0) {
+                    for (std::size_t wall : {std::size_t(0), n - 1}) {
+                        T& v = f.values()[o * stride * n + wall * stride + i0];
+                        for (std::size_t c = 0; c < B::axes.size(); ++c) {
+                            if ((B::axes[c] & bit) == 0u) B::set(v, c, 0);
+                        }
+                    }
+                }
+            }
+        }
+        stride *= n;
+    }
+}
 
 // The source's field at the time t: source(t, J) sets J -- E's grid, E's type and
 // placement -- to mu0 J; a source that changes J's grid is refused.
@@ -197,6 +272,7 @@ inline auto const* maxwell_source_at(Src& source, value_t t, F& J)
         throw std::invalid_argument(
             "maxwell_step: the source must keep its field's grid");
     }
+    maxwell_zero_walls(J); // a conducting wall carries no tangential current
     return J.values().data();
 }
 
@@ -229,27 +305,64 @@ template <int Stage, bool Sourced, typename E_t, typename B_t> struct rk4_update
     E_t const* j;           // the source at the stage's time (Sourced only)
     value_t ce, cb, two;    // the stage's coefficients of g_E and g_B
 
-    HD_GA_GRID_FORCE_INLINE void operator()(std::size_t i, E_t const& g,
-                                            B_t const& gb) const
+    // the grade-1 part: E's rate sum and next input, or E itself
+    HD_GA_GRID_FORCE_INLINE void on_e(std::size_t i, E_t const& g) const
     {
         E_t ge = g;
         if constexpr (Sourced) ge = E_t(g + j[i]);
         if constexpr (Stage == 1) {
             k[i].first = ge;
             y[i].first = e[i] + ce * ge;
-            k[i].second = gb;
-            y[i].second = b[i] + cb * gb;
         }
         else if constexpr (Stage == 2 || Stage == 3) {
             k[i].first = k[i].first + two * ge;
             y[i].first = e[i] + ce * ge;
+        }
+        else {
+            e[i] = e[i] + ce * (k[i].first + ge);
+        }
+    }
+
+    // the grade-2 part, the same for B
+    HD_GA_GRID_FORCE_INLINE void on_b(std::size_t i, B_t const& gb) const
+    {
+        if constexpr (Stage == 1) {
+            k[i].second = gb;
+            y[i].second = b[i] + cb * gb;
+        }
+        else if constexpr (Stage == 2 || Stage == 3) {
             k[i].second = k[i].second + two * gb;
             y[i].second = b[i] + cb * gb;
         }
         else {
-            e[i] = e[i] + ce * (k[i].first + ge);
             b[i] = b[i] + cb * (k[i].second + gb);
         }
+    }
+
+    HD_GA_GRID_FORCE_INLINE void operator()(std::size_t i, E_t const& g,
+                                            B_t const& gb) const
+    {
+        on_e(i, g);
+        on_b(i, gb);
+    }
+};
+
+// one grade's half of an RK4 update, for a sweep over that grade alone
+template <typename U> struct rk4_update_e {
+    U const* u;
+    template <typename X>
+    HD_GA_GRID_FORCE_INLINE void operator()(std::size_t i, X const& g) const
+    {
+        u->on_e(i, g);
+    }
+};
+
+template <typename U> struct rk4_update_b {
+    U const* u;
+    template <typename X>
+    HD_GA_GRID_FORCE_INLINE void operator()(std::size_t i, X const& g) const
+    {
+        u->on_b(i, g);
     }
 };
 
@@ -291,6 +404,10 @@ inline void collocated_rk4(grid_field<E_t, D>& E, grid_field<B_t, D>& B, value_t
     constexpr bool sourced = !std::is_same_v<std::remove_cvref_t<Src>, no_source>;
     maxwell_same_grid(E, B, "maxwell_step");
     maxwell_prepare(ws, E, order);
+    if (ws.walls) {
+        maxwell_zero_walls(E);
+        maxwell_zero_walls(B);
+    }
     E_t const* j0 = nullptr; // the source at the first and last stage
     E_t const* j1 = nullptr; // at the middle two
     if constexpr (sourced) {
@@ -312,9 +429,16 @@ inline void collocated_rk4(grid_field<E_t, D>& E, grid_field<B_t, D>& B, value_t
 
     // one sweep per stage: from the stage's input the sums g_E (the lower grade of
     // e_i * d_i B, from B's samples) and g_B (e_i ^ d_i E, from E's), handed to the
-    // update
+    // update. Near a conducting wall the two grades' rows differ (the image's sign: B's
+    // components there span the axis, E's do not), so with a wall one sweep per grade.
     auto stage = [&](auto in_b, auto in_e, auto const& update) {
-        axis_sweep_pair<true, E_t, OpL, false, B_t, OpW>(E, in_b, in_e, rows, update);
+        if (!ws.walls) {
+            axis_sweep_pair<true, E_t, OpL, false, B_t, OpW>(E, in_b, in_e, rows, update);
+            return;
+        }
+        using U = std::remove_cvref_t<decltype(update)>;
+        axis_sweep_from<true, E_t, OpL>(E, in_b, ws.rows, rk4_update_e<U>{&update});
+        axis_sweep_from<false, B_t, OpW>(E, in_e, ws.rows_odd, rk4_update_b<U>{&update});
     };
     stage(field_source(b), field_source(e), // from (E, B)
           rk4_update<1, sourced, E_t, B_t>{e, b, k, y1, j0, e_half, b_half, two});
@@ -347,8 +471,11 @@ inline void yee_step(staggered_field<E_t, D>& E, staggered_field<B_t, D>& B, val
             "4 (Yoshida)");
     }
     maxwell_same_grid(E, B, "maxwell_step");
+    maxwell_zero_walls(E); // a conducting axis: e_a ^ f = 0 on its walls
+    maxwell_zero_walls(B);
     // E's components are differentiated along the axes their blades do not span, B's
-    // along those they do
+    // along those they do (and on a conducting axis they change sign across a wall, B's
+    // keep it)
     auto const rows_e = stagger_rows_all(E, false, order);
     auto const rows_b = stagger_rows_all(B, true, order);
     E_t* e = E.values().data();

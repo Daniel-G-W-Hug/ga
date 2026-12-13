@@ -40,7 +40,8 @@ void register_enums_top(nb::module_& m)
         .value("longitude", geo_angle::longitude);
     nb::enum_<grid_boundary>(m, "grid_boundary")
         .value("periodic", grid_boundary::periodic)
-        .value("bounded", grid_boundary::bounded);
+        .value("bounded", grid_boundary::bounded)
+        .value("conducting", grid_boundary::conducting);
     nb::enum_<grid_placement>(m, "grid_placement")
         .value("nodes", grid_placement::nodes)
         .value("staggered", grid_placement::staggered);

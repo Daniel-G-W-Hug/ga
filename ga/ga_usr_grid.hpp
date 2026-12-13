@@ -36,12 +36,44 @@
 // calculus operators of ga_ega{2,3}d_ops_calculus.hpp.
 //
 // THE GRID. Along axis a there are n[a] nodes, h[a] apart, the first at origin[a]; node
-// i sits at origin[a] + i h[a]. Each axis has its own boundary kind:
+// i sits at origin[a] + i h[a].
 //
-//     periodic   the field repeats with the period n[a] h[a]; node n[a] is node 0 again
-//                and is not stored, and ANY integer index is taken modulo n[a]
-//     bounded    the nodes 0 .. n[a] - 1 span the length (n[a] - 1) h[a]; an index
-//                outside them is refused
+// THE BOUNDARY CONDITIONS are set per axis, by the boundary kind the field is built
+// with -- the constructor's last argument, one grid_boundary per axis (all periodic when
+// it is left out):
+//
+//     grid_field<vec3d, 3> E({n, n, n}, {h, h, h}, {},
+//                            {grid_boundary::conducting,    // x: walls at both ends
+//                             grid_boundary::conducting,    // y: walls at both ends
+//                             grid_boundary::periodic});    // z: a period
+//
+// A field made from another (grid_like, grid_map, the operators' results) keeps its
+// boundary kinds, and every operator and time step reads them from the field; a field
+// pair (E and B) must share them. The three kinds:
+//
+//     periodic    the field repeats with the period n[a] h[a]; node n[a] is node 0 again
+//                 and is not stored, and ANY integer index is taken modulo n[a]. The
+//                 derivatives are centered everywhere, their samples taken across the
+//                 period.
+//
+//     bounded     an open end on either side: the nodes 0 .. n[a] - 1 span the length
+//                 (n[a] - 1) h[a], and an index outside them is refused. Near an end the
+//                 derivatives close one-sidedly, at the same order. That is a numerical
+//                 end, not a physical condition: nothing is imposed there, and nothing
+//                 absorbs a wave that reaches it.
+//
+//     conducting  a perfect electric conductor at either end, the walls through node 0
+//                 and node n[a] - 1; the nodes and the length as for bounded. The field
+//                 continues past a wall as its IMAGE, -R(f), R the reflection in the
+//                 wall: a component keeps its sign if its blade spans the axis and
+//                 changes it if not (e1, e31, e12 keep theirs across a wall normal to
+//                 e1; 1, e2, e3, e23 change). So on the wall e_a ^ f = 0 -- no tangential
+//                 E, no normal b, no scalar potential -- and the derivatives are centered
+//                 everywhere, their samples beyond a wall taken from the image: the
+//                 scheme is the periodic one on the domain doubled by its mirror image.
+//                 Only a field of a graded type (the blades say which components change
+//                 sign) can lie on a conducting axis; a full multivector or a plain
+//                 number is refused there.
 //
 // THE STORAGE. One value per node in one std::vector, axis 0 fastest: the node (i, j, k)
 // is entry i + n[0] (j + n[1] k). A field is an array of its values (one multivector per
@@ -67,7 +99,7 @@
 //
 // provides:
 //
-// - grid_boundary                   : periodic or bounded, per axis
+// - grid_boundary                   : periodic, bounded or conducting, per axis
 // - grid_placement                  : nodes, or staggered (each blade at its cell)
 // - grid_field<T, D[, P]>           : the grid of values of type T, D = 1, 2, 3
 // - staggered_field<T, D>           : grid_field<T, D, grid_placement::staggered>
@@ -89,7 +121,7 @@
 
 namespace hd::ga {
 
-enum class grid_boundary { periodic, bounded };
+enum class grid_boundary { periodic, bounded, conducting };
 
 enum class grid_placement {
     nodes,    // every value at its node
@@ -293,7 +325,7 @@ class grid_field {
     bool holds(index const& idx, unsigned half) const
     {
         for (std::size_t a = 0; a < D; ++a) {
-            if (((half >> a) & 1u) && boundary_[a] == grid_boundary::bounded &&
+            if (((half >> a) & 1u) && boundary_[a] != grid_boundary::periodic &&
                 wrap(a, idx[a]) + 1 >= n_[a]) {
                 return false;
             }
@@ -404,8 +436,9 @@ namespace detail {
 // One axis's difference rows, in the form the loops over a grid read them: the entry at
 // position t along the axis takes the weights w[q] of the samples at storage offsets
 // off[q] from it, q = start[t] .. start[t + 1] - 1. The offsets carry the axis's stride
-// and are wrapped once across a periodic axis, so a sample is one addition away; an
-// empty row is a result past the end of a bounded axis, which is zero.
+// and are wrapped once across a periodic axis (folded through the walls of a conducting
+// one), so a sample is one addition away; an empty row is a result past the end of a
+// bounded or conducting axis, which is zero.
 struct axis_rows {
     std::vector<std::size_t> start{0};
     std::vector<double> w;
@@ -449,14 +482,67 @@ struct axis_rows {
     }
 };
 
+// A CONDUCTING axis (walls through its first and last node, n >= 2) continues a field
+// past a wall by the field's image: on the domain doubled by its mirror image, of period
+// 2 (n - 1), the entries n .. 2 n - 3 are the mirror of n - 2 .. 1. mirror_node gives the
+// entry that holds node j's value and whether j lies in an image (there a sample counts
+// with its component's sign); mirror_half the same for the half position j + 1/2.
+struct mirror_entry {
+    std::ptrdiff_t index;
+    bool flipped;
+};
+
+inline mirror_entry mirror_node(std::ptrdiff_t j, std::ptrdiff_t n)
+{
+    std::ptrdiff_t const period = 2 * (n - 1);
+    std::ptrdiff_t const jj = ((j % period) + period) % period;
+    if (jj <= n - 1) return {jj, false};
+    return {period - jj, true};
+}
+
+inline mirror_entry mirror_half(std::ptrdiff_t j, std::ptrdiff_t n)
+{
+    std::ptrdiff_t const period = 2 * (n - 1);
+    std::ptrdiff_t const jj = ((j % period) + period) % period;
+    if (jj < n - 1) return {jj, false};
+    return {period - jj - 1, true};
+}
+
+// a row's samples (entry, weight) on a conducting axis, already folded through the
+// walls, appended to r: samples that land on one entry are combined and exact zeros left
+// out -- so the first derivative on a wall of a component that keeps its sign there is
+// zero, to the bit
+inline void add_folded(axis_rows& r,
+                       std::vector<std::pair<std::ptrdiff_t, double>> const& samples,
+                       std::ptrdiff_t t, std::ptrdiff_t stride)
+{
+    std::vector<std::pair<std::ptrdiff_t, double>> merged;
+    for (auto const& [j, w] : samples) {
+        bool found = false;
+        for (auto& [mj, mw] : merged) {
+            if (mj == j) {
+                mw += w;
+                found = true;
+                break;
+            }
+        }
+        if (!found) merged.push_back({j, w});
+    }
+    for (auto const& [j, w] : merged) {
+        if (w != 0.0) r.add(w, (j - t) * stride);
+    }
+}
+
 // The rows of the deriv-th derivative (1 or 2), of the given even order, at the nodes of
 // an axis of n nodes h apart: the centered scheme central_scheme(deriv, order) across a
 // periodic axis and inside a bounded one, scheme_at()'s one-sided closures of the same
-// order (order + deriv nodes) near the ends of a bounded axis. The weights carry
-// 1/h^deriv; the exact zeros of a centered scheme (the middle weight of a first
-// derivative) are left out.
+// order (order + deriv nodes) near the ends of a bounded axis, and on a conducting axis
+// the centered scheme everywhere, its samples past a wall taken from the image with the
+// sign `parity` (+1 for a component whose blade spans the axis, -1 for one whose blade
+// does not). The weights carry 1/h^deriv; the exact zeros of a centered scheme (the
+// middle weight of a first derivative) are left out.
 inline axis_rows node_axis_rows(std::size_t n, grid_boundary b, int deriv, int order,
-                                double h, std::size_t stride)
+                                double h, std::size_t stride, int parity = 1)
 {
     std::ptrdiff_t const nn = std::ptrdiff_t(n);
     std::ptrdiff_t const m = order / 2;
@@ -465,12 +551,28 @@ inline axis_rows node_axis_rows(std::size_t n, grid_boundary b, int deriv, int o
     fd_scheme const sc = central_scheme(deriv, order);
     double const scale = (deriv == 1) ? 1.0 / h : 1.0 / (h * h);
     std::vector<double> x; // a bounded axis's coordinates, for its closures
-    if (!periodic) {
+    if (b == grid_boundary::bounded) {
         x.resize(n);
         for (std::size_t i = 0; i < n; ++i)
             x[i] = double(i) * h;
     }
     axis_rows r;
+    if (b == grid_boundary::conducting) {
+        std::vector<std::pair<std::ptrdiff_t, double>> samples;
+        for (std::ptrdiff_t i = 0; i < nn; ++i) {
+            samples.clear();
+            for (std::size_t k = 0; k < sc.nodes.size(); ++k) {
+                if (sc.weights[k] == 0.0) continue;
+                mirror_entry const mj = mirror_node(i + std::ptrdiff_t(sc.nodes[k]), nn);
+                double const w = scale * sc.weights[k];
+                samples.push_back({mj.index, (mj.flipped && parity < 0) ? -w : w});
+            }
+            add_folded(r, samples, i, st);
+            r.end_row();
+        }
+        r.find_common_form();
+        return r;
+    }
     for (std::ptrdiff_t i = 0; i < nn; ++i) {
         if (periodic || (i >= m && i + m < nn)) {
             for (std::size_t k = 0; k < sc.nodes.size(); ++k) {
@@ -503,6 +605,9 @@ inline axis_rows node_axis_rows(std::size_t n, grid_boundary b, int deriv, int o
 //                     its neighbours taken across the period
 //     bounded axis    the same centered scheme inside, scheme_at()'s one-sided closures
 //                     of the same order (order + deriv nodes) near either end
+//     conducting axis the centered scheme at every node, its samples past a wall taken
+//                     from the field's image -- component by component, with the sign
+//                     its blade gives it (so only a graded type, see grid_boundary)
 //
 // Either way the result has the scheme's order everywhere, which the derivative's
 // gate measures (ga_stencil_test).
@@ -521,11 +626,14 @@ inline grid_field<T, D> grid_derivative(grid_field<T, D> const& g, std::size_t a
         throw std::invalid_argument("grid_derivative: the order must be even and >= 2");
     }
     std::size_t const n = g.extent(axis);
-    // the centered stencil's width across a period; a one-sided closure's at an end
+    grid_boundary const kind = g.boundary(axis);
+    // the centered stencil's width across a period (a conducting axis's doubled one); a
+    // one-sided closure's at an end
     std::size_t const needed =
-        std::size_t(order) + (g.boundary(axis) == grid_boundary::periodic
-                                  ? std::size_t(1)
-                                  : std::size_t(deriv));
+        (kind == grid_boundary::periodic)
+            ? std::size_t(order) + 1
+            : ((kind == grid_boundary::conducting) ? std::size_t(order / 2 + 2)
+                                                   : std::size_t(order + deriv));
     if (n < needed) {
         throw std::invalid_argument("grid_derivative: axis " + std::to_string(axis) +
                                     " has " + std::to_string(n) + " nodes, order " +
@@ -536,12 +644,47 @@ inline grid_field<T, D> grid_derivative(grid_field<T, D> const& g, std::size_t a
     std::size_t stride = 1;
     for (std::size_t a = 0; a < axis; ++a)
         stride *= g.extent(a);
-    detail::axis_rows const rows = detail::node_axis_rows(n, g.boundary(axis), deriv,
-                                                          order, g.spacing(axis), stride);
     grid_field<T, D> out = grid_like<T>(g);
     std::size_t const lines = g.size() / n;
     T const* in = g.values().data();
     T* res = out.values().data();
+    if (kind == grid_boundary::conducting) {
+        if constexpr (requires { detail::grid_blades<T>::axes; }) {
+            using B = detail::grid_blades<T>;
+            // the image's sign per component: + if its blade spans the axis
+            std::array<detail::axis_rows, 2> const rows{
+                detail::node_axis_rows(n, kind, deriv, order, g.spacing(axis), stride,
+                                       -1),
+                detail::node_axis_rows(n, kind, deriv, order, g.spacing(axis), stride,
+                                       1)};
+            unsigned const bit = 1u << axis;
+            for (std::size_t line = 0; line < lines; ++line) {
+                std::size_t const base = (line / stride) * stride * n + line % stride;
+                for (std::size_t i = 0; i < n; ++i) {
+                    std::size_t const at = base + i * stride;
+                    T acc{};
+                    for (std::size_t c = 0; c < B::axes.size(); ++c) {
+                        detail::axis_rows const& r = rows[(B::axes[c] & bit) ? 1 : 0];
+                        double sum = 0.0;
+                        for (std::size_t q = r.start[i]; q < r.start[i + 1]; ++q)
+                            sum += r.w[q] *
+                                   double(B::get(in[std::ptrdiff_t(at) + r.off[q]], c));
+                        B::set(acc, c, value_t(sum));
+                    }
+                    res[at] = acc;
+                }
+            }
+            return out;
+        }
+        else {
+            throw std::invalid_argument(
+                "grid_derivative: on a conducting axis a field continues as its image, "
+                "whose sign each component takes from its blade -- a type without "
+                "blades (a full multivector, a plain number) is refused there");
+        }
+    }
+    detail::axis_rows const rows =
+        detail::node_axis_rows(n, kind, deriv, order, g.spacing(axis), stride);
     for (std::size_t line = 0; line < lines; ++line) {
         std::size_t const base = (line / stride) * stride * n + line % stride;
         for (std::size_t i = 0; i < n; ++i) {
@@ -574,7 +717,8 @@ inline grid_field<T, D> grid_derivative(grid_field<T, D> const& g, std::size_t a
 namespace detail {
 
 // one result entry along an axis: the source entries first .. first + w.size() - 1 and
-// their weights (empty where the result lies past the end of a bounded axis)
+// their weights (empty where the result lies past the end of a bounded or conducting
+// axis)
 struct stagger_row {
     std::ptrdiff_t first{0};
     std::vector<double> w;
@@ -588,11 +732,23 @@ inline std::vector<stagger_row> stagger_rows(std::size_t n, grid_boundary b,
 {
     std::ptrdiff_t const nn = std::ptrdiff_t(n);
     bool const periodic = (b == grid_boundary::periodic);
-    std::ptrdiff_t const width = periodic ? order : order + deriv;
+    // centered everywhere: across a period, or past a conducting wall into the image
+    // (whose indices the caller folds back, see mirror_node / mirror_half)
+    bool const centered_all = periodic || (b == grid_boundary::conducting);
+    std::ptrdiff_t const width = centered_all ? order : order + deriv;
     // the last valid source and result: a half position past the end does not exist
     std::ptrdiff_t const s_hi = (periodic || !src_half) ? nn - 1 : nn - 2;
     std::ptrdiff_t const t_hi = (periodic || src_half) ? nn - 1 : nn - 2;
-    if (s_hi + 1 < width) {
+    if (b == grid_boundary::conducting) {
+        if (2 * (nn - 1) < width) {
+            throw std::invalid_argument("staggered grid: a conducting axis with " +
+                                        std::to_string(n) + " nodes, order " +
+                                        std::to_string(order) + " needs " +
+                                        std::to_string(width / 2 + 1) +
+                                        " (the doubled domain holds the samples)");
+        }
+    }
+    else if (s_hi + 1 < width) {
         throw std::invalid_argument("staggered grid: an axis with " + std::to_string(n) +
                                     " nodes holds " + std::to_string(s_hi + 1) +
                                     " samples, order " + std::to_string(order) +
@@ -607,7 +763,7 @@ inline std::vector<stagger_row> stagger_rows(std::size_t n, grid_boundary b,
         stagger_row& r = rows[std::size_t(t)];
         // the centered window: samples at the result +- 1/2, +- 3/2, ...
         std::ptrdiff_t const c_first = src_half ? t - m : t - m + 1;
-        if (periodic || (c_first >= 0 && c_first + order - 1 <= s_hi)) {
+        if (centered_all || (c_first >= 0 && c_first + order - 1 <= s_hi)) {
             r.first = c_first;
             for (double const w : centered.weights)
                 r.w.push_back(w * scale);
@@ -634,7 +790,10 @@ inline std::vector<stagger_row> stagger_rows(std::size_t n, grid_boundary b,
 // the axis from its samples. `where(axes)` gives a component's present position from its
 // blade's axes (the blade's own for a field, another while to_nodes / to_staggered move
 // it axis by axis). The components not picked are copied (keep) or zero, and a result
-// past the end of a bounded axis is zero: the samples there are never read.
+// past the end of a bounded or conducting axis is zero: the samples there are never
+// read. Only components whose blade spans the axis are picked (both callers move a
+// component along the axes of its blade), so across a conducting wall each takes its
+// image's value unchanged in sign: the mirror's entry alone.
 template <grid_placement Q, typename T, std::size_t D, grid_placement P, typename Pick,
           typename Where>
 inline grid_field<T, D, Q> stagger_axis(grid_field<T, D, P> const& f, std::size_t axis,
@@ -658,12 +817,15 @@ inline grid_field<T, D, Q> stagger_axis(grid_field<T, D, P> const& f, std::size_
     std::size_t const n = f.extent(axis);
     std::ptrdiff_t const nn = std::ptrdiff_t(n);
     bool const periodic = (f.boundary(axis) == grid_boundary::periodic);
+    bool const conducting = (f.boundary(axis) == grid_boundary::conducting);
 
     // The work runs along lines of the axis: entry (.., i, ..) of a line is base + i
     // stride. The rows' source indices are wrapped once here (they leave 0 .. n - 1 only
     // across a periodic axis), and whether a result lies on the grid along the OTHER
     // axes is a property of the line; along the axis an empty row marks a result past
     // a bounded end. The sum is the same, term for term, as an entry-by-entry one.
+    // on a conducting axis a sample past a wall is the image's: the source entry its
+    // mirror, with the sign of a component that spans the axis (unchanged)
     std::array<std::vector<std::vector<std::size_t>>, 2> src;
     for (std::size_t hh = 0; hh < 2; ++hh) {
         src[hh].resize(n);
@@ -671,6 +833,10 @@ inline grid_field<T, D, Q> stagger_axis(grid_field<T, D, P> const& f, std::size_
             for (std::size_t k = 0; k < rows[hh][t].w.size(); ++k) {
                 std::ptrdiff_t j = rows[hh][t].first + std::ptrdiff_t(k);
                 if (periodic) j = ((j % nn) + nn) % nn;
+                if (conducting) {
+                    // rows[1] holds the samples at the half positions
+                    j = ((hh == 1) ? mirror_half(j, nn) : mirror_node(j, nn)).index;
+                }
                 src[hh][t].push_back(std::size_t(j));
             }
         }
@@ -702,7 +868,7 @@ inline grid_field<T, D, Q> stagger_axis(grid_field<T, D, P> const& f, std::size_
                 for (std::size_t t = 0; t < n; ++t) {
                     std::vector<double> const& w = rows[hh][t].w;
                     std::vector<std::size_t> const& sj = src[hh][t];
-                    if (w.empty()) continue; // past a bounded end
+                    if (w.empty()) continue; // past the end
                     double acc = 0.0;
                     for (std::size_t k = 0; k < w.size(); ++k)
                         acc += w[k] * double(B::get(in[base + sj[k] * stride], c));
@@ -718,14 +884,34 @@ inline grid_field<T, D, Q> stagger_axis(grid_field<T, D, P> const& f, std::size_
 }
 
 // the rows of stagger_rows() in the form the sweeps read them (axis_rows): the offsets
-// from each result to its samples, the stride included, wrapped once across a period
+// from each result to its samples, the stride included, wrapped once across a period, or
+// on a conducting axis folded through the walls with the sign `parity` (+1 for
+// components whose blade spans the axis, -1 for the others)
 inline axis_rows stagger_axis_rows(std::size_t n, grid_boundary b, bool src_half,
-                                   int deriv, int order, double h, std::size_t stride)
+                                   int deriv, int order, double h, std::size_t stride,
+                                   int parity = 1)
 {
     std::ptrdiff_t const nn = std::ptrdiff_t(n);
     bool const periodic = (b == grid_boundary::periodic);
     axis_rows r;
     auto const rows = stagger_rows(n, b, src_half, deriv, order, h);
+    if (b == grid_boundary::conducting) {
+        std::vector<std::pair<std::ptrdiff_t, double>> samples;
+        for (std::size_t t = 0; t < n; ++t) {
+            samples.clear();
+            for (std::size_t k = 0; k < rows[t].w.size(); ++k) {
+                std::ptrdiff_t const j = rows[t].first + std::ptrdiff_t(k);
+                mirror_entry const mj =
+                    src_half ? mirror_half(j, nn) : mirror_node(j, nn);
+                double const w = rows[t].w[k];
+                samples.push_back({mj.index, (mj.flipped && parity < 0) ? -w : w});
+            }
+            add_folded(r, samples, std::ptrdiff_t(t), std::ptrdiff_t(stride));
+            r.end_row();
+        }
+        r.find_common_form();
+        return r;
+    }
     for (std::size_t t = 0; t < n; ++t) {
         for (std::size_t k = 0; k < rows[t].w.size(); ++k) {
             std::ptrdiff_t j = rows[t].first + std::ptrdiff_t(k);
@@ -870,8 +1056,8 @@ row_sum(Src const& in, std::ptrdiff_t lin, std::size_t qs, std::size_t qe,
 }
 
 // the picked components of a derivative as a value of T (a component off the grid of a
-// staggered field along another bounded axis -- a bit of at_last -- is zero), its product
-// with e_A added to acc
+// staggered field along another bounded or conducting axis -- a bit of at_last -- is
+// zero), its product with e_A added to acc
 template <std::size_t A, bool WithAxis, grid_placement P, typename Op, typename T,
           typename R, std::size_t NC>
 HD_GA_GRID_FORCE_INLINE void add_axis_term(R& acc, std::array<double, NC> const& s,
@@ -946,8 +1132,8 @@ HD_GA_GRID_FORCE_INLINE void sweep_entry(Node& node, sweep_line<M, D>& ln, std::
 // at_last), Fast true where every axis's row is known to have the common form -- the
 // inside of a line whose other rows have it. The node and the update it calls are
 // function objects, not lambdas: their work is forced inline, which MSVC grants a
-// function but not a lambda (measured, W12: the lambdas left out of line cost MSVC 4 -
-// 5x, where GCC and clang on the same machine inlined them).
+// function but not a lambda (measured: the lambdas left out of line cost MSVC 4 - 5x,
+// where GCC and clang on the same machine inlined them).
 template <std::size_t M, typename G, std::size_t D, grid_placement P, typename Node>
 HD_GA_GRID_FORCE_INLINE void sweep_entries(grid_field<G, D, P> const& g,
                                            std::array<axis_rows, D> const& rows,
@@ -957,7 +1143,7 @@ HD_GA_GRID_FORCE_INLINE void sweep_entries(grid_field<G, D, P> const& g,
     std::array<bool, D> bounded{};
     for (std::size_t a = 0; a < D; ++a) {
         n[a] = g.extent(a);
-        bounded[a] = (g.boundary(a) == grid_boundary::bounded);
+        bounded[a] = (g.boundary(a) != grid_boundary::periodic); // past the last node
     }
     std::size_t const* start0 = rows[0].start.data();
     unsigned char const* uni0 = rows[0].uniform.data();
@@ -976,7 +1162,7 @@ HD_GA_GRID_FORCE_INLINE void sweep_entries(grid_field<G, D, P> const& g,
     std::size_t const lines = g.size() / n0;
     std::array<std::size_t, D> k{}; // the line's position along axes 1 .. D - 1
     for (std::size_t line = 0; line < lines; ++line) {
-        unsigned last = 0u; // bounded axes at their last node (bit a = axis a)
+        unsigned last = 0u; // non-periodic axes at their last node (bit a = axis a)
         for (std::size_t a = 1; a < D; ++a) {
             ln.qs[a] = rows[a].start[k[a]];
             ln.qe[a] = rows[a].start[k[a] + 1];
@@ -1015,15 +1201,15 @@ HD_GA_GRID_FORCE_INLINE void sweep_entries(grid_field<G, D, P> const& g,
 // blade spans the axis (WithAxis) or does not (otherwise), the others zero -- handed to
 // finish(entry, sum). Per entry and axis every picked component is summed in one pass
 // over the samples, in double, in the rows' order. On a staggered field a component whose
-// position lies past the end of another, bounded axis is off the grid and counts zero
-// (along the axis itself its row is empty). nabla_wdg and nabla_dot on a staggered field
-// are this sweep with finish storing the sum; a time step's finish updates the field
-// instead, so no derivative grid is ever stored. finish is a function object whose
-// operator() should be forced inline (see sweep_entries).
+// position lies past the end of another, bounded or conducting axis is off the grid and
+// counts zero (along the axis itself its row is empty). nabla_wdg and nabla_dot on a
+// staggered field are this sweep with finish storing the sum; a time step's finish
+// updates the field instead, so no derivative grid is ever stored. finish is a function
+// object whose operator() should be forced inline (see sweep_entries).
 template <bool WithAxis, typename R, typename Op, std::size_t M, typename T,
-          std::size_t D, grid_placement P, typename Finish>
+          std::size_t D, grid_placement P, typename Finish, typename Src>
 struct sweep_node {
-    strided_source<T, sizeof(T)> in;
+    Src in;
     std::array<double const*, D> w;
     std::array<std::ptrdiff_t const*, D> off;
     std::array<std::array<double, M>, D> wu;
@@ -1050,37 +1236,49 @@ struct sweep_node {
     }
 };
 
-template <bool WithAxis, typename R, typename Op, std::size_t M, typename T,
-          std::size_t D, grid_placement P, typename Finish>
-inline void axis_sweep_m(grid_field<T, D, P> const& f,
+// the sweep over the values the source `in` reads, on the grid g (its geometry and
+// placement; the values of T)
+template <bool WithAxis, typename R, typename Op, std::size_t M, typename G,
+          std::size_t D, grid_placement P, typename Src, typename Finish>
+inline void axis_sweep_m(grid_field<G, D, P> const& g, Src const& in,
                          std::array<axis_rows, D> const& rows, Finish& finish)
 {
-    sweep_node<WithAxis, R, Op, M, T, D, P, Finish> node{
-        field_source(f.values().data()), {}, {}, common_weights<M>(rows), finish};
+    using T = typename Src::value_type;
+    sweep_node<WithAxis, R, Op, M, T, D, P, Finish, Src> node{
+        in, {}, {}, common_weights<M>(rows), finish};
     for (std::size_t a = 0; a < D; ++a) {
         node.w[a] = rows[a].w.data();
         node.off[a] = rows[a].off.data();
     }
-    sweep_entries<M>(f, rows, node);
+    sweep_entries<M>(g, rows, node);
 }
 
+template <bool WithAxis, typename R, typename Op, typename G, std::size_t D,
+          grid_placement P, typename Src, typename Finish>
+inline void axis_sweep_from(grid_field<G, D, P> const& g, Src const& in,
+                            std::array<axis_rows, D> const& rows, Finish&& finish)
+{
+    switch (common_row_length(rows)) {
+        case 2:
+            return axis_sweep_m<WithAxis, R, Op, 2>(g, in, rows, finish);
+        case 4:
+            return axis_sweep_m<WithAxis, R, Op, 4>(g, in, rows, finish);
+        case 6:
+            return axis_sweep_m<WithAxis, R, Op, 6>(g, in, rows, finish);
+        case 8:
+            return axis_sweep_m<WithAxis, R, Op, 8>(g, in, rows, finish);
+        default:
+            return axis_sweep_m<WithAxis, R, Op, 0>(g, in, rows, finish);
+    }
+}
+
+// the sweep over the field f's own values
 template <bool WithAxis, typename R, typename Op, typename T, std::size_t D,
           grid_placement P, typename Finish>
 inline void axis_sweep(grid_field<T, D, P> const& f, std::array<axis_rows, D> const& rows,
                        Finish&& finish)
 {
-    switch (common_row_length(rows)) {
-        case 2:
-            return axis_sweep_m<WithAxis, R, Op, 2>(f, rows, finish);
-        case 4:
-            return axis_sweep_m<WithAxis, R, Op, 4>(f, rows, finish);
-        case 6:
-            return axis_sweep_m<WithAxis, R, Op, 6>(f, rows, finish);
-        case 8:
-            return axis_sweep_m<WithAxis, R, Op, 8>(f, rows, finish);
-        default:
-            return axis_sweep_m<WithAxis, R, Op, 0>(f, rows, finish);
-    }
+    axis_sweep_from<WithAxis, R, Op>(f, field_source(f.values().data()), rows, finish);
 }
 
 // TWO SWEEPS IN ONE, over two fields a and b at the NODES of the grid g (the rows are
@@ -1209,8 +1407,10 @@ inline std::array<axis_rows, D> stagger_rows_all(staggered_field<T, D> const& f,
     std::array<axis_rows, D> rows;
     std::size_t stride = 1;
     for (std::size_t a = 0; a < D; ++a) {
+        // the components a sweep picks span the axis exactly when they sit at its half
+        // positions, so their image's sign is + then and - otherwise
         rows[a] = stagger_axis_rows(f.extent(a), f.boundary(a), src_half, 1, order,
-                                    f.spacing(a), stride);
+                                    f.spacing(a), stride, src_half ? 1 : -1);
         stride *= f.extent(a);
     }
     return rows;

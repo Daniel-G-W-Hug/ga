@@ -3416,6 +3416,33 @@ TEST_SUITE("grid derivative")
         }
     }
 
+    TEST_CASE("grid_field: a conducting axis -- the grid of a bounded one, a field by "
+              "its blades")
+    {
+        // A conducting axis has its walls at the first and last node: its nodes, its
+        // length and its half positions are a bounded axis's (the half position past the
+        // last node lies outside), an index outside it is refused. Its derivatives take
+        // their samples past a wall from the field's image, whose sign each component
+        // takes from its blade -- a plain number has none, so it is refused there.
+        grid_field<value_t, 1> per({7}, {0.5});
+        grid_field<value_t, 1> bnd({7}, {0.5}, {}, {grid_boundary::bounded});
+        grid_field<value_t, 1> wal({7}, {0.5}, {}, {grid_boundary::conducting});
+        CHECK(per.length(0) == 3.5);
+        CHECK(bnd.length(0) == 3.0);
+        CHECK(wal.length(0) == 3.0);
+        CHECK_THROWS_AS((void)wal(7), std::invalid_argument);
+        CHECK_THROWS_AS((void)wal(-1), std::invalid_argument);
+        CHECK_NOTHROW((void)per(7));
+        CHECK_THROWS_AS((void)grid_derivative(wal, 0, 1, 2), std::invalid_argument);
+        CHECK_NOTHROW((void)grid_derivative(bnd, 0, 1, 2));
+        staggered_field<vec2d, 2> s({5, 4}, {1.0, 1.0}, {},
+                                    {grid_boundary::conducting, grid_boundary::periodic});
+        CHECK(s.holds({3, 0}, 1u));  // e1 at x = 3.5: inside
+        CHECK(!s.holds({4, 0}, 1u)); // e1 at x = 4.5: past the wall
+        CHECK(s.holds({4, 0}, 2u));  // e2 at x = 4: on the wall
+        CHECK(s.holds({0, 3}, 2u));  // across the periodic y
+    }
+
     TEST_CASE("grid_derivative: a bounded axis takes the centered scheme inside")
     {
         // Inside a bounded axis -- wherever the centered footprint fits -- the derivative

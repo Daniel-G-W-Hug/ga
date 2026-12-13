@@ -4417,6 +4417,109 @@ TEST_SUITE("EGA 2D Tests")
         }
     }
 
+    TEST_CASE("ega2d: Maxwell's equations on a grid -- conducting walls are the periodic "
+              "scheme on the domain doubled by the image")
+    {
+        // As in 3D, for the transverse electric field between walls normal to x (y
+        // periodic): across a wall e1 keeps its sign, e2 changes it, e12 keeps it -- so
+        // on the wall E_y = 0 and B_z is free. A step on the walled grid gives what the
+        // periodic grid of twice the length gives for the field extended by the image.
+        using B2 = grid_boundary;
+        std::uint64_t seed = 2026121302u;
+        auto draw = [&seed] {
+            seed = seed * 6364136223846793005u + 1442695040888963407u;
+            return value_t(double(seed >> 11) * 0x1.0p-53 * 2.0 - 1.0);
+        };
+        std::size_t const nx = 10, ny = 8;
+        value_t const h = 0.1, c = 2.0, dt = 0.01;
+        std::array<B2, 2> const walls{B2::conducting, B2::periodic};
+        std::array<std::size_t, 2> const nd{2 * (nx - 1), ny};
+        std::ptrdiff_t const n = std::ptrdiff_t(nx);
+        auto fold = [](std::ptrdiff_t i, std::ptrdiff_t n, bool half) {
+            std::ptrdiff_t const P = 2 * (n - 1);
+            if (!half) return (i <= n - 1) ? std::pair{i, false} : std::pair{P - i, true};
+            return (i <= n - 2) ? std::pair{i, false} : std::pair{P - i - 1, true};
+        };
+        auto mirror_into = [&](auto const& A, auto& M, bool staggered) {
+            using T = std::remove_cvref_t<decltype(A.values()[0])>;
+            using G = hd::ga::detail::grid_blades<T>;
+            for (std::size_t lin = 0; lin < M.size(); ++lin) {
+                auto idx = M.index_of(lin);
+                T v{};
+                for (std::size_t q = 0; q < G::axes.size(); ++q) {
+                    unsigned const ax = G::axes[q];
+                    auto const [ii, flipped] = fold(idx[0], n, staggered && (ax & 1u));
+                    auto ia = idx;
+                    ia[0] = ii;
+                    value_t const sign = (flipped && !(ax & 1u)) ? -1.0 : 1.0;
+                    G::set(v, q, sign * G::get(A(ia), q));
+                }
+                M.values()[lin] = v;
+            }
+        };
+        auto worst_on_A = [](auto const& A, auto const& M, bool staggered) {
+            using T = std::remove_cvref_t<decltype(A.values()[0])>;
+            using G = hd::ga::detail::grid_blades<T>;
+            value_t d = 0.0, size = 0.0;
+            for (std::size_t lin = 0; lin < A.size(); ++lin) {
+                auto const idx = A.index_of(lin);
+                for (std::size_t q = 0; q < G::axes.size(); ++q) {
+                    if (staggered && !A.holds(idx, G::axes[q])) continue;
+                    value_t const a = G::get(A.values()[lin], q);
+                    d = std::max(d, std::abs(a - G::get(M(idx), q)));
+                    size = std::max(size, std::abs(a));
+                }
+            }
+            return d / size;
+        };
+        value_t worst = 0.0;
+        for (int order : {2, 4}) {
+            grid_field<vec2d, 2> E({nx, ny}, {h, h}, {}, walls);
+            E.sample([&](vec2d const&) { return vec2d{draw(), draw()}; });
+            auto B = grid_like<pscalar2d>(E);
+            B.sample([&](vec2d const&) { return pscalar2d{draw()}; });
+            hd::ga::detail::maxwell_zero_walls(E);
+            grid_field<vec2d, 2> Em(nd, {h, h});
+            auto Bm = grid_like<pscalar2d>(Em);
+            mirror_into(E, Em, false);
+            mirror_into(B, Bm, false);
+            worst = std::max(worst, worst_on_A(grid_derivative(E, 0, 1, order),
+                                               grid_derivative(Em, 0, 1, order), false));
+            maxwell_workspace2d work, work_m;
+            for (int s = 0; s < 6; ++s) {
+                maxwell_step(E, B, dt, c, order, work);
+                maxwell_step(Em, Bm, dt, c, order, work_m);
+            }
+            worst = std::max({worst, worst_on_A(E, Em, false), worst_on_A(B, Bm, false)});
+            for (std::size_t j = 0; j < ny; ++j) { // E_y on both walls, to the bit
+                CHECK(E(0, j).y == 0.0);
+                CHECK(E(nx - 1, j).y == 0.0);
+            }
+
+            staggered_field<vec2d, 2> sE({nx, ny}, {h, h}, {}, walls);
+            sE.sample([&](vec2d const&) { return vec2d{draw(), draw()}; });
+            auto sB = grid_like<pscalar2d>(sE);
+            sB.sample([&](vec2d const&) { return pscalar2d{draw()}; });
+            hd::ga::detail::maxwell_zero_walls(sE);
+            staggered_field<vec2d, 2> sEm(nd, {h, h});
+            auto sBm = grid_like<pscalar2d>(sEm);
+            mirror_into(sE, sEm, true);
+            mirror_into(sB, sBm, true);
+            for (int s = 0; s < 6; ++s) {
+                maxwell_step(sE, sB, dt, c, order, order);
+                maxwell_step(sEm, sBm, dt, c, order, order);
+            }
+            worst =
+                std::max({worst, worst_on_A(sE, sEm, true), worst_on_A(sB, sBm, true),
+                          worst_on_A(to_nodes(sE, order), to_nodes(sEm, order), false)});
+            for (std::size_t j = 0; j < ny; ++j) {
+                CHECK(sE(0, j).y == 0.0);
+                CHECK(sE(nx - 1, j).y == 0.0);
+            }
+        }
+        CHECK(worst < scaled_tol(1.0e-13)); // measured 2026-12-13: 4.9e-16
+    }
+
     TEST_CASE("ega2d calculus: polar example 6 - the Green's function")
     {
         fmt::println("ega2d calculus: polar example 6 - the Green's function");

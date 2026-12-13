@@ -25,6 +25,8 @@ class grid_boundary(enum.Enum):
 
     bounded = 1
 
+    conducting = 2
+
 class grid_placement(enum.Enum):
     nodes = 0
 

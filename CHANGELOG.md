@@ -928,3 +928,28 @@
            outputs are bit-identical to before (every operator and step, the sourced ones
            included, with FMA contraction on and off), the cost unchanged with clang on
            arm64.
+- 2026/12: a conducting wall for grid fields and the Maxwell steps. grid_boundary has a
+           third kind, conducting: a perfect electric conductor through an axis's first
+           and last node. Past a wall the field continues as its image -R(f), R the
+           reflection in the wall: a component keeps its sign if its blade spans the axis
+           and changes it if not, so e_a ^ f = 0 on the walls (no tangential E, no normal
+           b). Every derivative is then the centered scheme up to the wall, and an
+           operator on the walled grid is the periodic one on the domain doubled by the
+           mirror: grid_derivative, the staggered nabla_wdg / nabla_dot, to_nodes /
+           to_staggered, and both maxwell_step forms, which set the wall components (and a
+           source's tangential current) to zero before they start. Gated in 2D and 3D
+           against that doubled domain, built with the test's own index arithmetic: the
+           operators to 2.5e-16, the collocated step at orders 2, 4 and 6 with and without
+           a source to 2.7e-16, the staggered leapfrog and Yoshida steps to 5.3e-16, the
+           energy a quarter of the doubled one; a conducting axis needs the nodes the
+           doubled periodic axis needs (n >= order / 2 + 2 collocated), a type without
+           blades is refused on it, and what lies off the grid of a staggered field is
+           never read (gated with garbage there). How the boundary conditions are set --
+           per axis, by the grid the fields live on -- is stated in ga_usr_grid.hpp and
+           ga_usr_maxwell.hpp. Measured and documented there, not changed: a bounded axis
+           ends in one-sided closures, which are unstable under the Maxwell steps above
+           order 2 -- a pulse that reaches the end blows up after the same physical time
+           at every time step. The steps without a conducting axis are bit-identical to
+           before. Twenty-one mutants refused; a twenty-second pointed at a sign in the
+           staggered transfers that no caller can reach (they move a component only
+           along the axes of its blade), and that sign is gone.

@@ -455,10 +455,10 @@ inline PScalar2d<value_t> grid_flux(staggered_field<Vec2d<value_t>, 2> const& E,
             throw std::invalid_argument("grid_flux: the box is empty along axis " +
                                         std::to_string(a));
         }
-        if (E.boundary(a) == grid_boundary::bounded &&
+        if (E.boundary(a) != grid_boundary::periodic &&
             (lo[a] < 1 || hi[a] + 2 > std::ptrdiff_t(E.extent(a)))) {
             throw std::invalid_argument(
-                "grid_flux: the dual box leaves the bounded axis " + std::to_string(a) +
+                "grid_flux: the dual box leaves the axis " + std::to_string(a) +
                 " (its nodes must lie in 1 .. " + std::to_string(E.extent(a) - 2) + ")");
         }
     }

@@ -5807,6 +5807,333 @@ TEST_SUITE("EGA 3D Tests")
         }
     }
 
+    TEST_CASE("ega3d: Maxwell's equations on a grid -- conducting walls are the periodic "
+              "scheme on the domain doubled by the image")
+    {
+        // A field between conducting walls (x and z; y periodic) continues past a wall as
+        // its image, -R(f): a component keeps its sign across the wall if its blade spans
+        // the wall's axis, and changes it if not. So a step on the walled grid must give,
+        // on its nodes, what a step on the PERIODIC grid of twice the length gives for
+        // the field extended by that image -- built here with the test's own index
+        // arithmetic, not the library's. Both placements, every order, a source too; and
+        // the wall condition e_a ^ f = 0 kept to the bit, the energy a quarter of the
+        // doubled one.
+        using B3 = grid_boundary;
+        std::uint64_t seed = 2026121301u;
+        auto draw = [&seed] {
+            seed = seed * 6364136223846793005u + 1442695040888963407u;
+            return value_t(double(seed >> 11) * 0x1.0p-53 * 2.0 - 1.0);
+        };
+        std::size_t const nx = 9, ny = 8, nz = 8;
+        value_t const h = 0.1, c = 2.0, dt = 0.01;
+        std::array<B3, 3> const walls{B3::conducting, B3::periodic, B3::conducting};
+        // the doubled axes: 2 (n - 1) nodes, periodic
+        std::array<std::size_t, 3> const nd{2 * (nx - 1), ny, 2 * (nz - 1)};
+        std::array<std::ptrdiff_t, 3> const na{std::ptrdiff_t(nx), std::ptrdiff_t(ny),
+                                               std::ptrdiff_t(nz)};
+        // an entry of the doubled axis -> the walled grid's entry, and whether it lies in
+        // the image; `half`: the component sits at the axis's half positions
+        auto fold = [](std::ptrdiff_t i, std::ptrdiff_t n, bool half) {
+            std::ptrdiff_t const P = 2 * (n - 1);
+            if (!half) return (i <= n - 1) ? std::pair{i, false} : std::pair{P - i, true};
+            return (i <= n - 2) ? std::pair{i, false} : std::pair{P - i - 1, true};
+        };
+        auto mirror_into = [&](auto const& A, auto& M, bool staggered) {
+            using T = std::remove_cvref_t<decltype(A.values()[0])>;
+            using G = hd::ga::detail::grid_blades<T>;
+            for (std::size_t lin = 0; lin < M.size(); ++lin) {
+                auto const idx = M.index_of(lin);
+                T v{};
+                for (std::size_t q = 0; q < G::axes.size(); ++q) {
+                    unsigned const ax = G::axes[q];
+                    auto ia = idx;
+                    value_t sign = 1.0;
+                    for (std::size_t a : {std::size_t(0), std::size_t(2)}) {
+                        bool const half = staggered && ((ax >> a) & 1u);
+                        auto const [ii, flipped] = fold(idx[a], na[a], half);
+                        ia[a] = ii;
+                        if (flipped && !((ax >> a) & 1u)) sign = -sign;
+                    }
+                    G::set(v, q, sign * G::get(A(ia), q));
+                }
+                M.values()[lin] = v;
+            }
+        };
+        auto worst_on_A = [](auto const& A, auto const& M, bool staggered) {
+            using T = std::remove_cvref_t<decltype(A.values()[0])>;
+            using G = hd::ga::detail::grid_blades<T>;
+            value_t d = 0.0, size = 0.0;
+            for (std::size_t lin = 0; lin < A.size(); ++lin) {
+                auto const idx = A.index_of(lin);
+                for (std::size_t q = 0; q < G::axes.size(); ++q) {
+                    if (staggered && !A.holds(idx, G::axes[q])) continue;
+                    value_t const a = G::get(A.values()[lin], q);
+                    d = std::max(d, std::abs(a - G::get(M(idx), q)));
+                    size = std::max(size, std::abs(a));
+                }
+            }
+            return d / size;
+        };
+        // the wall condition: the components whose blade does not span a wall's axis
+        auto on_walls = [](auto const& A) {
+            using T = std::remove_cvref_t<decltype(A.values()[0])>;
+            using G = hd::ga::detail::grid_blades<T>;
+            value_t m = 0.0;
+            for (std::size_t lin = 0; lin < A.size(); ++lin) {
+                auto const idx = A.index_of(lin);
+                for (std::size_t a : {std::size_t(0), std::size_t(2)}) {
+                    if (idx[a] != 0 && idx[a] != std::ptrdiff_t(A.extent(a)) - 1)
+                        continue;
+                    for (std::size_t q = 0; q < G::axes.size(); ++q) {
+                        if (((G::axes[q] >> a) & 1u) == 0u)
+                            m = std::max(m, std::abs(G::get(A.values()[lin], q)));
+                    }
+                }
+            }
+            return m;
+        };
+        auto current = [](vec3d const& r, value_t t) {
+            return vec3d{std::sin(value_t(3.0) * r.y + t),
+                         std::cos(r.x - value_t(2.0) * t), std::sin(r.z) * std::cos(r.y)};
+        };
+
+        // ---- the operators: each on the walled grid as on the doubled one, for any
+        // field (the image is defined whether or not the wall condition holds)
+        {
+            value_t ops = 0.0;
+            grid_field<vec3d, 3> g({nx, ny, nz}, {h, h, h}, {}, walls);
+            g.sample([&](vec3d const&) { return vec3d{draw(), draw(), draw()}; });
+            auto gb = grid_like<bivec3d>(g);
+            gb.sample([&](vec3d const&) { return bivec3d{draw(), draw(), draw()}; });
+            grid_field<vec3d, 3> gm(nd, {h, h, h});
+            auto gbm = grid_like<bivec3d>(gm);
+            mirror_into(g, gm, false);
+            mirror_into(gb, gbm, false);
+            for (std::size_t a = 0; a < 3; ++a) {
+                for (int d : {1, 2}) {
+                    for (int order : {2, 4}) {
+                        ops = std::max(
+                            {ops,
+                             worst_on_A(grid_derivative(g, a, d, order),
+                                        grid_derivative(gm, a, d, order), false),
+                             worst_on_A(grid_derivative(gb, a, d, order),
+                                        grid_derivative(gbm, a, d, order), false)});
+                    }
+                }
+            }
+            staggered_field<vec3d, 3> sE({nx, ny, nz}, {h, h, h}, {}, walls);
+            sE.sample([&](vec3d const&) { return vec3d{draw(), draw(), draw()}; });
+            auto sB = grid_like<bivec3d>(sE);
+            sB.sample([&](vec3d const&) { return bivec3d{draw(), draw(), draw()}; });
+            staggered_field<vec3d, 3> sEm(nd, {h, h, h});
+            auto sBm = grid_like<bivec3d>(sEm);
+            mirror_into(sE, sEm, true);
+            mirror_into(sB, sBm, true);
+            for (int order : {2, 4}) {
+                ops = std::max(
+                    {ops, worst_on_A(nabla_wdg(sE, order), nabla_wdg(sEm, order), true),
+                     worst_on_A(nabla_dot(sE, order), nabla_dot(sEm, order), true),
+                     worst_on_A(nabla_wdg(sB, order), nabla_wdg(sBm, order), true),
+                     worst_on_A(nabla_dot(sB, order), nabla_dot(sBm, order), true),
+                     worst_on_A(to_nodes(sE, order), to_nodes(sEm, order), false),
+                     worst_on_A(to_nodes(sB, order), to_nodes(sBm, order), false),
+                     worst_on_A(to_staggered(g, order), to_staggered(gm, order), true)});
+            }
+            CHECK(ops < scaled_tol(1.0e-13)); // measured 2026-12-13: 2.5e-16
+            // a full multivector has no blades to take the image's signs from
+            grid_field<mvec3d, 3> mv({nx, ny, nz}, {h, h, h}, {}, walls);
+            CHECK_THROWS_AS((void)grid_derivative(mv, 0, 1, 2), std::invalid_argument);
+            CHECK_THROWS_AS((void)nabla(mv, 2), std::invalid_argument);
+            CHECK_NOTHROW((void)grid_derivative(mv, 1, 1, 2)); // along the periodic axis
+        }
+
+        // ---- the step sets the wall condition itself: from a field that violates it,
+        // the walls are exact zeros after one step
+        {
+            grid_field<vec3d, 3> E({nx, ny, nz}, {h, h, h}, {}, walls);
+            E.sample([&](vec3d const&) { return vec3d{draw(), draw(), draw()}; });
+            auto B = grid_like<bivec3d>(E);
+            B.sample([&](vec3d const&) { return bivec3d{draw(), draw(), draw()}; });
+            CHECK(on_walls(E) > 0.1);
+            maxwell_step(E, B, dt, c, 4);
+            CHECK(on_walls(E) == 0.0);
+            CHECK(on_walls(B) == 0.0);
+            staggered_field<vec3d, 3> sE({nx, ny, nz}, {h, h, h}, {}, walls);
+            sE.sample([&](vec3d const&) { return vec3d{draw(), draw(), draw()}; });
+            auto sB = grid_like<bivec3d>(sE);
+            sB.sample([&](vec3d const&) { return bivec3d{draw(), draw(), draw()}; });
+            CHECK(on_walls(sE) > 0.1);
+            maxwell_step(sE, sB, dt, c, 2, 2);
+            CHECK(on_walls(sE) == 0.0);
+            CHECK(on_walls(sB) == 0.0);
+        }
+
+        // ---- what lies off the grid is never read: a staggered component half a
+        // spacing past a wall's last node is not part of the field. Filled with garbage
+        // there, the operators give the same results to the bit -- zero off the grid --
+        // and a step the same held entries
+        {
+            auto worst_all = [](auto const& A, auto const& M) {
+                using T = std::remove_cvref_t<decltype(A.values()[0])>;
+                using G = hd::ga::detail::grid_blades<T>;
+                value_t d = 0.0;
+                for (std::size_t lin = 0; lin < A.size(); ++lin) {
+                    for (std::size_t q = 0; q < G::axes.size(); ++q) {
+                        d = std::max(d, std::abs(G::get(A.values()[lin], q) -
+                                                 G::get(M.values()[lin], q)));
+                    }
+                }
+                return d;
+            };
+            auto spoil = [](auto& A) {
+                using T = std::remove_cvref_t<decltype(A.values()[0])>;
+                using G = hd::ga::detail::grid_blades<T>;
+                std::size_t count = 0;
+                for (std::size_t lin = 0; lin < A.size(); ++lin) {
+                    for (std::size_t q = 0; q < G::axes.size(); ++q) {
+                        if (A.holds(A.index_of(lin), G::axes[q])) continue;
+                        G::set(A.values()[lin], q, value_t(1.0e3));
+                        ++count;
+                    }
+                }
+                return count;
+            };
+            staggered_field<vec3d, 3> sE({nx, ny, nz}, {h, h, h}, {}, walls);
+            sE.sample([&](vec3d const&) { return vec3d{draw(), draw(), draw()}; });
+            auto sB = grid_like<bivec3d>(sE);
+            sB.sample([&](vec3d const&) { return bivec3d{draw(), draw(), draw()}; });
+            auto gE = sE;
+            auto gB = sB;
+            CHECK(spoil(gE) > 0);
+            CHECK(spoil(gB) > 0);
+            for (int order : {2, 4}) {
+                CAPTURE(order);
+                CHECK(worst_all(nabla_wdg(gE, order), nabla_wdg(sE, order)) == 0.0);
+                CHECK(worst_all(nabla_dot(gE, order), nabla_dot(sE, order)) == 0.0);
+                CHECK(worst_all(nabla_wdg(gB, order), nabla_wdg(sB, order)) == 0.0);
+                CHECK(worst_all(nabla_dot(gB, order), nabla_dot(sB, order)) == 0.0);
+            }
+            maxwell_step(sE, sB, dt, c, 4, 4);
+            maxwell_step(gE, gB, dt, c, 4, 4);
+            CHECK(worst_on_A(gE, sE, true) == 0.0);
+            CHECK(worst_on_A(gB, sB, true) == 0.0);
+        }
+
+        // ---- the nodes a conducting axis needs: its samples lie in the domain doubled
+        // by the image, so it needs what that periodic axis needs, 2 (n - 1) >= order + 1
+        // collocated, i.e. n >= order / 2 + 2 (a periodic axis order + 1), and 2 (n - 1)
+        // >= order staggered
+        for (int order : {2, 4, 6}) {
+            CAPTURE(order);
+            auto walled = [&](std::size_t n) {
+                return grid_field<vec3d, 3>({n, ny, n}, {h, h, h}, {}, walls);
+            };
+            std::size_t const fit = std::size_t(order / 2 + 2);
+            auto E = walled(fit);
+            auto B = grid_like<bivec3d>(E);
+            CHECK_NOTHROW(maxwell_step(E, B, dt, c, order));
+            CHECK_NOTHROW((void)grid_derivative(E, 0, 1, order));
+            CHECK_NOTHROW((void)grid_derivative(E, 2, 2, order));
+            auto Es = walled(fit - 1);
+            auto Bs = grid_like<bivec3d>(Es);
+            CHECK_THROWS_AS(maxwell_step(Es, Bs, dt, c, order), std::invalid_argument);
+            CHECK_THROWS_AS((void)grid_derivative(Es, 0, 1, order),
+                            std::invalid_argument);
+            CHECK_THROWS_AS((void)grid_derivative(Es, 2, 2, order),
+                            std::invalid_argument);
+            // a periodic axis of order nodes is refused, order + 1 taken
+            grid_field<vec3d, 3> P({std::size_t(order), ny, nz}, {h, h, h});
+            auto PB = grid_like<bivec3d>(P);
+            CHECK_THROWS_AS(maxwell_step(P, PB, dt, c, order), std::invalid_argument);
+            if (order >= 4) {
+                auto stag = [&](std::size_t n) {
+                    return staggered_field<vec3d, 3>({n, ny, n}, {h, h, h}, {}, walls);
+                };
+                std::size_t const sfit = std::size_t(order / 2 + 1);
+                auto sE = stag(sfit);
+                auto sB = grid_like<bivec3d>(sE);
+                CHECK_NOTHROW(maxwell_step(sE, sB, dt, c, order, 2));
+                auto sEs = stag(sfit - 1);
+                auto sBs = grid_like<bivec3d>(sEs);
+                CHECK_THROWS_AS(maxwell_step(sEs, sBs, dt, c, order, 2),
+                                std::invalid_argument);
+            }
+        }
+
+        // ---- collocated, RK4, orders 2 / 4 / 6, with and without a source
+        for (int order : {2, 4, 6}) {
+            for (bool sourced : {false, true}) {
+                grid_field<vec3d, 3> E({nx, ny, nz}, {h, h, h}, {}, walls);
+                E.sample([&](vec3d const&) { return vec3d{draw(), draw(), draw()}; });
+                auto B = grid_like<bivec3d>(E);
+                B.sample([&](vec3d const&) { return bivec3d{draw(), draw(), draw()}; });
+                hd::ga::detail::maxwell_zero_walls(E); // the wall condition at the start
+                hd::ga::detail::maxwell_zero_walls(B);
+                grid_field<vec3d, 3> Em(nd, {h, h, h});
+                auto Bm = grid_like<bivec3d>(Em);
+                mirror_into(E, Em, false);
+                mirror_into(B, Bm, false);
+                // the source on the walled grid, and its image on the doubled one
+                auto source = [&](value_t t, grid_field<vec3d, 3>& J) {
+                    J.sample([&](vec3d const& r) { return current(r, t); });
+                };
+                auto source_m = [&](value_t t, grid_field<vec3d, 3>& J) {
+                    auto JA = grid_like<vec3d>(E);
+                    JA.sample([&](vec3d const& r) { return current(r, t); });
+                    hd::ga::detail::maxwell_zero_walls(JA);
+                    mirror_into(JA, J, false);
+                };
+                maxwell_workspace3d work, work_m;
+                for (int n = 0; n < 6; ++n) {
+                    value_t const t = value_t(n) * dt;
+                    if (sourced) {
+                        maxwell_step(E, B, dt, c, order, work, source, t);
+                        maxwell_step(Em, Bm, dt, c, order, work_m, source_m, t);
+                    }
+                    else {
+                        maxwell_step(E, B, dt, c, order, work);
+                        maxwell_step(Em, Bm, dt, c, order, work_m);
+                    }
+                }
+                CAPTURE(order);
+                CAPTURE(sourced);
+                // measured 2026-12-13: <= 2.7e-16 (fields), <= 2.9e-15 (energy)
+                CHECK(worst_on_A(E, Em, false) < scaled_tol(1.0e-13));
+                CHECK(worst_on_A(B, Bm, false) < scaled_tol(1.0e-13));
+                CHECK(on_walls(E) == 0.0);
+                CHECK(on_walls(B) == 0.0);
+                value_t const W = maxwell_energy(E, B, c), Wm = maxwell_energy(Em, Bm, c);
+                CHECK(std::abs(value_t(4.0) * W - Wm) < scaled_tol(1.0e-13) * Wm);
+            }
+        }
+
+        // ---- staggered, the leapfrog and Yoshida's composition
+        for (auto const& [order, time_order] : {std::pair{2, 2}, std::pair{4, 4}}) {
+            staggered_field<vec3d, 3> E({nx, ny, nz}, {h, h, h}, {}, walls);
+            E.sample([&](vec3d const&) { return vec3d{draw(), draw(), draw()}; });
+            auto B = grid_like<bivec3d>(E);
+            B.sample([&](vec3d const&) { return bivec3d{draw(), draw(), draw()}; });
+            hd::ga::detail::maxwell_zero_walls(E);
+            hd::ga::detail::maxwell_zero_walls(B);
+            staggered_field<vec3d, 3> Em(nd, {h, h, h});
+            auto Bm = grid_like<bivec3d>(Em);
+            mirror_into(E, Em, true);
+            mirror_into(B, Bm, true);
+            for (int n = 0; n < 6; ++n) {
+                maxwell_step(E, B, dt, c, order, time_order);
+                maxwell_step(Em, Bm, dt, c, order, time_order);
+            }
+            CAPTURE(order);
+            // measured 2026-12-13: <= 5.3e-16 (fields), <= 8.6e-16 (energy)
+            CHECK(worst_on_A(E, Em, true) < scaled_tol(1.0e-13));
+            CHECK(worst_on_A(B, Bm, true) < scaled_tol(1.0e-13));
+            CHECK(on_walls(E) == 0.0);
+            CHECK(on_walls(B) == 0.0);
+            value_t const W = maxwell_energy(E, B, c), Wm = maxwell_energy(Em, Bm, c);
+            CHECK(std::abs(value_t(4.0) * W - Wm) < scaled_tol(1.0e-13) * Wm);
+        }
+    }
+
     TEST_CASE("ega3d calculus: a product with a basis vector is a signed permutation")
     {
         // The grid operators sum e_i ^ d and the lower grade of e_i * d over the axes,
