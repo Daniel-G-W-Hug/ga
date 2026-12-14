@@ -173,7 +173,7 @@ namespace hd::ga::ega {
 template <typename E_t, typename B_t, std::size_t D> struct maxwell_workspace {
     std::array<std::size_t, D> n{};
     std::array<value_t, D> h{};
-    std::array<grid_boundary, D> boundary{};
+    std::array<axis_boundary, D> boundary{};
     int order{0};
     std::array<detail::axis_rows, D> rows;     // for components spanning the axis
     std::array<detail::axis_rows, D> rows_odd; // for the others (differ at a wall only)
@@ -218,16 +218,27 @@ inline void maxwell_same_grid(grid_field<E_t, D, P> const& E,
 // one-sidedly, and those closures make both steps unstable -- measured above order 2, a
 // pulse that reaches the end grows without bound after the same physical time at every
 // dt; at order 2 the energy stays bounded, but on the staggered layout it rises (to 1.75
-// times its start within 40 crossings). Refused before the step writes anything.
+// times its start within 40 crossings). A dirichlet or neumann end prescribes the same
+// value or normal derivative on every component, which is not the condition of a wall
+// in Maxwell's equations (the conducting wall prescribes the tangential E and the normal
+// b, and with them the normal derivatives of the rest). Refused before the step writes
+// anything.
 template <typename T, std::size_t D, grid_placement P>
 inline void maxwell_no_open_axis(grid_field<T, D, P> const& E, char const* op)
 {
     for (std::size_t a = 0; a < D; ++a) {
-        if (E.boundary(a) == grid_boundary::bounded) {
+        axis_boundary const b = E.boundary(a);
+        if (b.has(grid_boundary::bounded)) {
             throw std::invalid_argument(
                 std::string(op) + ": axis " + std::to_string(a) +
                 " is bounded (an open end), which the step cannot keep stable -- "
                 "make it periodic or conducting");
+        }
+        if (b.has(grid_boundary::dirichlet) || b.has(grid_boundary::neumann)) {
+            throw std::invalid_argument(std::string(op) + ": axis " + std::to_string(a) +
+                                        " has a dirichlet or neumann end, which is not "
+                                        "a wall of Maxwell's equations -- make it "
+                                        "periodic or conducting");
         }
     }
 }

@@ -334,14 +334,17 @@ inline auto d_dt(F&& f, Vec3d<value_t> const& r, value_t t, value_t h = value_t(
 // The same sums as above at every node of a grid, each partial derivative from
 // grid_derivative() along its axis by explicit schemes of the given even order:
 // centered across a periodic axis, with one-sided closures of the same order at the
-// ends of a bounded one. The grades are projected as for a callable field.
+// ends of a bounded one. The grades are projected as for a callable field. Each takes
+// the data of the grid's neumann ends (grid_boundary_data) as an optional second
+// argument; without them a neumann end is homogeneous.
 
 template <typename T>
-inline grid_field<MVec3d<value_t>, 3> nabla(grid_field<T, 3> const& f, int order = 2)
+inline grid_field<MVec3d<value_t>, 3>
+nabla(grid_field<T, 3> const& f, grid_boundary_data<T, 3> const& data, int order = 2)
 {
-    std::array<grid_field<T, 3>, 3> const d{grid_derivative(f, 0, 1, order),
-                                            grid_derivative(f, 1, 1, order),
-                                            grid_derivative(f, 2, 1, order)};
+    std::array<grid_field<T, 3>, 3> const d{grid_derivative(f, 0, 1, order, data),
+                                            grid_derivative(f, 1, 1, order, data),
+                                            grid_derivative(f, 2, 1, order, data)};
     grid_field<MVec3d<value_t>, 3> out = grid_like<MVec3d<value_t>>(f);
     for (std::size_t lin = 0; lin < f.size(); ++lin) {
         MVec3d<value_t> acc{};
@@ -354,9 +357,17 @@ inline grid_field<MVec3d<value_t>, 3> nabla(grid_field<T, 3> const& f, int order
     return out;
 }
 
-template <typename T> inline auto nabla_dot(grid_field<T, 3> const& f, int order = 2)
+template <typename T>
+inline grid_field<MVec3d<value_t>, 3> nabla(grid_field<T, 3> const& f, int order = 2)
 {
-    auto const N = nabla(f, order);
+    return nabla(f, grid_boundary_data<T, 3>{}, order);
+}
+
+template <typename T>
+inline auto nabla_dot(grid_field<T, 3> const& f, grid_boundary_data<T, 3> const& data,
+                      int order = 2)
+{
+    auto const N = nabla(f, data, order);
     using M = MVec3d<value_t>;
     if constexpr (std::is_same_v<T, Scalar3d<value_t>>) {
         return grid_map(N, [](M const&) { return Scalar3d<value_t>(0.0); });
@@ -375,9 +386,16 @@ template <typename T> inline auto nabla_dot(grid_field<T, 3> const& f, int order
     }
 }
 
-template <typename T> inline auto nabla_wdg(grid_field<T, 3> const& f, int order = 2)
+template <typename T> inline auto nabla_dot(grid_field<T, 3> const& f, int order = 2)
 {
-    auto const N = nabla(f, order);
+    return nabla_dot(f, grid_boundary_data<T, 3>{}, order);
+}
+
+template <typename T>
+inline auto nabla_wdg(grid_field<T, 3> const& f, grid_boundary_data<T, 3> const& data,
+                      int order = 2)
+{
+    auto const N = nabla(f, data, order);
     using M = MVec3d<value_t>;
     if constexpr (std::is_same_v<T, Scalar3d<value_t>>) {
         return grid_map(N, [](M const& m) { return gr1(m); }); // grad
@@ -396,12 +414,18 @@ template <typename T> inline auto nabla_wdg(grid_field<T, 3> const& f, int order
     }
 }
 
-template <typename T>
-inline grid_field<MVec3d<value_t>, 3> laplacian(grid_field<T, 3> const& f, int order = 2)
+template <typename T> inline auto nabla_wdg(grid_field<T, 3> const& f, int order = 2)
 {
-    std::array<grid_field<T, 3>, 3> const d{grid_derivative(f, 0, 2, order),
-                                            grid_derivative(f, 1, 2, order),
-                                            grid_derivative(f, 2, 2, order)};
+    return nabla_wdg(f, grid_boundary_data<T, 3>{}, order);
+}
+
+template <typename T>
+inline grid_field<MVec3d<value_t>, 3>
+laplacian(grid_field<T, 3> const& f, grid_boundary_data<T, 3> const& data, int order = 2)
+{
+    std::array<grid_field<T, 3>, 3> const d{grid_derivative(f, 0, 2, order, data),
+                                            grid_derivative(f, 1, 2, order, data),
+                                            grid_derivative(f, 2, 2, order, data)};
     grid_field<MVec3d<value_t>, 3> out = grid_like<MVec3d<value_t>>(f);
     for (std::size_t lin = 0; lin < f.size(); ++lin) {
         MVec3d<value_t> acc{};
@@ -410,6 +434,12 @@ inline grid_field<MVec3d<value_t>, 3> laplacian(grid_field<T, 3> const& f, int o
         out.values()[lin] = acc;
     }
     return out;
+}
+
+template <typename T>
+inline grid_field<MVec3d<value_t>, 3> laplacian(grid_field<T, 3> const& f, int order = 2)
+{
+    return laplacian(f, grid_boundary_data<T, 3>{}, order);
 }
 
 ////////////////////////////////////////////////////////////////////////////////

@@ -6985,4 +6985,163 @@ TEST_SUITE("EGA 3D Tests")
         CHECK_THROWS_AS(euler_zyx(mvec3d_e{}), std::runtime_error);
     }
 
+    TEST_CASE("ega3d: Maxwell's equations on a grid -- a dirichlet or neumann end is "
+              "refused")
+    {
+        // A dirichlet or neumann end prescribes the same kind of condition on every
+        // component; the wall of Maxwell's equations (conducting) prescribes the
+        // tangential E and the normal b, and through them the normal derivatives of the
+        // rest. The steps refuse the two, before they write anything; an axis with a
+        // bounded end keeps the bounded message.
+        using B3 = grid_boundary;
+        value_t const c = 1.0, dt = 0.01;
+        auto Ef = [](vec3d const& r) {
+            return vec3d{std::sin(r.y + r.z), std::cos(r.x), std::sin(r.x - r.y)};
+        };
+        for (axis_boundary const k :
+             {axis_boundary{B3::dirichlet}, axis_boundary{B3::neumann},
+              axis_boundary{B3::dirichlet, B3::neumann}}) {
+            grid_field<vec3d, 3> E({10, 9, 11}, {0.1, 0.1, 0.1}, {},
+                                   {k, B3::periodic, B3::conducting});
+            E.sample(Ef);
+            auto B = grid_like<bivec3d>(E);
+            auto const e0 = E.values();
+            maxwell_workspace3d work;
+            CHECK_THROWS_WITH_AS(maxwell_step(E, B, dt, c, 4, work),
+                                 "maxwell_step: axis 0 has a dirichlet or neumann end, "
+                                 "which is not a wall of Maxwell's equations -- make it "
+                                 "periodic or conducting",
+                                 std::invalid_argument);
+            CHECK(E.values() == e0);
+        }
+        grid_field<vec3d, 3> M(
+            {10, 9, 11}, {0.1, 0.1, 0.1}, {},
+            {B3::periodic, axis_boundary{B3::bounded, B3::dirichlet}, B3::periodic});
+        auto MB = grid_like<bivec3d>(M);
+        CHECK_THROWS_WITH_AS(maxwell_step(M, MB, dt, c, 2),
+                             "maxwell_step: axis 1 is bounded (an open end), which the "
+                             "step cannot keep stable -- make it periodic or conducting",
+                             std::invalid_argument);
+        grid_field<vec2d, 2> E2({10, 9}, {0.1, 0.1}, {}, {B3::periodic, B3::neumann});
+        auto B2 = grid_like<pscalar2d>(E2);
+        CHECK_THROWS_WITH_AS(maxwell_step(E2, B2, dt, c, 4),
+                             "maxwell_step: axis 1 has a dirichlet or neumann end, "
+                             "which is not a wall of Maxwell's equations -- make it "
+                             "periodic or conducting",
+                             std::invalid_argument);
+    }
+
+    TEST_CASE("ega3d: Poisson's equation on a grid -- a charge between grounded and "
+              "insulating walls, its field, and Gauss's law")
+    {
+        // A Gaussian charge (sigma 0.1, total 1) at the center of the unit cube, eps0 =
+        // 1: laplacian(phi) = -rho, the walls x and y grounded (dirichlet, phi = 0), the
+        // walls z insulating (neumann, no normal field). E = -nabla phi. The flux of E
+        // through the box [0.25, 0.75]^3 equals the box's charge on the grid -- the
+        // trapezoid sum of rho -- to the solver's residual: the three-point second
+        // difference summed with the trapezoid weights telescopes to the central first
+        // difference at the box's faces, which is what the flux sums. Against the charge
+        // in the continuum, erf(0.25 / (0.1 sqrt 2))^3, the grid charge errs at order 2.
+        using B3 = grid_boundary;
+        double const sig = 0.1;
+        double const enclosed = std::pow(std::erf(0.25 / (sig * std::sqrt(2.0))), 3);
+        double err[2];
+        std::size_t const ns[2] = {17, 33};
+        for (int j = 0; j < 2; ++j) {
+            std::size_t const n = ns[j];
+            value_t const h = value_t(1.0 / double(n - 1));
+            grid_field<scalar3d, 3> rho({n, n, n}, {h, h, h}, {},
+                                        {B3::dirichlet, B3::dirichlet, B3::neumann});
+            rho.sample([&](vec3d const& r) {
+                double const d2 = (r.x - 0.5) * (r.x - 0.5) + (r.y - 0.5) * (r.y - 0.5) +
+                                  (r.z - 0.5) * (r.z - 0.5);
+                return scalar3d(value_t(-std::exp(-d2 / (2.0 * sig * sig)) /
+                                        (std::pow(2.0 * pi, 1.5) * sig * sig * sig)));
+            });
+            auto const phi = grid_poisson_solve(rho);
+            auto const E = grid_map(
+                nabla_wdg(phi), [](vec3d const& g) { return vec3d{-g.x, -g.y, -g.z}; });
+            std::ptrdiff_t const lo = std::ptrdiff_t((n - 1) / 4);
+            std::ptrdiff_t const hi = std::ptrdiff_t(3 * (n - 1) / 4);
+            double const flux = double(value_t(grid_flux(E, {lo, lo, lo}, {hi, hi, hi})));
+            double const charge =
+                -double(value_t(grid_integral(rho, {lo, lo, lo}, {hi, hi, hi})));
+            // measured: 5.0e-15 / 1.0e-14 (double), 8.9e-7 / 6.6e-6 (float)
+            CHECK(std::abs(flux - charge) < per_precision(1.0e-12, 2.0e-5));
+            err[j] = std::abs(charge - enclosed);
+            // the walls: no normal field on the insulating ones, no potential on the
+            // grounded ones -- exactly
+            int z_wall = 0, z_zero = 0, ground = 0, ground_zero = 0;
+            for (std::size_t lin = 0; lin < E.size(); ++lin) {
+                auto const idx = E.index_of(lin);
+                if (idx[2] == 0 || idx[2] == std::ptrdiff_t(n - 1)) {
+                    ++z_wall;
+                    z_zero += (E.values()[lin].z == value_t(0.0)) ? 1 : 0;
+                }
+                if (idx[0] == 0 || idx[1] == 0) {
+                    ++ground;
+                    ground_zero += (value_t(phi.values()[lin]) == value_t(0.0)) ? 1 : 0;
+                }
+            }
+            CHECK(z_zero == z_wall);
+            CHECK(ground_zero == ground);
+            // the operators take a neumann end's data: an outward flux 0.3 on the lower z
+            // wall is d_z phi = -0.3 there, to the bit
+            grid_boundary_data<scalar3d, 3> bc;
+            bc.set(2, grid_side::lo, [](vec3d const&) { return scalar3d(0.3); });
+            auto const gq = nabla_wdg(phi, bc);
+            int z_data = 0, z_lo = 0;
+            for (std::size_t lin = 0; lin < gq.size(); ++lin) {
+                if (gq.index_of(lin)[2] != 0) continue;
+                ++z_lo;
+                z_data += (gq.values()[lin].z == value_t(-0.3)) ? 1 : 0;
+            }
+            CHECK(z_data == z_lo);
+        }
+        // measured: 8.1e-3, 2.1e-3, the order 1.973 (double and float)
+        CHECK(std::abs(std::log2(err[0] / err[1]) - 2.0) < 0.05);
+    }
+
+    TEST_CASE("ega3d: Poisson's equation on a grid -- a conducting box is a dirichlet or "
+              "neumann box, component by component")
+    {
+        // On a conducting wall a component whose blade lacks the wall's normal vanishes
+        // (dirichlet), one whose blade has it continues evenly (neumann). So a vector
+        // field solved in a box conducting on every axis is, component e_i by component,
+        // the scalar solve with neumann ends along axis i and dirichlet ends along the
+        // others.
+        using B3 = grid_boundary;
+        std::size_t const n = 13;
+        value_t const h = value_t(1.0 / 12.0);
+        auto src = [](vec3d const& r) {
+            return vec3d{value_t(std::sin(2.0 * r.y) * std::cos(r.z) + r.x),
+                         value_t(r.x * r.z - std::cos(3.0 * r.y)),
+                         value_t(std::exp(r.x) * r.y)};
+        };
+        grid_field<vec3d, 3> rv({n, n, n}, {h, h, h}, {},
+                                {B3::conducting, B3::conducting, B3::conducting});
+        rv.sample(src);
+        auto const v = grid_poisson_solve(rv);
+        value_t worst = 0.0, scale = 0.0;
+        for (std::size_t c = 0; c < 3; ++c) {
+            std::array<axis_boundary, 3> k{};
+            for (std::size_t a = 0; a < 3; ++a)
+                k[a] = (a == c) ? B3::neumann : B3::dirichlet;
+            grid_field<scalar3d, 3> rs({n, n, n}, {h, h, h}, {}, k);
+            rs.sample([&](vec3d const& r) {
+                vec3d const s = src(r);
+                return scalar3d(c == 0 ? s.x : (c == 1 ? s.y : s.z));
+            });
+            auto const sc = grid_poisson_solve(rs);
+            for (std::size_t lin = 0; lin < sc.size(); ++lin) {
+                vec3d const w = v.values()[lin];
+                value_t const vc = (c == 0) ? w.x : ((c == 1) ? w.y : w.z);
+                worst = std::max(worst, std::abs(vc - value_t(sc.values()[lin])));
+                scale = std::max(scale, std::abs(vc));
+            }
+        }
+        // measured: 1.5e-15 (double), 1.7e-6 (float), of 0.106
+        CHECK(worst < per_precision(1.0e-12, 2.0e-5) * scale);
+    }
+
 } // EGA 3D Tests

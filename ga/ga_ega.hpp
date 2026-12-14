@@ -37,6 +37,7 @@
 #include "ega/ga_ega3d_ops.hpp"          // ega3d operations (basics and products)
 #include "ega/ga_ega3d_ops_calculus.hpp" // ega3d field operators
 #include "ga_usr_maxwell.hpp"            // Maxwell's equations on grid fields
+#include "ga_usr_poisson.hpp"            // Poisson's equation on grid fields
 
 // fmt-support is defined outside of other namespaces
 #include "detail/ga_fmt_support.hpp" // printing support (fmt library)

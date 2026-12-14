@@ -53,6 +53,21 @@ else()
     target_compile_options(${BENCH_MAXWELL} PRIVATE -O3)
 endif()
 
+# Poisson's equation on a grid: the library's solver against a hand-written classical CG
+set(BENCH_POISSON ga_bench_poisson_grid)
+add_executable(${BENCH_POISSON} bench_poisson_grid.cpp)
+target_link_libraries(${BENCH_POISSON} PRIVATE ga)
+link_fmt_to_target(${BENCH_POISSON})
+set_target_properties(${BENCH_POISSON} PROPERTIES
+    EXCLUDE_FROM_ALL TRUE
+    RUNTIME_OUTPUT_DIRECTORY "${_BENCH_OUTPUT_DIR}")
+target_compile_definitions(${BENCH_POISSON} PRIVATE NDEBUG)
+if(MSVC)
+    target_compile_options(${BENCH_POISSON} PRIVATE /O2)
+else()
+    target_compile_options(${BENCH_POISSON} PRIVATE -O3)
+endif()
+
 set(BENCH_TRANSFORM ga_sta_bench_transform)
 add_executable(${BENCH_TRANSFORM} bench_sta4ds_transform.cpp)
 target_include_directories(${BENCH_TRANSFORM} PRIVATE ${GA_ROOT})

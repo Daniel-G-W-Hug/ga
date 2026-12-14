@@ -437,6 +437,10 @@ std::vector<T> lu_solve(std::vector<T> const& A_in, std::vector<T> const& b_in, 
 //
 // The same four apply to any operator assembled this way -- the shape of the boundary
 // row is a property of the boundary condition, not of the equation being discretized.
+// On grids of one to three dimensions the boundary kinds dirichlet and neumann
+// (ga_usr_grid.hpp) build these rows themselves -- recipe 2 for a dirichlet end, recipe
+// 4 with two nodes for a neumann end -- and grid_poisson_solve (ga_usr_poisson.hpp)
+// solves with them.
 /////////////////////////////////////////////////////////////////////////////////////////
 template <typename T>
 std::vector<T> tridiag_solve(std::vector<double> const& a, std::vector<double> const& b,

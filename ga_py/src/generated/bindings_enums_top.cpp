@@ -41,10 +41,15 @@ void register_enums_top(nb::module_& m)
     nb::enum_<grid_boundary>(m, "grid_boundary")
         .value("periodic", grid_boundary::periodic)
         .value("bounded", grid_boundary::bounded)
-        .value("conducting", grid_boundary::conducting);
+        .value("conducting", grid_boundary::conducting)
+        .value("dirichlet", grid_boundary::dirichlet)
+        .value("neumann", grid_boundary::neumann);
     nb::enum_<grid_placement>(m, "grid_placement")
         .value("nodes", grid_placement::nodes)
         .value("staggered", grid_placement::staggered);
+    nb::enum_<grid_side>(m, "grid_side")
+        .value("lo", grid_side::lo)
+        .value("hi", grid_side::hi);
     nb::enum_<stencil_lhs>(m, "stencil_lhs")
         .value("f0", stencil_lhs::f0)
         .value("f1", stencil_lhs::f1)

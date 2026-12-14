@@ -86,6 +86,7 @@ set(HEADERS
     ga_usr_grid.hpp
     ga_usr_magnetostatics.hpp
     ga_usr_maxwell.hpp
+    ga_usr_poisson.hpp
     ga_usr_types.hpp
     ga_usr_types_mechanics.hpp
     ga_usr_utilities.hpp

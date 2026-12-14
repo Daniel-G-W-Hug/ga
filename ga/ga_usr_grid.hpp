@@ -7,6 +7,7 @@
 #include <array>       // std::array
 #include <cmath>       // std::isfinite
 #include <cstddef>     // std::size_t, std::ptrdiff_t
+#include <functional>  // std::function (the boundary data)
 #include <stdexcept>   // std::invalid_argument
 #include <string>      // std::to_string (the refusal messages)
 #include <type_traits> // std::conditional_t, std::remove_cvref_t
@@ -38,18 +39,26 @@
 // THE GRID. Along axis a there are n[a] nodes, h[a] apart, the first at origin[a]; node
 // i sits at origin[a] + i h[a].
 //
-// THE BOUNDARY CONDITIONS are set per axis, by the boundary kind the field is built
-// with -- the constructor's last argument, one grid_boundary per axis (all periodic when
-// it is left out):
+// THE BOUNDARY CONDITIONS are set per END of an axis, by the boundary kinds the field is
+// built with -- the constructor's last argument, one axis_boundary per axis (all periodic
+// when it is left out). A single kind means both ends of its axis; different ends are
+// written as a pair {lower, upper}:
 //
 //     grid_field<vec3d, 3> E({n, n, n}, {h, h, h}, {},
 //                            {grid_boundary::conducting,    // x: walls at both ends
 //                             grid_boundary::conducting,    // y: walls at both ends
 //                             grid_boundary::periodic});    // z: a period
 //
+//     grid_field<scalar2d, 2> u({n, n}, {h, h}, {},
+//                               {axis_boundary{grid_boundary::dirichlet,   // x = 0: held
+//                                              grid_boundary::neumann},    // x = L: flux
+//                                grid_boundary::dirichlet});               // y: held
+//
 // A field made from another (grid_like, grid_map, the operators' results) keeps its
 // boundary kinds, and every operator and time step reads them from the field; a field
-// pair (E and B) must share them. The three kinds:
+// pair (E and B) must share them. What a condition PRESCRIBES is the kind; the DATA --
+// the value at a dirichlet end, the normal derivative at a neumann end -- are a
+// grid_boundary_data, apart from the field (zero where none are given). The five kinds:
 //
 //     periodic    the field repeats with the period n[a] h[a]; node n[a] is node 0 again
 //                 and is not stored, and ANY integer index is taken modulo n[a]. The
@@ -77,6 +86,23 @@
 //                 such a type can lie on a conducting axis; a full multivector or a
 //                 plain number has no entry there and is refused.
 //
+//     dirichlet   the VALUE is prescribed at the end: the end's wall node holds it
+//                 (set_dirichlet_values writes it from the data). The derivatives close
+//                 one-sidedly there exactly as at a bounded end, at every order.
+//
+//     neumann     the outward NORMAL DERIVATIVE d_n u = n . nabla u is prescribed (n =
+//                 -e_a at the lower end): at the wall node the first derivative is the
+//                 datum itself and the second the ghost-node row with it supplied, the
+//                 rows next to it closed as at a bounded end. Order 2 only.
+//
+//                 A dirichlet and a neumann end act on every component alike, so any
+//                 value type takes them; the staggered placement and the Maxwell steps
+//                 do not. A conducting wall is, component by component, a homogeneous
+//                 dirichlet wall (blade without e_a) or neumann wall (blade with e_a).
+//                 Periodic and conducting come in pairs; bounded, dirichlet and neumann
+//                 combine freely. A boundary-value problem with these conditions is
+//                 solved by grid_poisson_solve (ga_usr_poisson.hpp).
+//
 // THE STORAGE. One value per node in one std::vector, axis 0 fastest: the node (i, j, k)
 // is entry i + n[0] (j + n[1] k). A field is an array of its values (one multivector per
 // node), not one array per component.
@@ -101,7 +127,11 @@
 //
 // provides:
 //
-// - grid_boundary                   : periodic, bounded or conducting, per axis
+// - grid_boundary                   : periodic, bounded, conducting, dirichlet, neumann
+// - axis_boundary                   : the kinds at the two ends of an axis {lo, hi}
+// - grid_side                       : lo or hi, an end of an axis
+// - grid_boundary_data<T, D>        : per end the prescribed value or normal derivative
+// - set_dirichlet_values(u, data)   : the dirichlet ends' wall nodes set from the data
 // - grid_placement                  : nodes, or staggered (each blade at its cell)
 // - grid_field<T, D[, P]>           : the grid of values of type T, D = 1, 2, 3
 // - staggered_field<T, D>           : grid_field<T, D, grid_placement::staggered>
@@ -115,6 +145,7 @@
 // - grid_like<U>(g)                 : a grid of U values with g's geometry, all zero
 // - grid_map(g, fn)                 : the grid of fn(value), node by node
 // - grid_derivative(g, axis, d, p)  : the d-th derivative along an axis, order p
+// - grid_derivative(g, axis, d, p, data) : the same with a neumann end's data
 // - to_nodes(s, p)                  : a staggered field interpolated to the nodes
 // - to_staggered(g, p)              : a field at the nodes interpolated to its cells
 // - grid_integral(g, lo, hi, p)     : the integral over the box lo .. hi, order p
@@ -123,7 +154,38 @@
 
 namespace hd::ga {
 
-enum class grid_boundary { periodic, bounded, conducting };
+enum class grid_boundary { periodic, bounded, conducting, dirichlet, neumann };
+
+// the two ends of an axis: the lower (index 0) and the upper (index n - 1)
+enum class grid_side { lo, hi };
+
+// The boundary kinds at the two ends of one axis. A single kind means both ends, so
+// {grid_boundary::conducting, grid_boundary::periodic} gives a 2D grid walls in x and a
+// period in y; different ends are written out, axis_boundary{grid_boundary::dirichlet,
+// grid_boundary::neumann}. A period has no ends and an image needs two walls of one
+// kind, so periodic and conducting come only in pairs (the constructor refuses one of
+// them at one end). Comparing with a single kind asks for both ends.
+struct axis_boundary {
+    grid_boundary lo{grid_boundary::periodic};
+    grid_boundary hi{grid_boundary::periodic};
+
+    constexpr axis_boundary() = default;
+    constexpr axis_boundary(grid_boundary both) : lo{both}, hi{both} {}
+    constexpr axis_boundary(grid_boundary lower, grid_boundary upper) :
+        lo{lower}, hi{upper}
+    {
+    }
+
+    constexpr grid_boundary at(grid_side s) const
+    {
+        return (s == grid_side::lo) ? lo : hi;
+    }
+    // whether either end has the kind
+    constexpr bool has(grid_boundary k) const { return lo == k || hi == k; }
+
+    friend constexpr bool operator==(axis_boundary const&,
+                                     axis_boundary const&) = default;
+};
 
 enum class grid_placement {
     nodes,    // every value at its node
@@ -233,11 +295,12 @@ class grid_field {
     // n nodes per axis, h apart, the first at origin; every axis periodic unless given
     grid_field(std::array<std::size_t, D> const& n, std::array<value_t, D> const& h,
                std::array<value_t, D> const& origin = {},
-               std::array<grid_boundary, D> const& boundary = all_periodic()) :
+               std::array<axis_boundary, D> const& boundary = all_periodic()) :
         n_{n}, h_{h}, origin_{origin}, boundary_{boundary}
     {
         std::size_t total = 1;
         for (std::size_t a = 0; a < D; ++a) {
+            check_ends(a);
             if (n_[a] == 0) {
                 throw std::invalid_argument("grid_field: axis " + std::to_string(a) +
                                             " has no nodes");
@@ -252,11 +315,23 @@ class grid_field {
         values_.assign(total, T{});
     }
 
+    // the same from an array of single kinds, each for both ends of its axis (a braced
+    // list goes to the constructor above, which takes single kinds and pairs alike; this
+    // one is for an array already built, which does not convert element by element)
+    template <typename K>
+        requires std::is_same_v<K, grid_boundary>
+    grid_field(std::array<std::size_t, D> const& n, std::array<value_t, D> const& h,
+               std::array<value_t, D> const& origin, std::array<K, D> const& boundary) :
+        grid_field(n, h, origin, both_ends(boundary))
+    {
+    }
+
     std::size_t size() const { return values_.size(); }
     std::size_t extent(std::size_t a) const { return n_[a]; }
     value_t spacing(std::size_t a) const { return h_[a]; }
     value_t origin(std::size_t a) const { return origin_[a]; }
-    grid_boundary boundary(std::size_t a) const { return boundary_[a]; }
+    // the kinds at the two ends of axis a (comparing with one kind asks for both ends)
+    axis_boundary boundary(std::size_t a) const { return boundary_[a]; }
     // the period of a periodic axis, the distance from the first to the last node of a
     // bounded one
     value_t length(std::size_t a) const
@@ -383,11 +458,44 @@ class grid_field {
 
   private:
 
-    static std::array<grid_boundary, D> all_periodic()
+    static std::array<axis_boundary, D>
+    both_ends(std::array<grid_boundary, D> const& kinds)
     {
-        std::array<grid_boundary, D> b{};
+        std::array<axis_boundary, D> b{};
+        for (std::size_t a = 0; a < D; ++a)
+            b[a] = kinds[a];
+        return b;
+    }
+
+    static std::array<axis_boundary, D> all_periodic()
+    {
+        std::array<axis_boundary, D> b{};
         b.fill(grid_boundary::periodic);
         return b;
+    }
+
+    // periodic and conducting come in pairs; a staggered field takes neither a dirichlet
+    // nor a neumann end (its components off the nodes have no wall node to hold a value)
+    void check_ends(std::size_t a) const
+    {
+        axis_boundary const b = boundary_[a];
+        for (grid_boundary const k :
+             {grid_boundary::periodic, grid_boundary::conducting}) {
+            if ((b.lo == k) != (b.hi == k)) {
+                throw std::invalid_argument(
+                    "grid_field: axis " + std::to_string(a) + " is " +
+                    (k == grid_boundary::periodic ? "periodic" : "conducting") +
+                    " at one end only -- a period, and the walls of an image, take "
+                    "both ends");
+            }
+        }
+        if (P == grid_placement::staggered &&
+            (b.has(grid_boundary::dirichlet) || b.has(grid_boundary::neumann))) {
+            throw std::invalid_argument(
+                "grid_field: a staggered field takes periodic, bounded and conducting "
+                "axes; axis " +
+                std::to_string(a) + " has a dirichlet or neumann end");
+        }
     }
 
     std::size_t wrap(std::size_t a, std::ptrdiff_t i) const
@@ -407,7 +515,7 @@ class grid_field {
     std::array<std::size_t, D> n_;
     std::array<value_t, D> h_;
     std::array<value_t, D> origin_;
-    std::array<grid_boundary, D> boundary_;
+    std::array<axis_boundary, D> boundary_;
     std::vector<T> values_;
 };
 
@@ -422,7 +530,7 @@ inline grid_field<U, D, Q> grid_like_as(grid_field<T, D, P> const& g)
 {
     std::array<std::size_t, D> n{};
     std::array<value_t, D> h{}, origin{};
-    std::array<grid_boundary, D> boundary{};
+    std::array<axis_boundary, D> boundary{};
     for (std::size_t a = 0; a < D; ++a) {
         n[a] = g.extent(a);
         h[a] = g.spacing(a);
@@ -455,6 +563,81 @@ inline auto grid_map(grid_field<T, D, P> const& g, F&& fn)
     for (std::size_t lin = 0; lin < g.size(); ++lin)
         out.values()[lin] = fn(g.values()[lin]);
     return out;
+}
+
+// The DATA of the boundary conditions: per axis and end a function of the position on
+// the wall, the same callable form sample() takes. Its meaning is the end's kind: the
+// prescribed value at a dirichlet end, the prescribed OUTWARD normal derivative
+// d_n u = n . nabla u at a neumann end (n = -e_a at the lower end, +e_a at the upper).
+// An end without a function is homogeneous: value or normal derivative zero. The data
+// are held apart from the field, since grid_like and every operator's result copy a
+// field's kinds, while the data belong to one quantity only.
+//
+//     grid_boundary_data<scalar2d, 2> bc;
+//     bc.set(0, grid_side::lo, [](vec2d const& r) { return scalar2d(std::sin(r.y)); });
+//
+// A dirichlet end's values live in the field itself, at its wall nodes, where
+// set_dirichlet_values() writes them from the data (and grid_poisson_solve() does); the
+// operators read a neumann end's data (grid_derivative(g, axis, d, p, data)).
+template <typename T, std::size_t D> class grid_boundary_data {
+
+  public:
+
+    using point_type = typename grid_field<T, D>::point_type;
+    using wall_function = std::function<T(point_type const&)>;
+
+    grid_boundary_data& set(std::size_t axis, grid_side side, wall_function f)
+    {
+        if (axis >= D) {
+            throw std::invalid_argument("grid_boundary_data: axis " +
+                                        std::to_string(axis) + " of a grid with " +
+                                        std::to_string(D) + " axes");
+        }
+        fn_[axis][slot(side)] = std::move(f);
+        return *this;
+    }
+
+    bool has(std::size_t axis, grid_side side) const
+    {
+        return axis < D && bool(fn_[axis][slot(side)]);
+    }
+
+    // the datum at the wall position r; zero at a homogeneous end
+    T operator()(std::size_t axis, grid_side side, point_type const& r) const
+    {
+        wall_function const& f = fn_[axis][slot(side)];
+        return f ? f(r) : T{};
+    }
+
+  private:
+
+    static std::size_t slot(grid_side s) { return (s == grid_side::lo) ? 0 : 1; }
+
+    std::array<std::array<wall_function, 2>, D> fn_{};
+};
+
+// Writes the prescribed values into the wall nodes of every dirichlet end of u, from the
+// data (zero at an end without a function). A node on two dirichlet walls -- a corner --
+// takes the value of the lower axis's wall, and on one axis the lower end's. The other
+// nodes are left as they are.
+template <typename T, std::size_t D>
+inline void set_dirichlet_values(grid_field<T, D>& u,
+                                 grid_boundary_data<T, D> const& data)
+{
+    std::vector<unsigned char> done(u.size(), 0);
+    for (std::size_t a = 0; a < D; ++a) {
+        for (grid_side const side : {grid_side::lo, grid_side::hi}) {
+            if (u.boundary(a).at(side) != grid_boundary::dirichlet) continue;
+            std::ptrdiff_t const wall =
+                (side == grid_side::lo) ? 0 : std::ptrdiff_t(u.extent(a)) - 1;
+            for (std::size_t lin = 0; lin < u.size(); ++lin) {
+                auto const idx = u.index_of(lin);
+                if (idx[a] != wall || done[lin]) continue;
+                u.values()[lin] = data(a, side, u.point(idx));
+                done[lin] = 1;
+            }
+        }
+    }
 }
 
 namespace detail {
@@ -559,31 +742,64 @@ inline void add_folded(axis_rows& r,
     }
 }
 
+// The row of the deriv-th derivative at the wall node of a NEUMANN end, where the
+// outward normal derivative q is prescribed: d_a u = -q at the lower end (the outward
+// normal is -e_a), +q at the upper one. The first derivative there IS the condition: no
+// samples, the data alone. The second derivative is make_scheme()'s Hermite row on the
+// wall node and its inner neighbour with d_a u supplied at the wall,
+//
+//     d_a^2 u  =  2 (u_1 - u_0) / h^2  +  2 q / h        (at either end)
+//
+// -- the ghost-node row: the image u_-1 = u_1 - 2 h d_a u put into the centered scheme.
+// It is of order 1 at the wall node and keeps a solve at order 2 (measured, 2.00); with
+// the wall node weighted by 1/2 it is symmetric against its neighbour's row, which a
+// conjugate-gradient solve needs. Order 2 only: which wall row keeps orders 4 and 6 is
+// not settled. w[k] weighs the sample k spacings inward from the wall; wq weighs q.
+struct neumann_row {
+    std::array<double, 2> w{};
+    double wq{0.0};
+};
+
+inline neumann_row neumann_wall_row(int deriv, int order, double h, grid_side side)
+{
+    if (order != 2) {
+        throw std::invalid_argument("grid: a neumann end is differenced at order 2 only, "
+                                    "not at order " +
+                                    std::to_string(order));
+    }
+    double const out = (side == grid_side::lo) ? -1.0 : 1.0; // d_a u = out * q
+    if (deriv == 1) return {{0.0, 0.0}, out};
+    double const inner = (side == grid_side::lo) ? h : -h; // the neighbour's coordinate
+    fd_scheme const sc = make_scheme(0.0, 2, {0.0, inner}, {0.0}, {0.0});
+    return {{sc.weights[0], sc.weights[1]}, sc.aux_weights[0] * out};
+}
+
 // The rows of the deriv-th derivative (1 or 2), of the given even order, at the nodes of
 // an axis of n nodes h apart: the centered scheme central_scheme(deriv, order) across a
-// periodic axis and inside a bounded one, scheme_at()'s one-sided closures of the same
-// order (order + deriv nodes) near the ends of a bounded axis, and on a conducting axis
-// the centered scheme everywhere, its samples past a wall taken from the image with the
-// sign `parity` (+1 for a component whose blade spans the axis, -1 for one whose blade
-// does not). The weights carry 1/h^deriv; the exact zeros of a centered scheme (the
-// middle weight of a first derivative) are left out.
-inline axis_rows node_axis_rows(std::size_t n, grid_boundary b, int deriv, int order,
+// periodic axis and away from the ends of any other; on a conducting axis the centered
+// scheme everywhere, its samples past a wall taken from the image with the sign `parity`
+// (+1 for a component whose blade spans the axis, -1 for one whose blade does not). Near
+// a bounded or a dirichlet end, scheme_at()'s one-sided closures of the same order
+// (order + deriv nodes); at the wall node of a neumann end the row of neumann_wall_row(),
+// the rows next to it closed as at a bounded end. The weights carry 1/h^deriv; the exact
+// zeros of a centered scheme (the middle weight of a first derivative) are left out.
+inline axis_rows node_axis_rows(std::size_t n, axis_boundary b, int deriv, int order,
                                 double h, std::size_t stride, int parity = 1)
 {
     std::ptrdiff_t const nn = std::ptrdiff_t(n);
     std::ptrdiff_t const m = order / 2;
     std::ptrdiff_t const st = std::ptrdiff_t(stride);
-    bool const periodic = (b == grid_boundary::periodic);
+    bool const periodic = (b.lo == grid_boundary::periodic);
     fd_scheme const sc = central_scheme(deriv, order);
     double const scale = (deriv == 1) ? 1.0 / h : 1.0 / (h * h);
-    std::vector<double> x; // a bounded axis's coordinates, for its closures
-    if (b == grid_boundary::bounded) {
+    std::vector<double> x; // the coordinates of an axis with ends, for its closures
+    if (!periodic && b.lo != grid_boundary::conducting) {
         x.resize(n);
         for (std::size_t i = 0; i < n; ++i)
             x[i] = double(i) * h;
     }
     axis_rows r;
-    if (b == grid_boundary::conducting) {
+    if (b.lo == grid_boundary::conducting) {
         std::vector<std::pair<std::ptrdiff_t, double>> samples;
         for (std::ptrdiff_t i = 0; i < nn; ++i) {
             samples.clear();
@@ -608,6 +824,16 @@ inline axis_rows node_axis_rows(std::size_t n, grid_boundary b, int deriv, int o
                 r.add(scale * sc.weights[k], (j - i) * st);
             }
         }
+        else if ((i == 0 && b.lo == grid_boundary::neumann) ||
+                 (i == nn - 1 && b.hi == grid_boundary::neumann)) {
+            grid_side const side = (i == 0) ? grid_side::lo : grid_side::hi;
+            std::ptrdiff_t const inward = (i == 0) ? 1 : -1;
+            neumann_row const nr = neumann_wall_row(deriv, order, h, side);
+            for (std::ptrdiff_t k = 0; k < 2; ++k) {
+                if (nr.w[std::size_t(k)] != 0.0)
+                    r.add(nr.w[std::size_t(k)], k * inward * st);
+            }
+        }
         else {
             fd_scheme const s =
                 scheme_at(x, std::size_t(i), deriv, fd_kind::explicit_fd, order);
@@ -629,17 +855,25 @@ inline axis_rows node_axis_rows(std::size_t n, grid_boundary b, int deriv, int o
 //
 //     periodic axis   the centered scheme central_scheme(deriv, order) at every node,
 //                     its neighbours taken across the period
-//     bounded axis    the same centered scheme inside, scheme_at()'s one-sided closures
-//                     of the same order (order + deriv nodes) near either end
+//     bounded end     the same centered scheme inside, scheme_at()'s one-sided closures
+//                     of the same order (order + deriv nodes) near the end
+//     dirichlet end   as a bounded end: the wall nodes hold the prescribed values
+//     neumann end     as a bounded end, but at the wall node the first derivative is
+//                     the prescribed one and the second the Hermite row with it
+//                     supplied (detail::neumann_wall_row); order 2 only
 //     conducting axis the centered scheme at every node, its samples past a wall taken
 //                     from the field's image -- component by component, with the sign
 //                     its blade gives it (so only a graded type, see grid_boundary)
 //
-// Either way the result has the scheme's order everywhere, which the derivative's
-// gate measures (ga_stencil_test).
+// The data of a neumann end come from `data` (grid_boundary_data); without them, and in
+// the overload without data, the end is homogeneous (d_n u = 0). The result has the
+// scheme's order everywhere except at a neumann wall node, where the second derivative
+// is of order 1 (a solve keeps order 2) -- the derivative's gates measure both
+// (ga_stencil_test).
 template <typename T, std::size_t D>
 inline grid_field<T, D> grid_derivative(grid_field<T, D> const& g, std::size_t axis,
-                                        int deriv, int order = 2)
+                                        int deriv, int order,
+                                        grid_boundary_data<T, D> const& data)
 {
     if (axis >= D) {
         throw std::invalid_argument("grid_derivative: axis " + std::to_string(axis) +
@@ -652,7 +886,12 @@ inline grid_field<T, D> grid_derivative(grid_field<T, D> const& g, std::size_t a
         throw std::invalid_argument("grid_derivative: the order must be even and >= 2");
     }
     std::size_t const n = g.extent(axis);
-    grid_boundary const kind = g.boundary(axis);
+    axis_boundary const kind = g.boundary(axis);
+    if (kind.has(grid_boundary::neumann) && order != 2) {
+        throw std::invalid_argument("grid_derivative: a neumann end is differenced at "
+                                    "order 2 only, not at order " +
+                                    std::to_string(order));
+    }
     // the centered stencil's width across a period (a conducting axis's doubled one); a
     // one-sided closure's at an end
     std::size_t const needed =
@@ -722,7 +961,27 @@ inline grid_field<T, D> grid_derivative(grid_field<T, D> const& g, std::size_t a
             res[at] = acc;
         }
     }
+    // the prescribed normal derivative of a neumann end, at its wall nodes
+    for (grid_side const side : {grid_side::lo, grid_side::hi}) {
+        if (kind.at(side) != grid_boundary::neumann || !data.has(axis, side)) continue;
+        value_t const wq =
+            value_t(detail::neumann_wall_row(deriv, order, g.spacing(axis), side).wq);
+        std::size_t const i = (side == grid_side::lo) ? 0 : n - 1;
+        for (std::size_t line = 0; line < lines; ++line) {
+            std::size_t const at =
+                (line / stride) * stride * n + line % stride + i * stride;
+            res[at] = res[at] + wq * data(axis, side, g.point(g.index_of(at)));
+        }
+    }
     return out;
+}
+
+// the same with every neumann end homogeneous
+template <typename T, std::size_t D>
+inline grid_field<T, D> grid_derivative(grid_field<T, D> const& g, std::size_t axis,
+                                        int deriv, int order = 2)
+{
+    return grid_derivative(g, axis, deriv, order, grid_boundary_data<T, D>{});
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -836,9 +1095,9 @@ inline grid_field<T, D, Q> stagger_axis(grid_field<T, D, P> const& f, std::size_
         throw std::invalid_argument("staggered grid: the order must be even and >= 2");
     }
     std::array<std::vector<stagger_row>, 2> const rows{
-        stagger_rows(f.extent(axis), f.boundary(axis), false, deriv, order,
+        stagger_rows(f.extent(axis), f.boundary(axis).lo, false, deriv, order,
                      f.spacing(axis)),
-        stagger_rows(f.extent(axis), f.boundary(axis), true, deriv, order,
+        stagger_rows(f.extent(axis), f.boundary(axis).lo, true, deriv, order,
                      f.spacing(axis))};
     unsigned const bit = 1u << axis;
     std::size_t const n = f.extent(axis);
@@ -1461,7 +1720,7 @@ inline std::array<axis_rows, D> stagger_rows_all(staggered_field<T, D> const& f,
     for (std::size_t a = 0; a < D; ++a) {
         // the components a sweep picks span the axis exactly when they sit at its half
         // positions, so their image's sign is + then and - otherwise
-        rows[a] = stagger_axis_rows(f.extent(a), f.boundary(a), src_half, 1, order,
+        rows[a] = stagger_axis_rows(f.extent(a), f.boundary(a).lo, src_half, 1, order,
                                     f.spacing(a), stride, src_half ? 1 : -1);
         stride *= f.extent(a);
     }

@@ -136,6 +136,10 @@ SKIP_TYPE_SPELLINGS = {
     "grounded_spring3dp",
     "wrench_fn",           # std::function<bivecNdp(value_t)> -- applied-wrench callback
     "integrator_kind",     # selector for dynamic_system3dp::set_integrator (rk4 | abm2)
+    # the options and the report of grid_poisson_solve: the grid functions are templates
+    # and not bound, so their parameter structs would be the only trace in Python
+    "grid_solve_options",
+    "grid_solve_report",
 }
 
 

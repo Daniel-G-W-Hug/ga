@@ -998,3 +998,33 @@
            seven mutants refused. Also: a comment and a test note warned that nrm_sq of a
            unit STA rotor is not 1; it is (it equals <rev(R) R>_0 on every even
            multivector), the warning predated the corrected metric.
+
+- 2026/12: boundary conditions on grids, and a solver for Poisson's equation. A grid's
+           boundary kind is set per END of an axis now (axis_boundary{lo, hi}; a single
+           kind still means both ends, so every earlier construction is unchanged, and
+           every earlier output is bit-identical), and two kinds are new: dirichlet (the
+           value prescribed, held at the wall nodes; the derivatives close one-sidedly as
+           at a bounded end) and neumann (the outward normal derivative prescribed: at the
+           wall node the first derivative is the datum and the second the ghost-node row
+           2 (u_1 - u_0) / h^2 + 2 q / h, the stencil generator's Hermite row; order 2).
+           Their data are callables of the position in a grid_boundary_data, apart from
+           the field; set_dirichlet_values writes the walls; grid_derivative and the EGA
+           grid operators take the data. The staggered placement and the Maxwell steps
+           refuse the two (a conducting wall is the condition of Maxwell's equations). New
+           header ga_usr_poisson.hpp: grid_poisson_solve and grid_poisson_solver solve
+           laplacian(u) - kappa u = rho (kappa >= 0) on 1D, 2D and 3D grids with
+           dirichlet, neumann, periodic and conducting ends -- a conducting wall is per
+           component a homogeneous dirichlet or neumann one -- by conjugate gradients in
+           the inner product weighted by 1/2 per neumann or conducting wall, in which the
+           rows are symmetric; without a dirichlet node and with kappa = 0 the condition
+           for a solution is the discrete Gauss law, and the incompatible part is removed
+           and reported. Everything the boundary conditions need is set up once (the rows,
+           the interior runs, each boundary node's stencil, the weights); per iteration the
+           solver costs what a hand-written classical CG of the same rows costs, 0.97 -
+           1.01x on grids from 65^2 / 33^3 up (ga_bench_poisson_grid). Gated: the 1D
+           tridiagonal recipes to rounding, order 2.000 on manufactured solutions in 1D,
+           2D and 3D, the center of a square with one side held at V0 at exactly V0 / 4,
+           the flux of E = -nabla phi through a box equal to the grid charge, an open
+           domain through the free-space potential as dirichlet data (order 2) or walls
+           far away (an error of about the potential at the walls), the symmetry in the
+           weighted inner product and not in the plain one; ten mutants refused. Python binds the new enum values and grid_side.

@@ -27,10 +27,19 @@ class grid_boundary(enum.Enum):
 
     conducting = 2
 
+    dirichlet = 3
+
+    neumann = 4
+
 class grid_placement(enum.Enum):
     nodes = 0
 
     staggered = 1
+
+class grid_side(enum.Enum):
+    lo = 0
+
+    hi = 1
 
 class stencil_lhs(enum.Enum):
     f0 = 0
