@@ -581,7 +581,9 @@ int main(int argc, char** argv)
                 r.t_alloc / r.t_cl);
 
     // ---- 3. the cost at equal accuracy: one cubic wavelength over one period -------
-    double const nu = 0.5;
+    // 0.35: below every scheme's 3D stability limit (staggered order 4 + Yoshida's 0.389
+    // the lowest, maxwell_max_dt), so all four could run at it
+    double const nu = 0.35;
     double const tol = 1.0e-3;
     double const p_yee =
         points_for([&](double p) { return leapfrog_frequency_error(p, nu, 2, 2); }, tol);
@@ -591,7 +593,7 @@ int main(int argc, char** argv)
         points_for([&](double p) { return leapfrog_frequency_error(p, nu, 4, 4); }, tol);
     auto cell = [nu](double p, double t) { return t * p * p * p * (p / nu); }; // ns
     std::printf(
-        "at a phase error of %.0e per period (Courant %.1f): points per wavelength and "
+        "at a phase error of %.0e per period (Courant %.2f): points per wavelength and "
         "the cost of one cubic wavelength over one period\n",
         tol, nu);
     std::printf("  %-44s %8.1f  %12.0f ns\n", "classical Yee", p_yee,

@@ -981,3 +981,20 @@
            written; they now zero them after it (gated), outputs unchanged. And a test
            lambda's parameter shadowed an enclosing local, which GCC's -Wshadow refuses
            and clang's does not; renamed.
+- 2026/12: maxwell_step refuses a time step above its stability limit, and maxwell_max_dt
+           gives that limit for a grid, an order and an integrator. A mode moves on the
+           grid with the frequency c |kt|, kt the wavenumber the spatial scheme sees, and
+           the integrator follows it while c |kt| dt stays inside its stability interval
+           on the imaginary axis (2 sqrt 2 for RK4, 2 for the leapfrog, 1.5734 for
+           Yoshida's composition), so the step is stable for c dt sqrt(sum_a (K / h_a)^2)
+           <= Lambda, K the scheme's largest wavenumber (central order 2, 4, 6: 1, 1.3722,
+           1.5860; staggered order 2, 4: 2, 7/3). Measured on grids of noise, the
+           staggered limits agree to three digits (3D: Yee 0.577, staggered order 4 with
+           the leapfrog 0.495, with Yoshida's composition 0.389 h / c). Until now nothing
+           checked dt, and one test stepped Yoshida's composition at 0.4 h / c in 3D,
+           beyond its limit; it runs at 0.35 now. Gated: the limits against the closed
+           forms in 2D and 3D and on unequal spacings, a step at the limit taken and one
+           above it refused before it writes anything, noise at 0.98 of the limit bounded;
+           seven mutants refused. Also: a comment and a test note warned that nrm_sq of a
+           unit STA rotor is not 1; it is (it equals <rev(R) R>_0 on every even
+           multivector), the warning predated the corrected metric.

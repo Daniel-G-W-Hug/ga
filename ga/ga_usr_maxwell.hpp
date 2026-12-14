@@ -3,9 +3,12 @@
 // Copyright 2024-2026, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
+#include <algorithm>   // std::max, std::min (the stability limit)
 #include <array>       // std::array (whole_grid, the rows)
 #include <cmath>       // std::cbrt, std::isfinite
 #include <cstddef>     // std::size_t
+#include <limits>      // std::numeric_limits (the stability limit's slack)
+#include <numbers>     // std::numbers::pi (the stability limit)
 #include <stdexcept>   // std::invalid_argument
 #include <string>      // std::to_string (the refusal messages)
 #include <type_traits> // std::is_same_v, std::remove_cvref_t (a step with a source)
@@ -14,6 +17,7 @@
 
 #include "ega/ga_ega2d_ops_calculus.hpp" // ega2d_basis_wdg / _lower (the EGA2D products)
 #include "ega/ga_ega3d_ops_calculus.hpp" // the same in EGA3D
+#include "ga_usr_fd.hpp"                 // central_scheme, staggered_scheme (the limit)
 #include "ga_usr_grid.hpp"               // grid_field, staggered_field, axis_sweep
 #include "ga_value_t.hpp"                // value_t
 
@@ -102,11 +106,28 @@
 //                  its start energy after 8.4 (order 4) and 1.6 (order 6) crossing times
 //                  of the axis, collocated, and after 5.5 staggered at order 4, the same
 //                  at dt = h/(2c), h/(4c) and h/(8c) -- the closures, not the time step.
-//                  At order 2 the energy stays bounded but grows (to 3.4 times its start
-//                  on the staggered layout), so no order is taken. The operators of
+//                  At order 2 the energy stays bounded, but on the staggered layout it
+//                  rises (to 1.75 times its start within 40 crossings), so no order is
+//                  taken. The operators of
 //                  ga_usr_grid.hpp and maxwell_energy still take a bounded axis.
 //
 // An absorbing boundary (a perfectly matched layer) is not provided.
+//
+// THE TIME STEP is bounded by the scheme's stability limit, c dt sqrt(sum_a (K / h_a)^2)
+// <= Lambda (detail, "THE STABILITY LIMIT"): on equal spacings h, in units of h / c,
+//
+//                           2D     3D
+//     collocated 2 + RK4    2.00   1.63
+//     collocated 4 + RK4    1.46   1.19
+//     collocated 6 + RK4    1.26   1.03
+//     staggered 2, leapfrog 0.707  0.577    (Yee's limit)
+//     staggered 4, leapfrog 0.606  0.495
+//     staggered 2, Yoshida  0.556  0.454
+//     staggered 4, Yoshida  0.477  0.389
+//
+// maxwell_max_dt gives it for any grid, and a step above it is refused before it writes
+// anything: above the limit the mode where every axis takes its largest wavenumber grows
+// at every step (measured on grids of noise, the staggered limits to three digits).
 //
 // Each sum over the axes is one sweep over the grid (detail::axis_sweep): per node and
 // axis it differentiates only the components the product with e_i takes, and applies
@@ -136,6 +157,7 @@
 //                                                 staggered pair
 // - maxwell_step(E, B, dt, c, order, time_order, source, t)  the same with a source
 // - maxwell_energy(E, B, c)                       the field energy, times mu0
+// - maxwell_max_dt(E, c, order[, time_order])    the largest stable time step
 //
 // each in EGA2D (the transverse electric field) and EGA3D.
 /////////////////////////////////////////////////////////////////////////////////////////
@@ -153,9 +175,10 @@ template <typename E_t, typename B_t, std::size_t D> struct maxwell_workspace {
     std::array<value_t, D> h{};
     std::array<grid_boundary, D> boundary{};
     int order{0};
-    std::array<detail::axis_rows, D> rows;      // for components spanning the axis
-    std::array<detail::axis_rows, D> rows_odd;  // for the others (differ at a wall only)
-    bool walls{false};                          // a conducting axis
+    std::array<detail::axis_rows, D> rows;     // for components spanning the axis
+    std::array<detail::axis_rows, D> rows_odd; // for the others (differ at a wall only)
+    bool walls{false};                         // a conducting axis
+    double kbound{0.0}; // sqrt(sum_a (K / h_a)^2), K the scheme's largest wavenumber
     std::vector<std::pair<E_t, B_t>> k, y1, y2; // the rate sum, the two stage inputs
     std::vector<grid_field<E_t, D>> j;          // a source's values (sourced steps only)
 };
@@ -194,8 +217,8 @@ inline void maxwell_same_grid(grid_field<E_t, D, P> const& E,
 // a step's axes are periodic or conducting: an open (bounded) end differentiates
 // one-sidedly, and those closures make both steps unstable -- measured above order 2, a
 // pulse that reaches the end grows without bound after the same physical time at every
-// dt; at order 2 the energy stays bounded but grows (to 3.4 times its start on the
-// staggered layout). Refused before the step writes anything.
+// dt; at order 2 the energy stays bounded, but on the staggered layout it rises (to 1.75
+// times its start within 40 crossings). Refused before the step writes anything.
 template <typename T, std::size_t D, grid_placement P>
 inline void maxwell_no_open_axis(grid_field<T, D, P> const& E, char const* op)
 {
@@ -206,6 +229,145 @@ inline void maxwell_no_open_axis(grid_field<T, D, P> const& E, char const* op)
                 " is bounded (an open end), which the step cannot keep stable -- "
                 "make it periodic or conducting");
         }
+    }
+}
+
+// THE STABILITY LIMIT. On a periodic grid a field mode of wavenumber k moves with the
+// frequency c |kt|, kt the wavenumber the spatial scheme sees: along axis a, kt_a h_a =
+// sum_j w_j exp(i theta x_j) for the scheme's weights w_j at the offsets x_j and theta =
+// k_a h_a. A time integrator follows such a mode stably while c |kt| dt stays inside its
+// stability interval on the imaginary axis, which ends at Lambda: 2 sqrt 2 for RK4, 2 for
+// the leapfrog, 1.5734 for Yoshida's composition of three leapfrogs. With K the largest
+// |kt_a h_a| over 0 <= theta <= pi the step is therefore stable for
+//
+//     c |dt| sqrt(sum_a (K / h_a)^2) <= Lambda ,
+//
+// and above it the mode where every axis takes its K grows at every step. K is 1, 1.3722
+// and 1.5860 for the central first derivative of order 2, 4, 6 (taken inside the band)
+// and the sum of the absolute weights, 2, 7/3 and 2.4833, for the staggered one (taken at
+// theta = pi). Between conducting walls the step is the periodic one on the doubled
+// domain, the same bound. On a grid of few nodes the worst wavenumber may not exist, so
+// the bound can be slightly conservative; measured on 24^2 and 12^3 grids of noise, the
+// staggered limits agree to three digits.
+
+// the largest |kt h| of a first-derivative scheme over the band, sampled and refined
+inline double max_modified_wavenumber(fd_scheme const& s)
+{
+    auto at = [&s](double th) {
+        double re = 0.0, im = 0.0;
+        for (std::size_t j = 0; j < s.nodes.size(); ++j) {
+            re += s.weights[j] * std::cos(th * s.nodes[j]);
+            im += s.weights[j] * std::sin(th * s.nodes[j]);
+        }
+        return std::sqrt(re * re + im * im);
+    };
+    double const pi_d = std::numbers::pi;
+    int const n = 512;
+    int best = 0;
+    double best_v = 0.0;
+    for (int i = 0; i <= n; ++i) {
+        double const v = at(pi_d * i / n);
+        if (v > best_v) {
+            best_v = v;
+            best = i;
+        }
+    }
+    // golden section around the best sample
+    double a = pi_d * std::max(best - 1, 0) / n, b = pi_d * std::min(best + 1, n) / n;
+    double const g = 0.5 * (std::sqrt(5.0) - 1.0);
+    for (int it = 0; it < 60; ++it) {
+        double const x1 = b - g * (b - a), x2 = a + g * (b - a);
+        if (at(x1) < at(x2)) a = x1;
+        else b = x2;
+    }
+    return std::max(best_v, at(0.5 * (a + b)));
+}
+
+// K of the scheme a step uses: the central first derivative of the given order (the
+// collocated step), or the staggered one, whose response peaks at theta = pi where its
+// terms add: the sum of the absolute weights
+inline double maxwell_wavenumber_bound(int order, bool staggered)
+{
+    if (!staggered) return max_modified_wavenumber(central_scheme(1, order));
+    fd_scheme const s = staggered_scheme(1, order);
+    double k = 0.0;
+    for (double const w : s.weights)
+        k += std::abs(w);
+    return k;
+}
+
+// the end Lambda of an integrator's stability interval on the imaginary axis: RK4 (0),
+// the leapfrog (2) or Yoshida's composition (4). The composition's end is where the trace
+// of its 2 x 2 step matrix for a harmonic mode, x'' = -Omega^2 x with y = Omega dt, first
+// leaves [-2, 2]: found once by bisection, 1.5734
+inline double maxwell_stability_interval(int time_order)
+{
+    if (time_order == 0) return 2.0 * std::sqrt(2.0);
+    if (time_order == 2) return 2.0;
+    static double const yoshida = [] {
+        double const cr = std::cbrt(2.0);
+        double const w1 = 1.0 / (2.0 - cr), w0 = -cr * w1;
+        // one kick-drift-kick of length y, on (x, v / Omega)
+        auto leap = [](double y, std::array<double, 4> const& m) {
+            std::array<double, 4> r = m; // row-major 2 x 2
+            auto kick = [y](std::array<double, 4> q) {
+                return std::array<double, 4>{q[0], q[1], q[2] - 0.5 * y * q[0],
+                                             q[3] - 0.5 * y * q[1]};
+            };
+            r = kick(r);
+            r = {r[0] + y * r[2], r[1] + y * r[3], r[2], r[3]};
+            return kick(r);
+        };
+        auto trace = [&](double y) {
+            std::array<double, 4> m{1.0, 0.0, 0.0, 1.0};
+            m = leap(w1 * y, m);
+            m = leap(w0 * y, m);
+            m = leap(w1 * y, m);
+            return m[0] + m[3];
+        };
+        double lo = 0.0, hi = 0.0;
+        for (double y = 1.0e-3; y < 4.0; y += 1.0e-3) {
+            if (std::abs(trace(y)) > 2.0) {
+                hi = y;
+                lo = y - 1.0e-3;
+                break;
+            }
+        }
+        for (int it = 0; it < 80; ++it) {
+            double const mid = 0.5 * (lo + hi);
+            (std::abs(trace(mid)) > 2.0 ? hi : lo) = mid;
+        }
+        return lo;
+    }();
+    return yoshida;
+}
+
+// sqrt(sum_a (K / h_a)^2) of a grid
+template <typename T, std::size_t D, grid_placement P>
+inline double maxwell_kbound(grid_field<T, D, P> const& E, double K)
+{
+    double s = 0.0;
+    for (std::size_t a = 0; a < D; ++a) {
+        double const q = K / double(E.spacing(a));
+        s += q * q;
+    }
+    return std::sqrt(s);
+}
+
+// a step above its stability limit is refused before it writes anything
+inline void maxwell_dt_check(value_t dt, value_t c, double kbound, double lambda,
+                             char const* op)
+{
+    // a dt equal to maxwell_max_dt is taken: the comparison allows its rounding to
+    // value_t
+    double const lhs = double(c) * std::abs(double(dt)) * kbound;
+    double const slack = 8.0 * double(std::numeric_limits<value_t>::epsilon());
+    if (lhs > lambda * (1.0 + slack)) {
+        throw std::invalid_argument(
+            std::string(op) + ": the time step " + std::to_string(double(dt)) +
+            " exceeds the stability limit " +
+            std::to_string(lambda / (double(c) * kbound)) +
+            " of this grid, order and integrator (maxwell_max_dt)");
     }
 }
 
@@ -245,6 +407,7 @@ inline void maxwell_prepare(ega::maxwell_workspace<E_t, B_t, D>& ws,
     ws.walls = false;
     for (std::size_t a = 0; a < D; ++a)
         ws.walls = ws.walls || (E.boundary(a) == grid_boundary::conducting);
+    ws.kbound = maxwell_kbound(E, maxwell_wavenumber_bound(order, false));
     ws.k.assign(E.size(), {});
     ws.y1.assign(E.size(), {});
     ws.y2.assign(E.size(), {});
@@ -429,6 +592,7 @@ inline void collocated_rk4(grid_field<E_t, D>& E, grid_field<B_t, D>& B, value_t
     maxwell_same_grid(E, B, "maxwell_step");
     maxwell_no_open_axis(E, "maxwell_step");
     maxwell_prepare(ws, E, order);
+    maxwell_dt_check(dt, c, ws.kbound, maxwell_stability_interval(0), "maxwell_step");
     E_t const* j0 = nullptr; // the source at the first and last stage
     E_t const* j1 = nullptr; // at the middle two
     if constexpr (sourced) {
@@ -499,6 +663,11 @@ inline void yee_step(staggered_field<E_t, D>& E, staggered_field<B_t, D>& B, val
     }
     maxwell_same_grid(E, B, "maxwell_step");
     maxwell_no_open_axis(E, "maxwell_step");
+    if (order < 2 || order % 2 != 0) {
+        throw std::invalid_argument("maxwell_step: the order must be even and >= 2");
+    }
+    maxwell_dt_check(dt, c, maxwell_kbound(E, maxwell_wavenumber_bound(order, true)),
+                     maxwell_stability_interval(time_order), "maxwell_step");
     // E's components are differentiated along the axes their blades do not span, B's
     // along those they do (and on a conducting axis they change sign across a wall, B's
     // keep it)
@@ -621,6 +790,44 @@ inline void maxwell_step(grid_field<Vec2d<value_t>, 2>& E,
     detail::maxwell_check(dt, c, "maxwell_step");
     detail::collocated_rk4<detail::ega2d_basis_wdg, detail::ega2d_basis_lower>(
         E, B, dt, c, order, work, source, t);
+}
+
+// the largest time step maxwell_step takes on this grid at this order: c dt sqrt(sum_a
+// (K / h_a)^2) <= Lambda (detail, "THE STABILITY LIMIT"), K the central scheme's largest
+// wavenumber and Lambda = 2 sqrt 2 for RK4; a step above it is refused. On equal spacings
+// h in D dimensions this is 2 sqrt 2 / (K sqrt D) h / c: 2.00, 1.46, 1.26 h / c in 2D and
+// 1.63, 1.19, 1.03 h / c in 3D at the orders 2, 4, 6
+template <typename E_t, std::size_t D>
+inline value_t maxwell_max_dt(grid_field<E_t, D> const& E, value_t c, int order = 4)
+{
+    detail::maxwell_check(value_t(0.0), c, "maxwell_max_dt");
+    if (order < 2 || order % 2 != 0) {
+        throw std::invalid_argument("maxwell_max_dt: the order must be even and >= 2");
+    }
+    double const kb =
+        detail::maxwell_kbound(E, detail::maxwell_wavenumber_bound(order, false));
+    return value_t(detail::maxwell_stability_interval(0) / (double(c) * kb));
+}
+
+// the same for the staggered step: K the staggered scheme's, Lambda = 2 for the leapfrog
+// (time_order 2) and 1.5734 for Yoshida's composition (4). On equal spacings: the
+// leapfrog 0.707, 0.606 h / c in 2D and 0.577, 0.495 h / c in 3D at the orders 2, 4,
+// Yoshida's composition 0.556, 0.477 and 0.454, 0.389
+template <typename E_t, std::size_t D>
+inline value_t maxwell_max_dt(staggered_field<E_t, D> const& E, value_t c, int order = 2,
+                              int time_order = 2)
+{
+    detail::maxwell_check(value_t(0.0), c, "maxwell_max_dt");
+    if (order < 2 || order % 2 != 0) {
+        throw std::invalid_argument("maxwell_max_dt: the order must be even and >= 2");
+    }
+    if (time_order != 2 && time_order != 4) {
+        throw std::invalid_argument(
+            "maxwell_max_dt: the time order must be 2 (leapfrog) or 4 (Yoshida)");
+    }
+    double const kb =
+        detail::maxwell_kbound(E, detail::maxwell_wavenumber_bound(order, true));
+    return value_t(detail::maxwell_stability_interval(time_order) / (double(c) * kb));
 }
 
 // the energy, times mu0: (1/2) integral (|E/c|^2 + |B|^2) dV over the whole grid (the

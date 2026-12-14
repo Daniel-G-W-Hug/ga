@@ -45,7 +45,7 @@
 // whose derivative of u is K / m again. For a constant F it integrates in closed form to
 // R(tau) = exp((q tau / 2m) F) R(0): one exp of a general bivector, a boost times a
 // rotation. Integrate it with rk4_step (ga_usr_utilities.hpp) and keep the rotor on its
-// group by the versor norm sqrt(gr0(rev(R) R)), not by nrm_sq.
+// group by the versor norm sqrt(gr0(rev(R) R)), which sqrt(nrm_sq(R)) equals.
 //
 // provides:
 //

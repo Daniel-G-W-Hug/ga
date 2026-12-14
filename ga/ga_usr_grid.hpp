@@ -72,9 +72,10 @@
 //                 E, no normal b, no scalar potential -- and the derivatives are centered
 //                 everywhere, their samples beyond a wall taken from the image: the
 //                 scheme is the periodic one on the domain doubled by its mirror image.
-//                 Only a field of a graded type (the blades say which components change
-//                 sign) can lie on a conducting axis; a full multivector or a plain
-//                 number is refused there.
+//                 The signs come from the table of the graded EGA2D / EGA3D types
+//                 (detail::grid_blades: each component's blade), so only a field of
+//                 such a type can lie on a conducting axis; a full multivector or a
+//                 plain number has no entry there and is refused.
 //
 // THE STORAGE. One value per node in one std::vector, axis 0 fastest: the node (i, j, k)
 // is entry i + n[0] (j + n[1] k). A field is an array of its values (one multivector per
@@ -704,8 +705,9 @@ inline grid_field<T, D> grid_derivative(grid_field<T, D> const& g, std::size_t a
         else {
             throw std::invalid_argument(
                 "grid_derivative: on a conducting axis a field continues as its image, "
-                "whose sign each component takes from its blade -- a type without "
-                "blades (a full multivector, a plain number) is refused there");
+                "whose sign each component takes from its blade -- a type the blade "
+                "table does not hold (a full multivector, a plain number) is refused "
+                "there");
         }
     }
     detail::axis_rows const rows =

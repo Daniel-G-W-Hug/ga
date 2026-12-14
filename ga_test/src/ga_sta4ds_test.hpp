@@ -1111,8 +1111,8 @@ TEST_SUITE("STA 3D Tests")
                           value_t Bz) {
             return faraday_bivector(vec3d{Ex, Ey, Ez}, vec3d{Bx, By, Bz}, 1.0);
         };
-        // the VERSOR norm -- NOT nrm_sq, which is the grade-wise Lorentzian sum and is
-        // not 1 for a unit rotor (see the sqrt(rotor) note in the ops header)
+        // the versor norm sqrt(gr0(rev(R) R)), which sqrt(nrm_sq(R)) equals on an even
+        // multivector (both 1 on a unit rotor)
         auto versor_nrm = [](mvec4ds_e const& R) {
             return std::sqrt(std::abs(value_t(gr0(rev(R) * R))));
         };

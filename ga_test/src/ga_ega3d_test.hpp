@@ -5093,8 +5093,8 @@ TEST_SUITE("EGA 3D Tests")
             return std::array<double, 2>{worst, energy};
         };
         auto const r1 = rk4_run(32, 200, 0.5); // three periods
-        CHECK(r1[0] < scaled_tol(1.0e-12));    // measured 2026-12-13: 9.3e-15
-        CHECK(r1[1] < scaled_tol(1.0e-12));    // measured 8.9e-16
+        CHECK(r1[0] < scaled_tol(1.0e-12));    // measured 2026-12-14: 2.5e-15
+        CHECK(r1[1] < scaled_tol(1.0e-12));    // measured 5.2e-15
         // the numerical frequency -arg(R) / dt against c k: order 4 in h at a fixed
         // Courant number (closed form only, so measured on the fine pair 64 -> 128;
         // 3.92 / 3.98 / 4.00 from N = 16 on)
@@ -5165,7 +5165,7 @@ TEST_SUITE("EGA 3D Tests")
         for (auto const& [order, time_order] : {std::pair{2, 2}, std::pair{4, 4}}) {
             auto const r = yee_run(32, 200, 0.5, order, time_order);
             CAPTURE(order);
-            CHECK(r[0] < scaled_tol(1.0e-12)); // measured 1.0e-14 / 4.8e-14
+            CHECK(r[0] < scaled_tol(1.0e-12)); // measured 1.0e-14 / 8.9e-15
             CHECK(r[1] < 1.0e-3); // the energy bounded: measured 4.6e-5 / 6.8e-9
         }
         // the numerical frequency from the step matrix's eigenvalue e^{i w dt}: order 2
@@ -5211,7 +5211,9 @@ TEST_SUITE("EGA 3D Tests")
                            std::sin(tp * (r.z + r.x)), std::cos(tp * (r.x - r.y + r.z))};
         };
         std::size_t const N = 12;
-        value_t const h = value_t(1.0) / value_t(N), dt = value_t(0.4) * h;
+        // c dt / h = 0.35: inside every scheme's 3D stability limit (Yoshida's
+        // composition with order 4 has the smallest, 0.389; maxwell_max_dt)
+        value_t const h = value_t(1.0) / value_t(N), dt = value_t(0.35) * h;
 
         // collocated: grade 0 of nabla f is div E / c, grade 3 is nabla ^ B
         grid_field<vec3d, 3> Ec({N, N, N}, {h, h, h});
@@ -5239,7 +5241,7 @@ TEST_SUITE("EGA 3D Tests")
             size = std::max(size, std::abs(before[i]));
         }
         CHECK(size > 1.0);                        // the constraints are not zero
-        CHECK(kept < scaled_tol(1.0e-13) * size); // measured 1.0e-15 relative
+        CHECK(kept < scaled_tol(1.0e-13) * size); // measured 8.7e-16 relative
 
         // staggered: nabla_dot(E) at the nodes, nabla_wdg(B) in the cells
         for (int order : {2, 4}) {
@@ -5824,8 +5826,149 @@ TEST_SUITE("EGA 3D Tests")
         }
     }
 
+    TEST_CASE("ega3d: Maxwell's equations on a grid -- the time step is bounded by the "
+              "stability limit, in 2D and 3D")
+    {
+        // A step is stable while c dt sqrt(sum_a (K / h_a)^2) <= Lambda: K the spatial
+        // scheme's largest wavenumber (the central scheme's inside the band, the
+        // staggered one's at theta = pi, the sum of its absolute weights), Lambda the
+        // integrator's interval on the imaginary axis (RK4 2 sqrt 2, the leapfrog 2,
+        // Yoshida 1.5734). maxwell_max_dt returns that dt, a step at it is taken and one
+        // above it refused; noise stepped at 0.98 of it stays bounded, which a limit set
+        // too high would not.
+        using B3 = grid_boundary;
+        value_t const c = 1.0;
+        // K and Lambda computed independently (the sampled k~ h, the trace of the
+        // composite step matrix), and the staggered K's closed form against sampling
+        double const k_c2 = 1.0, k_c4 = 1.372221979803, k_c6 = 1.585978396241;
+        double const k_s2 = 2.0, k_s4 = 7.0 / 3.0;
+        double const l_rk4 = 2.0 * std::sqrt(2.0), l_lf = 2.0, l_yo = 1.573401947435;
+        for (int p : {2, 4, 6, 8}) {
+            CAPTURE(p);
+            CHECK(hd::ga::detail::maxwell_wavenumber_bound(p, true) ==
+                  doctest::Approx(
+                      hd::ga::detail::max_modified_wavenumber(staggered_scheme(1, p)))
+                      .epsilon(1.0e-12));
+        }
+        CHECK(hd::ga::detail::maxwell_stability_interval(4) ==
+              doctest::Approx(l_yo).epsilon(1.0e-11));
+        value_t const h = 0.1;
+        struct Case {
+            int kind, order, time_order;
+            double K, lambda;
+        };
+        Case const cases[] = {{0, 2, 0, k_c2, l_rk4}, {0, 4, 0, k_c4, l_rk4},
+                              {0, 6, 0, k_c6, l_rk4}, {1, 2, 2, k_s2, l_lf},
+                              {1, 4, 2, k_s4, l_lf},  {1, 2, 4, k_s2, l_yo},
+                              {1, 4, 4, k_s4, l_yo}};
+        std::uint64_t seed = 2026121401u;
+        auto draw = [&seed] {
+            seed = seed * 6364136223846793005u + 1442695040888963407u;
+            return value_t(double(seed >> 11) * 0x1.0p-53 * 2.0 - 1.0);
+        };
+        auto bounded = [&](auto& E, auto& B, auto&& step) {
+            value_t const W0 = maxwell_energy(E, B, c);
+            for (int n = 0; n < 400; ++n)
+                step();
+            return maxwell_energy(E, B, c) < value_t(10.0) * W0;
+        };
+        for (auto const& k : cases) {
+            CAPTURE(k.kind);
+            CAPTURE(k.order);
+            CAPTURE(k.time_order);
+            // equal spacings: Lambda h / (K sqrt(D) c)
+            grid_field<vec3d, 3> E3({8, 8, 8}, {h, h, h});
+            staggered_field<vec3d, 3> S3({8, 8, 8}, {h, h, h});
+            value_t const dt3 = (k.kind == 0)
+                                    ? maxwell_max_dt(E3, c, k.order)
+                                    : maxwell_max_dt(S3, c, k.order, k.time_order);
+            CHECK(double(dt3) ==
+                  doctest::Approx(k.lambda * h / (k.K * std::sqrt(3.0) * c))
+                      .epsilon(per_precision(1e-9, 2e-6)));
+            grid_field<vec2d, 2> E2({16, 16}, {h, h});
+            staggered_field<vec2d, 2> S2({16, 16}, {h, h});
+            value_t const dt2 = (k.kind == 0)
+                                    ? maxwell_max_dt(E2, c, k.order)
+                                    : maxwell_max_dt(S2, c, k.order, k.time_order);
+            CHECK(double(dt2) ==
+                  doctest::Approx(k.lambda * h / (k.K * std::sqrt(2.0) * c))
+                      .epsilon(per_precision(1e-9, 2e-6)));
+            // unequal spacings: sqrt(sum_a (K / h_a)^2)
+            grid_field<vec3d, 3> U({8, 8, 8}, {0.1, 0.2, 0.05});
+            staggered_field<vec3d, 3> SU({8, 8, 8}, {0.1, 0.2, 0.05});
+            double const ku = k.K * std::sqrt(100.0 + 25.0 + 400.0);
+            CHECK(
+                double((k.kind == 0) ? maxwell_max_dt(U, c, k.order)
+                                     : maxwell_max_dt(SU, c, k.order, k.time_order)) ==
+                doctest::Approx(k.lambda / (ku * c)).epsilon(per_precision(1e-9, 2e-6)));
+            // a step at the limit is taken, one above it refused before it writes
+            // anything; noise at 0.98 of it stays bounded
+            if (k.kind == 0) {
+                for (auto& v : E3.values())
+                    v = vec3d{draw(), draw(), draw()};
+                auto Bf3 = grid_like<bivec3d>(E3);
+                for (auto& v : Bf3.values())
+                    v = bivec3d{draw(), draw(), draw()};
+                auto const e0 = E3.values();
+                CHECK_THROWS_AS(maxwell_step(E3, Bf3, value_t(1.001) * dt3, c, k.order),
+                                std::invalid_argument);
+                CHECK(E3.values() == e0);
+                CHECK_NOTHROW(maxwell_step(E3, Bf3, dt3, c, k.order));
+                maxwell_workspace3d w3;
+                CHECK(bounded(E3, Bf3, [&] {
+                    maxwell_step(E3, Bf3, value_t(0.98) * dt3, c, k.order, w3);
+                }));
+                for (auto& v : E2.values())
+                    v = vec2d{draw(), draw()};
+                auto Bf2 = grid_like<pscalar2d>(E2);
+                for (auto& v : Bf2.values())
+                    v = pscalar2d{draw()};
+                CHECK_THROWS_AS(maxwell_step(E2, Bf2, value_t(1.001) * dt2, c, k.order),
+                                std::invalid_argument);
+                maxwell_workspace2d w2;
+                CHECK(bounded(E2, Bf2, [&] {
+                    maxwell_step(E2, Bf2, value_t(0.98) * dt2, c, k.order, w2);
+                }));
+            }
+            else {
+                for (auto& v : S3.values())
+                    v = vec3d{draw(), draw(), draw()};
+                auto T3 = grid_like<bivec3d>(S3);
+                for (auto& v : T3.values())
+                    v = bivec3d{draw(), draw(), draw()};
+                auto const s0 = S3.values();
+                CHECK_THROWS_AS(
+                    maxwell_step(S3, T3, value_t(1.001) * dt3, c, k.order, k.time_order),
+                    std::invalid_argument);
+                CHECK(S3.values() == s0);
+                CHECK_NOTHROW(maxwell_step(S3, T3, dt3, c, k.order, k.time_order));
+                CHECK(bounded(S3, T3, [&] {
+                    maxwell_step(S3, T3, value_t(0.98) * dt3, c, k.order, k.time_order);
+                }));
+                for (auto& v : S2.values())
+                    v = vec2d{draw(), draw()};
+                auto T2 = grid_like<pscalar2d>(S2);
+                for (auto& v : T2.values())
+                    v = pscalar2d{draw()};
+                CHECK_THROWS_AS(
+                    maxwell_step(S2, T2, value_t(1.001) * dt2, c, k.order, k.time_order),
+                    std::invalid_argument);
+                CHECK(bounded(S2, T2, [&] {
+                    maxwell_step(S2, T2, value_t(0.98) * dt2, c, k.order, k.time_order);
+                }));
+            }
+        }
+        // the message names the limit and where to get it
+        grid_field<vec3d, 3> E({8, 8, 8}, {h, h, h}, {},
+                               {B3::periodic, B3::conducting, B3::periodic});
+        auto B = grid_like<bivec3d>(E);
+        CHECK_THROWS_WITH_AS(maxwell_step(E, B, value_t(2.0) * maxwell_max_dt(E, c), c),
+                             doctest::Contains("exceeds the stability limit"),
+                             std::invalid_argument);
+    }
+
     TEST_CASE(
-        "ega3d: Maxwell's equations on a grid -- an open axis is refused, in 2D and 3D")
+        "ega3d: Maxwell's equations on a grid -- a bounded axis is refused, in 2D and 3D")
     {
         // An open (bounded) axis ends in one-sided differences, which make both steps
         // unstable: a pulse that reaches the end grows without bound above order 2, after
@@ -6235,7 +6378,7 @@ TEST_SUITE("EGA 3D Tests")
                 }
                 CAPTURE(order);
                 CAPTURE(sourced);
-                // measured 2026-12-13: <= 2.7e-16 (fields), <= 2.9e-15 (energy)
+                // measured 2026-12-14: <= 2.3e-16 (fields), <= 3.1e-15 (energy)
                 CHECK(worst_on_A(E, Em, false) < scaled_tol(1.0e-13));
                 CHECK(worst_on_A(B, Bm, false) < scaled_tol(1.0e-13));
                 CHECK(on_walls(E) == 0.0);
@@ -6262,7 +6405,7 @@ TEST_SUITE("EGA 3D Tests")
                 maxwell_step(Em, Bm, dt, c, order, time_order);
             }
             CAPTURE(order);
-            // measured 2026-12-13: <= 5.3e-16 (fields), <= 8.6e-16 (energy)
+            // measured 2026-12-14: <= 7.3e-16 (fields), <= 7.9e-16 (energy)
             CHECK(worst_on_A(E, Em, true) < scaled_tol(1.0e-13));
             CHECK(worst_on_A(B, Bm, true) < scaled_tol(1.0e-13));
             CHECK(on_walls(E) == 0.0);
