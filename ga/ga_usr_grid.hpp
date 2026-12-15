@@ -497,12 +497,13 @@ class grid_field {
                     "both ends");
             }
         }
-        if (P == grid_placement::staggered &&
-            (b.has(grid_boundary::dirichlet) || b.has(grid_boundary::neumann))) {
-            throw std::invalid_argument(
-                "grid_field: a staggered field takes periodic, bounded and conducting "
-                "axes; axis " +
-                std::to_string(a) + " has a dirichlet or neumann end");
+        if constexpr (P == grid_placement::staggered) {
+            if (b.has(grid_boundary::dirichlet) || b.has(grid_boundary::neumann)) {
+                throw std::invalid_argument(
+                    "grid_field: a staggered field takes periodic, bounded and "
+                    "conducting axes; axis " +
+                    std::to_string(a) + " has a dirichlet or neumann end");
+            }
         }
     }
 

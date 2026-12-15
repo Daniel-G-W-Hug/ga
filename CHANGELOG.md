@@ -1080,3 +1080,16 @@
            (order 2 for the largest error where data and equation disagree, 1 where a flux
            contradicts a held side) and for flux and charge at orders 4 and 6; twelve
            mutants refused.
+
+- 2026/12: the Poisson solver's order 6 in 3D is as fast with GCC as with clang. GCC
+           compares the addresses a loop reads with those it writes before it vectorizes
+           it, at most 15 times; with every offset known at run time only, the 19 samples
+           of that stencil are too many, and the sweep ran node by node, at 2.05x a
+           hand-written solver on 97^3 and 2.3x on 33^3. The neighbours along axis 0 are 1,
+           2 and 3 entries away, and the sweep now says so; the rows near the walls are
+           summed in blocks of eight nodes at order 6, in an array that nothing read can
+           overlap. Now 1.24x and 1.53x (GCC 16.2, Apple M5 Pro); clang 2 - 9 % faster at
+           orders 2 and 4, nothing slower. The fields are bit-identical with clang, and
+           with GCC to rounding (3e-15), which fuses the new loops differently. Also: a
+           condition on a template parameter in grid_field's constructor, which MSVC
+           refuses under /WX (C4127), is an if constexpr.

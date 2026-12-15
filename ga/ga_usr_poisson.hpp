@@ -819,7 +819,12 @@ template <typename T, std::size_t D> class grid_poisson_solver {
         return text.data();
     }
 
-    // the interior's fixed stencil at one node, M samples on either side
+    // the interior's fixed stencil at one node, M samples on either side. The samples
+    // along axis 0 are k entries away, written as the constant it is (stride_[0] == 1): a
+    // compiler that vectorizes the sweep first compares the addresses it reads with those
+    // it writes, and GCC gives up beyond 15 comparisons. At order 6 in 3D the 19 samples
+    // with every offset known at run time only are too many, and the sweep ran node by
+    // node, at 2.0x a hand-written one on 97^3; the neighbours along axis 0 count as one
     template <int M>
     HD_GA_GRID_FORCE_INLINE T interior(T const* xv, std::size_t lin, value_t center) const
     {
@@ -827,7 +832,7 @@ template <typename T, std::size_t D> class grid_poisson_solver {
         for (std::size_t a = 0; a < D; ++a) {
             for (std::size_t k = 1; k <= std::size_t(M); ++k) {
                 value_t const w = value_t(w_[a][k]);
-                std::size_t const d = k * stride_[a];
+                std::size_t const d = (a == 0) ? k : k * stride_[a];
                 if constexpr (M == 1) acc = acc + w * xv[lin - d] + w * xv[lin + d];
                 else acc = acc + w * (xv[lin - d] + xv[lin + d]);
             }
@@ -858,6 +863,31 @@ template <typename T, std::size_t D> class grid_poisson_solver {
         T acc = w[0] * at[0];
         for (std::size_t q = 1; q < length; ++q)
             acc = acc + w[q] * at[off[q]];
+        return acc;
+    }
+
+    // near_wall() at `block` consecutive nodes of a run, one sample of the stencil after
+    // the other, the sums in an array that nothing read can overlap: so the compiler
+    // vectorizes it without comparing addresses, of which this stencil has too many (see
+    // interior()). Order 6 only, where it takes 18 % off GCC's time on 33^3 and nothing
+    // off or onto clang's; the shorter stencils of orders 2 and 4 lose a little by it
+    static constexpr std::size_t block = 8;
+    template <int M>
+    HD_GA_GRID_FORCE_INLINE std::array<T, block> near_wall_block(run const& ru,
+                                                                 T const* at) const
+    {
+        constexpr std::size_t length = 2 * std::size_t(M) * D + 1;
+        value_t const* w = stencil_w_.data() + ru.stencil * length;
+        std::ptrdiff_t const* off = stencil_off_.data() + ru.stencil * length;
+        std::array<T, block> acc;
+        for (std::size_t j = 0; j < block; ++j)
+            acc[j] = w[0] * at[j];
+        for (std::size_t q = 1; q < length; ++q) {
+            T const* const sample = at + off[q];
+            value_t const wq = w[q];
+            for (std::size_t j = 0; j < block; ++j)
+                acc[j] = acc[j] + wq * sample[j];
+        }
         return acc;
     }
 
@@ -893,7 +923,21 @@ template <typename T, std::size_t D> class grid_poisson_solver {
                 }
             }
             else {
-                for (std::size_t lin = ru.start; lin < ru.start + ru.count; ++lin) {
+                std::size_t lin = ru.start;
+                std::size_t const end = ru.start + ru.count;
+                if constexpr (M == 3) {
+                    // one stencil for all components only (see near_wall)
+                    std::size_t const blocks = per_component_ ? 0 : ru.count / block;
+                    for (std::size_t b = 0; b < blocks; ++b, lin += block) {
+                        std::array<T, block> const v = near_wall_block<M>(ru, xv + lin);
+                        for (std::size_t j = 0; j < block; ++j) {
+                            yv[lin + j] = v[j];
+                            if constexpr (Dot)
+                                t += detail::poisson_dot(xv[lin + j], v[j]);
+                        }
+                    }
+                }
+                for (; lin < end; ++lin) {
                     T const v = near_wall<M>(ru, xv + lin);
                     yv[lin] = v;
                     if constexpr (Dot) t += detail::poisson_dot(xv[lin], v);
