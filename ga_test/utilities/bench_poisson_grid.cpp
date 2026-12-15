@@ -43,6 +43,13 @@
 
 #include <fmt/format.h>
 
+// keep a timed solve out of line; an unknown attribute is fatal under /WX
+#if defined(_MSC_VER)
+#define BENCH_NOINLINE __declspec(noinline)
+#else
+#define BENCH_NOINLINE [[gnu::noinline]]
+#endif
+
 using namespace hd::ga;
 
 namespace {
@@ -201,15 +208,15 @@ template <std::size_t D, int M> struct classical {
 
 // the null control: the same solve, a function of its own
 template <std::size_t D, int M>
-[[gnu::noinline]] void classical_again(classical<D, M>& c, std::vector<double> const& b,
-                                       double tol)
+BENCH_NOINLINE void classical_again(classical<D, M>& c, std::vector<double> const& b,
+                                    double tol)
 {
     c.solve(b, tol);
 }
 
 template <std::size_t D, int M>
-[[gnu::noinline]] void classical_once(classical<D, M>& c, std::vector<double> const& b,
-                                      double tol)
+BENCH_NOINLINE void classical_once(classical<D, M>& c, std::vector<double> const& b,
+                                   double tol)
 {
     c.solve(b, tol);
 }
@@ -303,8 +310,8 @@ template <std::size_t D, int M> void run(std::size_t n, int reps)
     double const m2 = double(n - 2), m1 = double(n - 1);
     double const unk = (D == 2) ? m2 * m2 : m2 * m2 * m2;
     double const unk_m = (D == 2) ? m1 * m1 : m1 * m1 * m2;
-    auto per = [](double ms, std::size_t it, double u) {
-        return 1.0e6 * ms / (double(it) * u);
+    auto per = [](double ms, std::size_t it, double unknowns) {
+        return 1.0e6 * ms / (double(it) * unknowns);
     };
     double const c_ns = per(best_cl, cl.iterations, unk);
     double const l_ns = per(best_lib, rep.iterations, unk);
