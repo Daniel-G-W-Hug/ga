@@ -3876,6 +3876,62 @@ TEST_SUITE("EGA 2D Tests")
         CHECK(curl_curl > 100.0);              // measured 694
     }
 
+    TEST_CASE(
+        "ega2d calculus: a derivative of a field with neumann ends has bounded ones")
+    {
+        fmt::println(
+            "ega2d calculus: a derivative of a field with neumann ends has bounded ones");
+
+        // At a neumann end u's normal derivative is prescribed, not that of its gradient.
+        // Until the operators' results had bounded ends there, the gradient carried the
+        // neumann kind on, and the divergence of the gradient took the normal derivative
+        // of its normal component as zero on the wall, at every spacing. u = cos(pi x),
+        // d_n u = 0 at both ends, laplacian(u) = -pi^2 u.
+        using B = grid_boundary;
+        double err[2], wrong[2];
+        for (int j = 0; j < 2; ++j) {
+            std::size_t const n = (j == 0) ? 17 : 33;
+            value_t const h = value_t(1.0) / value_t(n - 1);
+            grid_field<scalar2d, 2> u({n, 9}, {h, h}, {}, {B::neumann, B::periodic});
+            u.sample([](vec2d const& r) { return scalar2d(std::cos(pi * r.x)); });
+            auto const g = nabla_wdg(u);
+            CHECK(g.boundary(0) == B::bounded);
+            CHECK(g.boundary(1) == B::periodic);
+            double const at_wall = -double(pi) * double(pi);
+            err[j] = std::abs(double(value_t(nabla_dot(g)(0, 3))) - at_wall);
+            // the second derivative of u itself, which keeps the kinds: its scalar part
+            // is the right-hand side of a solve on the same walls, which gives u back
+            auto const l = laplacian(u);
+            CHECK(l.boundary(0) == B::neumann);
+            CHECK(std::abs(double(value_t(gr0(l(0, 3)))) - at_wall) < 0.05);
+            auto const back =
+                grid_poisson_solve(grid_map(l, [](mvec2d const& m) { return gr0(m); }));
+            double apart = 0.0; // u has zero mean, like the solution returned
+            for (std::size_t lin = 0; lin < u.size(); ++lin)
+                apart = std::max(apart, std::abs(double(value_t(back.values()[lin]) -
+                                                        value_t(u.values()[lin]))));
+            CHECK(apart < per_precision(1.0e-11, 1.0e-3));
+            // the falsifier: the gradient on neumann ends
+            grid_field<vec2d, 2> gn({n, 9}, {h, h}, {}, {B::neumann, B::periodic});
+            gn.values() = g.values();
+            wrong[j] = std::abs(double(value_t(nabla_dot(gn)(0, 3))) - at_wall);
+        }
+        // measured: 6.1e-2, 1.6e-2; on neumann ends 9.87 at both
+        CHECK(std::abs(std::log2(err[0] / err[1]) - 2.0) < 0.15);
+        CHECK(wrong[1] > 9.0);
+
+        // end by end, the other kinds carried over; a second derivative keeps them all
+        grid_field<scalar2d, 2> m(
+            {9, 9}, {0.1, 0.1}, {},
+            {axis_boundary{B::dirichlet, B::neumann}, B::conducting});
+        axis_boundary const opened{B::dirichlet, B::bounded};
+        CHECK(grid_derivative(m, 0, 1, 2).boundary(0) == opened);
+        CHECK(grid_derivative(m, 1, 1, 2).boundary(0) == opened);
+        CHECK(grid_derivative(m, 1, 1, 2).boundary(1) == B::conducting);
+        CHECK(grid_derivative(m, 0, 2, 2).boundary(0) == m.boundary(0));
+        CHECK(nabla(m).boundary(0) == opened);
+    }
+
     TEST_CASE("ega2d calculus: the discrete Gauss law -- the flux through a box of grid "
               "sides")
     {

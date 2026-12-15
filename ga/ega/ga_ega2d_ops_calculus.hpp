@@ -299,7 +299,8 @@ nabla(grid_field<T, 2> const& f, grid_boundary_data<T, 2> const& data, int order
 {
     std::array<grid_field<T, 2>, 2> const d{grid_derivative(f, 0, 1, order, data),
                                             grid_derivative(f, 1, 1, order, data)};
-    grid_field<MVec2d<value_t>, 2> out = grid_like<MVec2d<value_t>>(f);
+    // a neumann end of f is a bounded one of its derivative (ga_usr_grid.hpp)
+    grid_field<MVec2d<value_t>, 2> out = detail::grid_like_derivative<MVec2d<value_t>>(f);
     for (std::size_t lin = 0; lin < f.size(); ++lin) {
         MVec2d<value_t> acc{};
         for (std::size_t i = 0; i < 2; ++i) {

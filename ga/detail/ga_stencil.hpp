@@ -52,6 +52,7 @@
 // the order test is relative rather than against a fixed absolute threshold.
 /////////////////////////////////////////////////////////////////////////////////////////
 
+#include <algorithm> // std::max
 #include <cmath>     // std::pow, std::abs
 #include <limits>    // std::numeric_limits (fact beyond 170!)
 #include <mdspan>    // std::mdspan (views onto the scratch storage)
@@ -330,6 +331,31 @@ inline void stencil_t::calc_stencil()
     if (nf2() > 0) {
         for (size_t j = j2b; j <= j2e; ++j) {
             wf2.push_back(rhs[j]);
+        }
+    }
+
+    // A point set may determine no stencil: for f at 0 and 1 and f' at 1/2, x (x - 1) is
+    // zero in all three data, so they say nothing about its other values. The system is
+    // then singular, and rounding returns weights of 1e18 for it. The equation of the
+    // order the stencil is built for shows it: its terms sum to 1 on either side, so the
+    // sum of their magnitudes is the factor by which rounding is amplified, a pure number
+    // at any spacing, however unequal. Measured: at most 6.5e8 over 57000 random sets of
+    // distinct points, at least 2.5e12 over 120000 singular ones. Refused in between,
+    // where five of a double's digits are left.
+    {
+        auto taylor = [&](double x, int k) { return std::pow(x - x0, k) / fact(k); };
+        int const d =
+            (lhs_t == stencil_lhs::f0) ? 0 : ((lhs_t == stencil_lhs::f1) ? 1 : 2);
+        double right = 0.0, left = 0.0;
+        for (size_t j = 0; j < nf0(); ++j)
+            right += std::abs(taylor(xf0[j], d) * wf0[j]);
+        for (size_t j = 0; j < nf1() && d > 0; ++j)
+            ((d == 1) ? left : right) += std::abs(taylor(xf1[j], d - 1) * wf1[j]);
+        for (size_t j = 0; j < nf2() && d == 2; ++j)
+            left += std::abs(wf2[j]);
+        if (!(std::max(left, right) < 1.0e11)) {
+            throw std::runtime_error("hd::ga::stencil_t: the points determine no stencil "
+                                     "(degenerate or ill-conditioned node set).");
         }
     }
 

@@ -7100,6 +7100,39 @@ TEST_SUITE("EGA 3D Tests")
         }
         // measured: 8.1e-3, 2.1e-3, the order 1.973 (double and float)
         CHECK(std::abs(std::log2(err[0] / err[1]) - 2.0) < 0.05);
+
+        // the equality is that of the three-point rows. At orders 4 and 6, every operator
+        // and rule at that order, flux and charge agree to the order of the scheme only
+        // -- measured 8.4e-3, 1.1e-4 and 4.0e-3, 1.2e-5 at 17 and 33 nodes
+        for (int order : {4, 6}) {
+            double apart[2];
+            for (int j = 0; j < 2; ++j) {
+                std::size_t const n = ns[j];
+                value_t const h = value_t(1.0 / double(n - 1));
+                grid_field<scalar3d, 3> rho({n, n, n}, {h, h, h}, {},
+                                            {B3::dirichlet, B3::dirichlet, B3::neumann});
+                rho.sample([&](vec3d const& r) {
+                    double const d2 = double(nrm_sq(r - vec3d{0.5, 0.5, 0.5}));
+                    return scalar3d(value_t(-std::exp(-d2 / (2.0 * sig * sig)) /
+                                            (std::pow(2.0 * pi, 1.5) * sig * sig * sig)));
+                });
+                grid_solve_options opt;
+                opt.order = order;
+                auto const E =
+                    grid_map(nabla_wdg(grid_poisson_solve(rho, {}, opt), order),
+                             [](vec3d const& g) { return -g; });
+                std::ptrdiff_t const lo = std::ptrdiff_t((n - 1) / 4);
+                std::ptrdiff_t const hi = std::ptrdiff_t(3 * (n - 1) / 4);
+                double const flux =
+                    double(value_t(grid_flux(E, {lo, lo, lo}, {hi, hi, hi}, order)));
+                double const charge = -double(
+                    value_t(grid_integral(rho, {lo, lo, lo}, {hi, hi, hi}, order)));
+                apart[j] = std::abs(flux - charge);
+            }
+            CAPTURE(order);
+            CHECK(apart[0] > 1.0e-3);
+            CHECK(apart[0] > std::pow(2.0, order) * apart[1]);
+        }
     }
 
     TEST_CASE("ega3d: Poisson's equation on a grid -- a conducting box is a dirichlet or "

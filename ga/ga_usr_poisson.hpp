@@ -7,6 +7,7 @@
 #include <array>       // std::array
 #include <cmath>       // std::isfinite, std::sqrt
 #include <cstddef>     // std::size_t, std::ptrdiff_t
+#include <cstdio>      // std::snprintf (the numbers in a message)
 #include <limits>      // std::numeric_limits
 #include <stdexcept>   // std::invalid_argument, std::runtime_error
 #include <string>      // std::to_string (the refusal messages)
@@ -30,8 +31,9 @@
 // without e_a a homogeneous dirichlet wall, those with e_a a homogeneous neumann one). A
 // bounded end prescribes nothing, which leaves the problem without a unique solution,
 // and is refused. kappa > 0 is one implicit step of a diffusion equation, (1 - dt D
-// laplacian) u_new = u_old, divided by -dt D. The value type is a plain number or a
-// graded EGA2D / EGA3D type: the Laplacian acts on each component alone.
+// laplacian) u_new = u_old, divided by -dt D; above order 2 take dt D >= h^2 (see THE
+// STEP OF A DIFFUSION EQUATION). The value type is a plain number or a graded EGA2D /
+// EGA3D type: the Laplacian acts on each component alone.
 //
 // THE DISCRETIZATION is the centered second derivative along each axis, of order p = 2, 4
 // or 6 (grid_solve_options::order), at EVERY unknown: p / 2 samples on either side. The
@@ -65,15 +67,28 @@
 // same at every order: -u(x) or u(x). A dirichlet node is not an unknown: its value comes
 // from the data, and its term in its neighbours' rows moves to the right-hand side.
 //
+// THE STEP OF A DIFFUSION EQUATION, kappa = 1 / (D dt) and rho = -kappa u_old, has a
+// lower limit above order 2: dt D >= h^2. The known derivatives then come from u_old on
+// the grid, by one-sided differences, and each step of the recursion above multiplies by
+// kappa once more. At order 6 a neumann wall's d^5 u takes kappa twice, and repeated
+// steps grow without bound once kappa h^2 exceeds about 20 (in 1D 20.7, in 3D a little
+// less): 3.8 times per step at 100. Between dirichlet walls they grow only past 500, by
+// 1 % per step. Order 4 stays bounded, but the step after a wall value has jumped
+// undershoots beside the wall, by 7 % of the jump at kappa h^2 = 100: the grid does not
+// resolve the layer, of width 1 / sqrt(kappa), that the jump leaves. Order 2 takes any
+// step. Nothing is refused, since a single solve with a smooth solution and its own
+// source is accurate at any kappa.
+//
 // THE SOLVE is by conjugate gradients, which needs a symmetric operator. The image makes
-// it one: the rows are those of the periodic scheme on the domain doubled by its mirror
-// image, and they are symmetric once a node on a neumann or a conducting wall is weighted
-// by 1/2 (1/4 on two such walls, 1/8 on three). With H the diagonal of those weights, H A
-// is symmetric, at every order, so A is self-adjoint in the inner product <x, y>_H =
-// sum H x . y, in which the iteration runs. The weights are the trapezoid rule's, so for
-// a problem without a dirichlet node and kappa = 0 -- periodic or neumann on every wall,
-// where u is fixed only up to a constant -- the condition for a solution to exist is, at
-// order 2,
+// it one: the rows are those of the periodic scheme on the domain continued by its mirror
+// images -- twice as long where the two ends of an axis are of one kind, four times with
+// a dirichlet and a neumann end -- and they are symmetric once a node on a neumann or a
+// conducting wall is weighted by 1/2 (1/4 on two such walls, 1/8 on three). With H the
+// diagonal of those weights, H A is symmetric, at every order, so A is self-adjoint in
+// the inner product <x, y>_H = sum H x . y, in which the iteration runs. The weights are
+// the trapezoid rule's, so for a problem without a dirichlet node and kappa = 0 --
+// periodic or neumann on every wall, where u is fixed only up to a constant -- the
+// condition for a solution to exist is, at order 2,
 //
 //     sum_H rho  =  the trapezoid sum of the neumann data over the walls,
 //
@@ -81,7 +96,9 @@
 // exactly. Above order 2 the known derivatives add the Euler-Maclaurin end corrections
 // of the trapezoid rule to both sides. Data that satisfy the condition in the continuum
 // satisfy it on the grid only to the quadrature's error, so the solver removes the
-// incompatible part, reports it, and returns the solution of zero H-weighted mean.
+// incompatible part, reports its size (grid_solve_report::incompatibility) and returns
+// the solution of zero H-weighted mean. It does the same, without a message, for data
+// that contradict the condition: there the report is what tells.
 //
 // SETUP AND SOLUTION ARE APART. Everything the boundary conditions need is done once, in
 // the constructor of grid_poisson_solver: the rows (the centered stencil and, near the
@@ -91,14 +108,15 @@
 // stencil. A solve then folds the data into the right-hand side once, and each iteration
 // runs the interior as a fixed (p D + 1)-point stencil and the lines near the walls, of
 // O(surface) length in all, as a stencil of the same fixed length, the updates of the
-// iteration fused into those two passes; a dirichlet node is zero in every iterate
-// and never visited. The object is kept for repeated solves on one grid (implicit time
-// steps); grid_poisson_solve() is the one-off form. Measured against a hand-written
-// classical CG of the same rows (ga_bench_poisson_grid): the same iterations and field.
+// iteration fused into those two passes; a dirichlet node is zero in every iterate, and
+// no stencil and no sum takes it. The object is kept for repeated solves on one grid
+// (implicit time steps); grid_poisson_solve() is the one-off form. Measured against a
+// hand-written classical CG of the same rows (ga_bench_poisson_grid): the same iterations
+// and field.
 //
 // provides:
 //
-// - grid_solve_options              : kappa, order, tolerance, iteration limit
+// - grid_solve_options              : order, kappa, tolerance, iteration limit
 // - grid_solve_report               : iterations, residual, the removed part
 // - grid_poisson_solver<T, D>       : the setup for a grid; solve(rho, data[, report])
 // - grid_poisson_solver::apply(x, y): y = the operator the iteration inverts
@@ -109,16 +127,25 @@
 namespace hd::ga {
 
 struct grid_solve_options {
-    value_t kappa{0};              // the equation laplacian(u) - kappa u = rho
     int order{2};                  // the order of the differences: 2, 4 or 6
+    value_t kappa{0};              // the equation laplacian(u) - kappa u = rho
     value_t tolerance{0};          // the relative residual to reach (0: 1e3 epsilons)
     std::size_t max_iterations{0}; // the iteration limit (0: 10 x the nodes + 1000)
 };
 
 struct grid_solve_report {
     std::size_t iterations{0};
-    value_t residual{0};        // the relative residual reached, H-weighted
-    value_t incompatibility{0}; // the right-hand side's removed part, relative
+    // |b - A u| / |b| of the solution returned, H-weighted, b the right-hand side with
+    // the data folded in. The tolerance is compared with the iteration's own running
+    // residual, which goes on falling where rounding holds this one (129^2 nodes at the
+    // default tolerance: 2e-13 running, 3e-12 here)
+    value_t residual{0};
+    // a singular problem (no dirichlet wall, kappa = 0): the source's total minus the
+    // flux through the walls, which was removed, relative to the totals of |rho| and |q|.
+    // Data that satisfy the condition leave the quadrature's error, falling at the
+    // scheme's order; data that contradict it leave a number that does not fall with the
+    // spacing
+    value_t incompatibility{0};
 };
 
 namespace detail {
@@ -254,6 +281,7 @@ template <typename T, std::size_t D> class grid_poisson_solver {
                 grid_solve_report* report_out = nullptr) const
     {
         check_grid(rho);
+        check_data(data);
         // the dirichlet values, and the right-hand side with every datum folded in
         field u = shape_;
         set_dirichlet_values(u, data);
@@ -271,20 +299,26 @@ template <typename T, std::size_t D> class grid_poisson_solver {
         }
         constrain(b);
         // a singular problem: its incompatible part removed and reported
-        double const bb = inner(b, b);
         double removed = 0.0;
         std::array<double, NC> mean = means(b);
         for (std::size_t c = 0; c < NC; ++c) {
             if (!singular_[c]) continue;
-            removed += mean[c] * mean[c] * weight_sum_;
+            removed += std::abs(mean[c]) * weight_sum_;
             shift(b, c, -mean[c]);
         }
         grid_solve_report rep;
-        rep.incompatibility = (bb > 0.0) ? value_t(std::sqrt(removed / bb)) : value_t(0);
+        if (report_out && removed > 0.0)
+            rep.incompatibility = value_t(removed / totals(rho, data));
 
         field x = shape_;
-        double const target = double(tol_) * double(tol_) * inner(b, b);
-        double rr = inner(b, b);
+        double const bb = inner(b, b);
+        if (!std::isfinite(bb)) {
+            throw std::invalid_argument("grid_poisson_solve: the right-hand side is not "
+                                        "finite -- rho or the boundary data hold an "
+                                        "infinite or an undefined value");
+        }
+        double const target = double(tol_) * double(tol_) * bb;
+        double rr = bb;
         if (rr > 0.0) {
             field r = b;
             field p = b;
@@ -311,13 +345,19 @@ template <typename T, std::size_t D> class grid_poisson_solver {
                     pv[lin] = rv[lin] + be * pv[lin];
             }
             rep.iterations = it;
-            double const b2 = inner(b, b);
-            rep.residual = value_t(std::sqrt(rr / b2));
             if (!converged) {
-                throw std::runtime_error(
-                    "grid_poisson_solve: no convergence in " + std::to_string(it) +
-                    " iterations, the relative residual " + std::to_string(rep.residual) +
-                    " against " + std::to_string(tol_));
+                throw std::runtime_error("grid_poisson_solve: no convergence in " +
+                                         std::to_string(it) +
+                                         " iterations, the relative residual " +
+                                         scientific(std::sqrt(rr / bb)) + " against " +
+                                         scientific(double(tol_)));
+            }
+            if (report_out) { // the residual of x itself, for one more application
+                apply(x, ap);
+                for (std::size_t lin = 0; lin < ap.size(); ++lin)
+                    ap.values()[lin] = b.values()[lin] + value_t(-1.0) * ap.values()[lin];
+                constrain(ap);
+                rep.residual = value_t(std::sqrt(inner(ap, ap) / bb));
             }
         }
         // u = the dirichlet values + x. A singular component of x has zero weighted mean
@@ -636,9 +676,9 @@ template <typename T, std::size_t D> class grid_poisson_solver {
                 idx[0] = std::ptrdiff_t(i);
                 auto const [weight, fixed] = wall_weight(idx);
                 weight_sum_ += weight * double(count);
-                if (fixed ==
-                    all_fixed) { // dirichlet nodes: zero in every iterate, so the
-                    for (std::size_t k = 0; k < count; ++k) // iteration never visits them
+                if (fixed == all_fixed) {
+                    // dirichlet nodes: zero in every iterate, no stencil and no sum
+                    for (std::size_t k = 0; k < count; ++k)
                         fixed_.push_back(line + i + k);
                 }
                 else {
@@ -724,6 +764,59 @@ template <typename T, std::size_t D> class grid_poisson_solver {
                     "grid_poisson_solve: rho is not on the grid of the setup");
             }
         }
+    }
+
+    // data on an end that prescribes nothing of its own (a period, a conducting wall,
+    // whose conditions are homogeneous) would be ignored: refused
+    void check_data(grid_boundary_data<T, D> const& data) const
+    {
+        for (std::size_t a = 0; a < D; ++a) {
+            for (grid_side const side : {grid_side::lo, grid_side::hi}) {
+                grid_boundary const kind = shape_.boundary(a).at(side);
+                if (!data.has(a, side) || kind == grid_boundary::dirichlet ||
+                    kind == grid_boundary::neumann)
+                    continue;
+                throw std::invalid_argument(
+                    std::string("grid_poisson_solve: data at the ") +
+                    ((side == grid_side::lo) ? "lower" : "upper") + " end of axis " +
+                    std::to_string(a) +
+                    ", which is neither a dirichlet nor a neumann one and takes none");
+            }
+        }
+    }
+
+    // what a singular component's compatibility condition compares, in the units of a
+    // weighted sum over the nodes: the totals of |rho| and of |q|. A wall node's datum q
+    // enters that sum as 2 q / h times its weight, which holds the wall's own 1/2.
+    double totals(field const& rho, grid_boundary_data<T, D> const& data) const
+    {
+        double s = 0.0;
+        auto add = [&](T const& v, double w) {
+            for (std::size_t c = 0; c < NC; ++c) {
+                if (singular_[c]) s += w * std::abs(detail::poisson_get(v, c));
+            }
+        };
+        for (run const& ru : runs_) {
+            for (std::size_t lin = ru.start; lin < ru.start + ru.count; ++lin)
+                add(rho.values()[lin], ru.weight);
+        }
+        for (wall const& w : walls_) {
+            if (!w.has_data || !data.has(w.axis, w.side)) continue;
+            double const per_node = 2.0 / double(shape_.spacing(w.axis));
+            for (std::size_t const lin : w.nodes) {
+                auto const idx = shape_.index_of(lin);
+                add(data(w.axis, w.side, shape_.point(idx)),
+                    per_node * wall_weight(idx).first);
+            }
+        }
+        return s;
+    }
+
+    static std::string scientific(double v)
+    {
+        std::array<char, 32> text{};
+        std::snprintf(text.data(), text.size(), "%.1e", v);
+        return text.data();
     }
 
     // the interior's fixed stencil at one node, M samples on either side
@@ -899,7 +992,7 @@ template <typename T, std::size_t D> class grid_poisson_solver {
     std::array<bool, NC> singular_{};
     double weight_sum_{0.0};
     std::vector<run> runs_;
-    std::vector<std::size_t> fixed_; // the dirichlet nodes: set up, never iterated
+    std::vector<std::size_t> fixed_; // the dirichlet nodes: zero in every iterate
     bool per_component_{false};      // a conducting axis and a graded type
     std::vector<std::ptrdiff_t> stencil_off_; // the stencils, p D + 1 entries each
     std::vector<value_t> stencil_w_;

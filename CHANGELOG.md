@@ -1056,3 +1056,27 @@
            data that vary along the walls; the symmetry at every order; the discrete Gauss
            law with the end corrections of the trapezoid rule; the limit of the method, a
            corner that is not smooth (order 4 at orders 4 and 6); 21 mutants refused.
+
+- 2026/12: silent wrong answers on grids removed, and limits stated. (1) A field derived
+           from one with neumann ends has bounded ends there: grid_derivative with d = 1,
+           nabla, nabla_dot and nabla_wdg returned the operand's kinds, so a second
+           operator took the normal derivative of the gradient as prescribed zero, and the
+           divergence of a gradient was wrong on the wall at every spacing; laplacian
+           keeps the kinds. (2) stencil_t, and with it make_scheme and make_quadrature,
+           refuses points that determine no stencil (f at two points and f' at their
+           midpoint), which returned weights of 1e18 and a plausible order; told by the
+           cancellation in the equation whose terms sum to 1, below 1e9 on 57000 random
+           sound sets and above 2e12 on 120000 singular ones. (3) grid_solve_options holds
+           the order first: {4} is order 4 and no longer kappa = 4 at order 2. (4)
+           grid_solve_report: the residual is that of the solution returned, not the
+           iteration's running one (3e-12 against 2e-13 on 129^2 nodes), and the
+           incompatibility of a singular problem relates the removed part to the totals of
+           |rho| and |q|, so it no longer falls with the spacing when the data contradict
+           the condition. (5) grid_poisson_solve refuses data on a periodic or a
+           conducting end and a right-hand side that is not finite. (6) The header states
+           the limit of a diffusion step above order 2, D dt >= h^2: at order 6 much
+           shorter steps grow without bound at a neumann wall. Outputs on the other kinds
+           of end are bit-identical. New gates for each, for the orders beside corners
+           (order 2 for the largest error where data and equation disagree, 1 where a flux
+           contradicts a held side) and for flux and charge at orders 4 and 6; twelve
+           mutants refused.

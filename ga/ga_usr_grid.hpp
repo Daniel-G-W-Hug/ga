@@ -56,9 +56,15 @@
 //
 // A field made from another (grid_like, grid_map, the operators' results) keeps its
 // boundary kinds, and every operator and time step reads them from the field; a field
-// pair (E and B) must share them. What a condition PRESCRIBES is the kind; the DATA --
-// the value at a dirichlet end, the normal derivative at a neumann end -- are a
-// grid_boundary_data, apart from the field (zero where none are given). The five kinds:
+// pair (E and B) must share them. One kind does not carry over: a first derivative's
+// result (grid_derivative with d = 1, nabla, nabla_dot, nabla_wdg) has a BOUNDED end
+// where its operand had a neumann one. There u's normal derivative is prescribed, not
+// that of its gradient, and an operator applied to the gradient would take it as zero.
+// A second derivative (laplacian) keeps the kinds, so the part of its result with the
+// grade of u can be the right-hand side of grid_poisson_solve on the same walls. What a
+// condition PRESCRIBES is the kind; the DATA -- the value at a dirichlet end, the normal
+// derivative at a neumann end -- are a grid_boundary_data, apart from the field (zero
+// where none are given). The five kinds:
 //
 //     periodic    the field repeats with the period n[a] h[a]; node n[a] is node 0 again
 //                 and is not stored, and ANY integer index is taken modulo n[a]. The
@@ -542,6 +548,26 @@ inline grid_field<U, D, Q> grid_like_as(grid_field<T, D, P> const& g)
     return grid_field<U, D, Q>(n, h, origin, boundary);
 }
 
+// the same grid for a first derivative of g: a neumann end becomes a bounded one (what is
+// prescribed there is the normal derivative of g, not of g's derivative)
+template <typename U, typename T, std::size_t D>
+inline grid_field<U, D> grid_like_derivative(grid_field<T, D> const& g)
+{
+    std::array<std::size_t, D> n{};
+    std::array<value_t, D> h{}, origin{};
+    std::array<axis_boundary, D> boundary{};
+    auto open = [](grid_boundary b) {
+        return (b == grid_boundary::neumann) ? grid_boundary::bounded : b;
+    };
+    for (std::size_t a = 0; a < D; ++a) {
+        n[a] = g.extent(a);
+        h[a] = g.spacing(a);
+        origin[a] = g.origin(a);
+        boundary[a] = axis_boundary{open(g.boundary(a).lo), open(g.boundary(a).hi)};
+    }
+    return grid_field<U, D>(n, h, origin, boundary);
+}
+
 } // namespace detail
 
 // a grid of U values with the geometry of g (extents, spacings, origin, boundary
@@ -572,7 +598,7 @@ inline auto grid_map(grid_field<T, D, P> const& g, F&& fn)
 // prescribed value at a dirichlet end, the prescribed OUTWARD normal derivative
 // d_n u = n . nabla u at a neumann end (n = -e_a at the lower end, +e_a at the upper).
 // An end without a function is homogeneous: value or normal derivative zero. The data
-// are held apart from the field, since grid_like and every operator's result copy a
+// are held apart from the field, since grid_like and the operators' results take over a
 // field's kinds, while the data belong to one quantity only.
 //
 //     grid_boundary_data<scalar2d, 2> bc;
@@ -903,7 +929,8 @@ inline axis_rows node_axis_rows(std::size_t n, axis_boundary b, int deriv, int o
 //                     its blade gives it (so only a graded type, see grid_boundary)
 //
 // The data of a neumann end come from `data` (grid_boundary_data); without them, and in
-// the overload without data, the end is homogeneous (d_n u = 0). The result has the
+// the overload without data, the end is homogeneous (d_n u = 0). A first derivative is
+// returned with a bounded end in the place of a neumann one. The result has the
 // scheme's order everywhere, with one exception: at order 2 the second derivative at a
 // neumann wall node is of order 1 (a solve keeps order 2) -- the derivative's gates
 // measure both (ga_stencil_test).
@@ -941,7 +968,8 @@ inline grid_field<T, D> grid_derivative(grid_field<T, D> const& g, std::size_t a
     std::size_t stride = 1;
     for (std::size_t a = 0; a < axis; ++a)
         stride *= g.extent(a);
-    grid_field<T, D> out = grid_like<T>(g);
+    grid_field<T, D> out =
+        (deriv == 1) ? detail::grid_like_derivative<T>(g) : grid_like<T>(g);
     std::size_t const lines = g.size() / n;
     T const* in = g.values().data();
     T* res = out.values().data();
