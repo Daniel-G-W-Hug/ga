@@ -91,9 +91,11 @@
 //                 one-sidedly there exactly as at a bounded end, at every order.
 //
 //     neumann     the outward NORMAL DERIVATIVE d_n u = n . nabla u is prescribed (n =
-//                 -e_a at the lower end): at the wall node the first derivative is the
-//                 datum itself and the second the ghost-node row with it supplied, the
-//                 rows next to it closed as at a bounded end. Order 2 only.
+//                 -e_a at the lower end), so at the wall node one derivative is known
+//                 beside the values: the first derivative there is the datum itself, and
+//                 every other row near the wall takes the datum in the place of one
+//                 value. At order 2 that is the ghost-node row for the second derivative
+//                 at the wall node; the other rows are the centered ones.
 //
 //                 A dirichlet and a neumann end act on every component alike, so any
 //                 value type takes them; the staggered placement and the Maxwell steps
@@ -616,6 +618,27 @@ template <typename T, std::size_t D> class grid_boundary_data {
     std::array<std::array<wall_function, 2>, D> fn_{};
 };
 
+namespace detail {
+
+// f(entry) for the nodes of one end of an axis, in the order of their storage (the lowest
+// other axis fastest)
+template <typename T, std::size_t D, typename F>
+inline void for_wall_nodes(grid_field<T, D> const& g, std::size_t axis, grid_side side,
+                           F&& f)
+{
+    std::size_t stride = 1;
+    for (std::size_t a = 0; a < axis; ++a)
+        stride *= g.extent(a);
+    std::size_t const n = g.extent(axis);
+    std::size_t const wall = (side == grid_side::lo) ? 0 : (n - 1) * stride;
+    for (std::size_t base = 0; base < g.size(); base += n * stride) {
+        for (std::size_t s = 0; s < stride; ++s)
+            f(base + s + wall);
+    }
+}
+
+} // namespace detail
+
 // Writes the prescribed values into the wall nodes of every dirichlet end of u, from the
 // data (zero at an end without a function). A node on two dirichlet walls -- a corner --
 // takes the value of the lower axis's wall, and on one axis the lower end's. The other
@@ -628,14 +651,11 @@ inline void set_dirichlet_values(grid_field<T, D>& u,
     for (std::size_t a = 0; a < D; ++a) {
         for (grid_side const side : {grid_side::lo, grid_side::hi}) {
             if (u.boundary(a).at(side) != grid_boundary::dirichlet) continue;
-            std::ptrdiff_t const wall =
-                (side == grid_side::lo) ? 0 : std::ptrdiff_t(u.extent(a)) - 1;
-            for (std::size_t lin = 0; lin < u.size(); ++lin) {
-                auto const idx = u.index_of(lin);
-                if (idx[a] != wall || done[lin]) continue;
-                u.values()[lin] = data(a, side, u.point(idx));
+            detail::for_wall_nodes(u, a, side, [&](std::size_t lin) {
+                if (done[lin]) return; // a corner: the lower axis's wall has set it
+                u.values()[lin] = data(a, side, u.point(u.index_of(lin)));
                 done[lin] = 1;
-            }
+            });
         }
     }
 }
@@ -742,36 +762,49 @@ inline void add_folded(axis_rows& r,
     }
 }
 
-// The row of the deriv-th derivative at the wall node of a NEUMANN end, where the
-// outward normal derivative q is prescribed: d_a u = -q at the lower end (the outward
-// normal is -e_a), +q at the upper one. The first derivative there IS the condition: no
-// samples, the data alone. The second derivative is make_scheme()'s Hermite row on the
-// wall node and its inner neighbour with d_a u supplied at the wall,
+// The row of the deriv-th derivative at node i near a NEUMANN end (i counted inward from
+// the wall node 0, i < order / 2), where the outward normal derivative q is prescribed:
+// d_a u = -q at the lower end (the outward normal is -e_a), +q at the upper one. The
+// datum is a known derivative beside the known values, and it takes the place of one of
+// them: a row that a bounded end closes on order + deriv values needs order + deriv - 1
+// and the datum, for the same order and a smaller error (a Hermite row). The first
+// derivative at the wall node IS the condition: no values, the datum alone.
+//
+// At order 2 one row is left, the second derivative at the wall node, and it takes one
+// value fewer still -- the wall node and its inner neighbour:
 //
 //     d_a^2 u  =  2 (u_1 - u_0) / h^2  +  2 q / h        (at either end)
 //
-// -- the ghost-node row: the image u_-1 = u_1 - 2 h d_a u put into the centered scheme.
-// It is of order 1 at the wall node and keeps a solve at order 2 (measured, 2.00); with
-// the wall node weighted by 1/2 it is symmetric against its neighbour's row, which a
-// conjugate-gradient solve needs. Order 2 only: which wall row keeps orders 4 and 6 is
-// not settled. w[k] weighs the sample k spacings inward from the wall; wq weighs q.
+// the ghost-node row, the image u_-1 = u_1 - 2 h d_a u put into the centered scheme. It
+// is of order 1 at that one node; a solve built on it keeps order 2, and it is the row
+// grid_poisson_solve() applies there (ga_usr_poisson.hpp).
+//
+// w[k] weighs the sample k spacings inward from the wall; wq weighs q.
 struct neumann_row {
-    std::array<double, 2> w{};
+    std::vector<double> w;
     double wq{0.0};
 };
 
-inline neumann_row neumann_wall_row(int deriv, int order, double h, grid_side side)
+inline neumann_row neumann_near_row(std::size_t i, int deriv, int order, double h,
+                                    grid_side side)
 {
-    if (order != 2) {
-        throw std::invalid_argument("grid: a neumann end is differenced at order 2 only, "
-                                    "not at order " +
-                                    std::to_string(order));
-    }
     double const out = (side == grid_side::lo) ? -1.0 : 1.0; // d_a u = out * q
-    if (deriv == 1) return {{0.0, 0.0}, out};
-    double const inner = (side == grid_side::lo) ? h : -h; // the neighbour's coordinate
-    fd_scheme const sc = make_scheme(0.0, 2, {0.0, inner}, {0.0}, {0.0});
-    return {{sc.weights[0], sc.weights[1]}, sc.aux_weights[0] * out};
+    if (deriv == 1 && i == 0) return {{}, out};
+    auto x = [&](std::size_t k) { return (k == 0) ? 0.0 : double(k) * (-out * h); };
+    std::vector<double> nodes(std::size_t((order == 2) ? 2 : order + deriv - 1));
+    for (std::size_t k = 0; k < nodes.size(); ++k)
+        nodes[k] = x(k);
+    if (deriv == 2) { // the datum as supplied data of the other derivative order
+        fd_scheme const sc = make_scheme(x(i), 2, nodes, {x(i)}, {0.0});
+        return {sc.weights, sc.aux_weights[0] * out};
+    }
+    // the datum is of the sought order: the relation between d_a u at node i and at the
+    // wall, solved for the first
+    fd_scheme const sc = make_scheme(x(i), 1, nodes, {x(i), 0.0});
+    neumann_row r{sc.weights, -sc.lhs_weights[1] / sc.lhs_weights[0] * out};
+    for (double& w : r.w)
+        w /= sc.lhs_weights[0];
+    return r;
 }
 
 // The rows of the deriv-th derivative (1 or 2), of the given even order, at the nodes of
@@ -780,9 +813,10 @@ inline neumann_row neumann_wall_row(int deriv, int order, double h, grid_side si
 // scheme everywhere, its samples past a wall taken from the image with the sign `parity`
 // (+1 for a component whose blade spans the axis, -1 for one whose blade does not). Near
 // a bounded or a dirichlet end, scheme_at()'s one-sided closures of the same order
-// (order + deriv nodes); at the wall node of a neumann end the row of neumann_wall_row(),
-// the rows next to it closed as at a bounded end. The weights carry 1/h^deriv; the exact
-// zeros of a centered scheme (the middle weight of a first derivative) are left out.
+// (order + deriv nodes); near a neumann end the rows of neumann_near_row(), which take
+// the prescribed derivative in the place of one value (its term is not in these rows).
+// The weights carry 1/h^deriv; the exact zeros of a centered scheme (the middle weight of
+// a first derivative) are left out.
 inline axis_rows node_axis_rows(std::size_t n, axis_boundary b, int deriv, int order,
                                 double h, std::size_t stride, int parity = 1)
 {
@@ -824,14 +858,16 @@ inline axis_rows node_axis_rows(std::size_t n, axis_boundary b, int deriv, int o
                 r.add(scale * sc.weights[k], (j - i) * st);
             }
         }
-        else if ((i == 0 && b.lo == grid_boundary::neumann) ||
-                 (i == nn - 1 && b.hi == grid_boundary::neumann)) {
-            grid_side const side = (i == 0) ? grid_side::lo : grid_side::hi;
-            std::ptrdiff_t const inward = (i == 0) ? 1 : -1;
-            neumann_row const nr = neumann_wall_row(deriv, order, h, side);
-            for (std::ptrdiff_t k = 0; k < 2; ++k) {
-                if (nr.w[std::size_t(k)] != 0.0)
-                    r.add(nr.w[std::size_t(k)], k * inward * st);
+        else if (b.at((i < m) ? grid_side::lo : grid_side::hi) ==
+                 grid_boundary::neumann) {
+            grid_side const side = (i < m) ? grid_side::lo : grid_side::hi;
+            std::ptrdiff_t const wall = (i < m) ? 0 : nn - 1;
+            std::ptrdiff_t const inward = (i < m) ? 1 : -1;
+            neumann_row const nr =
+                neumann_near_row(std::size_t((i - wall) * inward), deriv, order, h, side);
+            for (std::size_t k = 0; k < nr.w.size(); ++k) {
+                if (nr.w[k] != 0.0)
+                    r.add(nr.w[k], (wall + std::ptrdiff_t(k) * inward - i) * st);
             }
         }
         else {
@@ -858,18 +894,19 @@ inline axis_rows node_axis_rows(std::size_t n, axis_boundary b, int deriv, int o
 //     bounded end     the same centered scheme inside, scheme_at()'s one-sided closures
 //                     of the same order (order + deriv nodes) near the end
 //     dirichlet end   as a bounded end: the wall nodes hold the prescribed values
-//     neumann end     as a bounded end, but at the wall node the first derivative is
-//                     the prescribed one and the second the Hermite row with it
-//                     supplied (detail::neumann_wall_row); order 2 only
+//     neumann end     the prescribed normal derivative is known beside the values: the
+//                     first derivative at the wall node is the datum, and the other rows
+//                     near the end take it in the place of one value
+//                     (detail::neumann_near_row)
 //     conducting axis the centered scheme at every node, its samples past a wall taken
 //                     from the field's image -- component by component, with the sign
 //                     its blade gives it (so only a graded type, see grid_boundary)
 //
 // The data of a neumann end come from `data` (grid_boundary_data); without them, and in
 // the overload without data, the end is homogeneous (d_n u = 0). The result has the
-// scheme's order everywhere except at a neumann wall node, where the second derivative
-// is of order 1 (a solve keeps order 2) -- the derivative's gates measure both
-// (ga_stencil_test).
+// scheme's order everywhere, with one exception: at order 2 the second derivative at a
+// neumann wall node is of order 1 (a solve keeps order 2) -- the derivative's gates
+// measure both (ga_stencil_test).
 template <typename T, std::size_t D>
 inline grid_field<T, D> grid_derivative(grid_field<T, D> const& g, std::size_t axis,
                                         int deriv, int order,
@@ -887,11 +924,6 @@ inline grid_field<T, D> grid_derivative(grid_field<T, D> const& g, std::size_t a
     }
     std::size_t const n = g.extent(axis);
     axis_boundary const kind = g.boundary(axis);
-    if (kind.has(grid_boundary::neumann) && order != 2) {
-        throw std::invalid_argument("grid_derivative: a neumann end is differenced at "
-                                    "order 2 only, not at order " +
-                                    std::to_string(order));
-    }
     // the centered stencil's width across a period (a conducting axis's doubled one); a
     // one-sided closure's at an end
     std::size_t const needed =
@@ -961,16 +993,24 @@ inline grid_field<T, D> grid_derivative(grid_field<T, D> const& g, std::size_t a
             res[at] = acc;
         }
     }
-    // the prescribed normal derivative of a neumann end, at its wall nodes
+    // the prescribed normal derivative of a neumann end, in the rows near it
     for (grid_side const side : {grid_side::lo, grid_side::hi}) {
         if (kind.at(side) != grid_boundary::neumann || !data.has(axis, side)) continue;
-        value_t const wq =
-            value_t(detail::neumann_wall_row(deriv, order, g.spacing(axis), side).wq);
-        std::size_t const i = (side == grid_side::lo) ? 0 : n - 1;
+        std::ptrdiff_t const inward =
+            ((side == grid_side::lo) ? 1 : -1) * std::ptrdiff_t(stride);
+        std::size_t const wall = (side == grid_side::lo) ? 0 : n - 1;
+        std::vector<value_t> wq(std::size_t(order / 2));
+        for (std::size_t i = 0; i < wq.size(); ++i)
+            wq[i] = value_t(
+                detail::neumann_near_row(i, deriv, order, g.spacing(axis), side).wq);
         for (std::size_t line = 0; line < lines; ++line) {
             std::size_t const at =
-                (line / stride) * stride * n + line % stride + i * stride;
-            res[at] = res[at] + wq * data(axis, side, g.point(g.index_of(at)));
+                (line / stride) * stride * n + line % stride + wall * stride;
+            T const q = data(axis, side, g.point(g.index_of(at)));
+            for (std::size_t i = 0; i < wq.size(); ++i) {
+                T& r = res[std::ptrdiff_t(at) + std::ptrdiff_t(i) * inward];
+                r = r + wq[i] * q;
+            }
         }
     }
     return out;

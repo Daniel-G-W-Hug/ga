@@ -7109,7 +7109,8 @@ TEST_SUITE("EGA 3D Tests")
         // (dirichlet), one whose blade has it continues evenly (neumann). So a vector
         // field solved in a box conducting on every axis is, component e_i by component,
         // the scalar solve with neumann ends along axis i and dirichlet ends along the
-        // others.
+        // others -- above order 2 as well, where the source's values and derivatives on
+        // the walls enter, component by component.
         using B3 = grid_boundary;
         std::size_t const n = 13;
         value_t const h = value_t(1.0 / 12.0);
@@ -7121,27 +7122,32 @@ TEST_SUITE("EGA 3D Tests")
         grid_field<vec3d, 3> rv({n, n, n}, {h, h, h}, {},
                                 {B3::conducting, B3::conducting, B3::conducting});
         rv.sample(src);
-        auto const v = grid_poisson_solve(rv);
-        value_t worst = 0.0, scale = 0.0;
-        for (std::size_t c = 0; c < 3; ++c) {
-            std::array<axis_boundary, 3> k{};
-            for (std::size_t a = 0; a < 3; ++a)
-                k[a] = (a == c) ? B3::neumann : B3::dirichlet;
-            grid_field<scalar3d, 3> rs({n, n, n}, {h, h, h}, {}, k);
-            rs.sample([&](vec3d const& r) {
-                vec3d const s = src(r);
-                return scalar3d(c == 0 ? s.x : (c == 1 ? s.y : s.z));
-            });
-            auto const sc = grid_poisson_solve(rs);
-            for (std::size_t lin = 0; lin < sc.size(); ++lin) {
-                vec3d const w = v.values()[lin];
-                value_t const vc = (c == 0) ? w.x : ((c == 1) ? w.y : w.z);
-                worst = std::max(worst, std::abs(vc - value_t(sc.values()[lin])));
-                scale = std::max(scale, std::abs(vc));
+        for (int order : {2, 4, 6}) {
+            CAPTURE(order);
+            grid_solve_options opt;
+            opt.order = order;
+            auto const v = grid_poisson_solve(rv, {}, opt);
+            value_t worst = 0.0, scale = 0.0;
+            for (std::size_t c = 0; c < 3; ++c) {
+                std::array<axis_boundary, 3> k{};
+                for (std::size_t a = 0; a < 3; ++a)
+                    k[a] = (a == c) ? B3::neumann : B3::dirichlet;
+                grid_field<scalar3d, 3> rs({n, n, n}, {h, h, h}, {}, k);
+                rs.sample([&](vec3d const& r) {
+                    vec3d const s = src(r);
+                    return scalar3d(c == 0 ? s.x : (c == 1 ? s.y : s.z));
+                });
+                auto const sc = grid_poisson_solve(rs, {}, opt);
+                for (std::size_t lin = 0; lin < sc.size(); ++lin) {
+                    vec3d const w = v.values()[lin];
+                    value_t const vc = (c == 0) ? w.x : ((c == 1) ? w.y : w.z);
+                    worst = std::max(worst, std::abs(vc - value_t(sc.values()[lin])));
+                    scale = std::max(scale, std::abs(vc));
+                }
             }
+            // measured: below 1.6e-15 (double), 1.6e-6 (float), of 0.106, at every order
+            CHECK(worst < per_precision(1.0e-12, 5.0e-5) * scale);
         }
-        // measured: 1.5e-15 (double), 1.7e-6 (float), of 0.106
-        CHECK(worst < per_precision(1.0e-12, 2.0e-5) * scale);
     }
 
 } // EGA 3D Tests

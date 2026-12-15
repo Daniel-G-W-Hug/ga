@@ -1027,4 +1027,32 @@
            the flux of E = -nabla phi through a box equal to the grid charge, an open
            domain through the free-space potential as dirichlet data (order 2) or walls
            far away (an error of about the potential at the walls), the symmetry in the
-           weighted inner product and not in the plain one; ten mutants refused. Python binds the new enum values and grid_side.
+           weighted inner product and not in the plain one; ten mutants refused. Python
+           binds the new enum values and grid_side.
+
+- 2026/12: orders 4 and 6 at the walls of a grid, by the derivatives that are known
+           there. grid_poisson_solve and grid_poisson_solver take order 2, 4 or 6: the
+           centered difference at every unknown, its samples past a wall taken from the
+           field's image and completed by the derivatives on the wall -- the datum, and
+           further ones from the equation itself, which gives d_n^2 u = rho + (kappa - L)
+           g on a dirichlet wall and d_n^3 u = d_n rho + (kappa - L) q on a neumann one, L
+           the Laplacian along the wall, and so on in steps of two. Each known derivative
+           is worth two orders. They are data and go to the right-hand side, so the matrix
+           stays the plain image: symmetric with the same weights at every order, solved
+           by the same conjugate gradients. Above order 2 the source is read on the
+           dirichlet walls as well, and an axis needs order + 2 nodes. grid_derivative and
+           the EGA grid operators take a neumann end at every even order now, the datum in
+           the place of one value in each row near the end, with errors there 12 - 30
+           times below those of the closure on values alone (h = 1/64). On one smooth
+           problem in the cube with mixed walls: 5.3e-6 in 3.3 s at order 2 on 129^3,
+           1.9e-7 in 21 ms at order 4 and 1.6e-10 in 35 ms at order 6 on 33^3. The solver
+           at order 2 gives the same fields as before, to rounding, and its iteration is
+           up to a fifth faster (one list of runs in storage order, the dot products
+           summed run by run); its setup and set_dirichlet_values visit the walls only,
+           not the whole grid. ga_bench_poisson_grid: orders 4 and 6, what the order buys,
+           and a classical code whose sums are taken line by line as well -- against it
+           1.0 - 1.1x at order 2 and 1.02 - 1.5x at orders 4 and 6, from 65^2 / 33^3 up.
+           Gated: both orders in 1D, 2D and 3D on every kind of wall, with kappa and with
+           data that vary along the walls; the symmetry at every order; the discrete Gauss
+           law with the end corrections of the trapezoid rule; the limit of the method, a
+           corner that is not smooth (order 4 at orders 4 and 6); 21 mutants refused.

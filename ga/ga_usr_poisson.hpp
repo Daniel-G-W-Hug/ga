@@ -7,15 +7,17 @@
 #include <array>       // std::array
 #include <cmath>       // std::isfinite, std::sqrt
 #include <cstddef>     // std::size_t, std::ptrdiff_t
-#include <cstdint>     // std::uint32_t
 #include <limits>      // std::numeric_limits
 #include <stdexcept>   // std::invalid_argument, std::runtime_error
 #include <string>      // std::to_string (the refusal messages)
 #include <type_traits> // std::is_arithmetic_v
+#include <utility>     // std::pair, std::move
 #include <vector>      // std::vector
 
-#include "ga_usr_grid.hpp" // grid_field, grid_boundary_data, detail::node_axis_rows
-#include "ga_value_t.hpp"  // value_t
+#include "detail/ga_solver.hpp" // lu_solve (the weights of a one-sided derivative)
+#include "ga_usr_fd.hpp"        // central_scheme
+#include "ga_usr_grid.hpp"      // grid_field, grid_boundary_data, detail::axis_rows
+#include "ga_value_t.hpp"       // value_t
 
 /////////////////////////////////////////////////////////////////////////////////////////
 // Poisson's equation on a grid, with its boundary conditions:
@@ -31,38 +33,66 @@
 // laplacian) u_new = u_old, divided by -dt D. The value type is a plain number or a
 // graded EGA2D / EGA3D type: the Laplacian acts on each component alone.
 //
-// THE DISCRETIZATION is that of grid_derivative() at order 2, which is the order this
-// solver takes: the centered three-point second derivative along each axis, the samples
-// across a period or from a conducting wall's image; at a neumann wall node the
-// ghost-node row 2 (u_1 - u_0) / h^2 + 2 q / h. A dirichlet node is not an unknown: its
-// value comes from the data, and its term in its neighbours' rows moves to the
-// right-hand side -- the elimination of the 1D recipes at tridiag_solve()
-// (detail/ga_solver.hpp), on every axis.
+// THE DISCRETIZATION is the centered second derivative along each axis, of order p = 2, 4
+// or 6 (grid_solve_options::order), at EVERY unknown: p / 2 samples on either side. The
+// samples past an end are taken across a period, or from the field's IMAGE in the wall,
+// completed by the derivatives that are known there. At distance x past a wall, along the
+// axis, Taylor's series about the wall gives exactly
 //
-// THE SOLVE is by conjugate gradients, which needs a symmetric operator. The rows above
-// are symmetric once a node on a neumann or a conducting wall is weighted by 1/2 (1/4 on
-// two such walls, 1/8 on three): with H the diagonal of those weights, H A is symmetric,
-// so A is self-adjoint in the inner product <x, y>_H = sum H x . y, in which the
-// iteration runs. The weights are the trapezoid rule's, so for a problem without a
-// dirichlet node and kappa = 0 -- periodic or neumann on every wall, where u is fixed
-// only up to a constant -- the condition for a solution to exist,
+//     dirichlet    u(-x) = -u(x) + 2 [ u + x^2/2! d^2 u + x^4/4! d^4 u + ... ]
+//     neumann      u(-x) =  u(x) - 2 [ x d u + x^3/3! d^3 u + x^5/5! d^5 u + ... ]
+//
+// d the derivative along the axis, the brackets taken on the wall. The datum gives the
+// first term of each bracket. THE EQUATION GIVES THE NEXT ONES: solved for the normal
+// second derivative it reads d^2 u = rho + kappa u - L u, L the Laplacian along the wall,
+// which needs the datum alone; and its own normal derivatives give the rest, two orders
+// at a time:
+//
+//     dirichlet    d^2 u = rho + kappa g - L g,    d^4 u = d^2 rho + (kappa - L) d^2 u
+//     neumann      d^3 u = d rho + (kappa - L) d u,  d^5 u = d^3 rho + (kappa - L) d^3 u
+//
+// with d u = -q at a lower end and +q at an upper one. One known derivative per two
+// orders, p / 2 in all, keeps the order p up to the wall, for a solution that is smooth
+// up to it (measured: each one left out costs two orders). At p = 2 the datum suffices:
+// a neumann wall node gets the ghost-node row 2 (u_1 - u_0) / h^2 + 2 q / h, the row of
+// grid_derivative(), and the neighbour of a dirichlet node needs no sample past the wall.
+// Above it the source is also read ON the dirichlet walls, where order 2 ignores it; its
+// normal derivatives are one-sided differences of rho, L is grid_derivative()'s second
+// derivative along the wall.
+//
+// All of that -- the datum and the known derivatives -- is data: it goes to the
+// right-hand side, once per solve. What is left on the unknowns is the plain image, the
+// same at every order: -u(x) or u(x). A dirichlet node is not an unknown: its value comes
+// from the data, and its term in its neighbours' rows moves to the right-hand side.
+//
+// THE SOLVE is by conjugate gradients, which needs a symmetric operator. The image makes
+// it one: the rows are those of the periodic scheme on the domain doubled by its mirror
+// image, and they are symmetric once a node on a neumann or a conducting wall is weighted
+// by 1/2 (1/4 on two such walls, 1/8 on three). With H the diagonal of those weights, H A
+// is symmetric, at every order, so A is self-adjoint in the inner product <x, y>_H =
+// sum H x . y, in which the iteration runs. The weights are the trapezoid rule's, so for
+// a problem without a dirichlet node and kappa = 0 -- periodic or neumann on every wall,
+// where u is fixed only up to a constant -- the condition for a solution to exist is, at
+// order 2,
 //
 //     sum_H rho  =  the trapezoid sum of the neumann data over the walls,
 //
-// is the discrete Gauss law (the integral of the source equals the outward flux), and
-// holds exactly. Data that satisfy it in the continuum satisfy it on the grid only to
-// the quadrature's error, so the solver removes the incompatible part, reports it, and
-// returns the solution of zero H-weighted mean.
+// the discrete Gauss law (the integral of the source equals the outward flux), and holds
+// exactly. Above order 2 the known derivatives add the Euler-Maclaurin end corrections
+// of the trapezoid rule to both sides. Data that satisfy the condition in the continuum
+// satisfy it on the grid only to the quadrature's error, so the solver removes the
+// incompatible part, reports it, and returns the solution of zero H-weighted mean.
 //
 // SETUP AND SOLUTION ARE APART. Everything the boundary conditions need is done once, in
-// the constructor of grid_poisson_solver: the rows (the modified stencils at the walls,
-// from the stencil generator), the partition of the nodes into interior runs -- where
-// every axis has the centered row, no constraint and weight 1 -- the dirichlet nodes,
-// and a list of the others, and the weights. A solve then folds the data into the
-// right-hand side once, and each iteration runs the interior as a fixed (2 D + 1)-point
-// stencil and the boundary list as one pass of O(surface) length, the updates of the
-// iteration fused into those two passes; a dirichlet node is zero in every iterate and
-// never visited. The object is kept for repeated solves on one grid (implicit time
+// the constructor of grid_poisson_solver: the rows (the centered stencil and, near the
+// walls, its image), the weights, the weights of the known derivatives, and the partition
+// of the nodes into interior runs -- where no sample of any axis crosses a wall or a
+// period -- the dirichlet nodes, and lines of the nodes near the walls, each of one
+// stencil. A solve then folds the data into the right-hand side once, and each iteration
+// runs the interior as a fixed (p D + 1)-point stencil and the lines near the walls, of
+// O(surface) length in all, as a stencil of the same fixed length, the updates of the
+// iteration fused into those two passes; a dirichlet node is zero in every iterate
+// and never visited. The object is kept for repeated solves on one grid (implicit time
 // steps); grid_poisson_solve() is the one-off form. Measured against a hand-written
 // classical CG of the same rows (ga_bench_poisson_grid): the same iterations and field.
 //
@@ -80,7 +110,7 @@ namespace hd::ga {
 
 struct grid_solve_options {
     value_t kappa{0};              // the equation laplacian(u) - kappa u = rho
-    int order{2};                  // the order of the differences (2 only)
+    int order{2};                  // the order of the differences: 2, 4 or 6
     value_t tolerance{0};          // the relative residual to reach (0: 1e3 epsilons)
     std::size_t max_iterations{0}; // the iteration limit (0: 10 x the nodes + 1000)
 };
@@ -133,6 +163,57 @@ template <typename T> HD_GA_GRID_FORCE_INLINE double poisson_dot(T const& a, T c
     }
 }
 
+// One axis's rows of the centered second derivative of the given order, each end
+// continued by the field's image: oddly (sign -1) or evenly (+1) past the lower and the
+// upper wall; across the period of a periodic axis. n > order / 2 nodes, or n > order
+// across a period, so no sample is reflected twice.
+inline axis_rows image_axis_rows(std::size_t n, bool periodic, double sign_lo,
+                                 double sign_hi, int order, double h, std::size_t stride)
+{
+    std::ptrdiff_t const nn = std::ptrdiff_t(n);
+    fd_scheme const sc = central_scheme(2, order);
+    double const scale = 1.0 / (h * h);
+    axis_rows r;
+    std::vector<std::pair<std::ptrdiff_t, double>> samples;
+    for (std::ptrdiff_t i = 0; i < nn; ++i) {
+        samples.clear();
+        for (std::size_t k = 0; k < sc.nodes.size(); ++k) {
+            std::ptrdiff_t j = i + std::ptrdiff_t(sc.nodes[k]);
+            double w = scale * sc.weights[k];
+            if (periodic) {
+                j = ((j % nn) + nn) % nn;
+            }
+            else if (j < 0) {
+                j = -j;
+                w *= sign_lo;
+            }
+            else if (j >= nn) {
+                j = 2 * (nn - 1) - j;
+                w *= sign_hi;
+            }
+            samples.push_back({j, w});
+        }
+        add_folded(r, samples, i, std::ptrdiff_t(stride));
+        r.end_row();
+    }
+    return r;
+}
+
+// the weights of the k-th derivative at node 0 from the nodes 0 .. count - 1, unit
+// spacing: exact on polynomials of degree count - 1, so of order count - k
+inline std::vector<double> one_sided_weights(std::size_t k, std::size_t count)
+{
+    std::vector<double> a(count * count), b(count, 0.0);
+    double factorial = 1.0;
+    for (std::size_t m = 0; m < count; ++m) {
+        for (std::size_t j = 0; j < count; ++j)
+            a[m * count + j] = (m == 0) ? 1.0 : a[(m - 1) * count + j] * double(j);
+        if (m > 0 && m <= k) factorial *= double(m);
+    }
+    b[k] = factorial;
+    return lu_solve(a, b, count);
+}
+
 } // namespace detail
 
 template <typename T, std::size_t D> class grid_poisson_solver {
@@ -149,11 +230,11 @@ template <typename T, std::size_t D> class grid_poisson_solver {
 
     // the setup, from the geometry and the boundary kinds of `grid` (its values unused)
     explicit grid_poisson_solver(field const& grid, grid_solve_options const& opt = {}) :
-        shape_{grid_like<T>(grid)}, kappa_{opt.kappa}
+        shape_{grid_like<T>(grid)}, kappa_{opt.kappa}, order_{opt.order}
     {
-        if (opt.order != 2) {
+        if (opt.order != 2 && opt.order != 4 && opt.order != 6) {
             throw std::invalid_argument("grid_poisson_solve: the differences are of "
-                                        "order 2 only, not " +
+                                        "order 2, 4 or 6, not " +
                                         std::to_string(opt.order));
         }
         if (!(opt.kappa >= value_t(0.0)) || !std::isfinite(opt.kappa)) {
@@ -184,11 +265,9 @@ template <typename T, std::size_t D> class grid_poisson_solver {
             for (std::size_t lin = 0; lin < b.size(); ++lin)
                 bv[lin] = rv[lin] + value_t(-1.0) * bv[lin];
         }
-        for (wall const& w : neumann_walls_) {
-            for (std::size_t const lin : w.nodes) {
-                T const q = data(w.axis, w.side, u.point(u.index_of(lin)));
-                b.values()[lin] = b.values()[lin] + value_t(-w.wq) * q;
-            }
+        for (wall const& w : walls_) {
+            if (w.odd != 0u) fold_known(w, 0, rho, data, b);
+            if (w.even != 0u) fold_known(w, 1, rho, data, b);
         }
         constrain(b);
         // a singular problem: its incompatible part removed and reported
@@ -274,36 +353,41 @@ template <typename T, std::size_t D> class grid_poisson_solver {
         T const* yv = y.values().data();
         double s = 0.0;
         for (run const& ru : runs_) {
+            double t = 0.0;
             for (std::size_t lin = ru.start; lin < ru.start + ru.count; ++lin)
-                s += detail::poisson_dot(xv[lin], yv[lin]);
+                t += detail::poisson_dot(xv[lin], yv[lin]);
+            s += ru.weight * t;
         }
-        for (bnode const& bn : bnodes_)
-            s += bn.weight * detail::poisson_dot(xv[bn.lin], yv[bn.lin]);
         return s;
     }
 
   private:
 
-    // a run of interior nodes, contiguous in storage
+    // a run of nodes contiguous in storage (along axis 0), all in the same position
+    // relative to every wall, so of one stencil: its number (none: the interior's), the
+    // weight H, and which components are not unknowns (bit c: a conducting wall's; a
+    // dirichlet node, where none is, lies in no run but in fixed_)
     struct run {
         std::size_t start;
         std::size_t count;
-    };
-    // a node off the interior: its position along each axis, its weight, and which
-    // components are not unknowns (bit c: a conducting wall's; a dirichlet node, where
-    // none is, is not in this list but in fixed_)
-    struct bnode {
-        std::size_t lin;
-        std::uint32_t row; // its first row in brow_*: one, or one per component
+        std::size_t stencil; // the first of one, or of one per component
         double weight;
         unsigned fixed;
     };
-    // the nodes of one neumann wall and the weight of its datum in the wall row
+    static constexpr std::size_t none = std::size_t(-1);
+    // a wall whose image needs known derivatives: the components continued oddly past it
+    // (bit c: prescribed values) and evenly (prescribed normal derivatives) -- one or the
+    // other at a dirichlet or a neumann end, both on a conducting wall, homogeneous there
     struct wall {
         std::size_t axis;
         grid_side side;
-        double wq;
-        std::vector<std::size_t> nodes;
+        unsigned odd;
+        unsigned even;
+        bool has_data;
+        std::vector<std::size_t> nodes; // its nodes, the lowest other axis fastest
+        // the second derivative along the wall's own axes, strides within `nodes`
+        std::vector<detail::axis_rows> along;
+        std::vector<std::size_t> along_n;
     };
 
     static constexpr unsigned all_fixed = (1u << NC) - 1u;
@@ -330,40 +414,40 @@ template <typename T, std::size_t D> class grid_poisson_solver {
                         "scalar3d there, or a dirichlet end");
                 }
             }
-            std::size_t const needed = (k.lo == grid_boundary::periodic) ? 3
-                                       : conducting_[a]                  ? 3
-                                                                         : 4;
+            std::size_t const p = std::size_t(order_);
+            std::size_t const needed = (k.lo == grid_boundary::periodic) ? p + 1
+                                       : (conducting_[a] && order_ == 2) ? 3
+                                                                         : p + 2;
             if (n < needed) {
                 throw std::invalid_argument(
                     "grid_poisson_solve: axis " + std::to_string(a) + " has " +
                     std::to_string(n) + " nodes, it needs " + std::to_string(needed));
             }
             // the second-derivative rows, for the components whose blade spans the axis
-            // (parity +1) and for the others (-1); they differ at a conducting wall only
-            rows_[a][1] = detail::node_axis_rows(n, k, 2, 2, g.spacing(a), stride, 1);
-            rows_[a][0] =
-                conducting_[a]
-                    ? detail::node_axis_rows(n, k, 2, 2, g.spacing(a), stride, -1)
-                    : rows_[a][1];
-            // the interior row's weights at the offsets -stride, 0, +stride
-            detail::axis_rows const& r = rows_[a][1];
-            for (std::size_t q = 0; q < r.um; ++q) {
-                if (r.uoff[q] < 0) wm_[a] = r.uw[q];
-                if (r.uoff[q] == 0) wc_[a] = r.uw[q];
-                if (r.uoff[q] > 0) wp_[a] = r.uw[q];
-            }
+            // (continued evenly past a conducting wall) and for the others (oddly); on
+            // any other axis the two are the same, each end by its kind
+            bool const periodic = (k.lo == grid_boundary::periodic);
+            auto sign = [](grid_boundary b) {
+                return (b == grid_boundary::dirichlet) ? -1.0 : 1.0;
+            };
+            rows_[a][1] = detail::image_axis_rows(n, periodic, sign(k.lo), sign(k.hi),
+                                                  order_, double(g.spacing(a)), stride);
+            rows_[a][0] = conducting_[a]
+                              ? detail::image_axis_rows(n, periodic, -1.0, -1.0, order_,
+                                                        double(g.spacing(a)), stride)
+                              : rows_[a][1];
+            // the interior row's weights: the center, and 1 .. p / 2 samples away
+            fd_scheme const sc = central_scheme(2, order_);
+            double const scale = 1.0 / (double(g.spacing(a)) * double(g.spacing(a)));
+            for (std::size_t m = 0; m <= p / 2; ++m)
+                w_[a][m] = scale * sc.weights[p / 2 + m];
             stride_[a] = stride;
             stride *= n;
-            for (grid_side const side : {grid_side::lo, grid_side::hi}) {
-                if (k.at(side) == grid_boundary::neumann) {
-                    neumann_walls_.push_back(
-                        {a,
-                         side,
-                         detail::neumann_wall_row(2, 2, g.spacing(a), side).wq,
-                         {}});
-                }
-                if (k.at(side) == grid_boundary::dirichlet) any_dirichlet_ = true;
-            }
+            if (k.has(grid_boundary::dirichlet)) any_dirichlet_ = true;
+        }
+        for (std::size_t a = 0; a < D; ++a) {
+            for (grid_side const side : {grid_side::lo, grid_side::hi})
+                setup_wall(a, side);
         }
         for (std::size_t a = 0; a < D; ++a)
             per_component_ = per_component_ || conducting_[a];
@@ -378,6 +462,132 @@ template <typename T, std::size_t D> class grid_poisson_solver {
         }
     }
 
+    // the wall at one end of axis a, if its image needs known derivatives: at order 2
+    // the datum of a neumann end only
+    void setup_wall(std::size_t a, grid_side side)
+    {
+        grid_boundary const kind = shape_.boundary(a).at(side);
+        wall w{a, side, 0u, 0u, kind != grid_boundary::conducting, {}, {}, {}};
+        if (kind == grid_boundary::dirichlet) w.odd = all_fixed;
+        if (kind == grid_boundary::neumann) w.even = all_fixed;
+        if (kind == grid_boundary::conducting) {
+            for (std::size_t c = 0; c < NC; ++c)
+                ((blade_axes(c) & (1u << a)) ? w.even : w.odd) |= 1u << c;
+        }
+        if (order_ == 2) {
+            w.odd = 0u;
+            if (!w.has_data) w.even = 0u;
+        }
+        if (w.odd == 0u && w.even == 0u) return;
+        detail::for_wall_nodes(shape_, a, side,
+                               [&](std::size_t lin) { w.nodes.push_back(lin); });
+        if (order_ > 2) {
+            std::size_t stride = 1;
+            for (std::size_t t = 0; t < D; ++t) {
+                if (t == a) continue;
+                axis_boundary const open{shape_.boundary(t) == grid_boundary::periodic
+                                             ? grid_boundary::periodic
+                                             : grid_boundary::bounded};
+                w.along.push_back(
+                    detail::node_axis_rows(shape_.extent(t), open, 2, order_,
+                                           double(shape_.spacing(t)), stride));
+                w.along_n.push_back(shape_.extent(t));
+                stride *= shape_.extent(t);
+            }
+        }
+        walls_.push_back(std::move(w));
+    }
+
+    // The known derivatives d^j u on a wall, j = first, first + 2, ... (first = 0: the
+    // values are prescribed, 1: the normal derivatives), p / 2 of them: the datum, and
+    // each next one from the equation differentiated along the axis,
+    //
+    //     d^(j+2) u  =  d^j rho + kappa d^j u - L d^j u,   L the Laplacian on the wall;
+    //
+    // and their terms 2 x^j / j! in the samples past the wall, moved to the right-hand
+    // side of the rows that take such samples.
+    void fold_known(wall const& w, int first, field const& rho,
+                    grid_boundary_data<T, D> const& data, field& b) const
+    {
+        std::size_t const m = std::size_t(order_ / 2);
+        double const h = double(shape_.spacing(w.axis));
+        double const out = (w.side == grid_side::lo) ? -1.0 : 1.0; // outward along axis
+        std::ptrdiff_t const inward =
+            std::ptrdiff_t(-out) * std::ptrdiff_t(stride_[w.axis]);
+        unsigned const mask = (first == 0) ? w.odd : w.even;
+        T const* rv = rho.values().data();
+        std::vector<T> v(w.nodes.size()); // d^j u on the wall
+        if (w.has_data) {
+            for (std::size_t s = 0; s < v.size(); ++s) {
+                T const q = data(w.axis, w.side, rho.point(rho.index_of(w.nodes[s])));
+                v[s] = (first == 0) ? q : value_t(out) * q; // d_a u = out q
+            }
+        }
+        double factorial = 1.0; // of j
+        for (std::size_t t = 0; t < m; ++t) {
+            std::size_t const j = std::size_t(first) + 2 * t;
+            if (j > 1) factorial *= double(j) * double(j - 1);
+            for (std::size_t i = (first == 0) ? 1 : 0; i < m; ++i) {
+                // the row i nodes inward: its samples k = i + 1 .. m lie past the wall
+                double c = 0.0;
+                for (std::size_t k = i + 1; k <= m; ++k) {
+                    double xj = 1.0;
+                    for (std::size_t e = 0; e < j; ++e)
+                        xj *= out * double(k - i) * h;
+                    c += w_[w.axis][k] * 2.0 * xj / factorial;
+                }
+                for (std::size_t s = 0; s < v.size(); ++s)
+                    add_to(b.values()[std::size_t(std::ptrdiff_t(w.nodes[s]) +
+                                                  std::ptrdiff_t(i) * inward)],
+                           mask, value_t(-c), v[s]);
+            }
+            if (t + 1 == m) break;
+            // d^j rho at the wall, one-sided on j + p - 2 nodes: of order p - 2
+            std::vector<double> dw{1.0};
+            if (j > 0) {
+                dw = detail::one_sided_weights(j, j + std::size_t(order_) - 2);
+                for (double& x : dw) {
+                    for (std::size_t e = 0; e < j; ++e)
+                        x /= -out * h;
+                }
+            }
+            std::vector<T> next(v.size());
+            for (std::size_t s = 0; s < v.size(); ++s) {
+                T acc = kappa_ * v[s];
+                for (std::size_t k = 0; k < dw.size(); ++k)
+                    acc = acc +
+                          value_t(dw[k]) *
+                              rv[std::ptrdiff_t(w.nodes[s]) + std::ptrdiff_t(k) * inward];
+                std::size_t rest = s;
+                for (std::size_t q = 0; q < w.along.size(); ++q) {
+                    detail::axis_rows const& r = w.along[q];
+                    std::size_t const i = rest % w.along_n[q];
+                    rest /= w.along_n[q];
+                    for (std::size_t e = r.start[i]; e < r.start[i + 1]; ++e)
+                        acc = acc + value_t(-r.w[e]) *
+                                        v[std::size_t(std::ptrdiff_t(s) + r.off[e])];
+                }
+                next[s] = acc;
+            }
+            v = std::move(next);
+        }
+    }
+
+    // x += a y in the components of the mask
+    static void add_to(T& x, unsigned mask, value_t a, T const& y)
+    {
+        if (mask == all_fixed) {
+            x = x + a * y;
+            return;
+        }
+        if constexpr (detail::poisson_has_blades<T>) {
+            using B = detail::grid_blades<T>;
+            for (std::size_t c = 0; c < NC; ++c) {
+                if (mask & (1u << c)) B::set(x, c, B::get(x, c) + a * B::get(y, c));
+            }
+        }
+    }
+
     static unsigned blade_axes(std::size_t c)
     {
         if constexpr (std::is_arithmetic_v<T>) {
@@ -389,99 +599,119 @@ template <typename T, std::size_t D> class grid_poisson_solver {
         }
     }
 
+    // The partition of the nodes. Along an axis a node's samples cross no end if it lies
+    // p / 2 nodes or more inside; the p / 2 positions at either end are each a place of
+    // their own, the rest one place, number p / 2. Nodes of one place along every axis
+    // share their stencil, weight and constraint, so each combination is set up once. The
+    // runs follow the storage, the interior's and the others in one list: a sweep visits
+    // the grid once, front to back.
     void setup_nodes()
     {
-        std::size_t const total = shape_.size();
+        std::size_t const m = std::size_t(order_ / 2);
+        std::size_t const places = 2 * m + 1;
+        auto place = [&](std::size_t a, std::size_t i) {
+            std::size_t const n = shape_.extent(a);
+            return (i < m) ? i : ((i + m < n) ? m : places - (n - i));
+        };
+        std::size_t combinations = 1;
+        for (std::size_t a = 0; a < D; ++a)
+            combinations *= places;
+        std::vector<std::size_t> stencil_of(combinations, none);
         weight_sum_ = 0.0;
-        bool in_run = false;
-        for (std::size_t lin = 0; lin < total; ++lin) {
-            auto const idx = shape_.index_of(lin);
-            double weight = 1.0;
-            unsigned fixed = 0u;
-            bool centered = true;
-            for (std::size_t a = 0; a < D; ++a) {
-                axis_boundary const k = shape_.boundary(a);
-                std::size_t const i = std::size_t(idx[a]);
-                std::size_t const last = shape_.extent(a) - 1;
-                grid_side side = grid_side::lo;
-                bool on_wall = false;
-                if (k.lo != grid_boundary::periodic) {
-                    if (i == 0) on_wall = true;
-                    if (i == last) {
-                        on_wall = true;
-                        side = grid_side::hi;
-                    }
-                }
-                if (on_wall) {
-                    grid_boundary const kind = k.at(side);
-                    if (kind == grid_boundary::dirichlet) fixed = all_fixed;
-                    if (kind == grid_boundary::neumann) weight *= 0.5;
-                    if (kind == grid_boundary::conducting) {
-                        weight *= 0.5;
-                        for (std::size_t c = 0; c < NC; ++c) {
-                            if (!(blade_axes(c) & (1u << a))) fixed |= 1u << c;
-                        }
-                    }
-                }
-                centered = centered && rows_[a][1].uniform[i] == 2 &&
-                           rows_[a][0].uniform[i] == 2;
+        // line by line along axis 0: its first p / 2 nodes, the rest as one run, the last
+        std::size_t const n0 = shape_.extent(0);
+        for (std::size_t line = 0; line < shape_.size(); line += n0) {
+            auto idx = shape_.index_of(line);
+            std::size_t others = 0, stride = places;
+            bool inside = true;
+            for (std::size_t a = 1; a < D; ++a) {
+                std::size_t const at = place(a, std::size_t(idx[a]));
+                inside = inside && at == m;
+                others += at * stride;
+                stride *= places;
             }
-            weight_sum_ += weight;
-            for (wall& w : neumann_walls_) {
-                std::size_t const wi =
-                    (w.side == grid_side::lo) ? 0 : shape_.extent(w.axis) - 1;
-                if (std::size_t(idx[w.axis]) == wi && fixed != all_fixed)
-                    w.nodes.push_back(lin);
-            }
-            // a node of weight below 1 lies on a neumann or conducting wall, whose row is
-            // not the centered one, so `centered` keeps it out of the runs as well
-            if (centered && fixed == 0u) {
-                if (in_run) {
-                    ++runs_.back().count;
+            for (std::size_t i = 0; i < n0;) {
+                std::size_t const count = (i == m) ? n0 - 2 * m : 1;
+                std::size_t const combination = others + place(0, i);
+                idx[0] = std::ptrdiff_t(i);
+                auto const [weight, fixed] = wall_weight(idx);
+                weight_sum_ += weight * double(count);
+                if (fixed ==
+                    all_fixed) { // dirichlet nodes: zero in every iterate, so the
+                    for (std::size_t k = 0; k < count; ++k) // iteration never visits them
+                        fixed_.push_back(line + i + k);
                 }
                 else {
-                    runs_.push_back({lin, 1});
-                    in_run = true;
+                    if (!(inside && i == m) && stencil_of[combination] == none)
+                        stencil_of[combination] = add_stencil(idx);
+                    runs_.push_back(
+                        {line + i, count, stencil_of[combination], weight, fixed});
                 }
-                continue;
-            }
-            in_run = false;
-            if (fixed == all_fixed) {  // a dirichlet node: zero in every iterate, so the
-                fixed_.push_back(lin); // iteration never visits it
-                continue;
-            }
-            bnodes_.push_back(
-                {lin, std::uint32_t(brow_start_.size() - 1), weight, fixed});
-            // its stencil, every axis's row merged into one list of (offset, weight) and
-            // -kappa added at the center: one for all components, or with a conducting
-            // axis one per component (the image's sign differs by blade)
-            std::size_t const rows_here = per_component_ ? NC : 1;
-            for (std::size_t c = 0; c < rows_here; ++c) {
-                std::vector<std::pair<std::ptrdiff_t, double>> m{{0, -double(kappa_)}};
-                for (std::size_t a = 0; a < D; ++a) {
-                    detail::axis_rows const& r =
-                        rows_[a]
-                             [(per_component_ && !(blade_axes(c) & (1u << a))) ? 0 : 1];
-                    std::size_t const i = std::size_t(idx[a]);
-                    for (std::size_t q = r.start[i]; q < r.start[i + 1]; ++q) {
-                        bool merged = false;
-                        for (auto& [o, w] : m) {
-                            if (o == r.off[q]) {
-                                w += r.w[q];
-                                merged = true;
-                                break;
-                            }
-                        }
-                        if (!merged) m.push_back({r.off[q], r.w[q]});
-                    }
-                }
-                for (auto const& [o, w] : m) {
-                    brow_off_.push_back(o);
-                    brow_w_.push_back(w);
-                }
-                brow_start_.push_back(std::uint32_t(brow_off_.size()));
+                i += count;
             }
         }
+    }
+
+    // the weight H of a node, 1/2 per neumann or conducting wall it lies on, and the
+    // components that are not unknowns there
+    std::pair<double, unsigned> wall_weight(typename field::index const& idx) const
+    {
+        double weight = 1.0;
+        unsigned fixed = 0u;
+        for (std::size_t a = 0; a < D; ++a) {
+            axis_boundary const k = shape_.boundary(a);
+            bool const lower = (idx[a] == 0);
+            if (k.lo == grid_boundary::periodic ||
+                (!lower && std::size_t(idx[a]) + 1 != shape_.extent(a)))
+                continue;
+            grid_boundary const kind = k.at(lower ? grid_side::lo : grid_side::hi);
+            if (kind == grid_boundary::dirichlet) fixed = all_fixed;
+            if (kind == grid_boundary::neumann) weight *= 0.5;
+            if (kind == grid_boundary::conducting) {
+                weight *= 0.5;
+                for (std::size_t c = 0; c < NC; ++c) {
+                    if (!(blade_axes(c) & (1u << a))) fixed |= 1u << c;
+                }
+            }
+        }
+        return {weight, fixed};
+    }
+
+    // A node's stencil, every axis's row merged into one list of (offset, weight) with
+    // -kappa added at the center, which comes first: one for all components, or with a
+    // conducting axis one per component (the image's sign differs by blade). A sample
+    // past a wall has its image within p / 2 nodes as well, so no stencil is longer than
+    // the interior's p D + 1 entries, and a shorter one is filled up with zero weights at
+    // the center: one fixed length for all.
+    std::size_t add_stencil(typename field::index const& idx)
+    {
+        std::size_t const length = std::size_t(order_) * D + 1;
+        std::size_t const first = stencil_w_.size() / length;
+        for (std::size_t c = 0; c < (per_component_ ? NC : 1); ++c) {
+            std::vector<std::pair<std::ptrdiff_t, double>> s{{0, -double(kappa_)}};
+            for (std::size_t a = 0; a < D; ++a) {
+                detail::axis_rows const& r =
+                    rows_[a][(per_component_ && !(blade_axes(c) & (1u << a))) ? 0 : 1];
+                std::size_t const i = std::size_t(idx[a]);
+                for (std::size_t q = r.start[i]; q < r.start[i + 1]; ++q) {
+                    bool merged = false;
+                    for (auto& [o, w] : s) {
+                        if (o == r.off[q]) {
+                            w += r.w[q];
+                            merged = true;
+                            break;
+                        }
+                    }
+                    if (!merged) s.push_back({r.off[q], r.w[q]});
+                }
+            }
+            s.resize(length, {0, 0.0});
+            for (auto const& [o, w] : s) {
+                stencil_off_.push_back(o);
+                stencil_w_.push_back(value_t(w));
+            }
+        }
+        return first;
     }
 
     void check_grid(field const& g) const
@@ -496,40 +726,45 @@ template <typename T, std::size_t D> class grid_poisson_solver {
         }
     }
 
-    // the interior's fixed stencil at one node
+    // the interior's fixed stencil at one node, M samples on either side
+    template <int M>
     HD_GA_GRID_FORCE_INLINE T interior(T const* xv, std::size_t lin, value_t center) const
     {
         T acc = center * xv[lin];
         for (std::size_t a = 0; a < D; ++a) {
-            acc = acc + value_t(wm_[a]) * xv[lin - stride_[a]] +
-                  value_t(wp_[a]) * xv[lin + stride_[a]];
+            for (std::size_t k = 1; k <= std::size_t(M); ++k) {
+                value_t const w = value_t(w_[a][k]);
+                std::size_t const d = k * stride_[a];
+                if constexpr (M == 1) acc = acc + w * xv[lin - d] + w * xv[lin + d];
+                else acc = acc + w * (xv[lin - d] + xv[lin + d]);
+            }
         }
         return acc;
     }
 
-    // a boundary node's stencil, set up once: one row for all components, or one per
-    // component where an axis is conducting
-    HD_GA_GRID_FORCE_INLINE T boundary(T const* xv, bnode const& bn) const
+    // the fixed-length stencil (see add_stencil) of a run near the walls, at one node
+    template <int M> HD_GA_GRID_FORCE_INLINE T near_wall(run const& ru, T const* at) const
     {
-        std::ptrdiff_t const at = std::ptrdiff_t(bn.lin);
+        constexpr std::size_t length = 2 * std::size_t(M) * D + 1;
+        value_t const* w = stencil_w_.data() + ru.stencil * length;
+        std::ptrdiff_t const* off = stencil_off_.data() + ru.stencil * length;
         if constexpr (detail::poisson_has_blades<T>) {
             if (per_component_) {
                 using B = detail::grid_blades<T>;
                 T acc{};
-                for (std::size_t c = 0; c < NC; ++c) {
-                    if (bn.fixed & (1u << c)) continue;
+                for (std::size_t c = 0; c < NC; ++c, w += length, off += length) {
+                    if (ru.fixed & (1u << c)) continue;
                     double s = 0.0;
-                    for (std::uint32_t q = brow_start_[bn.row + c];
-                         q < brow_start_[bn.row + c + 1]; ++q)
-                        s += brow_w_[q] * double(B::get(xv[at + brow_off_[q]], c));
+                    for (std::size_t q = 0; q < length; ++q)
+                        s += double(w[q]) * double(B::get(at[off[q]], c));
                     B::set(acc, c, value_t(s));
                 }
                 return acc;
             }
         }
-        T acc{};
-        for (std::uint32_t q = brow_start_[bn.row]; q < brow_start_[bn.row + 1]; ++q)
-            acc = acc + value_t(brow_w_[q]) * xv[at + brow_off_[q]];
+        T acc = w[0] * at[0];
+        for (std::size_t q = 1; q < length; ++q)
+            acc = acc + w[q] * at[off[q]];
         return acc;
     }
 
@@ -537,28 +772,41 @@ template <typename T, std::size_t D> class grid_poisson_solver {
     {
         double c = -double(kappa_);
         for (std::size_t a = 0; a < D; ++a)
-            c += wc_[a];
+            c += w_[a][0];
         return value_t(c);
     }
 
     // y = A x; with Dot, the weighted inner product <x, y>_H as well, in the same pass
     template <bool Dot> double sweep(field const& x, field& y) const
     {
+        if (order_ == 2) return sweep_of<1, Dot>(x, y);
+        if (order_ == 4) return sweep_of<2, Dot>(x, y);
+        return sweep_of<3, Dot>(x, y);
+    }
+
+    template <int M, bool Dot> double sweep_of(field const& x, field& y) const
+    {
         T const* xv = x.values().data();
         T* yv = y.values().data();
         value_t const c = center();
         double s = 0.0;
         for (run const& ru : runs_) {
-            for (std::size_t lin = ru.start; lin < ru.start + ru.count; ++lin) {
-                T const v = interior(xv, lin, c);
-                yv[lin] = v;
-                if constexpr (Dot) s += detail::poisson_dot(xv[lin], v);
+            double t = 0.0;
+            if (ru.stencil == none) {
+                for (std::size_t lin = ru.start; lin < ru.start + ru.count; ++lin) {
+                    T const v = interior<M>(xv, lin, c);
+                    yv[lin] = v;
+                    if constexpr (Dot) t += detail::poisson_dot(xv[lin], v);
+                }
             }
-        }
-        for (bnode const& bn : bnodes_) {
-            T const v = boundary(xv, bn);
-            yv[bn.lin] = v;
-            if constexpr (Dot) s += bn.weight * detail::poisson_dot(xv[bn.lin], v);
+            else {
+                for (std::size_t lin = ru.start; lin < ru.start + ru.count; ++lin) {
+                    T const v = near_wall<M>(ru, xv + lin);
+                    yv[lin] = v;
+                    if constexpr (Dot) t += detail::poisson_dot(xv[lin], v);
+                }
+            }
+            s += ru.weight * t;
         }
         return s;
     }
@@ -576,17 +824,13 @@ template <typename T, std::size_t D> class grid_poisson_solver {
         T* rv = r.values().data();
         double s = 0.0;
         for (run const& ru : runs_) {
+            double t = 0.0;
             for (std::size_t lin = ru.start; lin < ru.start + ru.count; ++lin) {
                 xv[lin] = xv[lin] + al * pv[lin];
                 rv[lin] = rv[lin] + nal * av[lin];
-                s += detail::poisson_dot(rv[lin], rv[lin]);
+                t += detail::poisson_dot(rv[lin], rv[lin]);
             }
-        }
-        for (bnode const& bn : bnodes_) {
-            std::size_t const lin = bn.lin;
-            xv[lin] = xv[lin] + al * pv[lin];
-            rv[lin] = rv[lin] + nal * av[lin];
-            s += bn.weight * detail::poisson_dot(rv[lin], rv[lin]);
+            s += ru.weight * t;
         }
         return s;
     }
@@ -596,12 +840,14 @@ template <typename T, std::size_t D> class grid_poisson_solver {
     {
         for (std::size_t const lin : fixed_)
             f.values()[lin] = T{};
-        for (bnode const& bn : bnodes_) {
-            if (bn.fixed == 0u) continue;
-            if constexpr (detail::poisson_has_blades<T>) {
-                for (std::size_t c = 0; c < NC; ++c) {
-                    if (bn.fixed & (1u << c))
-                        detail::grid_blades<T>::set(f.values()[bn.lin], c, value_t(0.0));
+        if constexpr (detail::poisson_has_blades<T>) {
+            for (run const& l : runs_) {
+                if (l.fixed == 0u) continue;
+                for (std::size_t lin = l.start; lin < l.start + l.count; ++lin) {
+                    for (std::size_t c = 0; c < NC; ++c) {
+                        if (l.fixed & (1u << c))
+                            detail::grid_blades<T>::set(f.values()[lin], c, value_t(0.0));
+                    }
                 }
             }
         }
@@ -618,10 +864,8 @@ template <typename T, std::size_t D> class grid_poisson_solver {
         };
         for (run const& ru : runs_) {
             for (std::size_t lin = ru.start; lin < ru.start + ru.count; ++lin)
-                add(lin, 1.0);
+                add(lin, ru.weight);
         }
-        for (bnode const& bn : bnodes_)
-            add(bn.lin, bn.weight);
         for (double& v : m)
             v /= weight_sum_;
         return m;
@@ -644,23 +888,22 @@ template <typename T, std::size_t D> class grid_poisson_solver {
 
     field shape_;
     value_t kappa_;
+    int order_;
     value_t tol_{0};
     std::size_t max_it_{0};
     std::array<std::array<detail::axis_rows, 2>, D> rows_;
-    std::array<double, D> wm_{}, wc_{}, wp_{};
+    std::array<std::array<double, 4>, D> w_{}; // the centered row: 0 .. p / 2 away
     std::array<std::size_t, D> stride_{};
     std::array<bool, D> conducting_{};
     bool any_dirichlet_{false};
     std::array<bool, NC> singular_{};
     double weight_sum_{0.0};
     std::vector<run> runs_;
-    std::vector<bnode> bnodes_;
     std::vector<std::size_t> fixed_; // the dirichlet nodes: set up, never iterated
     bool per_component_{false};      // a conducting axis and a graded type
-    std::vector<std::uint32_t> brow_start_{0};
-    std::vector<std::ptrdiff_t> brow_off_;
-    std::vector<double> brow_w_;
-    std::vector<wall> neumann_walls_;
+    std::vector<std::ptrdiff_t> stencil_off_; // the stencils, p D + 1 entries each
+    std::vector<value_t> stencil_w_;
+    std::vector<wall> walls_; // those whose image needs known derivatives
 };
 
 // The one-off form: the setup for rho's grid and one solve.

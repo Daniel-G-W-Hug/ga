@@ -4081,12 +4081,6 @@ TEST_SUITE("boundary conditions on a grid")
         CHECK(std::abs((c2(0) - exact_l) - 2.0 * d * h) < 1.0e-11);
         CHECK(std::abs((c2(n - 1) - exact_r) + 2.0 * d * h) < 1.0e-11);
 
-        // refused above order 2
-        CHECK_THROWS_WITH_AS((void)grid_derivative(g, 0, 2, 4),
-                             "grid_derivative: a neumann end is differenced at order 2 "
-                             "only, not at order 4",
-                             std::invalid_argument);
-
         // in the plane the datum is read at the wall node's own position
         grid_field<scalar2d, 2> s(
             {6, 5}, {0.3, 0.2}, {0.1, 0.4},
@@ -4101,6 +4095,112 @@ TEST_SUITE("boundary conditions on a grid")
             at_wall += (value_t(s1(i, 4)) == want) ? 1 : 0;
         }
         CHECK(at_wall == 6);
+    }
+
+    TEST_CASE("grid_derivative: a neumann end above order 2 -- the datum in the place of "
+              "one value")
+    {
+        // Near a neumann end one derivative is known beside the values, so a row needs
+        // order + deriv - 1 values and the datum where a bounded end's closure takes
+        // order + deriv values: as many conditions, exact on the same polynomials.
+        std::size_t const n = 13;
+        value_t const h = 0.25;
+        value_t const x0 = -1.0;
+        value_t const xr = x0 + value_t(n - 1) * h;
+        for (int order : {4, 6}) {
+            for (int deriv : {1, 2}) {
+                CAPTURE(order);
+                CAPTURE(deriv);
+                // the polynomial sum over k of c_k (x / 2)^k up to `degree`, its
+                // derivatives, on the grid with the given ends
+                auto poly = [](value_t x, int degree, int d) {
+                    double s = 0.0;
+                    for (int k = d; k <= degree; ++k) {
+                        double f = 0.7 + 0.1 * double(k);
+                        for (int j = 0; j < d; ++j)
+                            f *= double(k - j) * 0.5;
+                        s += f * std::pow(0.5 * x, k - d);
+                    }
+                    return s;
+                };
+                auto worst = [&](int degree, axis_boundary ends) {
+                    grid_field<value_t, 1> g({n}, {h}, {x0}, {ends});
+                    g.sample([&](value_t x) { return poly(x, degree, 0); });
+                    grid_boundary_data<value_t, 1> bc;
+                    bc.set(0, grid_side::lo,
+                           [&](value_t const&) { return -poly(x0, degree, 1); });
+                    bc.set(0, grid_side::hi,
+                           [&](value_t const&) { return poly(xr, degree, 1); });
+                    auto const r = grid_derivative(g, 0, deriv, order, bc);
+                    if (deriv == 1 && ends.lo == GB::neumann)
+                        CHECK(r(0) == poly(x0, degree, 1)); // the datum, to the bit
+                    double e = 0.0;
+                    for (std::size_t i = 0; i < n; ++i)
+                        e = std::max(
+                            e, std::abs(r(i) - poly(x0 + value_t(i) * h, degree, deriv)));
+                    return e;
+                };
+                int const exact = order + deriv - 1;
+                for (axis_boundary ends :
+                     {axis_boundary{GB::neumann}, axis_boundary{GB::neumann, GB::bounded},
+                      axis_boundary{GB::dirichlet, GB::neumann}}) {
+                    CHECK(worst(exact, ends) < 1.0e-10);
+                    // the falsifier: one degree more is past every near-wall row
+                    CHECK(worst(exact + 1, ends) > 1.0e-6);
+                }
+                // away from the ends the rows are the centered ones, as at a bounded end
+                auto f = [](value_t x) { return std::exp(std::sin(2.0 * x)); };
+                grid_field<value_t, 1> gn({n}, {h}, {x0}, {GB::neumann});
+                grid_field<value_t, 1> gb({n}, {h}, {x0}, {GB::bounded});
+                gn.sample(f);
+                gb.sample(f);
+                auto const rn = grid_derivative(gn, 0, deriv, order);
+                auto const rb = grid_derivative(gb, 0, deriv, order);
+                int same = 0;
+                std::size_t const m = std::size_t(order / 2);
+                for (std::size_t i = m; i + m < n; ++i)
+                    same += (rn(i) == rb(i)) ? 1 : 0;
+                CHECK(same == int(n - 2 * m));
+            }
+        }
+        // the order near the walls, and the error against the closure on values alone:
+        // the error over the order / 2 nodes at either end of [0, 1]
+        auto near_error = [&](std::size_t k, int deriv, int order, grid_boundary kind) {
+            value_t const hk = 1.0 / value_t(k - 1);
+            auto d = [&](value_t x, int j) {
+                double const c = std::cos(2.0 * x), s = std::sin(2.0 * x);
+                return ((j == 0)   ? 1.0
+                        : (j == 1) ? 2.0 * c
+                                   : 4.0 * c * c - 4.0 * s) *
+                       std::exp(s);
+            };
+            grid_field<value_t, 1> g({k}, {hk}, {}, {kind});
+            g.sample([&](value_t x) { return d(x, 0); });
+            grid_boundary_data<value_t, 1> bc;
+            bc.set(0, grid_side::lo, [&](value_t const&) { return -d(0.0, 1); });
+            bc.set(0, grid_side::hi, [&](value_t const&) { return d(1.0, 1); });
+            auto const r = grid_derivative(g, 0, deriv, order, bc);
+            double e = 0.0;
+            std::size_t const m = std::size_t(order / 2);
+            for (std::size_t i = 0; i < k; ++i) {
+                if (i < m || i + m >= k)
+                    e = std::max(e, std::abs(r(i) - d(value_t(i) * hk, deriv)));
+            }
+            return e;
+        };
+        for (int deriv : {1, 2}) {
+            for (int order : {4, 6}) {
+                CAPTURE(order);
+                CAPTURE(deriv);
+                double const e33 = near_error(33, deriv, order, GB::neumann);
+                double const e65 = near_error(65, deriv, order, GB::neumann);
+                // measured 33 -> 65: 3.94, 5.91 (first), 4.58, 6.96 (second derivative,
+                // whose leading term still falls: 4.41, 5.90 at 129)
+                CHECK(std::log2(e33 / e65) > double(order) - 0.2);
+                // measured at 65: 12, 30 (first), 14, 20 (second) times the error without
+                CHECK(near_error(65, deriv, order, GB::bounded) > 8.0 * e65);
+            }
+        }
     }
 
     TEST_CASE("set_dirichlet_values: the walls' nodes from the data, the lower axis at a "
@@ -4328,6 +4428,289 @@ TEST_SUITE("the boundary-value problem on a grid")
         CHECK(std::abs(rate(err4(9), err4(17)) - 2.0) < 0.05);
     }
 
+    TEST_CASE("the image at a wall -- two orders for every derivative known there")
+    {
+        // The centered second derivative of order p takes samples past a wall. Taylor's
+        // series about the wall gives them from the samples inside and the derivatives at
+        // the wall: the even ones at a dirichlet wall, u(-x) = -u(x) + 2 sum x^j / j!
+        // u^(j)(0), the odd ones at a neumann wall, u(-x) = u(x) - 2 sum x^j / j!
+        // u^(j)(0). Assembled here by hand for u'' = rho on [0, 1], u = cos 2x + x^3,
+        // with the first 1 .. p / 2 of them: the solution converges at twice their
+        // number, up to the order of the scheme. grid_poisson_solve() takes all p / 2.
+        auto u = [](double x, int d) { // the d-th derivative of cos 2x + x^3
+            double const cube[4] = {x * x * x, 3.0 * x * x, 6.0 * x, 6.0};
+            return std::pow(2.0, d) * std::cos(2.0 * x + 0.5 * pi * d) +
+                   ((d < 4) ? cube[d] : 0.0);
+        };
+        auto error = [&](int p, int known, bool neumann, int n) {
+            int const m = p / 2;
+            double const h = 1.0 / double(n);
+            fd_scheme const sc = central_scheme(2, p);
+            std::size_t const N = std::size_t(n) + 1;
+            std::vector<double> a(N * N, 0.0), b(N, 0.0);
+            for (int i = 0; i <= n; ++i) {
+                std::size_t const row = std::size_t(i) * N;
+                if (i == n || (i == 0 && !neumann)) { // x = 1: dirichlet throughout
+                    a[row + std::size_t(i)] = 1.0;
+                    b[std::size_t(i)] = u(double(i) * h, 0);
+                    continue;
+                }
+                b[std::size_t(i)] = u(double(i) * h, 2);
+                for (int k = -m; k <= m; ++k) {
+                    double const w = sc.weights[std::size_t(k + m)] / (h * h);
+                    int const j = i + k;
+                    if (j >= 0 && j <= n) {
+                        a[row + std::size_t(j)] += w;
+                        continue;
+                    }
+                    bool const even = (j < 0) && neumann; // how the image continues
+                    double const wall = (j < 0) ? 0.0 : 1.0;
+                    double const x = double(j) * h - wall; // the sample from the wall
+                    int const image = (j < 0) ? -j : 2 * n - j;
+                    a[row + std::size_t(image)] += even ? w : -w;
+                    double term = 0.0, factorial = 1.0;
+                    for (int d = 0; d < 2 * known; ++d) {
+                        if (d > 0) factorial *= double(d);
+                        if ((d % 2 == 1) == even)
+                            term += 2.0 * std::pow(x, d) / factorial * u(wall, d);
+                    }
+                    b[std::size_t(i)] -= w * term;
+                }
+            }
+            auto const s = lu_solve(a, b, N);
+            double e = 0.0;
+            for (int i = 0; i <= n; ++i)
+                e = std::max(e, std::abs(s[std::size_t(i)] - u(double(i) * h, 0)));
+            return e;
+        };
+        for (bool neumann : {false, true}) {
+            for (int p : {4, 6}) {
+                for (int known = 1; known <= p / 2; ++known) {
+                    CAPTURE(neumann);
+                    CAPTURE(p);
+                    CAPTURE(known);
+                    double const rate = std::log2(error(p, known, neumann, 16) /
+                                                  error(p, known, neumann, 32));
+                    CAPTURE(rate);
+                    // measured: 1.89, 1.93 | 2.00, 2.00 with one, 3.99, 3.84 | 4.00,
+                    // 4.02 with two, 5.97 | 6.00 with three (dirichlet | neumann)
+                    CHECK(std::abs(rate - 2.0 * double(known)) < 0.25);
+                }
+            }
+        }
+    }
+
+    TEST_CASE(
+        "grid_poisson_solve: orders 4 and 6 -- the derivatives the equation gives on "
+        "the walls")
+    {
+        // Above order 2 the centered row takes samples past the wall at every order; they
+        // come from the image, completed by the derivatives known on the wall: the datum,
+        // and from the equation d_n^2 u = rho + kappa g - L g (dirichlet) or d_n^3 u =
+        // d_n rho + (kappa - L) d_n u (neumann), L the Laplacian along the wall, and so
+        // on. Each term left out costs two orders, so the rates gate every one of them:
+        // rho's (everywhere), kappa's (kappa > 0), L's (data that vary along a wall).
+        auto wave = [](value_t x, value_t y, value_t z, int dx, int dy, int dz) {
+            auto c = [](double a, double t, int d) { // the d-th derivative of cos(a t)
+                double const s = std::pow(a, d);
+                return (d == 0) ? std::cos(a * t) : s * std::cos(a * t + 0.5 * pi * d);
+            };
+            return c(2.0, x + 0.15, dx) * std::exp(y) * c(1.0, z - 1.1, dz) +
+                   0.5 * c(1.5, x - 0.4, dx) * c(3.0, y + 0.2, dy) * c(1.0, z + 0.3, dz);
+        };
+        auto solve_error = [&]<std::size_t D>(std::array<axis_boundary, D> const& k,
+                                              std::size_t n, int order, value_t kappa) {
+            value_t const h = 1.0 / value_t(n - 1);
+            std::array<std::size_t, D> ext{};
+            std::array<value_t, D> sp{};
+            for (std::size_t a = 0; a < D; ++a) {
+                ext[a] = n;
+                sp[a] = h;
+            }
+            // on a line and in the plane the other coordinates stay put
+            auto at = [&](auto const& r, int dx, int dy, int dz) {
+                if constexpr (D == 1) return wave(r, 0.7, 0.6, dx, dy, dz);
+                else if constexpr (D == 2) return wave(r.x, r.y, 0.6, dx, dy, dz);
+                else return wave(r.x, r.y, r.z, dx, dy, dz);
+            };
+            grid_field<value_t, D> rho(ext, sp, {}, k);
+            rho.sample([&](auto const& r) {
+                value_t s = at(r, 2, 0, 0) - kappa * at(r, 0, 0, 0);
+                if constexpr (D >= 2) s += at(r, 0, 2, 0);
+                if constexpr (D >= 3) s += at(r, 0, 0, 2);
+                return s;
+            });
+            grid_boundary_data<value_t, D> bc;
+            for (std::size_t a = 0; a < D; ++a) {
+                for (grid_side const side : {grid_side::lo, grid_side::hi}) {
+                    value_t const out = (side == grid_side::lo) ? -1.0 : 1.0;
+                    bool const held = (k[a].at(side) == GB::dirichlet);
+                    bc.set(a, side, [=](auto const& r) {
+                        return held ? at(r, 0, 0, 0)
+                                    : out * at(r, a == 0, a == 1, a == 2);
+                    });
+                }
+            }
+            grid_solve_options opt;
+            opt.order = order;
+            opt.kappa = kappa;
+            auto const u = grid_poisson_solve(rho, bc, opt);
+            double e = 0.0;
+            for (std::size_t lin = 0; lin < u.size(); ++lin)
+                e = std::max(
+                    e, std::abs(u.values()[lin] - at(u.point(u.index_of(lin)), 0, 0, 0)));
+            return e;
+        };
+        axis_boundary const dir = GB::dirichlet, neu = GB::neumann;
+        axis_boundary const dn{GB::dirichlet, GB::neumann},
+            nd{GB::neumann, GB::dirichlet};
+        auto check = [&](auto const& k, std::size_t n, value_t kappa, double slack) {
+            CAPTURE(k.size());
+            CAPTURE(kappa);
+            for (int order : {4, 6}) {
+                CAPTURE(order);
+                double const coarse = solve_error(k, n, order, kappa);
+                double const fine = solve_error(k, 2 * n - 1, order, kappa);
+                CAPTURE(coarse);
+                CAPTURE(fine);
+                CHECK(std::log2(coarse / fine) > double(order) - slack);
+            }
+        };
+        using K1 = std::array<axis_boundary, 1>;
+        using K2 = std::array<axis_boundary, 2>;
+        using K3 = std::array<axis_boundary, 3>;
+        // measured: order 4 3.89 - 4.49, order 6 5.79 - 6.26 (a term left out: 2 and 4)
+        check(K1{dir}, 17, 0.0, 0.3);
+        check(K1{nd}, 17, 0.0, 0.3);
+        check(K1{dir}, 17, 5.0, 0.3); // kappa on a dirichlet wall
+        check(K1{neu}, 17, 5.0, 0.3); // and on a neumann one
+        check(K2{dir, dir}, 17, 0.0, 0.3);
+        check(K2{dn, nd}, 17, 0.0, 0.3);
+        check(K2{neu, neu}, 17, 2.0, 0.3);
+        check(K3{dir, nd, dn}, 9, 0.5, 0.4);
+        // what the order buys on one grid, 33^2: measured 6.9e-4, 4.4e-7, 4.7e-9
+        double const e2 = solve_error(K2{dn, nd}, 33, 2, 0.0);
+        double const e4 = solve_error(K2{dn, nd}, 33, 4, 0.0);
+        double const e6 = solve_error(K2{dn, nd}, 33, 6, 0.0);
+        CAPTURE(e2);
+        CAPTURE(e4);
+        CAPTURE(e6);
+        CHECK(e2 > 200.0 * e4);
+        CHECK(e4 > 50.0 * e6);
+
+        // across a period no derivative is needed: sin(2 pi x) is an eigenvector of the
+        // centered difference, its eigenvalue the row's, w_0 + 2 sum w_k cos(2 pi k h)
+        std::size_t const np = 16;
+        value_t const hp = 1.0 / value_t(np);
+        grid_field<value_t, 1> rp({np}, {hp});
+        rp.sample([](value_t x) { return std::sin(2.0 * pi * x); });
+        double const w[2][4] = {{-5.0 / 2.0, 4.0 / 3.0, -1.0 / 12.0, 0.0},
+                                {-49.0 / 18.0, 3.0 / 2.0, -3.0 / 20.0, 1.0 / 90.0}};
+        for (int q = 0; q < 2; ++q) {
+            grid_solve_options opt;
+            opt.order = 4 + 2 * q;
+            auto const u = grid_poisson_solve(rp, {}, opt);
+            double lam = w[q][0];
+            for (int k = 1; k < 4; ++k)
+                lam += 2.0 * w[q][k] * std::cos(2.0 * pi * double(k) * hp);
+            lam /= hp * hp;
+            double diff = 0.0;
+            for (std::size_t i = 0; i < np; ++i)
+                diff = std::max(diff, std::abs(u(i) - rp(i) / lam));
+            CHECK(diff < 1.0e-14);
+        }
+    }
+
+    TEST_CASE(
+        "grid_poisson_solve: orders 4 and 6 -- the end corrections of the trapezoid "
+        "rule in the discrete Gauss law, and a corner that is not smooth")
+    {
+        // (1) u'' = e^x with neumann data at both ends: the solvability condition is the
+        // trapezoid sum of the source against the flux, and the known derivatives add the
+        // Euler-Maclaurin end corrections, -h^2/12 (rho'(1) - rho'(0)) at order 4. What
+        // is left of the condition -- the incompatible part the solver removes -- is that
+        // rule's error. Measured against the right-hand side without the walls' terms.
+        auto left = [](std::size_t n, int order) {
+            value_t const h = 1.0 / value_t(n - 1);
+            grid_field<value_t, 1> rho({n}, {h}, {}, {GB::neumann});
+            rho.sample([](value_t x) { return std::exp(x); });
+            grid_boundary_data<value_t, 1> bc;
+            bc.set(0, grid_side::lo, [](value_t const&) { return -1.0; });
+            bc.set(0, grid_side::hi, [](value_t const&) { return std::exp(1.0); });
+            grid_solve_options opt;
+            opt.order = order;
+            grid_solve_report rep;
+            (void)grid_poisson_solve(rho, bc, opt, &rep);
+            // |b|_H is dominated by the wall rows' 2 q / h, which grows as 1 / sqrt(h)
+            return double(rep.incompatibility) / std::sqrt(h);
+        };
+        // measured 17 -> 33: 2.01, 3.93, 5.82
+        CHECK(std::abs(std::log2(left(17, 2) / left(33, 2)) - 2.0) < 0.1);
+        CHECK(std::abs(std::log2(left(17, 4) / left(33, 4)) - 4.0) < 0.2);
+        CHECK(std::abs(std::log2(left(17, 6) / left(33, 6)) - 6.0) < 0.3);
+        // and a quartic: at order 4 every term is exact, at order 2 not
+        for (int order : {2, 4}) {
+            grid_field<value_t, 2> rho({11, 13}, {0.1, 0.1}, {},
+                                       {GB::neumann, GB::neumann});
+            rho.sample([](vec2d const& r) { return 12.0 * (r.x * r.x + r.y * r.y); });
+            grid_boundary_data<value_t, 2> bc;
+            bc.set(0, grid_side::hi,
+                   [](vec2d const& r) { return 4.0 * std::pow(r.x, 3); });
+            bc.set(1, grid_side::hi,
+                   [](vec2d const& r) { return 4.0 * std::pow(r.y, 3); });
+            grid_solve_options opt;
+            opt.order = order;
+            grid_solve_report rep;
+            auto const u = grid_poisson_solve(rho, bc, opt, &rep);
+            double lo = 1.0e300, hi = -1.0e300;
+            for (std::size_t lin = 0; lin < u.size(); ++lin) {
+                vec2d const r = u.point(u.index_of(lin));
+                double const d = u.values()[lin] - std::pow(r.x, 4) - std::pow(r.y, 4);
+                lo = std::min(lo, d);
+                hi = std::max(hi, d);
+            }
+            if (order == 4) {
+                CHECK(rep.incompatibility < 1.0e-13);
+                CHECK(hi - lo < 1.0e-10); // a constant: the mean
+            }
+            else {
+                CHECK(rep.incompatibility > 1.0e-4);
+                CHECK(hi - lo > 1.0e-4);
+            }
+        }
+
+        // (2) the order is that of a solution smooth up to the walls. laplacian(u) = -1
+        // with u = 0 on the square's sides asks both second derivatives to vanish in the
+        // corners and to sum to -1: the solution has a logarithm there. The center, far
+        // from the corners, keeps order 4, and order 6 gains nothing over it.
+        double exact = 0.0;
+        for (int k = 1; k < 2000; k += 2) {
+            double const kp = k * pi;
+            exact += ((k % 4 == 1) ? 4.0 : -4.0) / (kp * kp * kp) *
+                     (1.0 - 1.0 / std::cosh(0.5 * kp));
+        }
+        auto center = [&](std::size_t n, int order) {
+            value_t const h = 1.0 / value_t(n - 1);
+            grid_field<value_t, 2> rho({n, n}, {h, h}, {},
+                                       {GB::dirichlet, GB::dirichlet});
+            for (auto& v : rho.values())
+                v = -1.0;
+            grid_solve_options opt;
+            opt.order = order;
+            auto const u = grid_poisson_solve(rho, {}, opt);
+            return std::abs(u(std::ptrdiff_t(n / 2), std::ptrdiff_t(n / 2)) - exact);
+        };
+        double const c2 = std::log2(center(17, 2) / center(33, 2));
+        double const c4 = std::log2(center(17, 4) / center(33, 4));
+        double const c6 = std::log2(center(17, 6) / center(33, 6));
+        CAPTURE(c2);
+        CAPTURE(c4);
+        CAPTURE(c6);
+        CHECK(std::abs(c2 - 2.0) < 0.1);
+        CHECK(std::abs(c4 - 4.0) < 0.2);
+        CHECK(std::abs(c6 - 4.0) < 0.2);
+    }
+
     TEST_CASE("grid_poisson_solve: a closed form -- the potential of a square with one "
               "side held at V0")
     {
@@ -4472,7 +4855,7 @@ TEST_SUITE("the boundary-value problem on a grid")
             if (d < 1.0e-12) return std::sqrt(2.0 / pi) / (4.0 * pi * sig);
             return std::erf(d / (sig * std::sqrt(2.0))) / (4.0 * pi * d);
         };
-        auto err = [&](double L, double h, bool free_space_walls) {
+        auto err = [&](double L, double h, bool free_space_walls, int order = 2) {
             std::size_t const n = std::size_t(std::lround(2.0 * L / h)) + 1;
             grid_field<value_t, 3> rhs({n, n, n}, {h, h, h}, {-L, -L, -L},
                                        {GB::dirichlet, GB::dirichlet, GB::dirichlet});
@@ -4488,7 +4871,9 @@ TEST_SUITE("the boundary-value problem on a grid")
                     bc.set(a, grid_side::hi, phi);
                 }
             }
-            auto const u = grid_poisson_solve(rhs, bc);
+            grid_solve_options opt;
+            opt.order = order;
+            auto const u = grid_poisson_solve(rhs, bc, opt);
             double e = 0.0; // over the inner box [-1/4, 1/4]^3
             for (std::size_t lin = 0; lin < u.size(); ++lin) {
                 vec3d const r = u.point(u.index_of(lin));
@@ -4502,6 +4887,10 @@ TEST_SUITE("the boundary-value problem on a grid")
         double const e16 = err(0.5, 1.0 / 16.0, true);
         double const e32 = err(0.5, 1.0 / 32.0, true);
         CHECK(std::abs(std::log2(e16 / e32) - 2.0) < 0.1);
+        // at order 4: 1.24e-3, 8.36e-5 -- 3.89 (3.97 to h = 1/64)
+        double const f16 = err(0.5, 1.0 / 16.0, true, 4);
+        double const f32 = err(0.5, 1.0 / 32.0, true, 4);
+        CHECK(std::abs(std::log2(f16 / f32) - 4.0) < 0.2);
         // (2) measured: 0.139, 0.070 at L = 0.5, 1 (h = 1/16) -- 1 / (4 pi L) is 0.159,
         // 0.080; 0.035 and 0.018 at L = 2 and 4
         double const w05 = err(0.5, 1.0 / 16.0, false);
@@ -4519,9 +4908,11 @@ TEST_SUITE("the boundary-value problem on a grid")
         // not symmetric wherever such a wall is -- the falsifier.
         std::mt19937 gen(20261214u);
         std::uniform_real_distribution<double> dist(-1.0, 1.0);
-        auto check = [&](auto shape) {
+        auto check_at = [&](auto shape, int order) {
             using F = decltype(shape);
-            grid_poisson_solver<typename F::value_type, 2> const solver(shape);
+            grid_solve_options opt;
+            opt.order = order;
+            grid_poisson_solver<typename F::value_type, 2> const solver(shape, opt);
             F r1 = shape, r2 = shape, x = shape, y = shape, ax = shape, ay = shape;
             for (auto* f : {&r1, &r2}) {
                 for (auto& v : f->values()) {
@@ -4557,7 +4948,11 @@ TEST_SUITE("the boundary-value problem on a grid")
             };
             return std::abs(plain(x, ay) - plain(ax, y)) / std::abs(plain(x, ay));
         };
-        // measured: weighted 0 / 1.7e-15 / 2.2e-16, the plain sum 0.115 / 0.516 / 0.054
+        // the image is symmetric at every order, the known derivatives are not in it
+        auto check = [&](auto const& shape) {
+            return std::min({check_at(shape, 2), check_at(shape, 4), check_at(shape, 6)});
+        };
+        // measured: weighted below 2e-15, the plain sum at order 2 0.115 / 0.516 / 0.054
         CHECK(check(grid_field<value_t, 2>(
                   {9, 11}, {0.1, 0.12}, {},
                   {axis_boundary{GB::dirichlet, GB::neumann}, GB::neumann})) > 1.0e-4);
@@ -4623,10 +5018,21 @@ TEST_SUITE("the boundary-value problem on a grid")
                              std::invalid_argument);
         grid_field<value_t, 1> r({9}, {0.1}, {}, {GB::dirichlet});
         grid_solve_options o4;
+        for (int order : {0, 3, 8}) {
+            o4.order = order;
+            CHECK_THROWS_WITH_AS((void)grid_poisson_solve(r, {}, o4),
+                                 ("grid_poisson_solve: the differences are of order 2, 4 "
+                                  "or 6, not " +
+                                  std::to_string(order))
+                                     .c_str(),
+                                 std::invalid_argument);
+        }
         o4.order = 4;
-        CHECK_THROWS_WITH_AS((void)grid_poisson_solve(r, {}, o4),
-                             "grid_poisson_solve: the differences are of order 2 only, "
-                             "not 4",
+        auto few4 = [&] {
+            grid_field<value_t, 1> s({5}, {0.1}, {}, {GB::dirichlet});
+            return grid_poisson_solve(s, {}, o4);
+        };
+        CHECK_THROWS_WITH_AS(few4(), "grid_poisson_solve: axis 0 has 5 nodes, it needs 6",
                              std::invalid_argument);
         for (value_t k : {value_t(-1.0), std::numeric_limits<value_t>::quiet_NaN(),
                           std::numeric_limits<value_t>::infinity()}) {
