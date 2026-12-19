@@ -129,14 +129,15 @@
 // physics ops carry no external dependency.
 /////////////////////////////////////////////////////////////////////////////////////////
 
-#include <algorithm> // std::min, std::max, std::swap
-#include <cmath>     // std::abs
-#include <limits>    // std::numeric_limits
-#include <mdspan>    // std::mdspan, std::dextents, std::extents
-#include <stdexcept> // std::runtime_error, std::invalid_argument
-#include <string>    // std::string
-#include <utility>   // std::move
-#include <vector>    // std::vector (scratch storage in det / lu_decomp)
+#include <algorithm>   // std::min, std::max, std::swap
+#include <cmath>       // std::abs
+#include <limits>      // std::numeric_limits
+#include <mdspan>      // std::mdspan, std::dextents, std::extents
+#include <stdexcept>   // std::runtime_error, std::invalid_argument
+#include <string>      // std::string
+#include <type_traits> // std::type_identity_t
+#include <utility>     // std::move
+#include <vector>      // std::vector (scratch storage in det / lu_decomp)
 
 namespace hd::ga {
 
@@ -1181,6 +1182,19 @@ std::vector<T> bvls_solve(std::vector<T> const& A, std::vector<T> const& b, size
 // and the iteration ends there -- before that it could loop without end at a zero
 // residual, on a gradient that was rounding noise (see the loop).
 //
+// `certified_out` (optional) REPORTS WHETHER THE STOP IS CERTIFIED BY THE MULTIPLIERS.
+// True where the objective is met, where no inequality is active, and where every
+// active inequality's multiplier is non-negative. False where the stop passed over a
+// PINNED row whose multiplier is negative: the anti-cycling rule keeps such a row from
+// being released again, so the test that every active row pushes the right way does
+// not see it. A stop like that may be an optimum -- at a degenerate vertex the
+// multipliers are not unique -- or may not: measured on a consumer's runs, about one
+// solve in 150000 ends so, half of them optimal to rounding by an independent
+// certificate and a few clearly short of it; and one recorded instance creeps for
+// 93000 iterations to such a stop, far from its optimum. Until the solver leaves a
+// degenerate vertex by a rule that needs no pins, this says where its answer is not
+// proven; it costs a pass over the working set at the stop, and nothing when not asked.
+//
 // WHAT IT DOES NOT DO: it is not a general QP with an arbitrary Hessian (the objective
 // is a least-squares residual, which is what every use here has), it does not scale
 // the data (the caller's rows are already in comparable units), and its tolerance is
@@ -1195,9 +1209,12 @@ qp_ls_solve(std::vector<T> const& A, std::vector<T> const& b, size_t ncols,
             std::vector<T> const& E, std::vector<T> const& e, std::vector<T> const& C,
             std::vector<T> const& d, std::vector<T> const& lo, std::vector<T> const& hi,
             std::vector<T>& x, size_t* iters_out = nullptr, size_t max_iter = 0,
-            double tol = 1.0e-10, std::vector<T> const* null_E = nullptr)
+            double tol = 1.0e-10,
+            std::vector<std::type_identity_t<T>> const* null_E = nullptr,
+            bool* certified_out = nullptr)
 {
     size_t const n = ncols, p = b.size(), q = e.size(), r = d.size();
+    if (certified_out) *certified_out = true; // (until a stop says otherwise)
     if (A.size() != p * n || E.size() != q * n || C.size() != r * n) {
         throw Solver_error("hd::ga::qp_ls_solve: A, E and C must each have rows * ncols "
                            "entries.");
@@ -1562,7 +1579,18 @@ qp_ls_solve(std::vector<T> const& A, std::vector<T> const& b, size_t ncols,
                     worst = wi[w];
                 }
             last_dropped = worst;
-            if (worst == ni) break; // KKT: every active inequality pushes the right way
+            if (worst == ni) {
+                // every active row the multipliers may release pushes the right way.
+                // A PINNED row is passed over whatever its multiplier: where one of
+                // them is negative the stop is not certified (certified_out)
+                if (certified_out)
+                    for (size_t w = 0; w < wi.size(); ++w)
+                        if (pinned[wi[w]] && lambda[q + w] < -T(tol) * gscale) {
+                            *certified_out = false;
+                            break;
+                        }
+                break;
+            }
             active[worst] = false;
             continue;
         }
@@ -1619,6 +1647,7 @@ qp_ls_solve(std::vector<T> const& A, std::vector<T> const& b, size_t ncols,
         }
     }
     if (iters_out) *iters_out = used;
+    if (used >= max_iter && certified_out) *certified_out = false;
     if (used >= max_iter)
         throw Solver_error("hd::ga::qp_ls_solve: no convergence within max_iter = " +
                            std::to_string(max_iter) +

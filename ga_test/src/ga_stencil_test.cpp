@@ -36,6 +36,7 @@
 #include "ga/ga_usr_utilities.hpp" // pi
 
 #include "ga_qp_crawl_instances.hpp"         // the two instances of the crawl gate
+#include "ga_qp_pinned_stop_instance.hpp"    // the one of the certified-stop gate
 #include "ga_qp_zero_residual_instances.hpp" // the two of the zero-residual gate
 
 using namespace hd::ga;
@@ -2853,6 +2854,74 @@ TEST_SUITE("dense solver: lstsq_solve / nullspace_project")
             CHECK(worst >= -1.0e-8 * scale);
             CHECK(box <= 1.0e-8 * scale);
             CHECK(cert <= 1.0e-7);
+        }
+        fmt::println("");
+    }
+
+    TEST_CASE("qp_ls_solve: a stop it cannot certify is reported")
+    {
+        fmt::println("qp_ls_solve: whether the stop is certified by the multipliers");
+        // `certified_out` says whether the stop is one the solver's own test proves:
+        // the objective met, no inequality active, or every active inequality's
+        // multiplier non-negative. A row the anti-cycling rule has PINNED is passed over
+        // by that test whatever its multiplier, and a stop that passes over a negative
+        // one is reported as not certified. Three things are gated.
+        //
+        // The instance of ga_qp_pinned_stop_instance.hpp ends so, after four
+        // iterations, and is an optimum all the same: the independent certificate (the
+        // KKT oracle) finds nothing left. So the flag says "not proven by the
+        // multipliers", not "wrong" -- the solver returns the point and does not throw.
+        // The two instances that stop at a met objective, and a program with no active
+        // inequality at its optimum, are certified. And a solve that runs into its cap
+        // sets the flag to false before it throws
+        {
+            auto const in = qp_pinned_stop::instance_1();
+            std::vector<value_t> x = in.x0;
+            size_t it = 0;
+            bool certified = true;
+            qp_ls_solve(in.A, in.b, in.n, in.E, in.e, in.C, in.d, in.lo, in.hi, x, &it, 0,
+                        1.0e-10, &in.null_E, &certified);
+            qp_gate::problem const P{in.n, in.A, in.b,  in.E, in.e,
+                                     in.C, in.d, in.lo, in.hi};
+            value_t const cert = qp_gate::kkt_residual(P, x);
+            fmt::println("    the pinned stop: {} iterations, certified {}, KKT residual "
+                         "{:.1e}",
+                         it, certified, cert);
+            CHECK(!certified);
+            CHECK(it <= 20);
+            CHECK(cert <= 1.0e-7); // measured 1.8e-9: an optimum the test did not prove
+            // ... and without the output asked for, the same point, to the bit
+            std::vector<value_t> x2 = in.x0;
+            qp_ls_solve(in.A, in.b, in.n, in.E, in.e, in.C, in.d, in.lo, in.hi, x2,
+                        nullptr, 0, 1.0e-10, &in.null_E);
+            CHECK(x2 == x);
+        }
+        for (auto make : {qp_zero_residual::instance_1, qp_zero_residual::instance_2}) {
+            auto const in = make();
+            std::vector<value_t> x = in.x0;
+            bool certified = false;
+            qp_ls_solve(in.A, in.b, in.n, in.E, in.e, in.C, in.d, in.lo, in.hi, x,
+                        nullptr, 0, 1.0e-10, nullptr, &certified);
+            CHECK(certified); // (the objective met)
+        }
+        {
+            // min |x - (2, 3)|^2 with x >= 0: the unconstrained optimum, nothing active
+            std::vector<value_t> const A{1.0, 0.0, 0.0, 1.0}, b{2.0, 3.0}, none;
+            value_t const inf = std::numeric_limits<value_t>::infinity();
+            std::vector<value_t> const lo{0.0, 0.0}, hi{inf, inf};
+            std::vector<value_t> x{1.0, 1.0};
+            bool certified = false;
+            qp_ls_solve(A, b, 2, none, none, none, none, lo, hi, x, nullptr, 0, 1.0e-10,
+                        nullptr, &certified);
+            CHECK(certified);
+            CHECK(std::abs(x[0] - 2.0) < 1.0e-12);
+            // ... and the same program stopped by a cap of one iteration: false, thrown
+            std::vector<value_t> x1{1.0, 1.0};
+            bool flag = true;
+            CHECK_THROWS_AS(qp_ls_solve(A, b, 2, none, none, none, none, lo, hi, x1,
+                                        nullptr, 1, 1.0e-10, nullptr, &flag),
+                            Solver_error);
+            CHECK(!flag);
         }
         fmt::println("");
     }

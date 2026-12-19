@@ -1107,3 +1107,10 @@
            the largest file takes 61 s and 3.5 GB and they compile side by side. The code
            moved verbatim; every registered name and every script's output is the same. The
            helper scripts in ga_lua/utilities read and edit the files as a set.
+- 2026/12: qp_ls_solve reports whether its stop is certified (certified_out, optional).
+           The anti-cycling rule pins a row that came back at zero step, and the test
+           that every active row pushes the right way passes a pinned row over; a stop
+           that passes over a negative multiplier is not proven optimal, and was returned
+           without a word. It is still returned, and now says so. One recorded instance
+           is gated in ga_stencil_test. The cause, the pins at a degenerate vertex, is
+           not repaired.
