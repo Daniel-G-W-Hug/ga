@@ -35,7 +35,8 @@
 #include "ga/ga_usr_poisson.hpp"
 #include "ga/ga_usr_utilities.hpp" // pi
 
-#include "ga_qp_crawl_instances.hpp" // the two instances of the crawl gate
+#include "ga_qp_crawl_instances.hpp"         // the two instances of the crawl gate
+#include "ga_qp_zero_residual_instances.hpp" // the two of the zero-residual gate
 
 using namespace hd::ga;
 using hd::ga::fact;
@@ -2585,7 +2586,8 @@ TEST_SUITE("dense solver: lstsq_solve / nullspace_project")
             // rank: a projector of rank 1 whose second pivot sat at 1.3e-12 of the
             // first, counted as a second equality at the 1e-12 the null space was
             // taken at. Judged at the solver's own tolerance it has rank 1, and the
-            // instance goes from |Ax - b| 19.99 to 1e-13 in five iterations.
+            // instance goes from |Ax - b| 19.99 to 1e-13 in five iterations -- in two
+            // since the solver stops where the objective is met (2026-12-20).
             qp_gate::problem const P{c.n, c.A, c.b, c.E, c.e, c.C, c.d, c.lo, c.hi};
             value_t const cert = qp_gate::kkt_residual(P, x);
             CHECK(c.optimal); // no instance is a known non-optimal stop any more
@@ -2612,7 +2614,7 @@ TEST_SUITE("dense solver: lstsq_solve / nullspace_project")
                 c.n, c.q, c.p, c.r, it, r0, r1, scale, cert, c.note);
             // ... and a cap the instance cannot meet THROWS instead of returning the
             // point it stopped at, as these did before, with the count reported first
-            if (it > 2) {
+            if (it >= 2) { // (a cap of the count it reports allows one pass too few)
                 std::vector<value_t> x2 = c.x;
                 size_t it2 = 0;
                 CHECK_THROWS_AS(qp_ls_solve(c.A, c.b, c.n, c.E, c.e, c.C, c.d, c.lo, c.hi,
@@ -2750,6 +2752,109 @@ TEST_SUITE("dense solver: lstsq_solve / nullspace_project")
                 CHECK(off_vertex(in.x0) > 1.0); // measured 135
             }
         }
+    }
+
+    TEST_CASE("qp_ls_solve: two instances that looped at a zero residual")
+    {
+        fmt::println("qp_ls_solve: two instances from a lexicographic consumer that "
+                     "looped at a zero residual");
+        // Two instances a lexicographic consumer handed the solver (2026-12-16 and
+        // 2026-12-20; data in ga_qp_zero_residual_instances.hpp), each of which ran
+        // into every cap it was given -- the default, 20000 and 200000 iterations --
+        // with |A x - b| at 1e-14 throughout, against right-hand sides of 24 and 92:
+        // the first step met the rows to rounding, and x went on moving, by 1e-7 to
+        // tens of units, along directions the rows do not see. A least-squares
+        // objective cannot fall below zero, so that first point was an optimum; the
+        // solver now stops where every row is met to the rounding of its own terms.
+        // Neither a cycle at a degenerate vertex nor a creep: the multipliers were read
+        // off a gradient that was rounding noise.
+        //
+        // The gate: no throw at the default cap and none at a cap of 3 (measured: 1
+        // iteration each, with and without FMA contraction), both ending on the same
+        // point; the rows met to 1e-12 of their right-hand side; the answer feasible
+        // and certified by the KKT oracle. Against the solver without the rule both
+        // instances throw at either cap and ten of the twenty checks fail (seen
+        // 2026-12-20)
+        size_t k = 0;
+        for (auto make : {qp_zero_residual::instance_1, qp_zero_residual::instance_2}) {
+            ++k;
+            auto const in = make();
+            size_t const n = in.n;
+            auto row_gap = [&](std::vector<value_t> const& v) {
+                value_t o = 0.0;
+                for (size_t i = 0; i < in.b.size(); ++i) {
+                    value_t s = -in.b[i];
+                    for (size_t j = 0; j < n; ++j)
+                        s += in.A[i * n + j] * v[j];
+                    o += s * s;
+                }
+                return std::sqrt(o);
+            };
+            value_t bn = 0.0;
+            for (value_t v : in.b)
+                bn += v * v;
+            bn = std::sqrt(bn);
+            std::vector<value_t> x = in.x0;
+            size_t it = 0;
+            bool threw = false;
+            try {
+                qp_ls_solve(in.A, in.b, n, in.E, in.e, in.C, in.d, in.lo, in.hi, x, &it);
+            }
+            catch (Solver_error const&) {
+                threw = true;
+            }
+            // the same solve under a cap of 3: it must not need the room it used to
+            // fill, and it ends on the same point
+            std::vector<value_t> x3 = in.x0;
+            size_t it3 = 0;
+            bool threw3 = false;
+            try {
+                qp_ls_solve(in.A, in.b, n, in.E, in.e, in.C, in.d, in.lo, in.hi, x3, &it3,
+                            3);
+            }
+            catch (Solver_error const&) {
+                threw3 = true;
+            }
+            value_t scale = 1.0, moved = 0.0, eq = 0.0, worst = 0.0, box = 0.0;
+            for (size_t j = 0; j < n; ++j) {
+                scale = std::max(scale, std::abs(x[j]));
+                moved = std::max(moved, std::abs(x[j] - x3[j]));
+                box = std::max({box, in.lo[j] - x[j], x[j] - in.hi[j]});
+            }
+            for (size_t i = 0; i < in.e.size(); ++i) {
+                value_t s = -in.e[i];
+                for (size_t j = 0; j < n; ++j)
+                    s += in.E[i * n + j] * x[j];
+                eq = std::max(eq, std::abs(s));
+            }
+            for (size_t i = 0; i < in.d.size(); ++i) {
+                value_t s = -in.d[i];
+                for (size_t j = 0; j < n; ++j)
+                    s += in.C[i * n + j] * x[j];
+                worst = std::min(worst, s);
+            }
+            qp_gate::problem const P{n, in.A, in.b, in.E, in.e, in.C, in.d, in.lo, in.hi};
+            value_t const cert = qp_gate::kkt_residual(P, x);
+            value_t const r0 = row_gap(in.x0), r1 = row_gap(x);
+            fmt::println(
+                "    instance {}: n {} p {} q {} r {}: {} iterations{}, |A x - b| "
+                "{:.3e} -> {:.1e} of |b| = {:.4g}, max|x| {:.4g}, |E x - e| "
+                "{:.1e}, worst row {:.1e}, KKT residual {:.1e}",
+                k, n, in.b.size(), in.e.size(), in.d.size(), it, threw ? " -- THREW" : "",
+                r0 / bn, r1 / bn, bn, scale, eq, worst, cert);
+            CAPTURE(k);
+            CHECK(!threw);
+            CHECK(!threw3);
+            CHECK(it <= 3);
+            CHECK(it3 == it);
+            CHECK(moved <= 1.0e-6 * scale); // (the same point: measured 0)
+            CHECK(r1 <= 1.0e-12 * bn);      // measured 2e-15 / 3e-16 of |b|
+            CHECK(eq <= 1.0e-8 * scale);
+            CHECK(worst >= -1.0e-8 * scale);
+            CHECK(box <= 1.0e-8 * scale);
+            CHECK(cert <= 1.0e-7);
+        }
+        fmt::println("");
     }
 
     TEST_CASE("qp_ls_solve: degenerate vertices, seeded -- every active set and the "

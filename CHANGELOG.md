@@ -1093,3 +1093,10 @@
            with GCC to rounding (3e-15), which fuses the new loops differently. Also: a
            condition on a template parameter in grid_field's constructor, which MSVC
            refuses under /WX (C4127), is an if constexpr.
+- 2026/12: qp_ls_solve stops where its objective is met. At an x that meets every row of
+           A x = b to the rounding of the row's own terms nothing is left to gain, a
+           least-squares objective cannot fall below zero; the iteration went on from
+           there, on a gradient that was rounding noise, releasing and blocking rows
+           without end, and ran into any iteration cap (two recorded instances, 13 and 29
+           variables, now gated in ga_stencil_test). Solves that converged before return
+           the same point; one gated instance needs 2 iterations in the place of 5.

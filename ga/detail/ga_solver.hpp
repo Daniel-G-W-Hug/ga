@@ -1176,6 +1176,10 @@ std::vector<T> bvls_solve(std::vector<T> const& A, std::vector<T> const& b, size
 // Measured on a consumer's instance (15 variables, 15 equalities, 52 rows): 3344
 // iterations with FMA contraction (230 without), about 10 ms, from a start only
 // 1.3e-7 above the optimum; at 20 times the size, the default until 2026-12-12, it threw.
+// AND IT STOPS WHERE THE OBJECTIVE IS MET (2026-12-20): an x at which every row of A x =
+// b holds to the rounding of its own terms is an optimum whatever the multipliers read,
+// and the iteration ends there -- before that it could loop without end at a zero
+// residual, on a gradient that was rounding noise (see the loop).
 //
 // WHAT IT DOES NOT DO: it is not a general QP with an arbitrary Hessian (the objective
 // is a least-squares residual, which is what every use here has), it does not scale
@@ -1365,6 +1369,28 @@ qp_ls_solve(std::vector<T> const& A, std::vector<T> const& b, size_t ncols,
             for (size_t j = 0; j < n; ++j)
                 s -= A[i * n + j] * x[j];
             resid[i] = s;
+        }
+        // NOTHING LEFT TO GAIN: every row of the objective is met to the rounding of
+        // its own terms. A least-squares objective cannot fall below zero, so this
+        // feasible x is an optimum and the iteration stops on it. Until 2026-12-20 it
+        // did not: the gradient A^T (A x - b) is rounding noise then, the multipliers
+        // read off it mean nothing, and the step solved from it wanders along
+        // directions the rows do not see -- released, blocked and released again
+        // without end, into any cap. The bound is the rounding of the row's own sum, 8
+        // (n + 1) eps times the magnitudes of its terms. Measured on the two instances
+        // that looped (ga_qp_zero_residual_instances.hpp): they stop at once down to a
+        // factor of 0.05 in the place of 8 and loop again at 0.002; up to 8e6 no gate's
+        // answer moves, only two iteration counts
+        if (p > 0) {
+            bool met = true;
+            for (size_t i = 0; i < p && met; ++i) {
+                T terms = std::abs(b[i]);
+                for (size_t j = 0; j < n; ++j)
+                    terms += std::abs(A[i * n + j] * x[j]);
+                met = std::abs(resid[i]) <=
+                      T(8) * T(n + 1) * std::numeric_limits<T>::epsilon() * terms;
+            }
+            if (met) break;
         }
         std::vector<T> step(n, T(0));
         size_t k = k0;
