@@ -227,7 +227,7 @@ These are tooling features that have not landed yet. Wrapper-side open work live
 
 ### `audit_lua.py` — per-overload Lua coverage audit
 
-`ga_lua/src/ga_lua.hpp` is hand-maintained and known incomplete. The plan is to invert the
+`ga_lua/src/ga_lua_*.cpp` is hand-maintained and known incomplete. The plan is to invert the
 relationship — let `ga_bindgen` produce the authoritative manifest and audit Lua against
 it.
 

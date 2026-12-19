@@ -1100,3 +1100,10 @@
            without end, and ran into any iteration cap (two recorded instances, 13 and 29
            variables, now gated in ga_stencil_test). Solves that converged before return
            the same point; one gated instance needs 2 iterations in the place of 5.
+- 2026/12: ga_lua's bindings in one file per subject (ga_lua/src/ga_lua_*.cpp: the types of
+           each algebra, the functions by topic, constants, forwarders, geodesics,
+           magnetostatics, electrodynamics). In one header they were one translation unit
+           and the slowest step of a full build: 329 s and 17 GB of memory with GCC 16; now
+           the largest file takes 61 s and 3.5 GB and they compile side by side. The code
+           moved verbatim; every registered name and every script's output is the same. The
+           helper scripts in ga_lua/utilities read and edit the files as a set.

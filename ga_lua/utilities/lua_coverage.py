@@ -20,7 +20,7 @@ What it compares (per algebra ega / pga / cga / sta, plus top-level free functio
 Source of truth:
   - ga_py  : introspected from the *built* extension (so the build must be current;
              this auto-excludes templates / stateful systems that ga_py never binds).
-  - ga_lua : parsed from `ga_lua/src/ga_lua.hpp` by simple, robust regexes.
+  - ga_lua : parsed from `ga_lua/src/ga_lua_*.cpp` by simple, robust regexes.
 
 Granularity & caveats:
   - Function and constant matching is by NAME (ga_lua binds one global `nrm` with
@@ -71,9 +71,17 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-GA_LUA_HPP = REPO_ROOT / "ga_lua" / "src" / "ga_lua.hpp"
+GA_LUA_SRC = REPO_ROOT / "ga_lua" / "src"
 ALGEBRAS = ["ega", "pga", "cga", "sta", "top"]
 KINDS = ["types", "functions", "constants", "operators"]
+
+
+def lua_source():
+    """The text of every file that binds something, one after the other."""
+    files = sorted(GA_LUA_SRC.glob("ga_lua_*.cpp"))
+    if not files:
+        sys.exit(f"no ga_lua_*.cpp in {GA_LUA_SRC}")
+    return "\n".join(f.read_text(encoding="utf-8") for f in files)
 
 
 def _import_ga_py():
@@ -131,7 +139,7 @@ def collect_ga_py(ga_py):
 
 
 def collect_ga_lua():
-    """Parse ga_lua.hpp into bound types / functions / constants.
+    """Parse the ga_lua_*.cpp into bound types / functions / constants.
 
     Functions are collected PER ALGEBRA TABLE, because that is how they are bound:
     `ega.set_function("wdg", ...)`, `pga.rgpr`, `cga.dot`, `sta.wdg`. Matching the
@@ -140,7 +148,7 @@ def collect_ga_lua():
     and became a blind spot the moment the tables were introduced. Types and
     constants stay global, so those remain flat sets.
     """
-    src = GA_LUA_HPP.read_text()
+    src = lua_source()
     # functions reach Lua two ways: C++ `<table>.set_function("name", ...)` (the
     # name may sit on the next line) and Lua-level `function <table>.name(...)`
     # definitions inside the embedded prelude (register_forwarders -> lua.script).
@@ -321,7 +329,7 @@ def main():
 
     if "operators" in kinds:
         py_ops = collect_ga_py_operators(ga_py)
-        lua_ops, lua_unreachable = collect_ga_lua_operators(GA_LUA_HPP.read_text())
+        lua_ops, lua_unreachable = collect_ga_lua_operators(lua_source())
         for alg in py:
             py[alg]["operators"] = py_ops.get(alg, set())
 

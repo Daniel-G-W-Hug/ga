@@ -9,7 +9,7 @@ ga_prdxpr's validation_utilities vs utilities).
 
 For each requested function name it emits one `lua.set_function("name", sol::overload(
 ... ))` block listing every manifest overload, filtered to one algebra family, in the
-exact `sol::resolve<Ret(Args)>(name)` style used throughout `ga_lua.hpp`.
+exact `sol::resolve<Ret(Args)>(name)` style used throughout `ga_lua_*.cpp`.
 
 How signatures are concretised (manifest stores template forms like
 `Vec2d<std::common_type_t<T, U>>`):

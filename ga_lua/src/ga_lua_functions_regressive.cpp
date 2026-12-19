@@ -1,0 +1,561 @@
+// Copyright 2024-2026, Daniel Hug. All rights reserved.
+// Licensed under the terms specified in LICENSE.txt file.
+
+// ga_lua_functions_regressive.cpp -- to_val, the inverse, and the regressive forms:
+// reverse, scalar product, commutator, geometric product
+
+#include "ga_lua.hpp"
+
+void register_functions_regressive(sol::state& lua)
+{
+    auto ega = lua["ega"].get_or_create<sol::table>();
+    auto pga = lua["pga"].get_or_create<sol::table>();
+    auto cga = lua["cga"].get_or_create<sol::table>();
+    auto sta = lua["sta"].get_or_create<sol::table>();
+
+    using namespace hd::ga;
+    using namespace hd::ga::ega;
+    using namespace hd::ga::pga;
+    using namespace hd::ga::cga;
+    using namespace hd::ga::sta;
+
+    ////////////////////////////////////////////////////////////////////////////////
+    // common helper functions for scripting in lua
+    ////////////////////////////////////////////////////////////////////////////////
+
+    // convert scalars & pscalars into numeric values for further calculations
+    ega.set_function("to_val", sol::overload(
+                                   // EGA to_val operations
+                                   sol::resolve<value_t(scalar2d)>(to_val),
+                                   sol::resolve<value_t(scalar3d)>(to_val),
+                                   sol::resolve<value_t(pscalar2d)>(to_val),
+                                   sol::resolve<value_t(pscalar3d)>(to_val)));
+    pga.set_function("to_val", sol::overload(
+                                   // PGA to_val operations
+                                   sol::resolve<value_t(scalar2dp)>(to_val),
+                                   sol::resolve<value_t(scalar3dp)>(to_val),
+                                   sol::resolve<value_t(pscalar2dp)>(to_val),
+                                   sol::resolve<value_t(pscalar3dp)>(to_val)));
+
+    lua.set_function("rad2deg", &rad2deg);
+    lua.set_function("deg2rad", &deg2rad);
+
+    ////////////////////////////////////////////////////////////////////////////////
+    // Critical missing functions - Only verified existing functions
+    ////////////////////////////////////////////////////////////////////////////////
+
+    // inv() - Multiplicative inverse (only existing overloads verified)
+    ega.set_function("inv", sol::overload(
+                                // EGA 2D types
+                                sol::resolve<scalar2d(scalar2d)>(inv),
+                                sol::resolve<vec2d(vec2d const&)>(inv),
+                                sol::resolve<pscalar2d(pscalar2d)>(inv),
+                                sol::resolve<mvec2d_e(mvec2d_e const&)>(inv),
+                                sol::resolve<mvec2d(mvec2d const&)>(inv),
+                                // EGA 3D types
+                                sol::resolve<scalar3d(scalar3d)>(inv),
+                                sol::resolve<vec3d(vec3d const&)>(inv),
+                                sol::resolve<bivec3d(bivec3d const&)>(inv),
+                                sol::resolve<pscalar3d(pscalar3d)>(inv),
+                                sol::resolve<mvec3d_e(mvec3d_e const&)>(inv),
+                                sol::resolve<mvec3d_u(mvec3d_u const&)>(inv),
+                                sol::resolve<mvec3d(mvec3d const&)>(inv)));
+    pga.set_function("inv", sol::overload(
+                                // PGA 2DP types (NO inv(pscalar2dp))
+                                sol::resolve<scalar2dp(scalar2dp)>(inv),
+                                sol::resolve<vec2dp(vec2dp const&)>(inv),
+                                sol::resolve<bivec2dp(bivec2dp const&)>(inv),
+                                sol::resolve<mvec2dp_e(mvec2dp_e const&)>(inv),
+                                sol::resolve<mvec2dp_u(mvec2dp_u const&)>(inv),
+                                sol::resolve<mvec2dp(mvec2dp const&)>(inv),
+                                // PGA 3DP types (NO inv(pscalar3dp))
+                                sol::resolve<scalar3dp(scalar3dp)>(inv),
+                                sol::resolve<vec3dp(vec3dp const&)>(inv),
+                                sol::resolve<bivec3dp(bivec3dp const&)>(inv),
+                                sol::resolve<trivec3dp(trivec3dp const&)>(inv),
+                                sol::resolve<mvec3dp_e(mvec3dp_e const&)>(inv),
+                                sol::resolve<mvec3dp_u(mvec3dp_u const&)>(inv),
+                                sol::resolve<mvec3dp(mvec3dp const&)>(inv)));
+    cga.set_function("inv", sol::overload(
+                                // cga
+                                sol::resolve<scalar2dc(scalar2dc)>(inv),
+                                sol::resolve<vec2dc(vec2dc const&)>(inv),
+                                sol::resolve<bivec2dc(bivec2dc const&)>(inv),
+                                sol::resolve<trivec2dc(trivec2dc const&)>(inv),
+                                sol::resolve<pscalar2dc(pscalar2dc)>(inv),
+                                sol::resolve<mvec2dc_e(mvec2dc_e const&)>(inv),
+                                sol::resolve<mvec2dc_u(mvec2dc_u const&)>(inv),
+                                sol::resolve<mvec2dc(mvec2dc const&)>(inv),
+                                sol::resolve<scalar3dc(scalar3dc)>(inv),
+                                sol::resolve<vec3dc(vec3dc const&)>(inv),
+                                sol::resolve<bivec3dc(bivec3dc const&)>(inv),
+                                sol::resolve<trivec3dc(trivec3dc const&)>(inv),
+                                sol::resolve<quadvec3dc(quadvec3dc const&)>(inv),
+                                sol::resolve<pscalar3dc(pscalar3dc)>(inv),
+                                sol::resolve<mvec3dc_e(mvec3dc_e const&)>(inv),
+                                sol::resolve<mvec3dc_u(mvec3dc_u const&)>(inv),
+                                sol::resolve<mvec3dc(mvec3dc const&)>(inv)));
+    sta.set_function("inv", sol::overload(
+                                // sta
+                                sol::resolve<scalar4ds(scalar4ds)>(inv),
+                                sol::resolve<vec4ds(vec4ds const&)>(inv),
+                                sol::resolve<bivec4ds(bivec4ds const&)>(inv),
+                                sol::resolve<trivec4ds(trivec4ds const&)>(inv),
+                                sol::resolve<pscalar4ds(pscalar4ds)>(inv),
+                                sol::resolve<mvec4ds_e(mvec4ds_e const&)>(inv),
+                                sol::resolve<mvec4ds_u(mvec4ds_u const&)>(inv),
+                                sol::resolve<mvec4ds(mvec4ds const&)>(inv)));
+
+
+    // rrev() - Regressive reversion (verified existing signatures - PGA only)
+    pga.set_function("rrev", sol::overload(
+                                 // PGA 2DP types (verified signatures)
+                                 sol::resolve<scalar2dp(scalar2dp)>(rrev),
+                                 sol::resolve<vec2dp(vec2dp const&)>(rrev),
+                                 sol::resolve<bivec2dp(bivec2dp const&)>(rrev),
+                                 sol::resolve<pscalar2dp(pscalar2dp)>(rrev),
+                                 sol::resolve<mvec2dp_e(mvec2dp_e const&)>(rrev),
+                                 sol::resolve<mvec2dp_u(mvec2dp_u const&)>(rrev),
+                                 sol::resolve<mvec2dp(mvec2dp const&)>(rrev),
+                                 // PGA 3DP types (verified signatures)
+                                 sol::resolve<scalar3dp(scalar3dp)>(rrev),
+                                 sol::resolve<vec3dp(vec3dp const&)>(rrev),
+                                 sol::resolve<bivec3dp(bivec3dp const&)>(rrev),
+                                 sol::resolve<trivec3dp(trivec3dp const&)>(rrev),
+                                 sol::resolve<pscalar3dp(pscalar3dp)>(rrev),
+                                 sol::resolve<mvec3dp_e(mvec3dp_e const&)>(rrev),
+                                 sol::resolve<mvec3dp_u(mvec3dp_u const&)>(rrev),
+                                 sol::resolve<mvec3dp(mvec3dp const&)>(rrev)));
+    cga.set_function("rrev", sol::overload(
+                                 // cga
+                                 sol::resolve<scalar2dc(scalar2dc)>(rrev),
+                                 sol::resolve<vec2dc(vec2dc const&)>(rrev),
+                                 sol::resolve<bivec2dc(bivec2dc const&)>(rrev),
+                                 sol::resolve<trivec2dc(trivec2dc const&)>(rrev),
+                                 sol::resolve<pscalar2dc(pscalar2dc)>(rrev),
+                                 sol::resolve<mvec2dc_e(mvec2dc_e const&)>(rrev),
+                                 sol::resolve<mvec2dc_u(mvec2dc_u const&)>(rrev),
+                                 sol::resolve<mvec2dc(mvec2dc const&)>(rrev),
+                                 sol::resolve<scalar3dc(scalar3dc)>(rrev),
+                                 sol::resolve<vec3dc(vec3dc const&)>(rrev),
+                                 sol::resolve<bivec3dc(bivec3dc const&)>(rrev),
+                                 sol::resolve<trivec3dc(trivec3dc const&)>(rrev),
+                                 sol::resolve<quadvec3dc(quadvec3dc const&)>(rrev),
+                                 sol::resolve<pscalar3dc(pscalar3dc)>(rrev),
+                                 sol::resolve<mvec3dc_e(mvec3dc_e const&)>(rrev),
+                                 sol::resolve<mvec3dc_u(mvec3dc_u const&)>(rrev),
+                                 sol::resolve<mvec3dc(mvec3dc const&)>(rrev)));
+    sta.set_function("rrev", sol::overload(
+                                 // sta
+                                 sol::resolve<scalar4ds(scalar4ds)>(rrev),
+                                 sol::resolve<vec4ds(vec4ds const&)>(rrev),
+                                 sol::resolve<bivec4ds(bivec4ds const&)>(rrev),
+                                 sol::resolve<trivec4ds(trivec4ds const&)>(rrev),
+                                 sol::resolve<pscalar4ds(pscalar4ds)>(rrev),
+                                 sol::resolve<mvec4ds_e(mvec4ds_e const&)>(rrev),
+                                 sol::resolve<mvec4ds_u(mvec4ds_u const&)>(rrev),
+                                 sol::resolve<mvec4ds(mvec4ds const&)>(rrev)));
+
+    pga.set_function(
+        "rdot", sol::overload(
+                    // PGA 2DP types (verified signatures)
+                    sol::resolve<pscalar2dp(mvec2dp const&, mvec2dp const&)>(rdot),
+                    sol::resolve<pscalar2dp(mvec2dp_e const&, mvec2dp_e const&)>(rdot),
+                    sol::resolve<pscalar2dp(mvec2dp_u const&, mvec2dp_u const&)>(rdot),
+                    sol::resolve<pscalar2dp(pscalar2dp, pscalar2dp)>(rdot),
+                    sol::resolve<pscalar2dp(bivec2dp const&, bivec2dp const&)>(rdot),
+                    sol::resolve<pscalar2dp(vec2dp const&, vec2dp const&)>(rdot),
+                    // PGA 3DP types (verified signatures)
+                    sol::resolve<pscalar3dp(mvec3dp const&, mvec3dp const&)>(rdot),
+                    sol::resolve<pscalar3dp(mvec3dp_e const&, mvec3dp_e const&)>(rdot),
+                    sol::resolve<pscalar3dp(mvec3dp_u const&, mvec3dp_u const&)>(rdot),
+                    sol::resolve<pscalar3dp(pscalar3dp, pscalar3dp)>(rdot),
+                    sol::resolve<pscalar3dp(trivec3dp const&, trivec3dp const&)>(rdot),
+                    sol::resolve<pscalar3dp(bivec3dp const&, bivec3dp const&)>(rdot),
+                    sol::resolve<pscalar3dp(vec3dp const&, vec3dp const&)>(rdot),
+                    // pga
+                    sol::resolve<pscalar2dp(scalar2dp, scalar2dp)>(rdot),
+                    sol::resolve<pscalar3dp(scalar3dp, scalar3dp)>(rdot)));
+    cga.set_function(
+        "rdot", sol::overload(
+                    // cga
+                    sol::resolve<pscalar2dc(mvec2dc const&, mvec2dc const&)>(rdot),
+                    sol::resolve<pscalar2dc(mvec2dc_e const&, mvec2dc_e const&)>(rdot),
+                    sol::resolve<pscalar2dc(mvec2dc_u const&, mvec2dc_u const&)>(rdot),
+                    sol::resolve<pscalar2dc(pscalar2dc, pscalar2dc)>(rdot),
+                    sol::resolve<pscalar2dc(trivec2dc const&, trivec2dc const&)>(rdot),
+                    sol::resolve<pscalar2dc(bivec2dc const&, bivec2dc const&)>(rdot),
+                    sol::resolve<pscalar2dc(vec2dc const&, vec2dc const&)>(rdot),
+                    sol::resolve<pscalar2dc(scalar2dc, scalar2dc)>(rdot),
+                    sol::resolve<pscalar3dc(mvec3dc const&, mvec3dc const&)>(rdot),
+                    sol::resolve<pscalar3dc(mvec3dc_e const&, mvec3dc_e const&)>(rdot),
+                    sol::resolve<pscalar3dc(mvec3dc_u const&, mvec3dc_u const&)>(rdot),
+                    sol::resolve<pscalar3dc(pscalar3dc, pscalar3dc)>(rdot),
+                    sol::resolve<pscalar3dc(quadvec3dc const&, quadvec3dc const&)>(rdot),
+                    sol::resolve<pscalar3dc(trivec3dc const&, trivec3dc const&)>(rdot),
+                    sol::resolve<pscalar3dc(bivec3dc const&, bivec3dc const&)>(rdot),
+                    sol::resolve<pscalar3dc(vec3dc const&, vec3dc const&)>(rdot),
+                    sol::resolve<pscalar3dc(scalar3dc, scalar3dc)>(rdot)));
+
+    pga.set_function("rcmt",
+                     sol::overload(
+                         // PGA 2DP types (verified signatures)
+                         sol::resolve<mvec2dp(mvec2dp const&, mvec2dp const&)>(rcmt),
+                         sol::resolve<vec2dp(bivec2dp const&, bivec2dp const&)>(rcmt),
+                         sol::resolve<bivec2dp(bivec2dp const&, vec2dp const&)>(rcmt),
+                         sol::resolve<bivec2dp(vec2dp const&, bivec2dp const&)>(rcmt),
+                         sol::resolve<vec2dp(vec2dp const&, vec2dp const&)>(rcmt),
+                         // PGA 3DP types (verified signatures)
+                         sol::resolve<mvec3dp(mvec3dp const&, mvec3dp const&)>(rcmt),
+                         sol::resolve<bivec3dp(trivec3dp const&, trivec3dp const&)>(rcmt),
+                         sol::resolve<trivec3dp(trivec3dp const&, bivec3dp const&)>(rcmt),
+                         sol::resolve<trivec3dp(bivec3dp const&, trivec3dp const&)>(rcmt),
+                         sol::resolve<bivec3dp(bivec3dp const&, bivec3dp const&)>(rcmt),
+                         sol::resolve<vec3dp(bivec3dp const&, vec3dp const&)>(rcmt),
+                         sol::resolve<vec3dp(vec3dp const&, bivec3dp const&)>(rcmt),
+                         sol::resolve<bivec3dp(vec3dp const&, vec3dp const&)>(rcmt)));
+    cga.set_function(
+        "rcmt", sol::overload(
+                    // cga
+                    sol::resolve<mvec2dc(mvec2dc const&, mvec2dc const&)>(rcmt),
+                    sol::resolve<scalar2dc(pscalar2dc, pscalar2dc)>(rcmt),
+                    sol::resolve<scalar2dc(pscalar2dc, trivec2dc const&)>(rcmt),
+                    sol::resolve<scalar2dc(trivec2dc const&, pscalar2dc)>(rcmt),
+                    sol::resolve<scalar2dc(pscalar2dc, bivec2dc const&)>(rcmt),
+                    sol::resolve<scalar2dc(bivec2dc const&, pscalar2dc)>(rcmt),
+                    sol::resolve<scalar2dc(pscalar2dc, vec2dc const&)>(rcmt),
+                    sol::resolve<scalar2dc(vec2dc const&, pscalar2dc)>(rcmt),
+                    sol::resolve<scalar2dc(pscalar2dc, scalar2dc)>(rcmt),
+                    sol::resolve<scalar2dc(scalar2dc, pscalar2dc)>(rcmt),
+                    sol::resolve<bivec2dc(trivec2dc const&, trivec2dc const&)>(rcmt),
+                    sol::resolve<trivec2dc(trivec2dc const&, bivec2dc const&)>(rcmt),
+                    sol::resolve<trivec2dc(bivec2dc const&, trivec2dc const&)>(rcmt),
+                    sol::resolve<scalar2dc(trivec2dc const&, vec2dc const&)>(rcmt),
+                    sol::resolve<scalar2dc(vec2dc const&, trivec2dc const&)>(rcmt),
+                    sol::resolve<vec2dc(trivec2dc const&, scalar2dc)>(rcmt),
+                    sol::resolve<vec2dc(scalar2dc, trivec2dc const&)>(rcmt),
+                    sol::resolve<bivec2dc(bivec2dc const&, bivec2dc const&)>(rcmt),
+                    sol::resolve<vec2dc(bivec2dc const&, vec2dc const&)>(rcmt),
+                    sol::resolve<vec2dc(vec2dc const&, bivec2dc const&)>(rcmt),
+                    sol::resolve<scalar2dc(bivec2dc const&, scalar2dc)>(rcmt),
+                    sol::resolve<scalar2dc(scalar2dc, bivec2dc const&)>(rcmt),
+                    sol::resolve<bivec2dc(vec2dc const&, vec2dc const&)>(rcmt),
+                    sol::resolve<trivec2dc(vec2dc const&, scalar2dc)>(rcmt),
+                    sol::resolve<trivec2dc(scalar2dc, vec2dc const&)>(rcmt),
+                    sol::resolve<scalar2dc(scalar2dc, scalar2dc)>(rcmt),
+                    sol::resolve<mvec3dc(mvec3dc const&, mvec3dc const&)>(rcmt),
+                    sol::resolve<scalar3dc(pscalar3dc, pscalar3dc)>(rcmt),
+                    sol::resolve<scalar3dc(pscalar3dc, quadvec3dc const&)>(rcmt),
+                    sol::resolve<scalar3dc(quadvec3dc const&, pscalar3dc)>(rcmt),
+                    sol::resolve<scalar3dc(pscalar3dc, trivec3dc const&)>(rcmt),
+                    sol::resolve<scalar3dc(trivec3dc const&, pscalar3dc)>(rcmt),
+                    sol::resolve<scalar3dc(pscalar3dc, bivec3dc const&)>(rcmt),
+                    sol::resolve<scalar3dc(bivec3dc const&, pscalar3dc)>(rcmt),
+                    sol::resolve<scalar3dc(pscalar3dc, vec3dc const&)>(rcmt),
+                    sol::resolve<scalar3dc(vec3dc const&, pscalar3dc)>(rcmt),
+                    sol::resolve<scalar3dc(pscalar3dc, scalar3dc)>(rcmt),
+                    sol::resolve<scalar3dc(scalar3dc, pscalar3dc)>(rcmt),
+                    sol::resolve<trivec3dc(quadvec3dc const&, quadvec3dc const&)>(rcmt),
+                    sol::resolve<quadvec3dc(quadvec3dc const&, trivec3dc const&)>(rcmt),
+                    sol::resolve<quadvec3dc(trivec3dc const&, quadvec3dc const&)>(rcmt),
+                    sol::resolve<vec3dc(quadvec3dc const&, bivec3dc const&)>(rcmt),
+                    sol::resolve<vec3dc(bivec3dc const&, quadvec3dc const&)>(rcmt),
+                    sol::resolve<bivec3dc(quadvec3dc const&, vec3dc const&)>(rcmt),
+                    sol::resolve<bivec3dc(vec3dc const&, quadvec3dc const&)>(rcmt),
+                    sol::resolve<scalar3dc(quadvec3dc const&, scalar3dc)>(rcmt),
+                    sol::resolve<scalar3dc(scalar3dc, quadvec3dc const&)>(rcmt),
+                    sol::resolve<trivec3dc(trivec3dc const&, trivec3dc const&)>(rcmt),
+                    sol::resolve<bivec3dc(trivec3dc const&, bivec3dc const&)>(rcmt),
+                    sol::resolve<bivec3dc(bivec3dc const&, trivec3dc const&)>(rcmt),
+                    sol::resolve<vec3dc(trivec3dc const&, vec3dc const&)>(rcmt),
+                    sol::resolve<vec3dc(vec3dc const&, trivec3dc const&)>(rcmt),
+                    sol::resolve<scalar3dc(trivec3dc const&, scalar3dc)>(rcmt),
+                    sol::resolve<scalar3dc(scalar3dc, trivec3dc const&)>(rcmt),
+                    sol::resolve<trivec3dc(bivec3dc const&, bivec3dc const&)>(rcmt),
+                    sol::resolve<quadvec3dc(bivec3dc const&, vec3dc const&)>(rcmt),
+                    sol::resolve<quadvec3dc(vec3dc const&, bivec3dc const&)>(rcmt),
+                    sol::resolve<scalar3dc(bivec3dc const&, scalar3dc)>(rcmt),
+                    sol::resolve<scalar3dc(scalar3dc, bivec3dc const&)>(rcmt),
+                    sol::resolve<trivec3dc(vec3dc const&, vec3dc const&)>(rcmt),
+                    sol::resolve<scalar3dc(vec3dc const&, scalar3dc)>(rcmt),
+                    sol::resolve<scalar3dc(scalar3dc, vec3dc const&)>(rcmt),
+                    sol::resolve<scalar3dc(scalar3dc, scalar3dc)>(rcmt)));
+
+    pga.set_function(
+        "rgpr", sol::overload(
+                    // PGA 2DP types (verified signatures - starting with basic ones)
+                    sol::resolve<mvec2dp(mvec2dp const&, mvec2dp const&)>(rgpr),
+                    sol::resolve<mvec2dp(mvec2dp const&, mvec2dp_u const&)>(rgpr),
+                    sol::resolve<mvec2dp(mvec2dp_u const&, mvec2dp const&)>(rgpr),
+                    //
+                    sol::resolve<mvec2dp_u(mvec2dp_e const&, mvec2dp_e const&)>(rgpr),
+                    sol::resolve<mvec2dp_u(mvec2dp_u const&, mvec2dp_u const&)>(rgpr),
+                    sol::resolve<mvec2dp_e(mvec2dp_e const&, mvec2dp_u const&)>(rgpr),
+                    sol::resolve<mvec2dp_e(mvec2dp_u const&, mvec2dp_e const&)>(rgpr),
+                    sol::resolve<mvec2dp_u(mvec2dp_e const&, bivec2dp const&)>(rgpr),
+                    sol::resolve<mvec2dp_u(bivec2dp const&, mvec2dp_e const&)>(rgpr),
+                    sol::resolve<mvec2dp_e(mvec2dp_u const&, bivec2dp const&)>(rgpr),
+                    sol::resolve<mvec2dp_e(bivec2dp const&, mvec2dp_u const&)>(rgpr),
+                    sol::resolve<mvec2dp_e(mvec2dp_e const&, vec2dp const&)>(rgpr),
+                    sol::resolve<mvec2dp_e(vec2dp const&, mvec2dp_e const&)>(rgpr),
+                    sol::resolve<mvec2dp_u(mvec2dp_u const&, vec2dp const&)>(rgpr),
+                    sol::resolve<mvec2dp_u(vec2dp const&, mvec2dp_u const&)>(rgpr),
+                    sol::resolve<vec2dp(mvec2dp_e const&, scalar2dp)>(rgpr),
+                    sol::resolve<vec2dp(scalar2dp, mvec2dp_e const&)>(rgpr),
+                    sol::resolve<mvec2dp_e(mvec2dp_u const&, scalar2dp)>(rgpr),
+                    sol::resolve<mvec2dp_e(scalar2dp, mvec2dp_u const&)>(rgpr),
+                    //
+                    sol::resolve<pscalar2dp(pscalar2dp, pscalar2dp)>(rgpr),
+                    sol::resolve<bivec2dp(pscalar2dp, bivec2dp const&)>(rgpr),
+                    sol::resolve<bivec2dp(bivec2dp const&, pscalar2dp)>(rgpr),
+                    sol::resolve<vec2dp(pscalar2dp, vec2dp const&)>(rgpr),
+                    sol::resolve<vec2dp(vec2dp const&, pscalar2dp)>(rgpr),
+                    sol::resolve<scalar2dp(pscalar2dp, scalar2dp)>(rgpr),
+                    sol::resolve<scalar2dp(scalar2dp, pscalar2dp)>(rgpr),
+                    //
+                    sol::resolve<mvec2dp_u(bivec2dp const&, bivec2dp const&)>(rgpr),
+                    sol::resolve<mvec2dp_e(bivec2dp const&, vec2dp const&)>(rgpr),
+                    sol::resolve<mvec2dp_e(vec2dp const&, bivec2dp const&)>(rgpr),
+                    sol::resolve<vec2dp(bivec2dp const&, scalar2dp)>(rgpr),
+                    sol::resolve<vec2dp(scalar2dp, bivec2dp const&)>(rgpr),
+                    //
+                    sol::resolve<mvec2dp_u(vec2dp const&, vec2dp const&)>(rgpr),
+                    sol::resolve<bivec2dp(vec2dp const&, scalar2dp)>(rgpr),
+                    sol::resolve<bivec2dp(scalar2dp, vec2dp const&)>(rgpr),
+                    //
+                    sol::resolve<pscalar2dp(scalar2dp, scalar2dp)>(rgpr),
+                    // PGA 3DP types (verified signatures - starting with basic ones)
+                    sol::resolve<mvec3dp(mvec3dp const&, mvec3dp const&)>(rgpr),
+                    sol::resolve<mvec3dp(mvec3dp_e const&, mvec3dp const&)>(rgpr),
+                    sol::resolve<mvec3dp(mvec3dp const&, mvec3dp_e const&)>(rgpr),
+                    //
+                    sol::resolve<mvec3dp_e(mvec3dp_e const&, mvec3dp_e const&)>(rgpr),
+                    sol::resolve<mvec3dp_u(mvec3dp_u const&, mvec3dp_e const&)>(rgpr),
+                    sol::resolve<mvec3dp_u(mvec3dp_e const&, trivec3dp const&)>(rgpr),
+                    sol::resolve<mvec3dp_u(trivec3dp const&, mvec3dp_e const&)>(rgpr),
+                    sol::resolve<mvec3dp_e(mvec3dp_u const&, trivec3dp const&)>(rgpr),
+                    sol::resolve<mvec3dp_e(trivec3dp const&, mvec3dp_u const&)>(rgpr),
+                    sol::resolve<mvec3dp_e(mvec3dp_e const&, bivec3dp const&)>(rgpr),
+                    sol::resolve<mvec3dp_e(bivec3dp const&, mvec3dp_e const&)>(rgpr),
+                    sol::resolve<mvec3dp_u(mvec3dp_u const&, bivec3dp const&)>(rgpr),
+                    sol::resolve<mvec3dp_u(bivec3dp const&, mvec3dp_u const&)>(rgpr),
+                    sol::resolve<mvec3dp_u(mvec3dp_e const&, vec3dp const&)>(rgpr),
+                    sol::resolve<mvec3dp_u(vec3dp const&, mvec3dp_e const&)>(rgpr),
+                    sol::resolve<mvec3dp_e(mvec3dp_e const&, scalar3dp)>(rgpr),
+                    sol::resolve<mvec3dp_e(scalar3dp, mvec3dp_e const&)>(rgpr),
+                    sol::resolve<mvec3dp_u(mvec3dp_u const&, scalar3dp)>(rgpr),
+                    sol::resolve<mvec3dp_u(scalar3dp, mvec3dp_u const&)>(rgpr),
+                    //
+                    sol::resolve<pscalar3dp(pscalar3dp, pscalar3dp)>(rgpr),
+                    sol::resolve<trivec3dp(pscalar3dp, trivec3dp const&)>(rgpr),
+                    sol::resolve<trivec3dp(trivec3dp const&, pscalar3dp)>(rgpr),
+                    sol::resolve<bivec3dp(pscalar3dp, bivec3dp const&)>(rgpr),
+                    sol::resolve<bivec3dp(bivec3dp const&, pscalar3dp)>(rgpr),
+                    sol::resolve<vec3dp(pscalar3dp, vec3dp const&)>(rgpr),
+                    sol::resolve<vec3dp(vec3dp const&, pscalar3dp)>(rgpr),
+                    sol::resolve<scalar3dp(pscalar3dp, scalar3dp)>(rgpr),
+                    sol::resolve<scalar3dp(scalar3dp, pscalar3dp)>(rgpr),
+                    //
+                    sol::resolve<mvec3dp_e(trivec3dp const&, trivec3dp const&)>(rgpr),
+                    sol::resolve<mvec3dp_u(trivec3dp const&, bivec3dp const&)>(rgpr),
+                    sol::resolve<mvec3dp_u(bivec3dp const&, trivec3dp const&)>(rgpr),
+                    sol::resolve<mvec3dp_e(trivec3dp const&, vec3dp const&)>(rgpr),
+                    sol::resolve<mvec3dp_e(vec3dp const&, trivec3dp const&)>(rgpr),
+                    sol::resolve<vec3dp(trivec3dp const&, scalar3dp)>(rgpr),
+                    sol::resolve<vec3dp(scalar3dp, trivec3dp const&)>(rgpr),
+                    //
+                    sol::resolve<mvec3dp_e(bivec3dp const&, bivec3dp const&)>(rgpr),
+                    sol::resolve<mvec3dp_u(bivec3dp const&, vec3dp const&)>(rgpr),
+                    sol::resolve<mvec3dp_u(vec3dp const&, bivec3dp const&)>(rgpr),
+                    sol::resolve<bivec3dp(bivec3dp const&, scalar3dp)>(rgpr),
+                    sol::resolve<bivec3dp(scalar3dp, bivec3dp const&)>(rgpr),
+                    //
+                    sol::resolve<mvec3dp_e(vec3dp const&, vec3dp const&)>(rgpr),
+                    sol::resolve<trivec3dp(vec3dp const&, scalar3dp)>(rgpr),
+                    sol::resolve<trivec3dp(scalar3dp, vec3dp const&)>(rgpr),
+                    //
+                    sol::resolve<pscalar3dp(scalar3dp, scalar3dp)>(rgpr),
+                    // pga
+                    sol::resolve<mvec2dp(mvec2dp const&, mvec2dp_e const&)>(rgpr),
+                    sol::resolve<mvec2dp(mvec2dp_e const&, mvec2dp const&)>(rgpr),
+                    sol::resolve<mvec2dp(mvec2dp const&, pscalar2dp)>(rgpr),
+                    sol::resolve<mvec2dp(pscalar2dp, mvec2dp const&)>(rgpr),
+                    sol::resolve<mvec2dp(mvec2dp const&, bivec2dp const&)>(rgpr),
+                    sol::resolve<mvec2dp(bivec2dp const&, mvec2dp const&)>(rgpr),
+                    sol::resolve<mvec2dp(mvec2dp const&, vec2dp const&)>(rgpr),
+                    sol::resolve<mvec2dp(vec2dp const&, mvec2dp const&)>(rgpr),
+                    sol::resolve<mvec2dp(mvec2dp const&, scalar2dp)>(rgpr),
+                    sol::resolve<mvec2dp(scalar2dp, mvec2dp const&)>(rgpr),
+                    sol::resolve<mvec2dp_e(mvec2dp_e const&, pscalar2dp)>(rgpr),
+                    sol::resolve<mvec2dp_e(pscalar2dp, mvec2dp_e const&)>(rgpr),
+                    sol::resolve<mvec2dp_u(mvec2dp_u const&, pscalar2dp)>(rgpr),
+                    sol::resolve<mvec2dp_u(pscalar2dp, mvec2dp_u const&)>(rgpr),
+                    sol::resolve<mvec3dp(mvec3dp const&, mvec3dp_u const&)>(rgpr),
+                    sol::resolve<mvec3dp(mvec3dp_u const&, mvec3dp const&)>(rgpr),
+                    sol::resolve<mvec3dp(mvec3dp const&, pscalar3dp)>(rgpr),
+                    sol::resolve<mvec3dp(pscalar3dp, mvec3dp const&)>(rgpr),
+                    sol::resolve<mvec3dp(mvec3dp const&, trivec3dp const&)>(rgpr),
+                    sol::resolve<mvec3dp(trivec3dp const&, mvec3dp const&)>(rgpr),
+                    sol::resolve<mvec3dp(mvec3dp const&, bivec3dp const&)>(rgpr),
+                    sol::resolve<mvec3dp(bivec3dp const&, mvec3dp const&)>(rgpr),
+                    sol::resolve<mvec3dp(mvec3dp const&, vec3dp const&)>(rgpr),
+                    sol::resolve<mvec3dp(vec3dp const&, mvec3dp const&)>(rgpr),
+                    sol::resolve<mvec3dp(mvec3dp const&, scalar3dp)>(rgpr),
+                    sol::resolve<mvec3dp(scalar3dp, mvec3dp const&)>(rgpr),
+                    sol::resolve<mvec3dp_u(mvec3dp_e const&, mvec3dp_u const&)>(rgpr),
+                    sol::resolve<mvec3dp_e(mvec3dp_e const&, pscalar3dp)>(rgpr),
+                    sol::resolve<mvec3dp_e(pscalar3dp, mvec3dp_e const&)>(rgpr),
+                    sol::resolve<mvec3dp_e(mvec3dp_u const&, mvec3dp_u const&)>(rgpr),
+                    sol::resolve<mvec3dp_u(mvec3dp_u const&, pscalar3dp)>(rgpr),
+                    sol::resolve<mvec3dp_u(pscalar3dp, mvec3dp_u const&)>(rgpr),
+                    sol::resolve<mvec3dp_e(mvec3dp_u const&, vec3dp const&)>(rgpr),
+                    sol::resolve<mvec3dp_e(vec3dp const&, mvec3dp_u const&)>(rgpr)));
+    cga.set_function(
+        "rgpr", sol::overload(
+                    // cga
+                    sol::resolve<mvec2dc(mvec2dc const&, mvec2dc const&)>(rgpr),
+                    sol::resolve<mvec2dc(mvec2dc const&, mvec2dc_e const&)>(rgpr),
+                    sol::resolve<mvec2dc(mvec2dc_e const&, mvec2dc const&)>(rgpr),
+                    sol::resolve<mvec2dc(mvec2dc const&, mvec2dc_u const&)>(rgpr),
+                    sol::resolve<mvec2dc(mvec2dc_u const&, mvec2dc const&)>(rgpr),
+                    sol::resolve<mvec2dc(mvec2dc const&, pscalar2dc)>(rgpr),
+                    sol::resolve<mvec2dc(pscalar2dc, mvec2dc const&)>(rgpr),
+                    sol::resolve<mvec2dc(mvec2dc const&, trivec2dc const&)>(rgpr),
+                    sol::resolve<mvec2dc(trivec2dc const&, mvec2dc const&)>(rgpr),
+                    sol::resolve<mvec2dc(mvec2dc const&, bivec2dc const&)>(rgpr),
+                    sol::resolve<mvec2dc(bivec2dc const&, mvec2dc const&)>(rgpr),
+                    sol::resolve<mvec2dc(mvec2dc const&, vec2dc const&)>(rgpr),
+                    sol::resolve<mvec2dc(vec2dc const&, mvec2dc const&)>(rgpr),
+                    sol::resolve<mvec2dc(mvec2dc const&, scalar2dc)>(rgpr),
+                    sol::resolve<mvec2dc(scalar2dc, mvec2dc const&)>(rgpr),
+                    sol::resolve<mvec2dc_e(mvec2dc_e const&, mvec2dc_e const&)>(rgpr),
+                    sol::resolve<mvec2dc_u(mvec2dc_e const&, mvec2dc_u const&)>(rgpr),
+                    sol::resolve<mvec2dc_u(mvec2dc_u const&, mvec2dc_e const&)>(rgpr),
+                    sol::resolve<mvec2dc_e(mvec2dc_e const&, pscalar2dc)>(rgpr),
+                    sol::resolve<mvec2dc_e(pscalar2dc, mvec2dc_e const&)>(rgpr),
+                    sol::resolve<mvec2dc_u(mvec2dc_e const&, trivec2dc const&)>(rgpr),
+                    sol::resolve<mvec2dc_u(trivec2dc const&, mvec2dc_e const&)>(rgpr),
+                    sol::resolve<mvec2dc_e(mvec2dc_e const&, bivec2dc const&)>(rgpr),
+                    sol::resolve<mvec2dc_e(bivec2dc const&, mvec2dc_e const&)>(rgpr),
+                    sol::resolve<mvec2dc_u(mvec2dc_e const&, vec2dc const&)>(rgpr),
+                    sol::resolve<mvec2dc_u(vec2dc const&, mvec2dc_e const&)>(rgpr),
+                    sol::resolve<mvec2dc_e(mvec2dc_e const&, scalar2dc)>(rgpr),
+                    sol::resolve<mvec2dc_e(scalar2dc, mvec2dc_e const&)>(rgpr),
+                    sol::resolve<mvec2dc_e(mvec2dc_u const&, mvec2dc_u const&)>(rgpr),
+                    sol::resolve<mvec2dc_u(mvec2dc_u const&, pscalar2dc)>(rgpr),
+                    sol::resolve<mvec2dc_u(pscalar2dc, mvec2dc_u const&)>(rgpr),
+                    sol::resolve<mvec2dc_e(mvec2dc_u const&, trivec2dc const&)>(rgpr),
+                    sol::resolve<mvec2dc_e(trivec2dc const&, mvec2dc_u const&)>(rgpr),
+                    sol::resolve<mvec2dc_u(mvec2dc_u const&, bivec2dc const&)>(rgpr),
+                    sol::resolve<mvec2dc_u(bivec2dc const&, mvec2dc_u const&)>(rgpr),
+                    sol::resolve<mvec2dc_e(mvec2dc_u const&, vec2dc const&)>(rgpr),
+                    sol::resolve<mvec2dc_e(vec2dc const&, mvec2dc_u const&)>(rgpr),
+                    sol::resolve<mvec2dc_u(mvec2dc_u const&, scalar2dc)>(rgpr),
+                    sol::resolve<mvec2dc_u(scalar2dc, mvec2dc_u const&)>(rgpr),
+                    sol::resolve<pscalar2dc(pscalar2dc, pscalar2dc)>(rgpr),
+                    sol::resolve<trivec2dc(pscalar2dc, trivec2dc const&)>(rgpr),
+                    sol::resolve<trivec2dc(trivec2dc const&, pscalar2dc)>(rgpr),
+                    sol::resolve<bivec2dc(pscalar2dc, bivec2dc const&)>(rgpr),
+                    sol::resolve<bivec2dc(bivec2dc const&, pscalar2dc)>(rgpr),
+                    sol::resolve<vec2dc(pscalar2dc, vec2dc const&)>(rgpr),
+                    sol::resolve<vec2dc(vec2dc const&, pscalar2dc)>(rgpr),
+                    sol::resolve<scalar2dc(pscalar2dc, scalar2dc)>(rgpr),
+                    sol::resolve<scalar2dc(scalar2dc, pscalar2dc)>(rgpr),
+                    sol::resolve<mvec2dc_e(trivec2dc const&, trivec2dc const&)>(rgpr),
+                    sol::resolve<mvec2dc_u(trivec2dc const&, bivec2dc const&)>(rgpr),
+                    sol::resolve<mvec2dc_u(bivec2dc const&, trivec2dc const&)>(rgpr),
+                    sol::resolve<mvec2dc_e(trivec2dc const&, vec2dc const&)>(rgpr),
+                    sol::resolve<mvec2dc_e(vec2dc const&, trivec2dc const&)>(rgpr),
+                    sol::resolve<vec2dc(trivec2dc const&, scalar2dc)>(rgpr),
+                    sol::resolve<vec2dc(scalar2dc, trivec2dc const&)>(rgpr),
+                    sol::resolve<mvec2dc_e(bivec2dc const&, bivec2dc const&)>(rgpr),
+                    sol::resolve<mvec2dc_u(bivec2dc const&, vec2dc const&)>(rgpr),
+                    sol::resolve<mvec2dc_u(vec2dc const&, bivec2dc const&)>(rgpr),
+                    sol::resolve<bivec2dc(bivec2dc const&, scalar2dc)>(rgpr),
+                    sol::resolve<bivec2dc(scalar2dc, bivec2dc const&)>(rgpr),
+                    sol::resolve<mvec2dc_e(vec2dc const&, vec2dc const&)>(rgpr),
+                    sol::resolve<trivec2dc(vec2dc const&, scalar2dc)>(rgpr),
+                    sol::resolve<trivec2dc(scalar2dc, vec2dc const&)>(rgpr),
+                    sol::resolve<pscalar2dc(scalar2dc, scalar2dc)>(rgpr),
+                    sol::resolve<mvec3dc(mvec3dc const&, mvec3dc const&)>(rgpr),
+                    sol::resolve<mvec3dc(mvec3dc const&, mvec3dc_e const&)>(rgpr),
+                    sol::resolve<mvec3dc(mvec3dc_e const&, mvec3dc const&)>(rgpr),
+                    sol::resolve<mvec3dc(mvec3dc const&, mvec3dc_u const&)>(rgpr),
+                    sol::resolve<mvec3dc(mvec3dc_u const&, mvec3dc const&)>(rgpr),
+                    sol::resolve<mvec3dc(mvec3dc const&, pscalar3dc)>(rgpr),
+                    sol::resolve<mvec3dc(pscalar3dc, mvec3dc const&)>(rgpr),
+                    sol::resolve<mvec3dc(mvec3dc const&, quadvec3dc const&)>(rgpr),
+                    sol::resolve<mvec3dc(quadvec3dc const&, mvec3dc const&)>(rgpr),
+                    sol::resolve<mvec3dc(mvec3dc const&, trivec3dc const&)>(rgpr),
+                    sol::resolve<mvec3dc(trivec3dc const&, mvec3dc const&)>(rgpr),
+                    sol::resolve<mvec3dc(mvec3dc const&, bivec3dc const&)>(rgpr),
+                    sol::resolve<mvec3dc(bivec3dc const&, mvec3dc const&)>(rgpr),
+                    sol::resolve<mvec3dc(mvec3dc const&, vec3dc const&)>(rgpr),
+                    sol::resolve<mvec3dc(vec3dc const&, mvec3dc const&)>(rgpr),
+                    sol::resolve<mvec3dc(mvec3dc const&, scalar3dc)>(rgpr),
+                    sol::resolve<mvec3dc(scalar3dc, mvec3dc const&)>(rgpr),
+                    sol::resolve<mvec3dc_u(mvec3dc_e const&, mvec3dc_e const&)>(rgpr),
+                    sol::resolve<mvec3dc_e(mvec3dc_e const&, mvec3dc_u const&)>(rgpr),
+                    sol::resolve<mvec3dc_e(mvec3dc_u const&, mvec3dc_e const&)>(rgpr),
+                    sol::resolve<mvec3dc_e(mvec3dc_e const&, pscalar3dc)>(rgpr),
+                    sol::resolve<mvec3dc_e(pscalar3dc, mvec3dc_e const&)>(rgpr),
+                    sol::resolve<mvec3dc_u(mvec3dc_e const&, quadvec3dc const&)>(rgpr),
+                    sol::resolve<mvec3dc_u(quadvec3dc const&, mvec3dc_e const&)>(rgpr),
+                    sol::resolve<mvec3dc_e(mvec3dc_e const&, trivec3dc const&)>(rgpr),
+                    sol::resolve<mvec3dc_e(trivec3dc const&, mvec3dc_e const&)>(rgpr),
+                    sol::resolve<mvec3dc_u(mvec3dc_e const&, bivec3dc const&)>(rgpr),
+                    sol::resolve<mvec3dc_u(bivec3dc const&, mvec3dc_e const&)>(rgpr),
+                    sol::resolve<mvec3dc_e(mvec3dc_e const&, vec3dc const&)>(rgpr),
+                    sol::resolve<mvec3dc_e(vec3dc const&, mvec3dc_e const&)>(rgpr),
+                    sol::resolve<mvec3dc_u(mvec3dc_e const&, scalar3dc)>(rgpr),
+                    sol::resolve<mvec3dc_u(scalar3dc, mvec3dc_e const&)>(rgpr),
+                    sol::resolve<mvec3dc_u(mvec3dc_u const&, mvec3dc_u const&)>(rgpr),
+                    sol::resolve<mvec3dc_u(mvec3dc_u const&, pscalar3dc)>(rgpr),
+                    sol::resolve<mvec3dc_u(pscalar3dc, mvec3dc_u const&)>(rgpr),
+                    sol::resolve<mvec3dc_e(mvec3dc_u const&, quadvec3dc const&)>(rgpr),
+                    sol::resolve<mvec3dc_e(quadvec3dc const&, mvec3dc_u const&)>(rgpr),
+                    sol::resolve<mvec3dc_u(mvec3dc_u const&, trivec3dc const&)>(rgpr),
+                    sol::resolve<mvec3dc_u(trivec3dc const&, mvec3dc_u const&)>(rgpr),
+                    sol::resolve<mvec3dc_e(mvec3dc_u const&, bivec3dc const&)>(rgpr),
+                    sol::resolve<mvec3dc_e(bivec3dc const&, mvec3dc_u const&)>(rgpr),
+                    sol::resolve<mvec3dc_u(mvec3dc_u const&, vec3dc const&)>(rgpr),
+                    sol::resolve<mvec3dc_u(vec3dc const&, mvec3dc_u const&)>(rgpr),
+                    sol::resolve<mvec3dc_e(mvec3dc_u const&, scalar3dc)>(rgpr),
+                    sol::resolve<mvec3dc_e(scalar3dc, mvec3dc_u const&)>(rgpr),
+                    sol::resolve<pscalar3dc(pscalar3dc, pscalar3dc)>(rgpr),
+                    sol::resolve<quadvec3dc(pscalar3dc, quadvec3dc const&)>(rgpr),
+                    sol::resolve<quadvec3dc(quadvec3dc const&, pscalar3dc)>(rgpr),
+                    sol::resolve<trivec3dc(pscalar3dc, trivec3dc const&)>(rgpr),
+                    sol::resolve<trivec3dc(trivec3dc const&, pscalar3dc)>(rgpr),
+                    sol::resolve<bivec3dc(pscalar3dc, bivec3dc const&)>(rgpr),
+                    sol::resolve<bivec3dc(bivec3dc const&, pscalar3dc)>(rgpr),
+                    sol::resolve<vec3dc(pscalar3dc, vec3dc const&)>(rgpr),
+                    sol::resolve<vec3dc(vec3dc const&, pscalar3dc)>(rgpr),
+                    sol::resolve<scalar3dc(pscalar3dc, scalar3dc)>(rgpr),
+                    sol::resolve<scalar3dc(scalar3dc, pscalar3dc)>(rgpr),
+                    sol::resolve<mvec3dc_u(quadvec3dc const&, quadvec3dc const&)>(rgpr),
+                    sol::resolve<mvec3dc_e(quadvec3dc const&, trivec3dc const&)>(rgpr),
+                    sol::resolve<mvec3dc_e(trivec3dc const&, quadvec3dc const&)>(rgpr),
+                    sol::resolve<mvec3dc_u(quadvec3dc const&, bivec3dc const&)>(rgpr),
+                    sol::resolve<mvec3dc_u(bivec3dc const&, quadvec3dc const&)>(rgpr),
+                    sol::resolve<mvec3dc_e(quadvec3dc const&, vec3dc const&)>(rgpr),
+                    sol::resolve<mvec3dc_e(vec3dc const&, quadvec3dc const&)>(rgpr),
+                    sol::resolve<vec3dc(quadvec3dc const&, scalar3dc)>(rgpr),
+                    sol::resolve<vec3dc(scalar3dc, quadvec3dc const&)>(rgpr),
+                    sol::resolve<mvec3dc_u(trivec3dc const&, trivec3dc const&)>(rgpr),
+                    sol::resolve<mvec3dc_e(trivec3dc const&, bivec3dc const&)>(rgpr),
+                    sol::resolve<mvec3dc_e(bivec3dc const&, trivec3dc const&)>(rgpr),
+                    sol::resolve<mvec3dc_u(trivec3dc const&, vec3dc const&)>(rgpr),
+                    sol::resolve<mvec3dc_u(vec3dc const&, trivec3dc const&)>(rgpr),
+                    sol::resolve<bivec3dc(trivec3dc const&, scalar3dc)>(rgpr),
+                    sol::resolve<bivec3dc(scalar3dc, trivec3dc const&)>(rgpr),
+                    sol::resolve<mvec3dc_u(bivec3dc const&, bivec3dc const&)>(rgpr),
+                    sol::resolve<mvec3dc_e(bivec3dc const&, vec3dc const&)>(rgpr),
+                    sol::resolve<mvec3dc_e(vec3dc const&, bivec3dc const&)>(rgpr),
+                    sol::resolve<trivec3dc(bivec3dc const&, scalar3dc)>(rgpr),
+                    sol::resolve<trivec3dc(scalar3dc, bivec3dc const&)>(rgpr),
+                    sol::resolve<mvec3dc_u(vec3dc const&, vec3dc const&)>(rgpr),
+                    sol::resolve<quadvec3dc(vec3dc const&, scalar3dc)>(rgpr),
+                    sol::resolve<quadvec3dc(scalar3dc, vec3dc const&)>(rgpr),
+                    sol::resolve<pscalar3dc(scalar3dc, scalar3dc)>(rgpr)));
+}

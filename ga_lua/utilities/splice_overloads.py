@@ -4,7 +4,7 @@ splice_overloads.py
 
 *Apply* counterpart to gen_lua_overloads.py: insert one algebra family's overloads
 into that family's EXISTING `<table>.set_function("name", sol::overload(...))` block
-in `ga_lua/src/ga_lua.hpp`, in place. Use it when a name is already bound for a family
+in `ga_lua/src/ga_lua_*.cpp`, in place. Use it when a name is already bound for a family
 and newly added library overloads have to join the same block.
 
 A name is bound PER ALGEBRA TABLE -- `ega.wdg`, `pga.wdg`, `cga.wdg` and `sta.wdg` are
@@ -40,8 +40,8 @@ Usage:
     ./splice_overloads.py --algebra=sta nrm,dot,inv,exp,log,sqrt
     ./splice_overloads.py --algebra=sta --dry-run        # report, write nothing
 
-After splicing: clang-format ga_lua.hpp, build ga_lua, run lua_coverage.py and a smoke
-script. Review the diff -- decide per overload whether it belongs in the REPL.
+After splicing: clang-format the files it names, build ga_lua, run lua_coverage.py and a
+smoke script. Review the diff -- decide per overload whether it belongs in the REPL.
 """
 
 import argparse
@@ -52,7 +52,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parents[1]
-HPP = REPO_ROOT / "ga_lua" / "src" / "ga_lua.hpp"
+SRC = REPO_ROOT / "ga_lua" / "src"  # the bindings: ga_lua_*.cpp
 MANIFEST = REPO_ROOT / "ga_bindgen" / "manifest.json"
 
 # reuse the concretiser / namespace map from the generator
@@ -149,7 +149,7 @@ FAMILY_TABLE = {"ega": "ega", "pga": "pga", "cga": "cga", "sta": "sta", "top": "
 def _block_span(text, table, name):
     """(start, end) of `<table>.set_function("name", ...);`, or None.
 
-    The TABLE is part of the search key, not decoration. 53 names in ga_lua.hpp
+    The TABLE is part of the search key, not decoration. 53 names in ga_lua
     are registered on more than one table, and matching on the name alone finds
     whichever comes first in the file -- for `wdg` that is ega's block. The tool
     would then compare one family's overloads against another family's block,
@@ -189,14 +189,18 @@ def main():
                     r"'\bscalar' to drop the identically-zero commutators")
     args = ap.parse_args()
 
-    src = HPP.read_text()
-    manifest = json.loads(MANIFEST.read_text())
+    # one block per (table, name), in whichever file binds it
+    text = {p: p.read_text(encoding="utf-8") for p in sorted(SRC.glob("ga_lua_*.cpp"))}
+    manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     # bound ON THIS FAMILY'S TABLE -- a name bound only on ega is not bound for
     # cga, and treating it as bound sends the splice into the wrong block
     exclude = re.compile(args.exclude) if args.exclude else None
     table = FAMILY_TABLE[args.algebra]
-    bound = set(re.findall(re.escape(table) + r'\.set_function\(\s*"([A-Za-z0-9_]+)"',
-                           src))
+    bound = {}  # name -> the file that binds it
+    for p, src in text.items():
+        for n in re.findall(re.escape(table) + r'\.set_function\(\s*"([A-Za-z0-9_]+)"',
+                            src):
+            bound.setdefault(n, p)
 
     if args.functions:
         names = [n for n in args.functions.split(",")]
@@ -204,9 +208,9 @@ def main():
         fam_ns = gen.ALGEBRA_NS[args.algebra]
         fam_names = {f["name"] for f in manifest["functions"]
                      if f["namespace"] == fam_ns}
-        names = sorted(bound & fam_names)
+        names = sorted(bound.keys() & fam_names)
 
-    changed = 0
+    changed, files = 0, set()
     for name in names:
         if name not in bound:
             print(f"  {name}: not bound on {table}. "
@@ -218,6 +222,7 @@ def main():
                   f"(unrepresentable, or matched --exclude)")
         if not resolves:
             continue
+        src = text[bound[name]]
         span = _block_span(src, table, name)
         block = src[span[0]:span[1]]
         # idempotency: keep only signatures not already present in the block.
@@ -236,13 +241,16 @@ def main():
         ins = (f",\n        // {args.algebra}\n        "
                + ",\n        ".join(new))
         if not args.dry_run:
-            src = src[:close] + ins + src[close:]
+            text[bound[name]] = src[:close] + ins + src[close:]
         changed += 1
+        files.add(bound[name])
         print(f"  {name}: +{len(new)} {args.algebra} overload(s)")
 
     if not args.dry_run:
-        HPP.write_text(src)
-    print(f"{'(dry-run) ' if args.dry_run else ''}spliced into {changed} function(s)")
+        for p in files:
+            p.write_text(text[p], encoding="utf-8", newline="\n")
+    print(f"{'(dry-run) ' if args.dry_run else ''}spliced into {changed} function(s)"
+          + "".join(f"\n  in {p.name}" for p in sorted(files)))
 
 
 if __name__ == "__main__":

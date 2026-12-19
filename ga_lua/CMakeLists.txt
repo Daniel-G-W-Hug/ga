@@ -2,7 +2,32 @@
 
 set(EXEC_NAME ga_lua)
 
-add_executable(${EXEC_NAME} src/ga_lua.cpp)   #dep: lua, sol2, ga
+# one file per subject: sol2's bindings in a single translation unit were the slowest
+# step of a full build by far (see src/ga_lua.hpp)
+set(SOURCES                                    #dep: lua, sol2, ga
+  src/ga_lua.cpp
+  src/ga_lua.hpp
+  src/ga_lua_constants.cpp
+  src/ga_lua_electrodynamics.cpp
+  src/ga_lua_forwarders.cpp
+  src/ga_lua_functions.cpp
+  src/ga_lua_functions_basics.cpp
+  src/ga_lua_functions_cga.cpp
+  src/ga_lua_functions_geometry.cpp
+  src/ga_lua_functions_products.cpp
+  src/ga_lua_functions_regressive.cpp
+  src/ga_lua_functions_transforms.cpp
+  src/ga_lua_geodesics.cpp
+  src/ga_lua_magnetostatics.cpp
+  src/ga_lua_physics_pods.cpp
+  src/ga_lua_types_cga.cpp
+  src/ga_lua_types_convenience.cpp
+  src/ga_lua_types_ega.cpp
+  src/ga_lua_types_pga.cpp
+  src/ga_lua_types_sta.cpp
+)
+
+add_executable(${EXEC_NAME} ${SOURCES})
 
 target_include_directories(${EXEC_NAME} PRIVATE ${GA_ROOT})
 

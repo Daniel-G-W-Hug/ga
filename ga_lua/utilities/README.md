@@ -9,12 +9,12 @@ nothing missing".
 ## `lua_coverage.py`
 
 Introspects the **built** `ga_py` extension and diffs its exposed surface against
-what `ga_lua/src/ga_lua.hpp` binds, reporting the gaps **per algebra**
+what `ga_lua/src/ga_lua_*.cpp` binds, reporting the gaps **per algebra**
 (`ega` / `pga` / `sta`) plus the top-level free functions.
 
 It compares four kinds:
 
-| kind        | ga_py source                 | ga_lua source (parsed from `ga_lua.hpp`) |
+| kind        | ga_py source                 | ga_lua source (parsed from `ga_lua_*.cpp`) |
 | ----------- | ---------------------------- | ---------------------------------------- |
 | `types`     | classes on the submodule     | `new_usertype<NAME>`                     |
 | `functions` | callables on the submodule   | `set_function("NAME", ...)`              |
