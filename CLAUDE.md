@@ -453,8 +453,9 @@ ideal point.
 `(Vec3d, BiVec3d)` — a direction and a moment. It used to accept any two `Vec3_t`, so
 `line3d(A, B)` with two POINTS compiled and silently meant "direction = A, moment = B":
 measured on `line3d(point3d{0,0,1}, point3d{1,0,1})` it yields `Line3d(0,0,1,1,0,1)`, for
-which **`is_simple` is false** — not a line at all, because a line's direction and moment
-must be perpendicular. The join of two points is `join(A, B)`.
+which **`is_simple` is false** — not a line at all, because a line's direction must lie in
+the plane of its moment bivector, `wdg(d, m) == 0` (classically: perpendicular to the
+moment VECTOR). The join of two points is `join(A, B)`.
 
 **`Vector3d` / `Point3d` are NOT lifts** — they are 3-component `Vec3d`s with an
 *implied* `w`, so they do not work as PGA operands everywhere: `wdg(point3d, point3d)`
