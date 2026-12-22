@@ -342,8 +342,9 @@ TEST_SUITE("CGA contracts")
                     "units");
             return;
         }
-        for (auto const [d, tol] : {std::pair{1.0e-5, 1.0e-9}, std::pair{1.0e-9, 1.0e-12},
-                                    std::pair{0.0, 1.0e-12}}) {
+        for (auto const& [d, tol] :
+             {std::pair{1.0e-5, 1.0e-9}, std::pair{1.0e-9, 1.0e-12},
+              std::pair{0.0, 1.0e-12}}) {
             CAPTURE(d);
             auto const R2 = get_rotation(1.0, 2.0, 2.0 * pi - d);
             auto const S2 = rsqrt(R2);
@@ -351,6 +352,166 @@ TEST_SUITE("CGA contracts")
             auto const R3 = get_rotation(1.0, 2.0, 0.5, 0.3, -0.4, 0.866, 2.0 * pi - d);
             auto const S3 = rsqrt(R3);
             CHECK(is_same_transform(rgpr(S3, S3), R3, tol));
+        }
+    }
+
+    TEST_CASE("cga2dc / cga3dc: rlog and rsqrt over rotations, translations, dilations")
+    {
+        // rexp(rlog(M)) and rsqrt(M)^2 against M (or -M, the same transformation),
+        // relative to M's size: rotations about a centre or a line up to 1e3 from the
+        // origin, with angles from 0 to a full turn, translations 1e-3 .. 1e3, dilations
+        // near 1 and far from it, transversions (cga3dc); each built exactly and as a
+        // product of seven pieces of the same constructor (angle / 7, translation / 7,
+        // scale^(1/7)), which carries rounding, on both sheets. The round trips hold to
+        // rounding, which grows with the versor's squared coefficient size n2: measured
+        // at most 3.4e-13 (1 + n2) away from the far root and in its band, with and
+        // without fused multiply-add. Near the far root (1 + c < 1e-5, c the unit
+        // versor's central part) the logarithm on the far sheet amplifies the rounding
+        // (see the cga3dc rlog()): measured 1.2e-9 (1 + n2) in cga3dc. One class is
+        // refused instead of read, and counted: cga3dc rotations within 9e-3 rad of a
+        // full turn built as a product. Their logarithm's generator looks non-simple to
+        // rexp(), so rsqrt() refuses; and without fused multiply-add the product's vector
+        // part -- rounding of factors whose coefficients are far larger than the result's
+        // -- exceeds rlog()'s own gauge for a line 1e3 from the origin, on both sheets.
+        if constexpr (!value_t_is_double) {
+            MESSAGE("skipped with value_t = float: the tolerances are placed in double's "
+                    "units");
+            return;
+        }
+        auto rel = [](auto const& a, auto const& b) {
+            using M = std::decay_t<decltype(b)>;
+            return std::sqrt(value_t(hd::ga::detail::coeff_sq(M(a - b))) /
+                             value_t(hd::ga::detail::coeff_sq(b)));
+        };
+        auto pm = [&rel](auto const& a, auto const& b) {
+            using M = std::decay_t<decltype(b)>;
+            return std::min(rel(a, b), rel(a, M(-b)));
+        };
+        // the tolerance: base * (1 + n2), with base 1e-12 away from the far root and in
+        // its band, near_base near it (1 + c < 1e-5 outside the band)
+        auto tol_of = [](value_t c, value_t n2, value_t near_base) {
+            bool const is_near = (1.0 + c > 64.0 * eps) && (1.0 + c < 1.0e-5);
+            return (is_near ? near_base : 1.0e-12) * (1.0 + n2);
+        };
+        std::vector<double> const angles{1.0e-12,     1.0e-8,      1.0e-4,
+                                         0.3,         1.5,         3.0,
+                                         pi - 1.0e-4, pi - 1.0e-8, pi - 1.0e-12};
+        std::vector<double> const sizes{1.0e-3, 1.0, 1.0e3};
+        std::vector<double> const sigmas{1.0 + 1.0e-12, 1.0 + 1.0e-8, 1.0001, 2.0, 1.0e3};
+
+        // cga2dc: no class is refused
+        using M2 = mvec2dc_e;
+        auto mul2 = [](M2 const& a, M2 const& b) {
+            auto const p = rgpr(a, b);
+            return M2(gr0(p), gr2(p), gr4(p));
+        };
+        std::vector<std::pair<M2, M2>> motors2; // the versor, one seventh of it
+        for (double const D : {0.0, 1.0, 1.0e3})
+            for (double const th : angles)
+                motors2.push_back({get_rotation(0.6 * D, 0.8 * D, 2.0 * th),
+                                   get_rotation(0.6 * D, 0.8 * D, 2.0 * th / 7.0)});
+        for (double const T : sizes)
+            motors2.push_back({get_translation(0.6 * T, -0.8 * T),
+                               get_translation(0.6 * T / 7.0, -0.8 * T / 7.0)});
+        for (double const D : {0.0, 1.0e3})
+            for (double const sg : sigmas)
+                motors2.push_back(
+                    {get_dilation(0.6 * D, 0.8 * D, sg),
+                     get_dilation(0.6 * D, 0.8 * D, std::pow(sg, 1.0 / 7.0))});
+        for (auto const& [Me, Mp] : motors2) {
+            M2 Q = Mp;
+            for (int k = 1; k < 7; ++k)
+                Q = mul2(Q, Mp);
+            for (double const s : {1.0, -1.0})
+                for (M2 const R : {M2(s * Me), M2(s * Q)}) {
+                    CAPTURE(R);
+                    value_t const n2 = value_t(hd::ga::detail::coeff_sq(R));
+                    value_t const c =
+                        value_t(gr4(R)) / std::sqrt(value_t(gr4(rgpr(R, rrev(R)))));
+                    value_t const tol = tol_of(c, n2, 1.0e-11);
+                    auto const S = rsqrt(R);
+                    CHECK(pm(rexp(rlog(R)), R) < tol);
+                    CHECK(pm(mul2(S, S), R) < tol);
+                }
+        }
+
+        // cga3dc
+        using M3 = mvec3dc_u;
+        auto mul3 = [](M3 const& a, M3 const& b) {
+            auto const p = rgpr(a, b);
+            return M3(gr1(p), gr3(p), gr5(p));
+        };
+        struct case3 {
+            M3 Me, Mp;           // the versor, one seventh of it
+            bool near_full_turn; // a rotation within 9e-3 rad of a full turn
+        };
+        std::vector<case3> motors3;
+        for (double const D : {0.0, 1.0, 1.0e3})
+            for (double const th : angles)
+                motors3.push_back(
+                    {get_rotation(0.6 * D, 0.8 * D, 0.0, 0.0, 0.6, 0.8, 2.0 * th),
+                     get_rotation(0.6 * D, 0.8 * D, 0.0, 0.0, 0.6, 0.8, 2.0 * th / 7.0),
+                     2.0 * pi - 2.0 * th < 9.0e-3});
+        for (double const T : sizes) {
+            motors3.push_back(
+                {get_translation(0.6 * T, -0.8 * T, 0.3 * T),
+                 get_translation(0.6 * T / 7.0, -0.8 * T / 7.0, 0.3 * T / 7.0), false});
+            motors3.push_back(
+                {get_transversion(0.6 * T, -0.8 * T, 0.3 * T),
+                 get_transversion(0.6 * T / 7.0, -0.8 * T / 7.0, 0.3 * T / 7.0), false});
+        }
+        for (double const D : {0.0, 1.0e3})
+            for (double const sg : sigmas)
+                motors3.push_back(
+                    {get_dilation(0.6 * D, 0.8 * D, 0.0, sg),
+                     get_dilation(0.6 * D, 0.8 * D, 0.0, std::pow(sg, 1.0 / 7.0)),
+                     false});
+        int refused = 0;
+        for (auto const& [Me, Mp, near_full_turn] : motors3) {
+            M3 Q = Mp;
+            for (int k = 1; k < 7; ++k)
+                Q = mul3(Q, Mp);
+            for (double const s : {1.0, -1.0})
+                for (int noisy = 0; noisy < 2; ++noisy) {
+                    M3 const R = s * (noisy ? Q : Me);
+                    CAPTURE(R);
+                    value_t const n2 = value_t(hd::ga::detail::coeff_sq(R));
+                    value_t const c =
+                        value_t(gr5(R)) / std::sqrt(value_t(gr5(rgpr(R, rrev(R)))));
+                    value_t const tol = tol_of(c, n2, 1.0e-8);
+                    if (near_full_turn && noisy == 1) {
+                        // the class that may be refused: read to the tolerance, or
+                        // refused
+                        // -- two checks either way, so the count is the same everywhere
+                        bool read = true;
+                        value_t e_log = 0.0, e_sqrt = 0.0;
+                        try {
+                            auto const S = rsqrt(R);
+                            e_log = pm(rexp(rlog(R)), R);
+                            e_sqrt = pm(mul3(S, S), R);
+                        }
+                        catch (std::invalid_argument const&) {
+                            read = false;
+                            ++refused;
+                        }
+                        CHECK((!read || e_log < tol));
+                        CHECK((!read || e_sqrt < tol));
+                        continue;
+                    }
+                    auto const S = rsqrt(R);
+                    CHECK(pm(rexp(rlog(R)), R) < tol);
+                    CHECK(pm(mul3(S, S), R) < tol);
+                }
+        }
+        MESSAGE("cga3dc: product-built rotations near a full turn refused: "
+                << refused << " of 18 (M5: 1; without fused multiply-add: 7)");
+        // FALSIFICATION: the reference moved by 1e-9 of its size -- the round trip of the
+        // versor itself then misses it by more than the tolerance
+        {
+            M3 const Me = get_rotation(0.6, 0.8, 0.0, 0.0, 0.6, 0.8, 1.0);
+            M3 const Mo = (1.0 + 1.0e-9) * Me;
+            CHECK(pm(rexp(rlog(Me)), Mo) >
+                  1.0e-12 * (1.0 + value_t(hd::ga::detail::coeff_sq(Me))));
         }
     }
 

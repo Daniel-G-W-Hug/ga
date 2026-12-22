@@ -134,6 +134,16 @@ constexpr TriVec3dc<T> car(BiVec3dc<T> const& B);
 // root (central part -I or below) it returns the generator of -M, the same
 // transformation -- a full turn, or the far sheet of a translation or dilation.
 // rsqrt(M) = rexp(rlog(M)/2).
+// Near the far root, between its band and about 1e-2 rad from a full turn, the
+// logarithm on the far sheet divides V by sinh(w)/w, which is small there, and so
+// amplifies the rounding a versor carries: a rotation 2e-4 rad short of a full turn
+// about a line 1 from the origin, built as a product of seven pieces, gets a generator
+// whose non-simple part is that rounding, and rexp(rlog(M)) and rsqrt(M) refuse it.
+// And a product of factors whose coefficients are far larger than its own -- such a
+// rotation about a line 1e3 from the origin -- can carry a vector part above rlog's
+// gauge, which is measured on the result; seen without fused multiply-add, on both
+// sheets. Built exactly it is fine, and so is the near sheet of the first case: read
+// such a motion through rlog(-M), the same transformation.
 ////////////////////////////////////////////////////////////////////////////////
 
 template <typename T>

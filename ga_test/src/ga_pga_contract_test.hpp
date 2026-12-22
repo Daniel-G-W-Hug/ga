@@ -1183,7 +1183,7 @@ TEST_SUITE("PGA contracts")
         vec2dp const P{1.0, 2.0, 1.0};
         for (double const s : {1.0, -1.0}) {
             CAPTURE(s);
-            for (auto const [a, tol] :
+            for (auto const& [a, tol] :
                  {std::pair{0.3, 1.0e-12}, std::pair{pi, 1.0e-12},
                   std::pair{2.0 * pi - 1.0e-5, 1.0e-9},
                   std::pair{2.0 * pi - 1.0e-9, 1.0e-12}, std::pair{2.0 * pi, 1.0e-12},
@@ -1214,6 +1214,95 @@ TEST_SUITE("PGA contracts")
         auto const L1 = move3dp(x_axis_3dp, get_motor(z_axis_3dp, pi - 1.0e-3));
         CHECK(is_close(move3dp(x_axis_3dp, get_motor_from_lines(x_axis_3dp, L1)), L1,
                        1.0e-12));
+    }
+
+    TEST_CASE("pga2dp / pga3dp: rlog and rsqrt over angles, pitches and distances")
+    {
+        // rexp(rlog(M)) and rsqrt(M)^2 against M (or -M, the same motion), relative to
+        // M's size: screws (3dp) and planar motions (2dp) with half angles from 0 to the
+        // far root, translations 1e-3 .. 1e3, each built exactly and as a product of
+        // seven pieces (which carries rounding), on both sheets. Three regions by the
+        // motor's unitized identity part c: the far root's band (1 + c <= 64 eps), near
+        // it (1 + c < 1e-5, a full turn within 9e-3 rad) and away. Away and in the band
+        // both round trips hold to rounding (measured at most 2.2e-14). Near the far root
+        // the logarithm on the far sheet amplifies the motor's rounding (see rlog():
+        // measured 3.7e-8 in 3dp, 3.6e-16 in 2dp); rsqrt() roots the far sheet through
+        // it. Until 2026-12-22 rsqrt used its closed form there too, and its square came
+        // back 1.9e-3 (3dp) and 3.9e-8 (2dp) off.
+        if constexpr (!value_t_is_double) {
+            MESSAGE(
+                "skipped with value_t = float: the band and the tolerances are placed "
+                "in double's units");
+            return;
+        }
+        auto rel = [](auto const& a, auto const& b) {
+            using M = std::decay_t<decltype(b)>;
+            return std::sqrt(value_t(hd::ga::detail::coeff_sq(M(a - b))) /
+                             value_t(hd::ga::detail::coeff_sq(b)));
+        };
+        auto pm = [&rel](auto const& a, auto const& b) {
+            using M = std::decay_t<decltype(b)>;
+            return std::min(rel(a, b), rel(a, M(-b)));
+        };
+        auto region_tol = [](value_t c, value_t near_tol) {
+            if (1.0 + c <= 64.0 * eps) return 1.0e-12; // the band
+            return (1.0 + c < 1.0e-5) ? near_tol : 1.0e-12;
+        };
+        double const un = std::sqrt(0.36 * 0.36 + 0.48 * 0.48 + 0.8 * 0.8);
+        double const wn = std::sqrt(0.7 * 0.7 + 0.2 * 0.2 + 0.5 * 0.5);
+        for (double const phi : {0.0, 1.0e-12, 1.0e-8, 1.0e-4, 0.3, 1.5, 3.0, pi - 1.0e-4,
+                                 pi - 1.0e-8, pi - 1.0e-12}) {
+            CAPTURE(phi);
+            for (double const T : {0.0, 1.0e-3, 1.0, 1.0e3}) {
+                CAPTURE(T);
+                // 3dp: a generic screw, weight phi u, bulk T w
+                bivec3dp const B(phi * 0.36 / un, phi * 0.48 / un, phi * 0.8 / un,
+                                 T * 0.7 / wn, -T * 0.2 / wn, T * 0.5 / wn);
+                mvec3dp_e const P3 = rexp(bivec3dp((1.0 / 7.0) * B));
+                mvec3dp_e Q3 = P3;
+                for (int k = 1; k < 7; ++k)
+                    Q3 = mvec3dp_e(rgpr(Q3, P3));
+                // 2dp: angle phi, translation T w
+                vec2dp const a(T * 0.6, -T * 0.8, phi);
+                mvec2dp_u const P2 = rexp(vec2dp((1.0 / 7.0) * a));
+                mvec2dp_u Q2 = P2;
+                for (int k = 1; k < 7; ++k)
+                    Q2 = mvec2dp_u(rgpr(Q2, P2));
+                for (double const s : {1.0, -1.0}) {
+                    CAPTURE(s);
+                    for (mvec3dp_e const M :
+                         {mvec3dp_e(s * rexp(B)), mvec3dp_e(s * Q3)}) {
+                        value_t const tol = region_tol(unitize(M).c7, 1.0e-6);
+                        auto const S = rsqrt(M);
+                        CHECK(pm(rexp(rlog(M)), M) < tol);
+                        CHECK(pm(mvec3dp_e(rgpr(S, S)), M) < tol);
+                    }
+                    for (mvec2dp_u const M :
+                         {mvec2dp_u(s * rexp(a)), mvec2dp_u(s * Q2)}) {
+                        value_t const tol = region_tol(unitize(M).c3, 1.0e-11);
+                        auto const S = rsqrt(M);
+                        CHECK(pm(rexp(rlog(M)), M) < tol);
+                        CHECK(pm(mvec2dp_u(rgpr(S, S)), M) < tol);
+                    }
+                }
+            }
+        }
+        // FALSIFICATION: the closed forms rsqrt used on the far sheet until 2026-12-22,
+        // on a motion 1e-4 rad (half angle) short of the far root with a translation of
+        // 1e3: their squares miss the motion by more than the tolerances above
+        {
+            bivec3dp const B(0.36 / un * (pi - 1.0e-4), 0.48 / un * (pi - 1.0e-4),
+                             0.8 / un * (pi - 1.0e-4), 1.0e3 * 0.7 / wn,
+                             -1.0e3 * 0.2 / wn, 1.0e3 * 0.5 / wn);
+            mvec3dp_e const M = rexp(B);
+            value_t const d = 2.0 + 2.0 * M.c7;
+            mvec3dp_e const A = (M + pscalar3dp(1.0)) / std::sqrt(d);
+            mvec3dp_e const old = A - rgpr(A, scalar3dp(M.c0 / d));
+            CHECK(pm(mvec3dp_e(rgpr(old, old)), M) > 1.0e-6); // measured 1.1e-4
+            mvec2dp_u const M2 = rexp(vec2dp(600.0, -800.0, pi - 1.0e-4));
+            mvec2dp_u const old2 = unitize(M2 + pscalar2dp(1.0));
+            CHECK(pm(mvec2dp_u(rgpr(old2, old2)), M2) > 1.0e-11); // measured 1.7e-10
+        }
     }
 
     TEST_CASE("pga3dp: the motor of a frame, and a motor fitted to point pairs")

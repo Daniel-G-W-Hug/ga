@@ -209,17 +209,28 @@ constexpr MVec3dp_E<T> rexp(BiVec3dp<T> const& B)
         PScalar3dp<T>(std::cos(phi)));
 }
 
+// declared ahead: rsqrt() roots the far sheet through it
+template <typename T>
+    requires(numeric_type<T>)
+constexpr BiVec3dp<T> rlog(MVec3dp_E<T> const& M_in);
+
 template <typename T>
     requires(numeric_type<T>)
 constexpr MVec3dp_E<T> rsqrt(MVec3dp_E<T> const& M_in)
 {
     // rsqrt(M) == rexp(0.5 * rlog(M)), so the far root's rule is rlog()'s: within 64 eps
     // of -I (a full turn, whose axis M does not determine) the motor -M, the same motion,
-    // is rooted, and rsqrt(-I) == I. Until 2026-12-22 the far root threw (M + I has no
-    // weight to unitize there) and near it the root lost the last part of the angle: a
-    // screw 1e-9 rad short of a full turn came back 1e-9 off.
-    bool const far_root = unitize(M_in).c7 <= T(-1.0) + T(64.0) * eps;
-    MVec3dp_E<T> const M = far_root ? MVec3dp_E<T>(-M_in) : M_in;
+    // is rooted, and rsqrt(-I) == I.
+    //
+    // On the far sheet (pseudoscalar part below 0) it is computed as rexp(0.5 * rlog(M)).
+    // The closed form below divides by sqrt(2 + 2 c7), which loses digits as M nears -I:
+    // for a screw 2e-4 rad short of a full turn, built as a product, the square of the
+    // root was up to 1.9e-3 off M (a generator with a bulk of 1e3), now at most 3.7e-8 --
+    // the logarithm's own round trip there (rlog() says why it grows near the far root).
+    // Until 2026-12-22 the far root itself threw (M + I has no weight to unitize there).
+    // The near sheet keeps the closed form, where 2 + 2 c7 >= 2.
+    if (unitize(M_in).c7 < T(0.0)) return rexp(T(0.5) * rlog(M_in));
+    MVec3dp_E<T> const& M = M_in;
 
     if (std::abs(M.c0) < eps) {
         // simple motor, if M.c0 == 0.0 (i.e. no scalar part)
@@ -249,6 +260,15 @@ constexpr MVec3dp_E<T> rsqrt(MVec3dp_E<T> const& M_in)
 // Degenerate inputs: phi ~ 0 is a pure translation (zero weight) -- return the bulk of
 // gr2(M) directly. (phi ~ pi shares the usual axis-angle ill-conditioning of any rotation
 // logarithm; the screw axis direction is then ambiguous.)
+//
+// CONDITIONING NEAR THE FAR ROOT. Between the far root's band (below) and about 1e-2 rad
+// from a full turn, the logarithm on the far sheet reads the pitch through 1 / sin(phi)
+// and the axis moment through 1 / sin(phi)^2, so rounding the motor carries comes back
+// amplified: a screw whose generator has a bulk of 1, built as a product of seven pieces,
+// 2e-4 rad short of a full turn, returns rexp(rlog(M)) 3.7e-8 off M (built exactly,
+// 1e-12). That is the
+// logarithm of THIS motor, which the contract asks for; for reading a motion as a number
+// rlog_shortest() reads the near sheet, where the quotient is ~1.
 ////////////////////////////////////////////////////////////////////////////////
 template <typename T>
     requires(numeric_type<T>)

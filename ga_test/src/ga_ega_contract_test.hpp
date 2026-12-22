@@ -205,7 +205,7 @@ TEST_SUITE("EGA contracts")
         bivec3d const B = bivec3d{0.3, -0.4, 0.866} / nrm(bivec3d{0.3, -0.4, 0.866});
         for (double const s : {1.0, -1.0}) {
             CAPTURE(s);
-            for (auto const [a, tol] :
+            for (auto const& [a, tol] :
                  {std::pair{0.3, 1.0e-14}, std::pair{pi - 1.0e-9, 1.0e-14},
                   std::pair{pi, 1.0e-14}, std::pair{pi + 1.0e-9, 1.0e-14},
                   std::pair{2.0 * pi + 0.3, 1.0e-14}, std::pair{3.0 * pi, 1.0e-14},

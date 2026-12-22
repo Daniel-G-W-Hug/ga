@@ -123,17 +123,27 @@ constexpr MVec2dp_U<T> rexp(Vec2dp<T> const& arg)
     return unitize(MVec2dp_U<T>(arg * scale, PScalar2dp<T>(std::cos(phi))));
 }
 
+// declared ahead: rsqrt() roots the far sheet through it
+template <typename T>
+    requires(numeric_type<T>)
+constexpr Vec2dp<T> rlog(MVec2dp_U<T> const& M_in);
+
 template <typename T>
     requires(numeric_type<T>)
 constexpr MVec2dp_U<T> rsqrt(MVec2dp_U<T> const& M)
 {
     // rsqrt(M) == rexp(0.5 * rlog(M)), so the far root's rule is rlog()'s: within 64 eps
     // of -I (a full turn, whose centre M does not determine) the motor -M, the same
-    // motion, is rooted, and rsqrt(-I) == I. Until 2026-12-22 the far root threw (M + I
-    // has no weight to unitize there) and near it the root lost the last part of the
-    // angle: a motor 1e-9 rad short of a full turn came back 1e-9 off.
-    bool const far_root = unitize(M).c3 <= T(-1.0) + T(64.0) * eps;
-    return unitize((far_root ? MVec2dp_U<T>(-M) : M) + PScalar2dp<T>(1.0));
+    // motion, is rooted, and rsqrt(-I) == I.
+    //
+    // On the far sheet (pseudoscalar part below 0) it is computed as rexp(0.5 * rlog(M)).
+    // The closed form unitize(M + I) loses digits as M nears -I, where M + I is a small
+    // difference: 2e-4 rad short of a full turn with a translation of 1e3, built as a
+    // product, the square of the root was 3.9e-8 off M, now at most 1.7e-13. Until
+    // 2026-12-22 the far root itself threw (M + I has no weight to unitize there). The
+    // near sheet keeps the closed form.
+    if (unitize(M).c3 < T(0.0)) return rexp(T(0.5) * rlog(M));
+    return unitize(M + PScalar2dp<T>(1.0));
 }
 
 ////////////////////////////////////////////////////////////////////////////////

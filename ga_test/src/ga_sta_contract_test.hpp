@@ -162,7 +162,7 @@ TEST_SUITE("STA contracts")
             bst{0.6, 0.0, 0.8, 0.0, 0.0, 0.0};
         for (double const s : {1.0, -1.0}) {
             CAPTURE(s);
-            for (auto const [a, tol] :
+            for (auto const& [a, tol] :
                  {std::pair{0.3, 1.0e-14}, std::pair{pi, 1.0e-14},
                   std::pair{3.0 * pi, 1.0e-14}, std::pair{2.0 * pi + 0.3, 1.0e-14},
                   std::pair{2.0 * pi - 1.0e-5, 1.0e-9}}) {
