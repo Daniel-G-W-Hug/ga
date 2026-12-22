@@ -249,8 +249,10 @@ TEST_SUITE("STA contracts")
         CHECK(std::abs(value_t(gr4(L))) < 1.0e-13); // a boost: no pseudoscalar part
         // FALSIFICATION 3: the two defects fixed on 2026-12-22, each on a case above.
         // (a) The product-built boost of rapidity 10 without a turn: its pseudoscalar
-        // part is rounding only, and lies above the old absolute floor, so the old test
-        // sent it to the non-simple branch.
+        // part is rounding only, which grows with the rotor's squared coefficient size:
+        // above the old absolute floor, so the old test sent it to the non-simple branch,
+        // and below the relative floor log() applies now (measured 2.4e-12 without fused
+        // multiply-add, against a floor of 1.2e-11).
         {
             mvec4ds_e const P = exp(bivec4ds((5.0 / 7.0) * bg));
             mvec4ds_e Q = P;
@@ -258,7 +260,8 @@ TEST_SUITE("STA contracts")
                 Q = Q * P;
             auto const Rn = detail::sta4ds_nearest_rotor(Q);
             CHECK(std::abs(value_t(gr4(Rn))) > detail::safe_epsilon<value_t>());
-            CHECK(std::abs(value_t(gr4(Rn))) < 1.0e-12);
+            CHECK(std::abs(value_t(gr4(Rn))) <
+                  detail::safe_epsilon<value_t>() * value_t(detail::coeff_sq(Rn)));
         }
         // (b) A turn of 1e-8 rad in a boost of rapidity 2: the size of the rotation part
         // as the old code computed it, sqrt((nSv - bv_s) / 2), has lost every digit
