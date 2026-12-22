@@ -272,7 +272,7 @@ TEST_SUITE("EGA contracts")
         // get_rotor_from_frame / get_rotor_from_matrix / rotation_matrix / fit_rotor: the
         // rotor carrying e1, e2, e3 onto a right-handed orthonormal frame, exact at every
         // angle. The closed form 1 + f1 e1 + f2 e2 + f3 e3 = 4 c0 R (Hestenes, NFCM
-        // 5-(3.37); Doran & Lasenby (4.116)) vanishes at a half turn; three more forms,
+        // (5-3.37); Doran & Lasenby (4.116)) vanishes at a half turn; three more forms,
         // one per half turn about e1, e2, e3, cover it (Shepperd's largest diagonal).
         if constexpr (!value_t_is_double) {
             MESSAGE("skipped with value_t = float: the tolerances are placed in double's "

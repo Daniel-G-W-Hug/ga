@@ -25,7 +25,7 @@ using hd::ga::ega::operator*;
 using hd::ga::ega::operator<<;
 using hd::ga::ega::operator>>;
 
-// the Kepler problem m r'' = -k r_hat / r^2 (Hestenes, NFCM 4-(3.1)); state u = (r, v)
+// the Kepler problem m r'' = -k r_hat / r^2 (Hestenes, NFCM (4-3.1)); state u = (r, v)
 struct kepler {
     value_t k, m;
 
@@ -64,7 +64,7 @@ inline kepler_state conserved(kepler const& K, std::vector<value_t> const& u)
 }
 
 // the largest drift over a run, each relative to its initial size, and the largest
-// residual of Hestenes' (3.5), eps^2 - 1 = 2 L^2 E / (m k^2)
+// residual of Hestenes' (4-3.5), eps^2 - 1 = 2 L^2 E / (m k^2)
 struct kepler_drift {
     value_t eps, E, L, eps_wrong, eq35;
 };
@@ -76,7 +76,7 @@ template <typename Integ> kepler_drift integrate_orbit(int n)
     kepler const K{1.0, 1.0};
     std::vector<value_t> u{1.0, 0.2, 0.1, 0.1, 1.1, 0.3};
     kepler_state const s0 = conserved(K, u);
-    value_t const a = -K.k / (2.0 * s0.E); // semi-major axis, (3.4) and (3.6)
+    value_t const a = -K.k / (2.0 * s0.E); // semi-major axis, (4-3.4) and (4-3.6)
     value_t const T = 2.0 * std::numbers::pi * std::sqrt(K.m * a * a * a / K.k);
     value_t const dt = T / value_t(n);
     Integ integ(6);
@@ -103,22 +103,22 @@ TEST_SUITE("integrators: Kepler's eccentricity vector")
 {
 
     TEST_CASE("Kepler orbit: the eccentricity vector L v = k (r_hat + eps) -- Hestenes, "
-              "New Foundations for Classical Mechanics 4-(3.3), (3.5)")
+              "New Foundations for Classical Mechanics (4-3.3), (4-3.5)")
     {
-        // Hestenes, NFCM chapter 4-3, writes the Kepler problem with the bivector
+        // Hestenes, NFCM section 4-3, writes the Kepler problem with the bivector
         // angular momentum L = m r ^ v. Since L ^ v = 0, L v is a vector, and
         //
-        //     L v = k (r_hat + eps)                                             (3.3)
+        //     L v = k (r_hat + eps)                                           (4-3.3)
         //
         // defines the eccentricity (Laplace-Runge-Lenz) vector eps, conserved by the
         // exact 1/r^2 law. Hestenes' L v is the library's (v << L); then
         //
-        //     eps^2 - 1 = 2 L^2 E / (m k^2),   L^2 = L L^dagger = nrm_sq(L)        (3.5)
+        //     eps^2 - 1 = 2 L^2 E / (m k^2),   L^2 = L L^dagger = nrm_sq(L)      (4-3.5)
         //
         // holds for ANY state (r, v), so it holds to rounding along a numerical orbit
         // too. Measured (with / without fused multiply-add contraction): the trivector
         // part of L v 6.9e-19 / 0 and its vector part against (v << L) 0 / 0, relative
-        // to |L| |v|; (3.5) over three periods of an RK4 orbit 6.7e-16 / 8.9e-16.
+        // to |L| |v|; (4-3.5) over three periods of an RK4 orbit 6.7e-16 / 8.9e-16.
         if constexpr (!std::is_same_v<hd::ga::value_t, double>) {
             MESSAGE("skipped with value_t = float: the tolerances are placed in double's "
                     "units");
@@ -138,7 +138,7 @@ TEST_SUITE("integrators: Kepler's eccentricity vector")
         CHECK(r_vec < 1.0e-15);
         kepler_drift const d = integrate_orbit<hd::ga::rk4_integrator>(400);
         CHECK(d.eq35 < 1.0e-14);
-        // FALSIFICATION: (3.5) with the other contraction, (L >> v), misses by 4.9
+        // FALSIFICATION: (4-3.5) with the other contraction, (L >> v), misses by 4.9
         std::vector<value_t> const u{r.x, r.y, r.z, v.x, v.y, v.z};
         kepler_state const s = conserved(K, u);
         value_t const miss = std::abs((nrm_sq(s.eps_wrong) - 1.0) -
@@ -148,7 +148,7 @@ TEST_SUITE("integrators: Kepler's eccentricity vector")
 
     TEST_CASE("Kepler orbit: the drift of the eccentricity vector falls at the "
               "integrator's order -- Hestenes, New Foundations for Classical Mechanics "
-              "4-(3.3)")
+              "(4-3.3)")
     {
         // eps is conserved only by the exact 1/r^2 law, and its direction is the
         // perihelion's: a numerical orbit precesses, which neither the energy nor the

@@ -362,11 +362,11 @@ TEST_SUITE("CGA contracts")
         // literature (Doran & Lasenby, Geometric Algebra for Physicists, 10.3; Hestenes)
         // writes the same transformations as GEOMETRIC versors acting by V X rev(V). The
         // map between the two is the antidual: antidual(M) is D&L's versor exactly, at
-        // unit scale, for translations (10.58), rotations about any point (10.64),
-        // dilations (10.76), (10.82) and, in cga3dc, transversions (10.84). The dual
-        // gives the same transformation with the opposite sign of the versor; the
-        // complement gives none (the falsification below). D&L's null basis: n = e5, nbar
-        // = -2 e4 (cga3dc), n = e4, nbar = -2 e3 (cga2dc). Measured: every versor
+        // unit scale, for translations (10.57), rotations about any point (10.65),
+        // dilations (10.78), (10.81) and, in cga3dc, transversions (10.85). The dual
+        // (cga2dc: l_dual and r_dual) gives the negated versor, the same transformation;
+        // the complement gives none (the falsification below). D&L's null basis: n = e5,
+        // nbar = -2 e4 (cga3dc), n = e4, nbar = -2 e3 (cga2dc). Measured: every versor
         // to 2.1e-16, every action to 1.7e-16 (relative), with and without fused
         // multiply-add.
         if constexpr (!value_t_is_double) {
@@ -415,6 +415,7 @@ TEST_SUITE("CGA contracts")
                 CAPTURE(M);
                 MV const V(antidual(M));
                 CHECK(rel(V, V_dl) < 1.0e-14);
+                CHECK(rel(MV(dual(M)), -V_dl) < 1.0e-14);
                 for (vec3dc const& X : points)
                     CHECK(cong(gr1(V * MV(X) * rev(V)), transform(X, M)) < 1.0e-14);
                 // FALSIFICATION: the complement is not the versor
@@ -442,6 +443,8 @@ TEST_SUITE("CGA contracts")
                 MV const V(l_antidual(M));
                 CHECK(rel(V, V_dl) < 1.0e-14);
                 CHECK(rel(MV(r_antidual(M)), V_dl) < 1.0e-14);
+                CHECK(rel(MV(l_dual(M)), -V_dl) < 1.0e-14);
+                CHECK(rel(MV(r_dual(M)), -V_dl) < 1.0e-14);
                 for (vec2dc const& X : points)
                     CHECK(cong(gr1(V * MV(X) * rev(V)), transform(X, M)) < 1.0e-14);
                 // FALSIFICATION: the complement is not the versor

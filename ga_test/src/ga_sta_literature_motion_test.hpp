@@ -566,14 +566,14 @@ TEST_SUITE("STA literature: motion")
         // (1984), sec. 3-4, as printed, with the library's nrm_sq for |X|^2 (which is
         // -<F F>_0 for F and (F^F)^2 = -(2 E.B)^2 for F^F):
         //
-        //     lambda_k = F_k^2 = (-|F|^2 +- (|F|^4 - |F^F|^2)^(1/2)) / 2        (4.16)
-        //     F_k = F (1 + F^F / (2 lambda_k))^-1                               (4.17)
+        //     lambda_k = F_k^2 = (-|F|^2 +- (|F|^4 - |F^F|^2)^(1/2)) / 2      (3-4.16)
+        //     F_k = F (1 + F^F / (2 lambda_k))^-1                             (3-4.17)
         //
         // Three fields: E.B < 0, E.B > 0, and E^2 ~ B^2 (phi near pi/4). Measured with
         // and without fused multiply-add: at most 2.2e-16 / 2.2e-16 for every identity.
         //
         // FALSIFICATION: exp(-i phi) built with the library's I_4ds in the place of i
-        // misses boost_part by 0.33 or more; |F^F|^2 in (4.16) read as the positive
+        // misses boost_part by 0.33 or more; |F^F|^2 in (3-4.16) read as the positive
         // magnitude (2 E.B)^2 misses it by 4.6e-5 (E^2 ~ B^2) to 0.36.
         if constexpr (!value_t_is_double) {
             MESSAGE("skipped with value_t = float: the tolerances are placed in double's "
@@ -615,15 +615,15 @@ TEST_SUITE("STA literature: motion")
             f_boost = std::min<value_t>(
                 f_boost, lit_cmax(lit_mv(boost_part(F) - std::cos(phi) * f_wrong)));
 
-            // Hestenes & Sobczyk (4.16)-(4.17)
+            // Hestenes & Sobczyk (3-4.16)-(3-4.17)
             pscalar4ds const W = wdg(F, F);
             value_t const nF = value_t(nrm_sq(F)), nW = value_t(nrm_sq(W));
-            auto hs_part = [&](value_t lambda) { // (4.17)
+            auto hs_part = [&](value_t lambda) { // (3-4.17)
                 mvec4ds_e const d =
                     mvec4ds_e(scalar4ds(1.0)) + mvec4ds_e((0.5 / lambda) * W);
                 return gr2(lit_mv(F) * lit_mv(inv(d)));
             };
-            value_t const lam_p = 0.5 * (-nF + std::sqrt(nF * nF - nW)); // (4.16)
+            value_t const lam_p = 0.5 * (-nF + std::sqrt(nF * nF - nW)); // (3-4.16)
             value_t const lam_m = 0.5 * (-nF - std::sqrt(nF * nF - nW));
             r_hs =
                 std::max<value_t>(r_hs, lit_cmax(lit_mv(hs_part(lam_p) - boost_part(F))));

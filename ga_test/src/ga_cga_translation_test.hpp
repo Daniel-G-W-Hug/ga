@@ -15,7 +15,7 @@ TEST_SUITE("CGA translation: the literature's notation")
         // nbar = -2 e4 in the library's basis, is twice round_point3dc(x, 0). Their
         // special conformal map x (1 - c x)^-1 is get_transversion(t) with c = -t, Doran
         // & Lasenby's x (1 + a x)^-1 (10.84) is it with a = t. D&L's dilation maps x to
-        // e^-alpha x (10.76): get_dilation(0, exp(-alpha)).
+        // e^-alpha x (10.73): get_dilation(0, exp(-alpha)).
         if constexpr (!value_t_is_double) {
             MESSAGE("skipped with value_t = float: the tolerances are placed in double's "
                     "units");

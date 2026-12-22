@@ -18,7 +18,7 @@ TEST_SUITE("STA translation: the literature's notation")
         //     r_dual(g_k4)
         //
         // so for a vector i a = -a i, while i commutes with a bivector. D&L's Hodge star
-        // *A = (I^{-1} A)^rev (6.5.7, their I being i) is r_dual(A).
+        // *A = (I^{-1} A)^rev (6.306), their I being i, is r_dual(A).
         if constexpr (!value_t_is_double) {
             MESSAGE("skipped with value_t = float: the tolerances are placed in double's "
                     "units");
@@ -95,5 +95,85 @@ TEST_SUITE("STA translation: the literature's notation")
         // FALSIFICATION: dot read as the literature's dot gets every sign wrong
         CHECK(std::abs(value_t(dot(F, F)) - value_t(ega::dot(E, E) - ega::dot(b, b))) >
               1.0);
+    }
+
+    TEST_CASE("sta4ds: the meet as Hestenes & Sobczyk write it is rwdg up to the sign "
+              "(-1)^((n-r)(n-s))")
+    {
+        // Hestenes & Sobczyk's meet A v B = (A~ ^ B~) . I with their dual A~ = A I^dagger
+        // ((1-2.28), (1-2.26)), built from the geometric product alone (the outer
+        // product of an r- and an s-vector is the grade r + s part of their product,
+        // the inner product the grade |r - s| part), is (-1)^((n-r)(n-s)) rwdg(A, B) in
+        // the Lorentzian metric too, n = 4, wherever it is defined (r + s >= n, not two
+        // pseudoscalars); and, by their (1-2.31), rwdg(B, A). The sign is -1 for
+        // (r, s) = (1, 3), (3, 1), (3, 3).
+        if constexpr (!value_t_is_double) {
+            MESSAGE("skipped with value_t = float: the tolerances are placed in double's "
+                    "units");
+            return;
+        }
+        size_t const n = 4;
+        mvec4ds const I(I_4ds);
+        mvec4ds const Id = rev(I);
+        auto part = [](mvec4ds const& M, size_t k) {
+            switch (k) {
+                case 0:
+                    return mvec4ds(gr0(M));
+                case 1:
+                    return mvec4ds(gr1(M));
+                case 2:
+                    return mvec4ds(gr2(M));
+                case 3:
+                    return mvec4ds(gr3(M));
+                case 4:
+                    return mvec4ds(gr4(M));
+                default:
+                    return mvec4ds{};
+            }
+        };
+        auto hs_meet = [&](mvec4ds const& A, size_t r, mvec4ds const& B, size_t s) {
+            mvec4ds const At = part(A * Id, n - r);
+            mvec4ds const Bt = part(B * Id, n - s);
+            return part(part(At * Bt, 2 * n - r - s) * I, r + s - n);
+        };
+        vec4ds const a1{0.3, -1.2, 0.7, 2.1}, a2{-0.8, 0.4, 1.1, 0.5},
+            a3{0.5, 0.9, -0.3, -1.4};
+        vec4ds const b1{0.9, 0.2, -0.6, 1.3}, b2{0.1, -0.7, 0.4, -0.2},
+            b3{1.2, 0.3, 0.5, 0.8};
+        std::array<mvec4ds, 5> const A{mvec4ds{}, mvec4ds(a1), mvec4ds(wdg(a1, a2)),
+                                       mvec4ds(wdg(wdg(a1, a2), a3)),
+                                       mvec4ds(pscalar4ds(1.7))};
+        std::array<mvec4ds, 5> const B{mvec4ds{}, mvec4ds(b1), mvec4ds(wdg(b1, b2)),
+                                       mvec4ds(wdg(wdg(b1, b2), b3)),
+                                       mvec4ds(pscalar4ds(-0.9))};
+        value_t worst = 0.0, worst_swap = 0.0;
+        size_t flips = 0;
+        for (size_t r = 1; r <= n; ++r) {
+            for (size_t s = 1; s <= n; ++s) {
+                if (r + s < n || (r == n && s == n)) continue;
+                CAPTURE(r);
+                CAPTURE(s);
+                mvec4ds const hs = hs_meet(A[r], r, B[s], s);
+                mvec4ds const lib = rwdg(A[r], B[s]);
+                value_t const sgn = ((n - r) * (n - s)) % 2 == 0 ? 1.0 : -1.0;
+                value_t const scale = std::sqrt(value_t(hd::ga::detail::coeff_sq(lib)));
+                REQUIRE(scale > 0.1);
+                worst = std::max(
+                    worst,
+                    std::sqrt(value_t(hd::ga::detail::coeff_sq(hs - sgn * lib))) / scale);
+                worst_swap = std::max(
+                    worst_swap,
+                    std::sqrt(value_t(hd::ga::detail::coeff_sq(hs - rwdg(B[s], A[r])))) /
+                        scale);
+                if (std::sqrt(value_t(hd::ga::detail::coeff_sq(hs - lib))) > 0.5 * scale)
+                    ++flips;
+            }
+        }
+        // measured, relative to |rwdg(A, B)|, with and without fused multiply-add:
+        // 1.7e-16 / 1.7e-16; rwdg(B, A) 7.6e-17 / 1.2e-17
+        CHECK(worst < 1.0e-15);
+        CHECK(worst_swap < 1.0e-15);
+        // FALSIFICATION: without the sign, the pairs (1, 3), (3, 1), (3, 3) fail
+        CHECK(flips == 3);
     }
 }

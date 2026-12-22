@@ -1310,7 +1310,7 @@ TEST_SUITE("PGA contracts")
         "line")
     {
         // Hestenes & Sobczyk write the meet as A v B = (dual A ^ dual B) . I with the
-        // dual by a product with the pseudoscalar, A I^dagger ((2.26), (2.28)). In a
+        // dual by a product with the pseudoscalar, A I^dagger ((1-2.26), (1-2.28)). In a
         // degenerate metric that product discards the weight the meet needs: the planes x
         // = 0 and y = 0 meet in the ZERO bivector this way (planes off the origin too),
         // while the antiwedge gives their line, the z axis. In the non-degenerate ega3d
@@ -1340,6 +1340,108 @@ TEST_SUITE("PGA contracts")
         };
         vec3d const m = ega_meet();
         CHECK(std::abs(value_t(m.z)) > 0.5);
+    }
+
+    TEST_CASE(
+        "pga2dp / pga3dp: the product with the pseudoscalar is the bulk dual of the "
+        "reverse")
+    {
+        // The degenerate pseudoscalar has no inverse, but the product with it exists:
+        // it is the bulk dual of the reverse, Hestenes & Sobczyk's dual A I^dagger
+        // (1-2.26) with the bulk dual in the place of the dual,
+        //
+        //     A I^dagger = (-1)^(n(n-1)/2) r_bulk_dual(rev(A))
+        //
+        //     pga3dp: X I_3dp = X rev(I_3dp) = r_bulk_dual(rev(X)), I_3dp X =
+        //     l_bulk_dual(rev(X))
+        //
+        //     pga2dp: X I_2dp = I_2dp X = bulk_dual(rev(X)), X rev(I_2dp) =
+        //     -bulk_dual(rev(X))
+        //
+        // for every grade (the pseudoscalar's product with I is 0). The weight -- every
+        // component carrying e4 (pga2dp: e3) -- is lost; the weight duals and the
+        // complements keep it.
+        mvec3dp const I3(I_3dp), I3r(rev(I_3dp));
+        auto check3 = [&](auto const& X) {
+            CAPTURE(X);
+            mvec3dp const M(X);
+            CHECK(M * I3 == mvec3dp(r_bulk_dual(rev(X))));
+            CHECK(M * I3r == mvec3dp(r_bulk_dual(rev(X))));
+            CHECK(I3 * M == mvec3dp(l_bulk_dual(rev(X))));
+        };
+        check3(scalar3dp(1.3));
+        check3(vec3dp{0.3, -1.2, 0.7, 2.1});
+        check3(bivec3dp{0.4, -0.9, 1.3, 0.25, -0.6, 0.8});
+        check3(trivec3dp{-0.5, 1.1, 0.35, -0.75});
+        check3(pscalar3dp(1.7));
+
+        mvec2dp const I2(I_2dp), I2r(rev(I_2dp));
+        auto check2 = [&](auto const& X) {
+            CAPTURE(X);
+            mvec2dp const M(X);
+            CHECK(M * I2 == mvec2dp(bulk_dual(rev(X))));
+            CHECK(I2 * M == mvec2dp(bulk_dual(rev(X))));
+            CHECK(M * I2r == -mvec2dp(bulk_dual(rev(X))));
+        };
+        check2(scalar2dp(1.3));
+        check2(vec2dp{0.3, -1.2, 0.7});
+        check2(bivec2dp{0.4, -0.9, 1.3});
+        check2(pscalar2dp(1.7));
+
+        // FALSIFICATION: the weight dual is not the product with the pseudoscalar
+        vec3dp const P{0.3, -1.2, 0.7, 2.1};
+        CHECK(value_t(hd::ga::detail::coeff_sq(mvec3dp(P) * I3 -
+                                               mvec3dp(r_weight_dual(rev(P))))) > 1.0);
+        vec2dp const p{0.3, -1.2, 0.7};
+        CHECK(value_t(hd::ga::detail::coeff_sq(mvec2dp(p) * I2 -
+                                               mvec2dp(weight_dual(rev(p))))) > 1.0);
+    }
+
+    TEST_CASE("pga3dp: two coplanar lines meet in the scalar 0; their point is the meet "
+              "relative to their plane")
+    {
+        // rwdg is the meet relative to the whole space. Two lines that intersect lie in
+        // one plane, together span no more than it, and meet in the scalar 0, of grade
+        // 2 + 2 - 4. Hestenes & Sobczyk take the pseudoscalar of the JOIN for the meet
+        // (1-2.33), which gives their point; with rwdg, join one line with a point X off
+        // their plane and meet the other with that plane, rwdg(L1, wdg(L2, X)).
+        if constexpr (!value_t_is_double) {
+            MESSAGE("skipped with value_t = float: the tolerances are placed in double's "
+                    "units");
+            return;
+        }
+        // the lines x = 1 and y = x/2 in z = 0, meeting in (1, 0.5, 0)
+        bivec3dp const L1 = wdg(vec3dp{1.0, 1.0, 0.0, 1.0}, vec3dp{1.0, 0.0, 0.0, 1.0});
+        bivec3dp const L2 = wdg(vec3dp{0.0, 0.0, 0.0, 1.0}, vec3dp{2.0, 1.0, 0.0, 1.0});
+        CHECK(rwdg(L1, L2) == scalar3dp(0.0));
+        vec3dp const X{0.0, 0.0, 1.0, 1.0};
+        vec3dp const S = unitize(rwdg(L1, wdg(L2, X)));
+        CHECK(S == vec3dp{1.0, 0.5, 0.0, 1.0});
+        CHECK(wdg(S, L1) == trivec3dp{});
+        CHECK(wdg(S, L2) == trivec3dp{});
+
+        // two lines off the origin, in a plane through C, meeting in C
+        vec3d const C{0.4, -1.2, 2.5};
+        vec3d const d1{0.6, 0.3, -0.2}, d2{-0.1, 0.7, 0.5};
+        auto point = [](vec3d const& v) { return vec3dp(v, 1.0); };
+        bivec3dp const K1 = wdg(point(C + 0.7 * d1), point(C - 1.3 * d1));
+        bivec3dp const K2 = wdg(point(C + 0.4 * d2), point(C + 2.1 * d2));
+        value_t const scale = value_t(weight_nrm(K1)) * value_t(weight_nrm(K2));
+        value_t const skew = std::abs(value_t(rwdg(K1, K2))) / scale;
+        vec3dp const Y = point(C + ega::cross(d1, d2) + 0.3 * d1);
+        vec3dp const SK = unitize(rwdg(K1, wdg(K2, Y)));
+        value_t const miss = value_t(ega::nrm(to_vec3d(SK) - C));
+        // FALSIFICATION: X in their plane joins L2 into that plane, which contains L1:
+        // the meet is zero
+        vec3dp const Z = point(C - 0.5 * d1 + 0.9 * d2);
+        vec3dp const flat = rwdg(K1, wdg(K2, Z));
+        value_t const flat_sz =
+            std::sqrt(value_t(hd::ga::detail::coeff_sq(flat))) / scale;
+        // measured, with and without fused multiply-add: skew 1.8e-16 / 4.3e-16, miss
+        // 6.0e-16 / 1.2e-15, flat 3.4e-16 / 1.4e-15
+        CHECK(skew < 1.0e-14);
+        CHECK(miss < 1.0e-14);
+        CHECK(flat_sz < 1.0e-14);
     }
 
     TEST_CASE("pga3dp: the motor of a frame, and a motor fitted to point pairs")

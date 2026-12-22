@@ -5282,7 +5282,7 @@ TEST_SUITE("PGA3DP: coordinate transformation")
         // <a, I[b]> = <b, I[a]> with <Omega, P> = -rwdg(Omega, P), the pairing of twists
         // and momenta (2 T = <Omega, I[Omega]> > 0): the map is self-adjoint and positive
         // in it, as Hestenes-Sobczyk's symmetric linear function is in its inner product
-        // (eq. 3-(4.2b)). The 6x6 storage is not a symmetric matrix -- its off-diagonal
+        // (3-4.2b). The 6x6 storage is not a symmetric matrix -- its off-diagonal
         // blocks are antisymmetric -- and the map is not symmetric under dot either, so
         // neither can be diagonalised as it stands.
         Inertia3dp<value_t> I{};
@@ -5324,6 +5324,117 @@ TEST_SUITE("PGA3DP: coordinate transformation")
                 worst_j =
                     std::max(worst_j, std::abs(pairing(a, J(b)) - pairing(b, J(a))));
         CHECK(worst_j > 1.0e-3);
+    }
+
+    TEST_CASE("pga3dp: NFCM's complex momentum and velocity against the momentum and the "
+              "twist")
+    {
+        // Hestenes' New Foundations for Classical Mechanics (NFCM) pairs a complex
+        // momentum P = p + i l (7-1.25) with a complex velocity V = Xdot + i omega
+        // (7-1.28): p = M Xdot the linear momentum, Xdot the velocity of the centre of
+        // mass X, l the angular momentum about X, omega the angular velocity, i = e123.
+        // Their scalar product carries the reverse,
+        //
+        //     P * V = <P^dagger V>_0 = p . Xdot + l . omega = 2 T      (7-1.29), (7-1.30)
+        //
+        // The library's momentum I[Omega] has p as its weight and the angular momentum
+        // about the ORIGIN, l + X x p, as its bulk; the twist Omega has omega as its
+        // weight and, as its bulk, the velocity of the body point at the origin,
+        // Xdot - omega x X = rcmt(Omega, O_3dp). The pairing -rwdg(Omega, I[Omega]) is
+        // the same number. NFCM's wrench W = F + i Gamma (7-1.26), Gamma the torque about
+        // X, is wdg(X, F) + couple(dual(Gamma)): the sum of wdg(Q, f) over the forces f
+        // at the points Q.
+        if constexpr (!value_t_is_double) {
+            MESSAGE("skipped with value_t = float: the tolerances are placed in double's "
+                    "units");
+            return;
+        }
+        // four point masses, their centre of mass far from the origin
+        std::array<value_t, 4> const m{1.0, 2.0, 0.7, 1.5};
+        vec3d const shift{2.0, -1.0, 3.0};
+        std::array<vec3d, 4> const x{
+            vec3d{0.3, -0.2, 0.5} + shift, vec3d{-0.4, 0.6, 0.1} + shift,
+            vec3d{0.2, 0.4, -0.8} + shift, vec3d{-0.5, -0.3, 0.3} + shift};
+        vec3d const omega{0.4, -0.9, 0.6};
+        vec3d const vO{0.2, 0.5, -0.3}; // the velocity of the body point at the origin
+        bivec3dp const Om{omega.x, omega.y, omega.z, vO.x, vO.y, vO.z};
+        Inertia3dp<value_t> I{};
+        for (size_t k = 0; k < 4; ++k)
+            I += get_point_inertia(m[k], vec3dp(x[k], 1.0));
+        bivec3dp const P = I(Om);
+
+        // NFCM's quantities, from the masses' velocities v_k = vO + omega x x_k
+        auto vel = [&](vec3d const& xk) { return vO + ega::cross(omega, xk); };
+        value_t M = 0.0, T = 0.0;
+        vec3d X{};
+        for (size_t k = 0; k < 4; ++k) {
+            M += m[k];
+            X += m[k] * x[k];
+            T += value_t(0.5) * m[k] * value_t(ega::dot(vel(x[k]), vel(x[k])));
+        }
+        X = (value_t(1.0) / M) * X;
+        vec3d const Xdot = vel(X);
+        vec3d const p = M * Xdot;
+        vec3d l{};
+        for (size_t k = 0; k < 4; ++k)
+            l += m[k] * ega::cross(x[k] - X, vel(x[k]) - Xdot);
+
+        auto rel = [](vec3d const& a, vec3d const& b) {
+            return value_t(ega::nrm(a - b)) / value_t(ega::nrm(b));
+        };
+        // the twist's bulk is the velocity of the body point at the origin
+        value_t const e_bulk =
+            rel(to_vec3d(rcmt(Om, O_3dp)), Xdot - ega::cross(omega, X));
+        value_t const e_cm = rel(to_vec3d(rcmt(Om, vec3dp(X, 1.0))), Xdot);
+        // the momentum: weight p, bulk the angular momentum about the origin
+        value_t const e_weight = rel(to_vec3d(P), p);
+        vec3d const L_O = l + ega::cross(X, p);
+        value_t const e_bulkP =
+            value_t(ega::nrm(to_bivec3d(P) - ega::dual(L_O))) / value_t(ega::nrm(L_O));
+        // the pairing, NFCM's literally: P and V as ega3d multivectors, i l = dual(l)
+        mvec3d const Pc = mvec3d(p) + mvec3d(ega::dual(l));
+        mvec3d const Vc = mvec3d(Xdot) + mvec3d(ega::dual(omega));
+        value_t const nfcm = value_t(gr0(ega::rev(Pc) * Vc));
+        value_t const lib = -value_t(rwdg(Om, P));
+        value_t const e_pair = std::abs(nfcm - 2.0 * T) / (2.0 * T);
+        value_t const e_pair_lib = std::abs(lib - 2.0 * T) / (2.0 * T);
+        value_t const e_pair_dot =
+            std::abs(value_t(ega::dot(p, Xdot) + ega::dot(l, omega)) - 2.0 * T) /
+            (2.0 * T);
+
+        // the wrench of forces f_k at the points x_k
+        std::array<vec3d, 4> const f{vec3d{0.5, -0.2, 0.9}, vec3d{-1.1, 0.3, 0.2},
+                                     vec3d{0.4, 0.8, -0.6}, vec3d{0.1, -0.5, -0.3}};
+        bivec3dp W{};
+        vec3d F{}, Gamma{};
+        for (size_t k = 0; k < 4; ++k) {
+            W += wdg(vec3dp(x[k], 1.0), vec3dp(f[k], 0.0));
+            F += f[k];
+            Gamma += ega::cross(x[k] - X, f[k]);
+        }
+        bivec3dp const W_nfcm =
+            wdg(vec3dp(X, 1.0), vec3dp(F, 0.0)) + couple(ega::dual(Gamma));
+        value_t const e_wrench = std::sqrt(value_t(hd::ga::detail::coeff_sq(W - W_nfcm)) /
+                                           value_t(hd::ga::detail::coeff_sq(W)));
+        // measured, relative: the bulks 2.8e-16 and 8.2e-16, the weight 1.5e-16, the
+        // centre's velocity 4.8e-17, the pairings 7.2e-16 (NFCM's) and 2.4e-16
+        // (-rwdg) against 2T = 29.78262, the wrench 2.6e-16
+        CHECK(e_bulk < 4.0e-15);
+        CHECK(e_cm < 4.0e-15);
+        CHECK(e_weight < 4.0e-15);
+        CHECK(e_bulkP < 4.0e-15);
+        CHECK(e_pair < 4.0e-15);
+        CHECK(e_pair_lib < 4.0e-15);
+        CHECK(e_pair_dot < 4.0e-15);
+        CHECK(e_wrench < 4.0e-15);
+
+        // FALSIFICATION: the pairing without the reverse, <P V>_0 = p . Xdot - l . omega,
+        // misses 2T (26.92 against 29.78); a twist assembled as NFCM's V, with Xdot as
+        // its bulk, moves the centre of mass at the wrong velocity (1.13 of it off)
+        value_t const plain = value_t(gr0(Pc * Vc));
+        bivec3dp const Om_copied{omega.x, omega.y, omega.z, Xdot.x, Xdot.y, Xdot.z};
+        CHECK(std::abs(plain - 2.0 * T) > 1.0);
+        CHECK(rel(to_vec3d(rcmt(Om_copied, vec3dp(X, 1.0))), Xdot) > 0.5);
     }
 
     TEST_CASE("pga3dp: the ENU motor from its frame -- the two routes agree everywhere")

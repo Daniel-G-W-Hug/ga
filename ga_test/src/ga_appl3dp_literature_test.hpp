@@ -224,9 +224,9 @@ TEST_SUITE("PGA3DP literature: rigid bodies and impacts")
     }
 
     TEST_CASE("pga3dp: the heavy symmetric top's steady precession on both roots -- "
-              "Hestenes NFCM 7-3 (3.48)")
+              "Hestenes NFCM (7-3.48)")
     {
-        // Hestenes, New Foundations for Classical Mechanics, 7-3 (3.48): a heavy
+        // Hestenes, New Foundations for Classical Mechanics, (7-3.48): a heavy
         // symmetric top on a fixed point, its axis e at the angle theta from the
         // vertical, precesses steadily about the vertical when
         //
@@ -234,14 +234,14 @@ TEST_SUITE("PGA3DP literature: rigid bodies and impacts")
         //     G = (r m g / I) G^,   G^ = -e3 (gravity down),
         //
         // I the transverse moment about the fixed point, I3 the axial one, w' the body's
-        // angular velocity (here, not the body-frame one of (1.8)) and w3 = w'.e its rate
-        // about e. The rate about the upward vertical is -w2, i.e. the classical
-        // I cos(theta) W^2 - I3 w3 W + m g r = 0, with a slow and a fast root.
-        // The library's top is a body on a spherical joint started on each root; over
-        // 2 s its axis stays at theta (nutation) and its azimuth advances as W t
-        // (phase). Both residuals fall at least fourth order when dt halves, so neither
-        // is a model error: measured from dt = 2e-3 to 1e-3 nutation 3.2e-7 -> 9.8e-9
-        // (slow) and 6.8e-7 -> 3.8e-8 (fast), phase 1.4e-5 -> 9.0e-7 and 4.0e-6
+        // angular velocity (here, not the body-frame one of (7-1.8)) and w3 = w'.e its
+        // rate about e. The rate about the upward vertical is -w2, i.e. the classical I
+        // cos(theta) W^2 - I3 w3 W + m g r = 0, with a slow and a fast root. The
+        // library's top is a body on a spherical joint started on each root; over 2 s its
+        // axis stays at theta (nutation) and its azimuth advances as W t (phase). Both
+        // residuals fall at least fourth order when dt halves, so neither is a model
+        // error: measured from dt = 2e-3 to 1e-3 nutation 3.2e-7 -> 9.8e-9 (slow)
+        // and 6.8e-7 -> 3.8e-8 (fast), phase 1.4e-5 -> 9.0e-7 and 4.0e-6
         // -> 8.4e-8, with and without fused multiply-add. (The fast root's phase error
         // changes sign near dt = 1e-3, so its ratio is erratic below that step.)
         if constexpr (!value_t_is_double) {
@@ -310,14 +310,14 @@ TEST_SUITE("PGA3DP literature: rigid bodies and impacts")
     }
 
     TEST_CASE("pga3dp: the Super-Ball bounces as a perfectly rough elastic ball -- "
-              "Hestenes NFCM (6.41)")
+              "Hestenes NFCM (7-6.41)")
     {
-        // Hestenes, NFCM 7-6 (6.38)-(6.44): a ball (I = alpha m a^2) bouncing on a plane
+        // Hestenes, NFCM (7-6.38)-(7-6.44): a ball (I = alpha m a^2) bouncing on a plane
         // with no slip and no loss of energy reverses its contact point's velocity, the
         // tangential part included, so that, in the plane of incidence,
         //
         //     V' = -(alpha - 1)/(alpha + 1) V - 2 alpha/(alpha + 1) u,
-        //     u' =  (alpha - 1)/(alpha + 1) u - 2/(alpha + 1) V            (6.41)
+        //     u' =  (alpha - 1)/(alpha + 1) u - 2/(alpha + 1) V          (7-6.41)
         //
         // with V the tangential velocity of the centre and u = a omega the spin term of
         // the contact point's tangential velocity V + u. This is the library's impact()
@@ -335,7 +335,7 @@ TEST_SUITE("PGA3DP literature: rigid bodies and impacts")
         value_t const m = 1.3, a = 0.2;
         vec3dp const floor_pt{0.0, 0.0, -a, 1.0}; // the floor's normal is +e3
         vec3dp const ceiling_pt{0.0, 0.0, a, 1.0};
-        // (6.41) in the x-z plane of incidence on the floor: the contact point's
+        // (7-6.41) in the x-z plane of incidence on the floor: the contact point's
         // tangential velocity is v_x - a w_y, so V = v_x and u = -a w_y
         auto hestenes = [](value_t alpha, value_t V, value_t u) {
             return std::array<value_t, 2>{
@@ -378,12 +378,13 @@ TEST_SUITE("PGA3DP literature: rigid bodies and impacts")
         CHECK(std::abs(b25.v.x + 1.0) > 0.01);
     }
 
-    TEST_CASE("pga3dp: a plastic impact stops the contact point -- Hestenes NFCM (6.21)")
+    TEST_CASE(
+        "pga3dp: a plastic impact stops the contact point -- Hestenes NFCM (7-6.21)")
     {
-        // Hestenes, NFCM 7-6 (6.17)-(6.21): an impact that stops the contact point r of a
+        // Hestenes, NFCM (7-6.17)-(7-6.21): an impact that stops the contact point r of a
         // body with I = m k^2 about its centre leaves
         //
-        //     omega' = (k^2 omega + r x (-V) + r (r.omega)) / (k^2 + r^2)       (6.21)
+        //     omega' = (k^2 omega + r x (-V) + r (r.omega)) / (k^2 + r^2)     (7-6.21)
         //
         // (the spin about r is kept: r.(I delta omega) = 0). This is the library's
         // impact() with e = 0 on a point contact. A ball with a general velocity and
@@ -419,9 +420,9 @@ TEST_SUITE("PGA3DP literature: rigid bodies and impacts")
 
     TEST_CASE(
         "pga3dp: the cue ball rolls at once when struck at h = 2a/5 -- Hestenes NFCM "
-        "(6.15)")
+        "(7-6.15)")
     {
-        // Hestenes, NFCM 7-6 (6.10)-(6.15): a horizontal blow J on a ball at rest
+        // Hestenes, NFCM (7-6.10)-(7-6.15): a horizontal blow J on a ball at rest
         // (I = 2/5 m a^2), at the height h above its centre, gives V = J/m and
         // omega = J h / I; the contact point on the table, at -a e3, moves with
         // V - omega a, which vanishes at h = 2a/5: the ball rolls at once. The blow is
