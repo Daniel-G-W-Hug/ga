@@ -6792,6 +6792,13 @@ inline PScalar4ds<T> inv(PScalar4ds<T> ps)
 
 // formula from "Multivector and multivector matrix inverses in real Cliﬀord
 // algebras", Hitzer, Sangwine, 2016
+//
+// A LARGE UNIT BOOST IS REFUSED. For a unit rotor R of rapidity f, coeff_sq(R) = cosh f
+// (the gamma of the boost, Doran & Lasenby (5.100)), so the gauge cs^2 grows like
+// cosh^2 f while the determinant sq_n of a unit rotor stays 1: from a rapidity of about
+// 18.7 (gamma ~ 7e7) the guard refuses it. The inverse of a unit rotor is its reverse,
+// rev(R), which needs no guard; and at that size the rotor's own norm R rev(R) = 1 holds
+// only to about 3e-8 (2.8e-8 at rapidity 20), half its digits gone.
 template <typename T>
     requires(numeric_type<T>)
 inline MVec4ds_E<T> inv(MVec4ds_E<T> const& E)
