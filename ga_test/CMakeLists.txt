@@ -150,26 +150,41 @@ endif()
 link_fmt_to_target(ga_float_headers_check)
 
 # ----------------------------------------------------------------------------
-# ga_stencil_test without floating-point contraction (-ffp-contract=off).
+# The base suites and the stencil suite without floating-point contraction
+# (-ffp-contract=off): ga_<suite>_test_no_fma.
 #
 # Where the processor has a fused multiply-add (arm64), clang and GCC contract a * b + c
 # into one rounding by default; an x86-64 build without a -march flag has no such
-# instruction and rounds twice. The dense solvers' active-set paths in this suite depend
-# on that difference -- one case takes 3344 iterations with contraction and 230 without
-# -- so this twin checks, on a machine with FMA, the arithmetic of one without. Built by
-# default (cost: one compile of the suite, a fraction of a second to run). Not on MSVC,
-# which already computes the uncontracted path (measured on x64: the same iterations and
-# objective to the last printed digit).
+# instruction and rounds twice. These twins check, on a machine with FMA, the arithmetic
+# of one without. Two differences matter here:
+#
+#  - the size of the rounding: a gate whose tolerance is set within a few hundred ulps,
+#    or a decision taken at that level (is a rotor simple, is a versor in a logarithm's
+#    image), can pass with contraction and fail without. Measured: an STA gate's
+#    rounding-only pseudoscalar part 2.4e-12 without contraction, below 1e-12 with it;
+#    a CGA sweep refused 7 product-built versors without and 1 with;
+#  - exact cancellation: contraction evaluates a.x * b.y - a.y * b.x as one exact and one
+#    rounded product, so terms that cancel exactly without it leave a residue --
+#    wdg(v, v) is exactly zero in 100000 of 100000 random vectors without contraction
+#    and in none with it (up to 5.6e-17).
+#
+# And the dense solvers' active-set paths in the stencil suite: one case takes 3344
+# iterations with contraction and 230 without. Built by default (one more compile of each
+# suite). Not on MSVC, which already computes the uncontracted path (measured on x64 for
+# the stencil suite: the same iterations and objective to the last printed digit).
 # ----------------------------------------------------------------------------
 if(NOT MSVC)
-    set(target ga_stencil_test_no_fma)
-    add_executable(${target} ${STENCIL_FILES}) #dep: doctest, fmt, ga
-    target_include_directories(${target} PRIVATE ${GA_ROOT})
-    target_link_libraries(${target} PRIVATE doctest::doctest ga)
-    target_compile_definitions(${target} PRIVATE DOCTEST_COUNTER=__COUNTER__)
-    target_compile_options(${target} PRIVATE -ffp-contract=off
-        $<$<CXX_COMPILER_ID:Clang,AppleClang>:-Wno-c2y-extensions>)
-    link_fmt_to_target(${target})
+    foreach(suite ega pga sta cga stencil)
+        string(TOUPPER ${suite} SUITE)
+        set(target ga_${suite}_test_no_fma)
+        add_executable(${target} ${${SUITE}_FILES}) #dep: doctest, fmt, ga
+        target_include_directories(${target} PRIVATE ${GA_ROOT})
+        target_link_libraries(${target} PRIVATE doctest::doctest ga)
+        target_compile_definitions(${target} PRIVATE DOCTEST_COUNTER=__COUNTER__)
+        target_compile_options(${target} PRIVATE -ffp-contract=off
+            $<$<CXX_COMPILER_ID:Clang,AppleClang>:-Wno-c2y-extensions>)
+        link_fmt_to_target(${target})
+    endforeach()
 endif()
 
 # ----------------------------------------------------------------------------
