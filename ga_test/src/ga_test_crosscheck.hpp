@@ -42,13 +42,21 @@ namespace xcheck {
 
 using hd::ga::value_t;
 
+// uniform on [-1, 1], the same values on every platform: the standard fixes the output
+// of std::mt19937_64 but not how std::uniform_real_distribution maps it, and libstdc++
+// draws other numbers than MSVC's library and libc++ -- enough to change which draw a
+// float build refuses, and with it the count of a suite. So the value is formed here,
+// from the top 53 bits of one output, in double and then rounded to value_t.
 struct rng {
     std::mt19937_64 gen;
-    std::uniform_real_distribution<value_t> dist{value_t(-1), value_t(1)};
 
     explicit rng(std::uint64_t seed) : gen(seed) {}
 
-    value_t operator()() { return dist(gen); }
+    value_t operator()()
+    {
+        double const u = double(gen() >> 11) * 0x1.0p-53; // [0, 1)
+        return value_t(2.0 * u - 1.0);
+    }
 };
 
 // every value type stores exactly sizeof(X) / sizeof(value_t) coefficients

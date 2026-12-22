@@ -670,7 +670,9 @@ Clang-only run and the failure waited for a Windows build to surface it.
 
 The same applies to the other identifiers the Windows headers claim: `small`
 (`rpcndr.h`), `interface` (`basetyps.h`), `ERROR` (`wingdi.h`), `IN`/`OUT` (`windef.h`),
-and `min`/`max` unless `NOMINMAX` is defined. One grep before naming costs less than a
+the calling conventions `pascal` and `cdecl` with their upper-case forms (`minwindef.h`:
+a lambda named `pascal` becomes `auto const __stdcall = ...`), and `min`/`max` unless
+`NOMINMAX` is defined. One grep before naming costs less than a
 Windows-only build failure that somebody else finds:
 
 ```bash

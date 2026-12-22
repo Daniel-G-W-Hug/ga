@@ -300,8 +300,8 @@ TEST_SUITE("EGA literature: projective incidence")
                                           bracket(a2, b2, c2) * bracket(a, b2, c) *
                                               bracket(a2, b, c) * bracket(a, b, c2)};
         };
-        auto const pascal = [](vec3d const& a, vec3d const& b, vec3d const& c,
-                               vec3d const& a2, vec3d const& b2, vec3d const& c2) {
+        auto const pascal_line = [](vec3d const& a, vec3d const& b, vec3d const& c,
+                                    vec3d const& a2, vec3d const& b2, vec3d const& c2) {
             vec3d const x = rwdg(wdg(b2, c), wdg(a2, a));
             vec3d const y = rwdg(wdg(a, c2), wdg(b2, b));
             vec3d const z = rwdg(wdg(a2, b), wdg(c2, c));
@@ -312,7 +312,7 @@ TEST_SUITE("EGA literature: projective incidence")
             vec3d const a = g.point(), b = g.point(), c = g.point(), a2 = g.point(),
                         b2 = g.point(), c2 = g.point();
             auto const [u1, u2] = conic(a, b, c, a2, b2, c2);
-            auto const [xyz, sc] = pascal(a, b, c, a2, b2, c2);
+            auto const [xyz, sc] = pascal_line(a, b, c, a2, b2, c2);
             CHECK(dist(xyz, u1 - u2) / sc < 1.0e-14);
         }
         matrix3 const f = generic_matrix(g);
@@ -327,11 +327,11 @@ TEST_SUITE("EGA literature: projective incidence")
                         b2 = on(t0 + 3.0, -1.2), c2 = on(t0 + 4.1, 0.6);
             auto const [u1, u2] = conic(a, b, c, a2, b2, c2);
             CHECK(dist(u1, u2) / (std::abs(u1) + std::abs(u2)) < 1.0e-14);
-            auto const [xyz, sc] = pascal(a, b, c, a2, b2, c2);
+            auto const [xyz, sc] = pascal_line(a, b, c, a2, b2, c2);
             CHECK(std::abs(xyz) / sc < 5.0e-15);
             // FALSIFICATION: c moved off the conic; Pascal's points are not collinear
             // (measured at least 4.3e-3)
-            auto const [xyz_off, sc_off] = pascal(a, b, c + 0.2 * a, a2, b2, c2);
+            auto const [xyz_off, sc_off] = pascal_line(a, b, c + 0.2 * a, a2, b2, c2);
             CHECK(std::abs(xyz_off) / sc_off > 1.0e-4);
         }
     }
