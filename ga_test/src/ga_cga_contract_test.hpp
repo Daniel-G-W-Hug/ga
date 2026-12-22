@@ -355,6 +355,101 @@ TEST_SUITE("CGA contracts")
         }
     }
 
+    TEST_CASE("cga2dc / cga3dc: a motor's geometric versor is its antidual -- Doran & "
+              "Lasenby 10.3")
+    {
+        // The library's motors act by the regressive sandwich M (v) X (v) rrev(M). The
+        // literature (Doran & Lasenby, Geometric Algebra for Physicists, 10.3; Hestenes)
+        // writes the same transformations as GEOMETRIC versors acting by V X rev(V). The
+        // map between the two is the antidual: antidual(M) is D&L's versor exactly, at
+        // unit scale, for translations (10.58), rotations about any point (10.64),
+        // dilations (10.76), (10.82) and, in cga3dc, transversions (10.84). The dual
+        // gives the same transformation with the opposite sign of the versor; the
+        // complement gives none (the falsification below). D&L's null basis: n = e5, nbar
+        // = -2 e4 (cga3dc), n = e4, nbar = -2 e3 (cga2dc). Measured: every versor
+        // to 2.1e-16, every action to 1.7e-16 (relative), with and without fused
+        // multiply-add.
+        if constexpr (!value_t_is_double) {
+            MESSAGE("skipped with value_t = float: the tolerances are placed in double's "
+                    "units");
+            return;
+        }
+        auto rel = [](auto const& a, auto const& b) {
+            using M = std::decay_t<decltype(b)>;
+            return std::sqrt(value_t(hd::ga::detail::coeff_sq(M(a - b))) /
+                             value_t(hd::ga::detail::coeff_sq(b)));
+        };
+        // a ~ k b: the relative residual after the best scale k (the action of a versor
+        // on a point is fixed up to the point's scale)
+        auto cong = [](auto const& a, auto const& b) {
+            using M = std::decay_t<decltype(b)>;
+            value_t const ab = value_t(hd::ga::detail::coeff_sq(M(a + b)) -
+                                       hd::ga::detail::coeff_sq(M(a - b))) /
+                               4.0;
+            value_t const k = ab / value_t(hd::ga::detail::coeff_sq(b));
+            return std::sqrt(value_t(hd::ga::detail::coeff_sq(M(a - k * b))) /
+                             value_t(hd::ga::detail::coeff_sq(a)));
+        };
+        double const th = 0.9, al = 0.35;
+
+        // cga3dc
+        {
+            using MV = mvec3dc;
+            vec3dc const n = e5_3dc;
+            vec3dc const e = 0.5 * e5_3dc - e4_3dc, eb = 0.5 * e5_3dc + e4_3dc;
+            vec3dc const av(0.8, 0.3, -0.6, 0.0, 0.0);
+            MV const one(one_3dc);
+            MV const T = one + 0.5 * (MV(n) * MV(av));
+            MV const R = std::cos(th / 2) * one - std::sin(th / 2) * MV(e12_3dc);
+            MV const D = std::cosh(al / 2) * one + std::sinh(al / 2) * MV(wdg(e, eb));
+            MV const K = one + MV(e4_3dc) * MV(av);
+            std::vector<std::pair<mvec3dc_u, MV>> const cases{
+                {get_translation(0.8, 0.3, -0.6), T},
+                {get_rotation(0.8, 0.3, -0.6, 0.0, 0.0, 1.0, th), T * R * rev(T)},
+                {get_dilation(0.0, 0.0, 0.0, std::exp(-al)), D},
+                {get_dilation(0.8, 0.3, -0.6, std::exp(-al)), T * D * rev(T)},
+                {get_transversion(0.8, 0.3, -0.6), K}};
+            std::vector<vec3dc> const points{round_point3dc(0.4, -1.1, 0.7, 0.0),
+                                             round_point3dc(-0.3, 0.5, 1.2, 0.0)};
+            for (auto const& [M, V_dl] : cases) {
+                CAPTURE(M);
+                MV const V(antidual(M));
+                CHECK(rel(V, V_dl) < 1.0e-14);
+                for (vec3dc const& X : points)
+                    CHECK(cong(gr1(V * MV(X) * rev(V)), transform(X, M)) < 1.0e-14);
+                // FALSIFICATION: the complement is not the versor
+                CHECK(rel(MV(cmpl(M)), V_dl) > 0.1);
+            }
+        }
+
+        // cga2dc
+        {
+            using MV = mvec2dc;
+            vec2dc const n = e4_2dc;
+            vec2dc const e = 0.5 * e4_2dc - e3_2dc, eb = 0.5 * e4_2dc + e3_2dc;
+            MV const one(one_2dc);
+            MV const T = one + 0.5 * (MV(n) * MV(vec2dc(0.8, -0.6, 0.0, 0.0)));
+            MV const R = std::cos(th / 2) * one - std::sin(th / 2) * MV(e12_2dc);
+            MV const D = std::cosh(al / 2) * one + std::sinh(al / 2) * MV(wdg(e, eb));
+            std::vector<std::pair<mvec2dc_e, MV>> const cases{
+                {get_translation(0.8, -0.6), T},
+                {get_rotation(0.8, -0.6, th), T * R * rev(T)},
+                {get_dilation(0.8, -0.6, std::exp(-al)), T * D * rev(T)}};
+            std::vector<vec2dc> const points{round_point2dc(0.4, -1.1, 0.0),
+                                             round_point2dc(-0.3, 0.5, 0.0)};
+            for (auto const& [M, V_dl] : cases) {
+                CAPTURE(M);
+                MV const V(l_antidual(M));
+                CHECK(rel(V, V_dl) < 1.0e-14);
+                CHECK(rel(MV(r_antidual(M)), V_dl) < 1.0e-14);
+                for (vec2dc const& X : points)
+                    CHECK(cong(gr1(V * MV(X) * rev(V)), transform(X, M)) < 1.0e-14);
+                // FALSIFICATION: the complement is not the versor
+                CHECK(rel(MV(l_cmpl(M)), V_dl) > 0.1);
+            }
+        }
+    }
+
     TEST_CASE("cga2dc / cga3dc: rlog and rsqrt over rotations, translations, dilations")
     {
         // rexp(rlog(M)) and rsqrt(M)^2 against M (or -M, the same transformation),

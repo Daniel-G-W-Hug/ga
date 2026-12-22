@@ -1305,6 +1305,43 @@ TEST_SUITE("PGA contracts")
         }
     }
 
+    TEST_CASE(
+        "pga3dp: the meet as a product with the pseudoscalar vanishes; rwdg gives the "
+        "line")
+    {
+        // Hestenes & Sobczyk write the meet as A v B = (dual A ^ dual B) . I with the
+        // dual by a product with the pseudoscalar, A I^dagger ((2.26), (2.28)). In a
+        // degenerate metric that product discards the weight the meet needs: the planes x
+        // = 0 and y = 0 meet in the ZERO bivector this way (planes off the origin too),
+        // while the antiwedge gives their line, the z axis. In the non-degenerate ega3d
+        // the same construction gives the meet (the falsification).
+        trivec3dp const P1(1.0, 0.0, 0.0, 0.0);  // x = 0
+        trivec3dp const P2(0.0, 1.0, 0.0, 0.0);  // y = 0
+        trivec3dp const P3(1.0, 0.0, 0.0, -1.0); // x = 1
+        trivec3dp const P4(0.0, 1.0, 0.0, -2.0); // y = 2
+        auto const Ir = rev(I_3dp);
+        auto hs_meet = [&Ir](trivec3dp const& A, trivec3dp const& B) {
+            return wdg(A * Ir, B * Ir) * I_3dp;
+        };
+        CHECK(hs_meet(P1, P2) == bivec3dp{});
+        CHECK(hs_meet(P3, P4) == bivec3dp{});
+        CHECK(is_congruent(rwdg(P1, P2), bivec3dp(0.0, 0.0, 1.0, 0.0, 0.0, 0.0)));
+        CHECK(value_t(weight_nrm(rwdg(P3, P4))) == doctest::Approx(1.0));
+
+        // FALSIFICATION: in ega3d the same construction gives the meet of the planes
+        // x = 0 and y = 0 (their normals' bivectors e23 and e31): a nonzero z direction
+        auto ega_meet = [] {
+            using namespace hd::ga::ega;
+            mvec3d const I(I_3d);
+            mvec3d const Ird(rev(I_3d));
+            mvec3d const A(e23_3d), B(e31_3d);
+            mvec3d const dA = A * Ird, dB = B * Ird;
+            return gr1(mvec3d(wdg(gr1(dA), gr1(dB))) * I);
+        };
+        vec3d const m = ega_meet();
+        CHECK(std::abs(value_t(m.z)) > 0.5);
+    }
+
     TEST_CASE("pga3dp: the motor of a frame, and a motor fitted to point pairs")
     {
         // get_motor_from_frame carries the origin to P and e1, e2, e3 to the frame, at

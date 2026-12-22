@@ -43,3 +43,5 @@ using namespace hd::ga::ega; // use specific operations of EGA (Euclidean GA)
 #include "ga_ega3d_test.hpp"
 #include "ga_ega_contract_test.hpp"
 #include "ga_ega_fmt_test.hpp"
+#include "ga_ega_literature_test.hpp"
+#include "ga_ega_translation_test.hpp"
