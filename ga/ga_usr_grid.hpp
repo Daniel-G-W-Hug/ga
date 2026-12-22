@@ -1966,4 +1966,66 @@ inline T grid_integral(staggered_field<T, D> const& f,
     return acc;
 }
 
+namespace detail {
+
+// The faces of the box of nodes lo .. hi, for the integrals over a box's surface that the
+// calculus headers build on it (grid_flux, grid_surface_integral). For each axis a, and
+// for each node of the face normal to it, it calls
+//
+//     visit(a, wt, up, down)
+//
+// with `up` the node on the face through hi[a], `down` the node opposite it on the face
+// through lo[a], and wt the node's weight in grid_integral's rule of the given order over
+// the face: the product of the per-axis weights of the face's own axes (the trapezoid
+// rule at order 2). The callers' sums run in this order. A periodic axis may run across
+// its period (the grid wraps the nodes when the visitor reads them); `name` is the
+// caller's, for its refusal of a box that is empty along an axis. D = 2 or 3.
+template <typename T, std::size_t D, typename Visit>
+inline void grid_box_faces(grid_field<T, D> const& g,
+                           typename grid_field<T, D>::index const& lo,
+                           typename grid_field<T, D>::index const& hi, int order,
+                           char const* name, Visit&& visit)
+{
+    static_assert(D == 2 || D == 3, "grid_box_faces: a box of 2 or 3 axes");
+    using index = typename grid_field<T, D>::index;
+    std::array<std::vector<double>, D> w;
+    for (std::size_t a = 0; a < D; ++a) {
+        if (hi[a] <= lo[a]) {
+            throw std::invalid_argument(
+                std::string(name) + ": the box is empty along axis " + std::to_string(a));
+        }
+        w[a] = grid_axis_weights(std::size_t(hi[a] - lo[a] + 1), g.spacing(a), order);
+    }
+    for (std::size_t a = 0; a < D; ++a) {
+        if constexpr (D == 2) {
+            std::size_t const b = 1 - a;
+            for (std::ptrdiff_t j = lo[b]; j <= hi[b]; ++j) {
+                value_t const wt = value_t(w[b][std::size_t(j - lo[b])]);
+                index up{}, down{};
+                up[a] = hi[a];
+                down[a] = lo[a];
+                up[b] = down[b] = j;
+                visit(a, wt, up, down);
+            }
+        }
+        else {
+            std::size_t const b = (a + 1) % 3, c = (a + 2) % 3;
+            for (std::ptrdiff_t j = lo[b]; j <= hi[b]; ++j) {
+                for (std::ptrdiff_t k = lo[c]; k <= hi[c]; ++k) {
+                    value_t const wt = value_t(w[b][std::size_t(j - lo[b])] *
+                                               w[c][std::size_t(k - lo[c])]);
+                    index up{}, down{};
+                    up[a] = hi[a];
+                    down[a] = lo[a];
+                    up[b] = down[b] = j;
+                    up[c] = down[c] = k;
+                    visit(a, wt, up, down);
+                }
+            }
+        }
+    }
+}
+
+} // namespace detail
+
 } // namespace hd::ga

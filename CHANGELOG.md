@@ -1135,3 +1135,27 @@
            get_motor_from_matrix now uses too, its outputs bit-identical.
            Gated in both algebras, each check seen to fail under a mutant; bound to
            Python and Lua.
+- 2026/12: the boundary term of the fundamental theorem of calculus on a box of grid
+           nodes. ega3d and ega2d gain grid_surface_integral(f, lo, hi, order = 2) ->
+           MVec3d / MVec2d, the integral of n f |dA| over the faces (in 2D the sides) of
+           the box lo .. hi, n the outward unit normal on the LEFT of f by the geometric
+           product, for a field of any type grid nabla takes, each face by
+           grid_integral's rule of the given order at its own nodes. With
+           grid_integral(nabla(f, order)) it is the discrete statement of
+           int_V nabla f dV = oint n f |dA| (Hestenes & Sobczyk (7-3.11)); its scalar
+           part is grid_flux's outflow, grid_flux(E) == I gr0(grid_surface_integral(E))
+           in both algebras, its bivector part (in 2D the pseudoscalar part) the
+           integral of n ^ E. Only node values are read: the grid's boundary kinds do not
+           enter, a periodic axis may run across its period. Refused like grid_flux: an
+           empty box, an odd order or one below 2, too few nodes, a node past a bounded
+           axis. No staggered overload, and no Cauchy integral (its kernel stands left of
+           n). grid_flux and the new function share a face visitor,
+           detail::grid_box_faces (ga_usr_grid.hpp); grid_flux's results are
+           bit-identical to before, with and without fused multiply-add. Gated: the
+           theorem on the unit cube and square against the closed form at orders 2, 4,
+           6, the errors falling at the order (3D 1.97 / 3.91 / 5.62, 2D 1.98 / 3.96 /
+           5.87), where n on the right of f misses it by 3.7; grid_flux against the
+           scalar part (exact); linear fields of every grade; a box across the periodic
+           axis bit for bit against the unrolled grid and the theorem across the seam;
+           the refusals. Three mutants refused: n on the right, the inward normal, a face
+           dropped.

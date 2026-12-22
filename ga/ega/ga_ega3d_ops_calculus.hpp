@@ -15,7 +15,6 @@
 #include <string>      // std::to_string
 #include <type_traits> // std::invoke_result_t
 #include <utility>     // std::forward
-#include <vector>      // std::vector (grid_flux's weights)
 
 /////////////////////////////////////////////////////////////////////////////////////////
 // provides ega3d differential operations on multivector FIELDS:
@@ -42,6 +41,11 @@
 // grid_flux(E, lo, hi[, order]) is the outward flux of a vector field through the surface
 // of a box of nodes, the integral of E ^ dA (a pseudoscalar) -- with grid_integral of
 // nabla_dot(E) the discrete Gauss law, exact on a staggered field at order 2.
+//
+// grid_surface_integral(f, lo, hi[, order]) is the integral of n f |dA| over that
+// surface, n the outward normal, for a field of any grade -- with grid_integral of
+// nabla(f) the fundamental theorem of calculus on a box. For a vector field E its scalar
+// part is grid_flux's outflow, its bivector part the integral of n ^ E.
 /////////////////////////////////////////////////////////////////////////////////////////
 
 namespace hd::ga::detail {
@@ -504,32 +508,14 @@ inline PScalar3d<value_t> grid_flux(grid_field<Vec3d<value_t>, 3> const& E,
                                     grid_field<Vec3d<value_t>, 3>::index const& hi,
                                     int order = 2)
 {
-    std::array<std::vector<double>, 3> w;
-    for (std::size_t a = 0; a < 3; ++a) {
-        if (hi[a] <= lo[a]) {
-            throw std::invalid_argument("grid_flux: the box is empty along axis " +
-                                        std::to_string(a));
-        }
-        w[a] = detail::grid_axis_weights(std::size_t(hi[a] - lo[a] + 1), E.spacing(a),
-                                         order);
-    }
+    using index = grid_field<Vec3d<value_t>, 3>::index;
     std::array<BiVec3d<value_t>, 3> const dA{e23_3d, e31_3d, e12_3d}; // normal e1, e2, e3
     PScalar3d<value_t> acc{};
-    for (std::size_t a = 0; a < 3; ++a) {
-        std::size_t const b = (a + 1) % 3, c = (a + 2) % 3;
-        for (std::ptrdiff_t j = lo[b]; j <= hi[b]; ++j) {
-            for (std::ptrdiff_t k = lo[c]; k <= hi[c]; ++k) {
-                value_t const wt =
-                    value_t(w[b][std::size_t(j - lo[b])] * w[c][std::size_t(k - lo[c])]);
-                grid_field<Vec3d<value_t>, 3>::index up{}, down{};
-                up[a] = hi[a];
-                down[a] = lo[a];
-                up[b] = down[b] = j;
-                up[c] = down[c] = k;
-                acc = acc + wt * (wdg(E(up), dA[a]) - wdg(E(down), dA[a]));
-            }
-        }
-    }
+    detail::grid_box_faces(
+        E, lo, hi, order, "grid_flux",
+        [&](std::size_t a, value_t wt, index const& up, index const& down) {
+            acc = acc + wt * (wdg(E(up), dA[a]) - wdg(E(down), dA[a]));
+        });
     return acc;
 }
 
@@ -573,6 +559,73 @@ inline PScalar3d<value_t> grid_flux(staggered_field<Vec3d<value_t>, 3> const& E,
             }
         }
     }
+    return acc;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// the integral of n f over the surface of a box of grid nodes
+////////////////////////////////////////////////////////////////////////////////
+//
+// grid_surface_integral(f, lo, hi[, order]) is the right side of the fundamental theorem
+// of calculus on the box V of the nodes lo .. hi,
+//
+//     int_V nabla f dV = oint_dV n f |dA|
+//
+// with n the outward unit normal (Hestenes & Sobczyk, Clifford Algebra to Geometric
+// Calculus, (7-3.9) and, in flat space, (7-3.11); ga_docu.pdf, "The integral theorem and
+// the Green's function"). The normal stands on the LEFT of f, by the geometric product,
+// as e_i stands left of d_i f in nabla f = sum_i e_i d_i f; on the right of f it would
+// change the sign of the bivector part of n E for a vector field E, and the theorem would
+// fail. With grid_integral(nabla(f, order), lo, hi, order) on the same box this is the
+// theorem's discrete statement: the two agree at the order.
+//
+// f is a field of any type grid nabla takes, the result the full multivector. Its grades
+// are the integral theorems of vector analysis. For a vector field E the scalar part is
+// the outflow, oint n . E |dA|, the left side of Gauss's theorem, so that
+//
+//     grid_flux(E, lo, hi, p) == I gr0(grid_surface_integral(E, lo, hi, p))
+//
+// and the bivector part is oint n ^ E |dA| = int_V nabla ^ E dV, the integral of the
+// curl as a bivector (the dual of the curl vector). For a field of any grade the grade-
+// lowering and the grade-raising part of n f are the boundary terms of nabla_dot and
+// nabla_wdg.
+//
+// Each face is integrated by grid_integral's rule of the given even order at the face's
+// own nodes (the trapezoid rule at order 2), the face through hi[a] with the normal e_a,
+// the one through lo[a] with -e_a. Only the values at the nodes are read: the
+// boundary kinds of the grid do not enter, and a periodic axis may run across its period
+// (its nodes wrap). Refused (std::invalid_argument): a box empty along an axis, an order
+// that is odd or below 2, an axis of the box with fewer nodes than the order, a node
+// outside a bounded axis.
+//
+// Not provided:
+//
+//   - a staggered field: its components sit at different places, and only the normal
+//     components of a vector field lie on the faces of a box (grid_flux takes those);
+//     the other parts would have to be interpolated first.
+//
+//   - Hestenes & Sobczyk's Cauchy integral (7-4.17), which recovers a monogenic field
+//     (nabla f = 0) inside V from its boundary values,
+//
+//         f(x) = -1/(4 pi) oint (x - x') / |x - x'|^3 n(x') f(x') |dA'|
+//
+//     Its kernel stands left of n and changes with x', so the integrand is not n f
+//     times a weight, and a sum of n f cannot be turned into it.
+template <typename T>
+inline MVec3d<value_t> grid_surface_integral(grid_field<T, 3> const& f,
+                                             typename grid_field<T, 3>::index const& lo,
+                                             typename grid_field<T, 3>::index const& hi,
+                                             int order = 2)
+{
+    using index = typename grid_field<T, 3>::index;
+    MVec3d<value_t> acc{};
+    detail::grid_box_faces(
+        f, lo, hi, order, "grid_surface_integral",
+        [&](std::size_t a, value_t wt, index const& up, index const& down) {
+            // e_a f on the face through hi[a], plus (-e_a) f on the one through lo[a]
+            MVec3d<value_t> const n(detail::ega3d_basis<value_t>(int(a)));
+            acc = acc + wt * (n * MVec3d<value_t>(f(up) - f(down)));
+        });
     return acc;
 }
 

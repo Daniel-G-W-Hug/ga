@@ -14,7 +14,6 @@
 #include <string>      // std::to_string
 #include <type_traits> // std::invoke_result_t, std::is_same_v
 #include <utility>     // std::forward
-#include <vector>      // std::vector (grid_flux's weights)
 
 /////////////////////////////////////////////////////////////////////////////////////////
 // provides ega2d differential operations on multivector FIELDS:
@@ -84,6 +83,12 @@
 // grid_flux(E, lo, hi[, order]) is the outward flux of a vector field through the surface
 // of a box of nodes, the integral of E ^ dA (a pseudoscalar) -- with grid_integral of
 // nabla_dot(E) the discrete Gauss law, exact on a staggered field at order 2.
+//
+// grid_surface_integral(f, lo, hi[, order]) is the integral of n f |dl| over the box's
+// boundary, n the outward normal, for a field of any grade -- with grid_integral of
+// nabla(f) the fundamental theorem of calculus on a box. For a vector field E its scalar
+// part is grid_flux's outflow, its pseudoscalar part the circulation, the integral of
+// n ^ E.
 /////////////////////////////////////////////////////////////////////////////////////////
 
 namespace hd::ga::detail {
@@ -447,29 +452,15 @@ inline PScalar2d<value_t> grid_flux(grid_field<Vec2d<value_t>, 2> const& E,
                                     grid_field<Vec2d<value_t>, 2>::index const& hi,
                                     int order = 2)
 {
-    std::array<std::vector<double>, 2> w;
-    for (std::size_t a = 0; a < 2; ++a) {
-        if (hi[a] <= lo[a]) {
-            throw std::invalid_argument("grid_flux: the box is empty along axis " +
-                                        std::to_string(a));
-        }
-        w[a] = detail::grid_axis_weights(std::size_t(hi[a] - lo[a] + 1), E.spacing(a),
-                                         order);
-    }
+    using index = grid_field<Vec2d<value_t>, 2>::index;
     // the counterclockwise element on the upper side of axis a
     std::array<Vec2d<value_t>, 2> const dl{e2_2d, -e1_2d};
     PScalar2d<value_t> acc{};
-    for (std::size_t a = 0; a < 2; ++a) {
-        std::size_t const b = 1 - a;
-        for (std::ptrdiff_t j = lo[b]; j <= hi[b]; ++j) {
-            value_t const wt = value_t(w[b][std::size_t(j - lo[b])]);
-            grid_field<Vec2d<value_t>, 2>::index up{}, down{};
-            up[a] = hi[a];
-            down[a] = lo[a];
-            up[b] = down[b] = j;
+    detail::grid_box_faces(
+        E, lo, hi, order, "grid_flux",
+        [&](std::size_t a, value_t wt, index const& up, index const& down) {
             acc = acc + wt * (wdg(E(up), dl[a]) - wdg(E(down), dl[a]));
-        }
-    }
+        });
     return acc;
 }
 
@@ -506,6 +497,52 @@ inline PScalar2d<value_t> grid_flux(staggered_field<Vec2d<value_t>, 2> const& E,
             acc = acc + len * (wdg(E(up), dl[a]) - wdg(E(down), dl[a]));
         }
     }
+    return acc;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// the integral of n f over the boundary of a box of grid nodes
+////////////////////////////////////////////////////////////////////////////////
+//
+// grid_surface_integral(f, lo, hi[, order]) is the right side of the fundamental theorem
+// of calculus on the box D of the nodes lo .. hi, a rectangle,
+//
+//     int_D nabla f dA = oint_dD n f |dl|
+//
+// with n the outward unit normal of its four sides, standing on the LEFT of f (the 2d
+// counterpart of the 3d form in ga_ega3d_ops_calculus.hpp, which gives the reasons;
+// ga_docu.pdf, "The integral theorem and the Green's function"). With
+// grid_integral(nabla(f, order), lo, hi, order) on the same box this is the theorem's
+// discrete statement: the two agree at the order.
+//
+// f is a field of any type grid nabla takes, the result the full multivector. As in 3d,
+// for a vector field E the scalar part is the outflow oint n . E |dl| (Gauss), so that
+//
+//     grid_flux(E, lo, hi, p) == I gr0(grid_surface_integral(E, lo, hi, p))
+//
+// and the pseudoscalar part is oint n ^ E |dl| = int_D nabla ^ E dA, the circulation
+// (n ^ E = (E . t) I, t the counterclockwise tangent; Stokes's theorem in the plane).
+//
+// Each side is integrated by grid_integral's rule of the given even order at its own
+// nodes, the side through hi[a] with the normal e_a, the one through lo[a] with -e_a.
+// Only the values at the nodes are read: the boundary kinds of the grid do not enter, and
+// a periodic axis may run across its period. Refused as in 3d; no staggered overload, and
+// no Cauchy integral, for the reasons given there.
+template <typename T>
+inline MVec2d<value_t> grid_surface_integral(grid_field<T, 2> const& f,
+                                             typename grid_field<T, 2>::index const& lo,
+                                             typename grid_field<T, 2>::index const& hi,
+                                             int order = 2)
+{
+    using index = typename grid_field<T, 2>::index;
+    MVec2d<value_t> acc{};
+    detail::grid_box_faces(
+        f, lo, hi, order, "grid_surface_integral",
+        [&](std::size_t a, value_t wt, index const& up, index const& down) {
+            // e_a f on the side through hi[a], plus (-e_a) f on the one through lo[a]
+            MVec2d<value_t> const n(detail::ega2d_basis<value_t>(int(a)));
+            acc = acc + wt * (n * MVec2d<value_t>(f(up) - f(down)));
+        });
     return acc;
 }
 

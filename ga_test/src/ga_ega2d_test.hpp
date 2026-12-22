@@ -4078,6 +4078,241 @@ TEST_SUITE("EGA 2D Tests")
         }
     }
 
+    TEST_CASE("ega2d: the fundamental theorem of calculus on a box -- Hestenes & Sobczyk "
+              "(7-3.11)")
+    {
+        // int_D nabla f dA = oint n f |dl|, n the outward unit normal on the LEFT of f
+        // (Hestenes & Sobczyk (7-3.9), and (7-3.11) in flat space; the plane form of the
+        // ega3d case): on the unit square, grid_integral of the grid nabla over the box
+        // of nodes against grid_surface_integral over its sides, and both against the
+        // closed form, for a field with a vector and a pseudoscalar part,
+        //
+        //     f = (sin(x + 2y), x cos y) + exp(x - y) e12
+        //
+        //     nabla f = cos(x + 2y) - x sin y + exp(x - y) (e1 + e2)
+        //               + (cos y - 2 cos(x + 2y)) e12
+        //
+        // whose integral over the square is, with c = (cos 1 + cos 2 - cos 3 - 1) / 2 the
+        // integral of cos(x + 2y),
+        //
+        //     c - (1 - cos 1)/2 + (e - 2 + 1/e) (e1 + e2) + (sin 1 - 2c) e12
+        //
+        // Every part of f is transcendental along the sides, so no side rule is exact.
+        if constexpr (!value_t_is_double) {
+            MESSAGE("skipped with value_t = float: the tolerances are placed in double's "
+                    "units");
+            return;
+        }
+        using B2 = grid_boundary;
+        auto f = [](vec2d const& r) {
+            return mvec2d{
+                       vec2d{std::sin(r.x + value_t(2.0) * r.y), r.x * std::cos(r.y)}} +
+                   mvec2d{pscalar2d{std::exp(r.x - r.y)}};
+        };
+        value_t const one = 1.0;
+        value_t const c =
+            (std::cos(one) + std::cos(2 * one) - std::cos(3 * one) - one) / 2;
+        value_t const ex = std::exp(one) - 2 * one + std::exp(-one);
+        mvec2d const exact(c - (one - std::cos(one)) / 2, ex, ex, std::sin(one) - 2 * c);
+        // the two sides on the nodes of the unit square at the spacing 1/N
+        auto sides = [&f](std::size_t N, int order) {
+            value_t const h = value_t(1.0) / value_t(N);
+            grid_field<mvec2d, 2> g({N + 1, N + 1}, {h, h}, {},
+                                    {B2::bounded, B2::bounded});
+            g.sample(f);
+            std::ptrdiff_t const n = std::ptrdiff_t(N);
+            return std::array<mvec2d, 2>{
+                grid_integral(nabla(g, order), {0, 0}, {n, n}, order),
+                grid_surface_integral(g, {0, 0}, {n, n}, order)};
+        };
+        value_t const scale = value_t(nrm(exact)); // 1.71
+        auto rel = [scale](mvec2d const& a, mvec2d const& b) {
+            return value_t(nrm(a - b)) / scale;
+        };
+
+        // The error of each side against the closed form, and the theorem's residual
+        // between the two, fall by 2^p per halving of the spacing, each order on its
+        // finest pair above rounding: 1/64 -> 1/128 for orders 2 and 4, 1/32 -> 1/64 for
+        // order 6 (at 1/128 its residual is near rounding, 1.1e-14).
+        for (int order : {2, 4, 6}) {
+            std::size_t const N = (order == 6) ? 32 : 64;
+            auto const coarse = sides(N, order);
+            auto const fine = sides(2 * N, order);
+            value_t const tol = (order == 6) ? 0.25 : 0.15;
+            value_t const vol = std::log2(rel(coarse[0], exact) / rel(fine[0], exact));
+            value_t const sur = std::log2(rel(coarse[1], exact) / rel(fine[1], exact));
+            value_t const thm =
+                std::log2(rel(coarse[0], coarse[1]) / rel(fine[0], fine[1]));
+            CAPTURE(order);
+            // measured 1.981 / 3.957 / 5.874 (orders 2 / 4 / 6), the same without fused
+            // multiply-add
+            CHECK(std::abs(vol - order) < tol);
+            // measured 2.000 / 3.937 / 6.045, without fused multiply-add 6.047 at order 6
+            CHECK(std::abs(sur - order) < tol);
+            // measured 1.976 / 3.962 / 5.872, without fused multiply-add 5.873 at order 6
+            CHECK(std::abs(thm - order) < tol);
+            // both sides at the finer spacing: measured 1.8e-5 / 2.7e-10 / 6.1e-13
+            // (volume) and 5.1e-6 / 6.2e-11 / 1.1e-13 (surface), relative, the same
+            // without fused multiply-add
+            value_t const bound = (order == 2)   ? 3.0e-5
+                                  : (order == 4) ? 5.0e-10
+                                                 : 1.2e-12;
+            CHECK(rel(fine[0], exact) < bound);
+            CHECK(rel(fine[1], exact) < bound);
+        }
+
+        // n on the right of f: for a field of grades 1 and 2, f n is the Clifford
+        // conjugate of n f at every node, so the conjugate of the surface integral is the
+        // integral with n on the right; it misses the closed form by 3.4, 1.99 relative
+        // (measured, with and without fused multiply-add)
+        CHECK(rel(conj(sides(64, 2)[1]), exact) > 1.5);
+    }
+
+    TEST_CASE(
+        "ega2d: grid_surface_integral -- grid_flux's outflow, a box across a period, "
+        "the refusals")
+    {
+        using B2 = grid_boundary;
+        using idx = grid_field<vec2d, 2>::index;
+        std::uint64_t state = 0x5f1a7u; // a portable generator: no std distribution
+        auto draw = [&state]() {
+            state = state * 6364136223846793005u + 1442695040888963407u;
+            return value_t(double(state >> 11) * 0x1.0p-53 * 2.0 - 1.0);
+        };
+
+        // ---- 1. the scalar part of n E is n . E, so for a vector field
+        // grid_flux(E) == I gr0(grid_surface_integral(E)), as in 3d, at every order, on a
+        // box inside the grid and on one across its periodic axis; n E has no vector part
+        grid_field<vec2d, 2> E({11, 10}, {0.1, 0.12}, {}, {B2::bounded, B2::periodic});
+        E.sample([&](vec2d const&) { return vec2d{draw(), draw()}; });
+        value_t flux_gap = 0.0, odd = 0.0;
+        for (int order : {2, 4, 6}) {
+            for (auto const& box : {std::array<idx, 2>{idx{0, 0}, idx{10, 9}},
+                                    std::array<idx, 2>{idx{1, -4}, idx{9, 5}}}) {
+                pscalar2d const flux = grid_flux(E, box[0], box[1], order);
+                mvec2d const S = grid_surface_integral(E, box[0], box[1], order);
+                flux_gap = std::max(flux_gap, value_t(nrm(flux - I_2d * gr0(S))) /
+                                                  value_t(nrm(flux)));
+                odd = std::max(odd, value_t(nrm(gr1(S))));
+            }
+        }
+        // measured 0, with and without fused multiply-add and in float
+        CHECK(flux_gap <= scaled_tol(1.0e-15));
+        CHECK(odd == 0.0); // measured 0
+
+        // ---- 2. a field of each grade: the rule of order 2 is exact on a linear field,
+        // so oint n f |dl| = |D| nabla f with nabla f constant -- |D| = 0.36 here:
+        //
+        //     phi = 2x - 3y + 1           : |D| (2 e1 - 3 e2)
+        //     v   = (x + 2y, 3x - y)      : |D| e12   (no outflow, a circulation)
+        //     p   = x e12                 : |D| e2
+        //
+        grid_field<scalar2d, 2> phi({8, 7}, {0.1, 0.12}, {0.2, -0.3},
+                                    {B2::bounded, B2::bounded});
+        phi.sample([](vec2d const& r) {
+            return scalar2d{value_t(2.0) * r.x - value_t(3.0) * r.y + value_t(1.0)};
+        });
+        auto v = grid_like<vec2d>(phi);
+        v.sample([](vec2d const& r) {
+            return vec2d{r.x + value_t(2.0) * r.y, value_t(3.0) * r.x - r.y};
+        });
+        auto p = grid_like<pscalar2d>(phi);
+        p.sample([](vec2d const& r) { return pscalar2d{r.x}; });
+        idx const lo{1, 0}, hi{7, 5};
+        value_t const A = value_t(0.6 * 0.6);
+        value_t const lin_phi = value_t(nrm(grid_surface_integral(phi, lo, hi) -
+                                            mvec2d{A * vec2d{2.0, -3.0}})) /
+                                A;
+        value_t const lin_v =
+            value_t(nrm(grid_surface_integral(v, lo, hi) - mvec2d{A * I_2d})) / A;
+        value_t const lin_p =
+            value_t(nrm(grid_surface_integral(p, lo, hi) - mvec2d{A * e2_2d})) / A;
+        // measured 3.1e-16, 4.9e-16, 0 (without fused multiply-add 6.2e-16, 1.6e-16, 0;
+        // float 0, 1.7e-7, 0)
+        CHECK(lin_phi < scaled_tol(1.0e-14));
+        CHECK(lin_v < scaled_tol(1.0e-14));
+        CHECK(lin_p < scaled_tol(1.0e-14));
+
+        // ---- 3. only the values at the nodes are read. A box across the periodic axis
+        // reads the nodes it wraps to: E's values copied onto a bounded grid whose second
+        // axis runs over two periods give, on the box shifted by one period, the same sum
+        // bit for bit, and so do the same values on a grid of other boundary kinds ---
+        grid_field<vec2d, 2> U({11, 20}, {0.1, 0.12}, {}, {B2::bounded, B2::bounded});
+        for (std::size_t lin = 0; lin < U.size(); ++lin) {
+            idx const i = U.index_of(lin);
+            U.values()[lin] = E(idx{i[0], i[1] - 10});
+        }
+        grid_field<vec2d, 2> W(
+            {11, 20}, {0.1, 0.12}, {},
+            {B2::conducting, axis_boundary{B2::dirichlet, B2::neumann}});
+        W.values() = U.values();
+        value_t moved = 0.0;
+        for (int order : {2, 4, 6}) {
+            mvec2d const across = grid_surface_integral(E, idx{1, -4}, idx{9, 5}, order);
+            mvec2d const unrolled =
+                grid_surface_integral(U, idx{1, 6}, idx{9, 15}, order);
+            mvec2d const kinds = grid_surface_integral(W, idx{1, 6}, idx{9, 15}, order);
+            moved = std::max(moved, value_t(nrm(across - unrolled)) +
+                                        value_t(nrm(kinds - unrolled)));
+        }
+        CHECK(moved == 0.0); // bit for bit
+
+        // the theorem across the seam: a field of period 1 along y on a periodic axis of
+        // N nodes, the box over y in [-1/4, 1/4] and x in [0, 1/2]; the residual falls at
+        // the order
+        auto seam = [](std::size_t N, int order) {
+            value_t const h = value_t(1.0) / value_t(N), w = value_t(2.0) * pi;
+            grid_field<mvec2d, 2> s({N / 2 + 1, N}, {h, h}, {},
+                                    {B2::bounded, B2::periodic});
+            s.sample([w](vec2d const& r) {
+                return mvec2d{vec2d{std::sin(w * r.y + r.x), r.x * std::cos(w * r.y)}} +
+                       mvec2d{pscalar2d{r.x * std::sin(w * r.y)}};
+            });
+            std::ptrdiff_t const n = std::ptrdiff_t(N);
+            idx const a{0, -n / 4}, b{n / 2, n / 4};
+            mvec2d const lhs = grid_integral(nabla(s, order), a, b, order);
+            mvec2d const rhs = grid_surface_integral(s, a, b, order);
+            return value_t(nrm(lhs - rhs)) / value_t(nrm(rhs));
+        };
+        if constexpr (value_t_is_double) {
+            for (int order : {2, 4}) {
+                value_t const measured = std::log2(seam(64, order) / seam(128, order));
+                CAPTURE(order);
+                // measured 1.999 / 3.990, the same without fused multiply-add
+                CHECK(std::abs(measured - order) < 0.15);
+            }
+        }
+
+        // ---- 4. refusals: an empty box under the caller's name, the order and the
+        // axes' nodes with grid_integral's messages, a node past a bounded axis with the
+        // grid's -----------------------------------------------------------------------
+        CHECK_THROWS_WITH_AS(
+            (void)grid_surface_integral(E, idx{0, 2}, idx{10, 2}),
+            doctest::Contains("grid_surface_integral: the box is empty along axis 1"),
+            std::invalid_argument);
+        CHECK_THROWS_WITH_AS(
+            (void)grid_surface_integral(E, idx{5, 0}, idx{4, 9}),
+            doctest::Contains("grid_surface_integral: the box is empty along axis 0"),
+            std::invalid_argument);
+        CHECK_THROWS_WITH_AS(
+            (void)grid_flux(E, idx{0, 2}, idx{10, 2}),
+            doctest::Contains("grid_flux: the box is empty along axis 1"),
+            std::invalid_argument);
+        CHECK_THROWS_WITH_AS(
+            (void)grid_surface_integral(E, idx{0, 0}, idx{10, 9}, 3),
+            doctest::Contains("grid_integral: the order must be even and >= 2"),
+            std::invalid_argument);
+        CHECK_THROWS_WITH_AS(
+            (void)grid_surface_integral(E, idx{0, 0}, idx{2, 9}, 4),
+            doctest::Contains("grid_integral: an axis of 3 nodes, order 4 needs 4"),
+            std::invalid_argument);
+        CHECK_THROWS_WITH_AS(
+            (void)grid_surface_integral(E, idx{0, 0}, idx{11, 9}),
+            doctest::Contains(
+                "grid_field: index 11 is outside the bounded axis 0 (0 .. 10)"),
+            std::invalid_argument);
+    }
+
     TEST_CASE("ega2d: Maxwell's equations on a grid -- the transverse electric field")
     {
         using cplx = std::complex<double>;
