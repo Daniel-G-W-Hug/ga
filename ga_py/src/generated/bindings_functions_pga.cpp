@@ -299,6 +299,14 @@ void register_functions_pga(nb::module_& m)
     m.def("get_motor_from_lines", [](bivec3dp const& a0, bivec3dp const& a1) {
         return get_motor_from_lines(a0, a1);
     });
+    m.def("get_motor_from_matrix",
+          [](std::array<std::array<double, 4>, 4> const& a0, double a1) {
+              return get_motor_from_matrix(a0, a1);
+          });
+    m.def("get_motor_from_matrix",
+          [](std::array<std::array<double, 3>, 3> const& a0, double a1) {
+              return get_motor_from_matrix(a0, a1);
+          });
     m.def("get_motor_from_planes", [](trivec3dp const& a0, trivec3dp const& a1) {
         return get_motor_from_planes(a0, a1);
     });
@@ -543,6 +551,8 @@ void register_functions_pga(nb::module_& m)
     m.def("motion_error_world", [](mvec3dp_e const& a0, mvec3dp_e const& a1) {
         return motion_error_world(a0, a1);
     });
+    m.def("motion_matrix", [](mvec3dp_e const& a0) { return motion_matrix(a0); });
+    m.def("motion_matrix", [](mvec2dp_u const& a0) { return motion_matrix(a0); });
     m.def("motor_from_pose2dp", [](pose2dp const& a0) { return motor_from_pose2dp(a0); });
     m.def("motor_from_pose3dp", [](pose3dp const& a0) { return motor_from_pose3dp(a0); });
     m.def("move2dp",

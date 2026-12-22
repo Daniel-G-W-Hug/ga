@@ -11,7 +11,7 @@
 #include <array>   // std::array (reciprocal_frame, the Euler angles)
 #include <complex> // std::complex (the centre span{1, I_3d} of ega3d)
 #include <limits>  // std::numeric_limits (the Euler angles' gimbal lock)
-#include <utility> // std::forward
+#include <utility> // std::forward, std::pair (polar_decomposition)
 #include <vector>
 
 /////////////////////////////////////////////////////////////////////////////////////////
@@ -36,6 +36,7 @@
 //                                   -> the rotor of a frame / of a rotation matrix
 // - rotation_matrix()               -> the rotation matrix of a rotor
 // - fit_rotor()                     -> the rotor best mapping directions onto others
+// - polar_decomposition()           -> a linear map as a stretch, then a turn: A = R S
 // - rotate(), rotate_opt()          -> rotate object with rotor (sandwich + optimized)
 // - ortho_proj3d()                  -> orthogonal projection onto a blade of higher grade
 // - project_onto(), reject_from()   -> projection and rejection
@@ -1385,6 +1386,69 @@ inline std::array<std::array<T, 3>, 3> rotation_matrix(MVec3d_E<T> const& R)
     return m;
 }
 
+} // namespace hd::ga::ega
+
+
+namespace hd::ga::detail {
+
+// The eigenproblem of fit_rotor(), shared with polar_decomposition(): R is the top
+// eigenvector of L(psi) = sum_i w_i v_i psi u_i on the even subalgebra (normalized, its
+// scalar part made non-negative), and `gap` is the largest eigenvalue minus the second
+// largest, zero where the pairs fix no rotation. The inputs are not checked here: each
+// caller validates them and words its own refusal from the gap. Kept in hd::ga::detail,
+// out of the binding generator's scan.
+template <typename T> struct ega3d_rotor_fit {
+    MVec3d_E<T> R; // the top eigenvector: the rotor
+    T gap;         // the largest eigenvalue minus the second largest
+};
+
+template <typename T>
+    requires(numeric_type<T>)
+inline ega3d_rotor_fit<T> ega3d_fit_rotor(std::vector<Vec3d<T>> const& u,
+                                          std::vector<Vec3d<T>> const& v,
+                                          std::vector<T> const& w)
+{
+    using namespace hd::ga::ega; // the products: the types live in hd::ga
+    // K[a][b] = <rev(B_a) L(B_b)>_0 on the even basis B = {1, e23, e31, e12}, with
+    // L(psi) = sum_i w_i v_i psi u_i (symmetric in that inner product)
+    std::array<MVec3d_E<T>, 4> const B{
+        MVec3d_E<T>(Scalar3d<T>(1.0), BiVec3d<T>{}),
+        MVec3d_E<T>(Scalar3d<T>(0.0), BiVec3d<T>{1.0, 0.0, 0.0}),
+        MVec3d_E<T>(Scalar3d<T>(0.0), BiVec3d<T>{0.0, 1.0, 0.0}),
+        MVec3d_E<T>(Scalar3d<T>(0.0), BiVec3d<T>{0.0, 0.0, 1.0})};
+    std::vector<T> K(16, T(0.0));
+    for (size_t bc = 0; bc < 4; ++bc) {
+        MVec3d_E<T> L(Scalar3d<T>(0.0), BiVec3d<T>{});
+        for (size_t i = 0; i < u.size(); ++i) {
+            T const wi = w.empty() ? T(1.0) : w[i];
+            L = L + wi * ((v[i] * B[bc]) * u[i]);
+        }
+        for (size_t a = 0; a < 4; ++a) {
+            K[a * 4 + bc] = T(gr0(rev(B[a]) * L));
+        }
+    }
+    auto const eig = sym_eigen(K, 4);
+    size_t k1 = 0;
+    for (size_t k = 1; k < 4; ++k) {
+        if (eig.values[k] > eig.values[k1]) k1 = k;
+    }
+    T second = std::numeric_limits<T>::lowest();
+    for (size_t k = 0; k < 4; ++k) {
+        if (k != k1) second = std::max(second, eig.values[k]);
+    }
+    MVec3d_E<T> R(Scalar3d<T>(eig.vectors[0 * 4 + k1]),
+                  BiVec3d<T>{eig.vectors[1 * 4 + k1], eig.vectors[2 * 4 + k1],
+                             eig.vectors[3 * 4 + k1]});
+    R = normalize(R);
+    if (R.c0 < T(0.0)) R = -R;
+    return {R, eig.values[k1] - second};
+}
+
+} // namespace hd::ga::detail
+
+
+namespace hd::ga::ega {
+
 template <typename T>
     requires(numeric_type<T>)
 inline MVec3d_E<T> fit_rotor(std::vector<Vec3d<T>> const& u,
@@ -1405,43 +1469,77 @@ inline MVec3d_E<T> fit_rotor(std::vector<Vec3d<T>> const& u,
     if (!(scale > T(0.0))) {
         throw std::invalid_argument("fit_rotor: no pair with a weight and a length");
     }
-    // K[a][b] = <rev(B_a) L(B_b)>_0 on the even basis B = {1, e23, e31, e12}, with
-    // L(psi) = sum_i w_i v_i psi u_i (symmetric in that inner product)
-    std::array<MVec3d_E<T>, 4> const B{
-        MVec3d_E<T>(Scalar3d<T>(1.0), BiVec3d<T>{}),
-        MVec3d_E<T>(Scalar3d<T>(0.0), BiVec3d<T>{1.0, 0.0, 0.0}),
-        MVec3d_E<T>(Scalar3d<T>(0.0), BiVec3d<T>{0.0, 1.0, 0.0}),
-        MVec3d_E<T>(Scalar3d<T>(0.0), BiVec3d<T>{0.0, 0.0, 1.0})};
-    std::vector<T> K(16, T(0.0));
-    for (size_t bc = 0; bc < 4; ++bc) {
-        MVec3d_E<T> L(Scalar3d<T>(0.0), BiVec3d<T>{});
-        for (size_t i = 0; i < u.size(); ++i) {
-            T const wi = w.empty() ? T(1.0) : w[i];
-            L = L + wi * ((v[i] * B[bc]) * u[i]);
-        }
-        for (size_t a = 0; a < 4; ++a) {
-            K[a * 4 + bc] = T(gr0(rev(B[a]) * L));
-        }
-    }
-    auto const eig = detail::sym_eigen(K, 4);
-    size_t k1 = 0;
-    for (size_t k = 1; k < 4; ++k) {
-        if (eig.values[k] > eig.values[k1]) k1 = k;
-    }
-    T second = std::numeric_limits<T>::lowest();
-    for (size_t k = 0; k < 4; ++k) {
-        if (k != k1) second = std::max(second, eig.values[k]);
-    }
-    if (!(eig.values[k1] - second > T(eps_congruent) * scale)) {
+    auto const fit = detail::ega3d_fit_rotor(u, v, w);
+    if (!(fit.gap > T(eps_congruent) * scale)) {
         throw std::invalid_argument(
             "fit_rotor: the directions do not fix a rotation (they are all parallel)");
     }
-    MVec3d_E<T> R(Scalar3d<T>(eig.vectors[0 * 4 + k1]),
-                  BiVec3d<T>{eig.vectors[1 * 4 + k1], eig.vectors[2 * 4 + k1],
-                             eig.vectors[3 * 4 + k1]});
-    R = normalize(R);
-    if (R.c0 < T(0.0)) R = -R;
-    return R;
+    return fit.R;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// polar_decomposition(A): a linear map split into a stretch and a turn, A = R S --
+// the right polar decomposition, stretch first,
+//
+//     A x = rotate(S x, R)        for every x,
+//
+// with R a rotor (scalar part >= 0) and S symmetric and positive semidefinite. The
+// matrix acts on column vectors, as rotation_matrix() does: column k is A e_k. R is the
+// rotation that maximizes tr(R^T A) = sum_k a_k . rotate(e_k, R), i.e. fit_rotor's
+// eigenproblem for the pairs (e_k, a_k), so it is exact at every angle, a half turn
+// included, where the frame form 1 + sum_k f_k e_k vanishes, and for a matrix of rank
+// two, where the classical A (A^T A)^(-1/2) divides by zero. S = R^T A, symmetrized
+// (it is symmetric in exact arithmetic).
+//
+// Refused (std::invalid_argument): det A < 0 beyond `tol` times |a1| |a2| |a3|, where
+// no rotation leaves a positive semidefinite S -- fit_rotor({e1, e2, e3}, {a1, a2, a3})
+// gives the nearest rotation there -- and a rank below two (the two largest
+// eigenvalues of the eigenproblem closer than `tol` times sum_k |a_k|), where R is not
+// determined.
+//
+// A pga3dp affine map [A t; 0 1] is the two calls: {R, S} = polar_decomposition(A),
+// then get_motor_from_matrix() of [rotation_matrix(R) t; 0 1] (ga_usr_frames.hpp) is
+// the motion that follows the stretch S about the origin.
+////////////////////////////////////////////////////////////////////////////////
+template <typename T>
+    requires(numeric_type<T>)
+inline std::pair<MVec3d_E<T>, std::array<std::array<T, 3>, 3>>
+polar_decomposition(std::array<std::array<T, 3>, 3> const& A, value_t tol = eps_congruent)
+{
+    std::vector<Vec3d<T>> const e{Vec3d<T>{1.0, 0.0, 0.0}, Vec3d<T>{0.0, 1.0, 0.0},
+                                  Vec3d<T>{0.0, 0.0, 1.0}};
+    std::vector<Vec3d<T>> const a{Vec3d<T>{A[0][0], A[1][0], A[2][0]},
+                                  Vec3d<T>{A[0][1], A[1][1], A[2][1]},
+                                  Vec3d<T>{A[0][2], A[1][2], A[2][2]}};
+    T const n0 = T(nrm(a[0])), n1 = T(nrm(a[1])), n2 = T(nrm(a[2]));
+    // det A = a1 ^ a2 ^ a3, judged against Hadamard's bound |det A| <= |a1| |a2| |a3|
+    if (!(T(wdg(wdg(a[0], a[1]), a[2])) >= -T(tol) * n0 * n1 * n2)) {
+        throw std::invalid_argument(
+            "polar_decomposition: det A < 0, no rotation leaves a positive semidefinite "
+            "stretch (fit_rotor gives the nearest rotation)");
+    }
+    auto const fit = detail::ega3d_fit_rotor(e, a, std::vector<T>{});
+    if (!(fit.gap > T(tol) * (n0 + n1 + n2))) {
+        throw std::invalid_argument("polar_decomposition: the rank of A is below two, "
+                                    "the turn is not determined");
+    }
+    // S = R^T A: column k is a_k turned back, rotate(a_k, rev(R))
+    std::array<std::array<T, 3>, 3> S{};
+    MVec3d_E<T> const Ri = rev(fit.R);
+    for (size_t k = 0; k < 3; ++k) {
+        Vec3d<T> const s = rotate(a[k], Ri);
+        S[0][k] = s.x;
+        S[1][k] = s.y;
+        S[2][k] = s.z;
+    }
+    for (size_t i = 0; i < 3; ++i) {
+        for (size_t j = i + 1; j < 3; ++j) {
+            T const m = T(0.5) * (S[i][j] + S[j][i]);
+            S[i][j] = m;
+            S[j][i] = m;
+        }
+    }
+    return {fit.R, S};
 }
 
 } // namespace hd::ga::ega

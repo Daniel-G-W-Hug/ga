@@ -311,8 +311,8 @@ void register_functions_geometry(sol::state& lua)
         sol::resolve<mvec3d_e(value_t, value_t, value_t)>(rotor_from_euler_zyx));
 
     // the rotor of a frame or of a rotation matrix, the matrix of a rotor, and the rotor
-    // fitted to pairs of directions; a matrix is a table of three rows, m[i][j] = e_i .
-    // f_j
+    // fitted to pairs of directions; a matrix is a table of rows, two (ega2d) or three
+    // (ega3d), m[i][j] = e_i . f_j
     ega.set_function(
         "get_rotor_from_frame",
         sol::overload(
@@ -330,17 +330,103 @@ void register_functions_geometry(sol::state& lua)
         }
         return m;
     };
-    ega.set_function("get_rotor_from_matrix",
-                     sol::overload(
-                         [to_matrix3](sol::table const& m, value_t tol) {
-                             return get_rotor_from_matrix(to_matrix3(m), tol);
-                         },
-                         [to_matrix3](sol::table const& m) {
-                             return get_rotor_from_matrix(to_matrix3(m));
-                         }));
-    ega.set_function("rotation_matrix", [](mvec3d_e const& R) {
-        return sol::as_nested(rotation_matrix(R));
-    });
+    auto const to_matrix2 = [](sol::table const& t) {
+        std::array<std::array<value_t, 2>, 2> m{};
+        for (size_t i = 0; i < 2; ++i) {
+            sol::table const row = t[i + 1];
+            for (size_t j = 0; j < 2; ++j)
+                m[i][j] = row[j + 1];
+        }
+        return m;
+    };
+    // a table of two rows is an ega2d matrix, one of three an ega3d matrix
+    auto const rotor_of_matrix =
+        [to_matrix2, to_matrix3](sol::table const& t, value_t tol, sol::this_state L) {
+            if (t.size() == 2) {
+                return sol::make_object(L, get_rotor_from_matrix(to_matrix2(t), tol));
+            }
+            if (t.size() != 3) {
+                throw std::invalid_argument(
+                    "get_rotor_from_matrix: the matrix needs two rows (ega2d) or three "
+                    "(ega3d)");
+            }
+            return sol::make_object(L, get_rotor_from_matrix(to_matrix3(t), tol));
+        };
+    ega.set_function(
+        "get_rotor_from_matrix",
+        sol::overload(
+            [rotor_of_matrix](sol::table const& t, value_t tol, sol::this_state L) {
+                return rotor_of_matrix(t, tol, L);
+            },
+            [rotor_of_matrix](sol::table const& t, sol::this_state L) {
+                return rotor_of_matrix(t, eps_congruent, L);
+            }));
+    ega.set_function(
+        "rotation_matrix",
+        sol::overload(
+            [](mvec3d_e const& R) { return sol::as_nested(rotation_matrix(R)); },
+            [](mvec2d_e const& R) { return sol::as_nested(rotation_matrix(R)); }));
+    // a linear map as a stretch, then a turn: returns R and S (a table of two or three
+    // rows, as A)
+    auto const polar_of_matrix =
+        [to_matrix2, to_matrix3](sol::table const& t, value_t tol, sol::this_state L) {
+            if (t.size() == 2) {
+                auto const [R, S] = polar_decomposition(to_matrix2(t), tol);
+                return std::make_tuple(sol::make_object(L, R),
+                                       sol::make_object(L, sol::as_nested(S)));
+            }
+            if (t.size() != 3) {
+                throw std::invalid_argument(
+                    "polar_decomposition: the matrix needs two rows (ega2d) or three "
+                    "(ega3d)");
+            }
+            auto const [R, S] = polar_decomposition(to_matrix3(t), tol);
+            return std::make_tuple(sol::make_object(L, R),
+                                   sol::make_object(L, sol::as_nested(S)));
+        };
+    ega.set_function(
+        "polar_decomposition",
+        sol::overload(
+            [polar_of_matrix](sol::table const& t, value_t tol, sol::this_state L) {
+                return polar_of_matrix(t, tol, L);
+            },
+            [polar_of_matrix](sol::table const& t, sol::this_state L) {
+                return polar_of_matrix(t, eps_congruent, L);
+            }));
+    // the homogeneous matrix of a motor and back: a table of four rows (pga3dp) or of
+    // three (pga2dp), acting on the column vector of a point
+    pga.set_function(
+        "motion_matrix",
+        sol::overload(
+            [](mvec3dp_e const& M) { return sol::as_nested(motion_matrix(M)); },
+            [](mvec2dp_u const& M) { return sol::as_nested(motion_matrix(M)); }));
+    auto const motor_of_matrix = [to_matrix3](sol::table const& t, value_t tol,
+                                              sol::this_state L) {
+        if (t.size() == 3) {
+            return sol::make_object(L, get_motor_from_matrix(to_matrix3(t), tol));
+        }
+        if (t.size() != 4) {
+            throw std::invalid_argument(
+                "get_motor_from_matrix: the matrix needs three rows (pga2dp) or four "
+                "(pga3dp)");
+        }
+        std::array<std::array<value_t, 4>, 4> m{};
+        for (size_t i = 0; i < 4; ++i) {
+            sol::table const row = t[i + 1];
+            for (size_t j = 0; j < 4; ++j)
+                m[i][j] = row[j + 1];
+        }
+        return sol::make_object(L, get_motor_from_matrix(m, tol));
+    };
+    pga.set_function(
+        "get_motor_from_matrix",
+        sol::overload(
+            [motor_of_matrix](sol::table const& t, value_t tol, sol::this_state L) {
+                return motor_of_matrix(t, tol, L);
+            },
+            [motor_of_matrix](sol::table const& t, sol::this_state L) {
+                return motor_of_matrix(t, eps_congruent, L);
+            }));
     // the lists come as Lua tables (of vec3d / vec3dp, the weights of numbers)
     ega.set_function(
         "fit_rotor",

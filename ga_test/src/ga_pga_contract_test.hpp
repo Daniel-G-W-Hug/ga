@@ -1501,6 +1501,357 @@ TEST_SUITE("PGA contracts")
                         std::invalid_argument);
     }
 
+    TEST_CASE("pga2dp / pga3dp: a motor as a homogeneous matrix, and back")
+    {
+        // motion_matrix(M) is the matrix of move3dp / move2dp on the column vector of a
+        // point, [R t; 0 1]; get_motor_from_matrix() is its inverse, with the bottom row
+        // (0, 0, 0, s) divided by s. Planes (lines in 2D) move with T^-T.
+        if constexpr (!value_t_is_double) {
+            MESSAGE("skipped with value_t = float: the tolerances are placed in double's "
+                    "units");
+            return;
+        }
+        using mat4 = std::array<std::array<value_t, 4>, 4>;
+        using mat3 = std::array<std::array<value_t, 3>, 3>;
+        auto mul4 = [](mat4 const& a, mat4 const& b) {
+            mat4 c{};
+            for (size_t i = 0; i < 4; ++i)
+                for (size_t j = 0; j < 4; ++j)
+                    for (size_t k = 0; k < 4; ++k)
+                        c[i][j] += a[i][k] * b[k][j];
+            return c;
+        };
+        auto mul3 = [](mat3 const& a, mat3 const& b) {
+            mat3 c{};
+            for (size_t i = 0; i < 3; ++i)
+                for (size_t j = 0; j < 3; ++j)
+                    for (size_t k = 0; k < 3; ++k)
+                        c[i][j] += a[i][k] * b[k][j];
+            return c;
+        };
+        auto diff = [](auto const& a, auto const& b) { // the largest entry difference
+            value_t d = 0.0;
+            for (size_t i = 0; i < a.size(); ++i)
+                for (size_t j = 0; j < a.size(); ++j)
+                    d = std::max(d, std::abs(a[i][j] - b[i][j]));
+            return d;
+        };
+        auto apply4 = [](mat4 const& T, vec3dp const& X) {
+            std::array<value_t, 4> const x{X.x, X.y, X.z, X.w};
+            std::array<value_t, 4> y{};
+            for (size_t i = 0; i < 4; ++i)
+                for (size_t k = 0; k < 4; ++k)
+                    y[i] += T[i][k] * x[k];
+            return vec3dp{y[0], y[1], y[2], y[3]};
+        };
+        auto apply3 = [](mat3 const& T, vec2dp const& X) {
+            std::array<value_t, 3> const x{X.x, X.y, X.z};
+            std::array<value_t, 3> y{};
+            for (size_t i = 0; i < 3; ++i)
+                for (size_t k = 0; k < 3; ++k)
+                    y[i] += T[i][k] * x[k];
+            return vec2dp{y[0], y[1], y[2]};
+        };
+        // T^-T c, by solving T^T y = c (independent of the block form of the inverse)
+        auto inv_transpose = [](auto const& T, std::vector<value_t> const& c) {
+            size_t const n = T.size();
+            std::vector<value_t> Tt(n * n);
+            for (size_t i = 0; i < n; ++i)
+                for (size_t j = 0; j < n; ++j)
+                    Tt[i * n + j] = T[j][i];
+            return lu_solve(Tt, c, n);
+        };
+        auto cmax = [](auto const& X) { // the largest coefficient's magnitude
+            value_t m = 0.0;
+            for (value_t const c : xcheck::coeffs(X))
+                m = std::max(m, std::abs(c));
+            return m;
+        };
+        // the errors are relative to the size of the reference, with a floor of 1 (the
+        // rule of the library's operator==)
+        auto rel = [&cmax](auto const& X, auto const& Y) {
+            using V = std::remove_cvref_t<decltype(Y)>;
+            return cmax(V(X - Y)) / std::max(value_t(1.0), cmax(Y));
+        };
+        auto relm = [&diff](auto const& a, auto const& b) {
+            value_t m = 0.0;
+            for (auto const& row : b)
+                for (value_t const x : row)
+                    m = std::max(m, std::abs(x));
+            return diff(a, b) / std::max(value_t(1.0), m);
+        };
+        auto same3 = [&rel](mvec3dp_e const& Q, mvec3dp_e const& M) { // up to the sign
+            return std::min(rel(Q, M), rel(Q, mvec3dp_e(-M)));
+        };
+        auto same2 = [&rel](mvec2dp_u const& Q, mvec2dp_u const& M) {
+            return std::min(rel(Q, M), rel(Q, mvec2dp_u(-M)));
+        };
+        xcheck::rng rnd(23);
+        auto rvec3 = [&rnd] { return vec3d{rnd(), rnd(), rnd()}; };
+        std::vector<value_t> const angles{0.0, 1.0e-9, value_t(0.5 * pi),
+                                          value_t(pi - 1.0e-9), value_t(pi)};
+
+        ///////////////////////////////////////////////////////////////////////////////
+        // pga3dp: the axes e1, e2, e3 through the origin and two random lines, with and
+        // without a random translation
+        ///////////////////////////////////////////////////////////////////////////////
+        std::vector<bivec3dp> axes{wdg(O_3dp, vec3dp{1.0, 0.0, 0.0, 0.0}),
+                                   wdg(O_3dp, vec3dp{0.0, 1.0, 0.0, 0.0}),
+                                   wdg(O_3dp, vec3dp{0.0, 0.0, 1.0, 0.0})};
+        for (int k = 0; k < 2; ++k) {
+            vec3d const p = rvec3(), d = rvec3();
+            axes.push_back(
+                unitize(wdg(vec3dp(p.x, p.y, p.z, 1.0), vec3dp(d.x, d.y, d.z, 0.0))));
+        }
+        value_t pts3 = 0.0, planes3 = 0.0, trip_m3 = 0.0, trip_t3 = 0.0;
+        bool sign3 = true;
+        for (auto const& L : axes) {
+            for (value_t const a : angles) {
+                for (int with_t = 0; with_t < 2; ++with_t) {
+                    CAPTURE(L);
+                    CAPTURE(a);
+                    vec3d const t = with_t ? vec3d(2.0 * rvec3()) : vec3d{};
+                    mvec3dp_e const M =
+                        rgpr(get_motor(vec3dp{t.x, t.y, t.z, 0.0}), get_motor(L, a));
+                    mat4 const T = motion_matrix(M);
+                    // points of weight 1, 0.7 and -2.5, and directions (weight 0)
+                    for (value_t const w : {1.0, 0.7, -2.5, 0.0}) {
+                        vec3d const x = rvec3();
+                        vec3dp const X{w * x.x, w * x.y, w * x.z, w};
+                        vec3dp const Xd = (w == 0.0) ? vec3dp{x.x, x.y, x.z, 0.0} : X;
+                        pts3 = std::max(pts3, rel(apply4(T, Xd), move3dp(Xd, M)));
+                    }
+                    // a plane's components move with T^-T
+                    trivec3dp const pl{rnd(), rnd(), rnd(), rnd()};
+                    auto const c = inv_transpose(T, {pl.x, pl.y, pl.z, pl.w});
+                    planes3 = std::max(
+                        planes3, rel(trivec3dp{c[0], c[1], c[2], c[3]}, move3dp(pl, M)));
+                    // the round trips: M -> T -> M, and T -> M -> T for a matrix built
+                    // from an ega rotation matrix
+                    mvec3dp_e const Q = get_motor_from_matrix(T);
+                    trip_m3 = std::max(trip_m3, same3(Q, M));
+                    sign3 = sign3 && (Q.c7 >= 0.0);
+                    CHECK(is_same_motion(Q, M));
+                    auto const Rm = ega::rotation_matrix(
+                        ega::get_rotor(bivec3d{L.vx, L.vy, L.vz}, a));
+                    mat4 Te{};
+                    for (size_t i = 0; i < 3; ++i) {
+                        for (size_t j = 0; j < 3; ++j)
+                            Te[i][j] = Rm[i][j];
+                    }
+                    Te[0][3] = t.x;
+                    Te[1][3] = t.y;
+                    Te[2][3] = t.z;
+                    Te[3][3] = 1.0;
+                    trip_t3 = std::max(
+                        trip_t3, relm(motion_matrix(get_motor_from_matrix(Te)), Te));
+                }
+            }
+        }
+        // measured, with and without fused multiply-add: points 3.3e-16 / 6.2e-16,
+        // planes 3.3e-16 / 2.6e-16, M -> T -> M 2.2e-16 / 1.7e-16, T -> M -> T 4.4e-16 /
+        // 3.0e-16
+        CHECK(pts3 < 1.0e-14);
+        CHECK(planes3 < 1.0e-14);
+        CHECK(trip_m3 < 1.0e-14);
+        CHECK(trip_t3 < 1.0e-14);
+        CHECK(sign3); // the weight scalar of the motor read back is not negative
+        // a scale and a sign of the matrix are divided out exactly; a motor's scale and
+        // sign are unitized out
+        mvec3dp_e const M1 =
+            rgpr(get_motor(vec3dp{0.5, -1.0, 2.0, 0.0}), get_motor(axes[3], 2.0));
+        mvec3dp_e const M2 =
+            rgpr(get_motor(vec3dp{-0.3, 0.2, 0.7, 0.0}), get_motor(axes[4], -1.2));
+        mat4 const T1 = motion_matrix(M1);
+        mat4 T2x = T1, Tm = T1;
+        for (auto& row : T2x)
+            for (auto& x : row)
+                x *= 2.0;
+        for (auto& row : Tm)
+            for (auto& x : row)
+                x = -x;
+        mvec3dp_e const Q1 = get_motor_from_matrix(T1);
+        CHECK(xcheck::coeffs(get_motor_from_matrix(T2x)) == xcheck::coeffs(Q1));
+        CHECK(xcheck::coeffs(get_motor_from_matrix(Tm)) == xcheck::coeffs(Q1));
+        // ... and composition: the matrix of rgpr(M2, M1) is the product of the matrices.
+        // Measured, with and without fused multiply-add: 3 M 2.1e-16 / 2.1e-16, -M 0 / 0,
+        // the product 6.5e-16 / 1.2e-16
+        CHECK(relm(motion_matrix(mvec3dp_e(3.0 * M1)), T1) < 1.0e-14);
+        CHECK(relm(motion_matrix(mvec3dp_e(-M1)), T1) < 1.0e-14);
+        CHECK(relm(motion_matrix(rgpr(M2, M1)), mul4(motion_matrix(M2), T1)) < 1.0e-14);
+        // the refusals
+        mat4 Tb = T1;
+        Tb[3][0] = 0.1;
+        CHECK_THROWS_WITH_AS(
+            get_motor_from_matrix(Tb),
+            "get_motor_from_matrix: the bottom row is not (0, 0, 0, s) with s != 0",
+            std::invalid_argument);
+        mat4 Ts = T1;
+        Ts[3][3] = 0.0;
+        CHECK_THROWS_WITH_AS(
+            get_motor_from_matrix(Ts),
+            "get_motor_from_matrix: the bottom row is not (0, 0, 0, s) with s != 0",
+            std::invalid_argument);
+        mat4 To = T1;
+        To[0][0] *= 1.001;
+        CHECK_THROWS_WITH_AS(get_motor_from_matrix(To),
+                             "get_rotor_from_frame: the frame is not orthonormal",
+                             std::invalid_argument);
+        mat4 Tr = T1; // a reflection: the third column reversed
+        for (size_t i = 0; i < 3; ++i)
+            Tr[i][2] = -Tr[i][2];
+        CHECK_THROWS_WITH_AS(get_motor_from_matrix(Tr),
+                             "get_rotor_from_frame: the frame is not right-handed",
+                             std::invalid_argument);
+        // a motor without weight moves nothing: unitize() refuses it
+#if defined(_HD_GA_EXTENDED_TEST_DIV_BY_ZERO)
+        CHECK_THROWS_AS(
+            (void)motion_matrix(mvec3dp_e(get_motor(vec3dp{1.0, 0.0, 0.0, 0.0}) -
+                                          mvec3dp_e(pscalar3dp(1.0)))),
+            std::runtime_error);
+        CHECK_THROWS_AS((void)motion_matrix(mvec2dp_u(get_motor(vec2dp{1.0, 0.0, 0.0}) -
+                                                      mvec2dp_u(pscalar2dp(1.0)))),
+                        std::runtime_error);
+#endif
+        // FALSIFICATION: each convention mixed up once gives a different motion
+        vec3dp const P{0.3, -0.8, 1.1, 1.0};
+        mat4 Tt{}; // the transposed rotation block, the translation kept
+        for (size_t i = 0; i < 3; ++i) {
+            for (size_t j = 0; j < 3; ++j)
+                Tt[i][j] = T1[j][i];
+            Tt[i][3] = T1[i][3];
+        }
+        Tt[3][3] = 1.0;
+        CHECK(rel(apply4(Tt, P), move3dp(P, M1)) > 0.1); // measured 0.71
+        mat4 Trow{}; // row vectors: the translation in the bottom row
+        for (size_t i = 0; i < 4; ++i)
+            for (size_t j = 0; j < 4; ++j)
+                Trow[i][j] = T1[j][i];
+        CHECK_THROWS_AS(get_motor_from_matrix(Trow), std::invalid_argument);
+        CHECK(rel(apply4(motion_matrix(rrev(M1)), P), move3dp(P, M1)) >
+              0.1); // measured 1.04
+        mat4 Tu{};  // the basis moved by 3 M1 without unitizing it
+        std::array<vec3dp, 4> const basis{
+            vec3dp{1.0, 0.0, 0.0, 0.0}, vec3dp{0.0, 1.0, 0.0, 0.0},
+            vec3dp{0.0, 0.0, 1.0, 0.0}, vec3dp{0.0, 0.0, 0.0, 1.0}};
+        for (size_t j = 0; j < 4; ++j) {
+            vec3dp const b = move3dp(basis[j], mvec3dp_e(3.0 * M1));
+            Tu[0][j] = b.x;
+            Tu[1][j] = b.y;
+            Tu[2][j] = b.z;
+            Tu[3][j] = b.w;
+        }
+        CHECK(relm(Tu, T1) > 0.1); // measured 8 (3^2 - 1)
+
+        ///////////////////////////////////////////////////////////////////////////////
+        // pga2dp: turns about the origin and about a random point, with and without a
+        // random translation
+        ///////////////////////////////////////////////////////////////////////////////
+        auto rvec2 = [&rnd] { return vec2d{rnd(), rnd()}; };
+        vec2d const pc = rvec2();
+        value_t pts2 = 0.0, lines2 = 0.0, trip_m2 = 0.0, trip_t2 = 0.0;
+        bool sign2 = true;
+        for (vec2dp const& C : {O_2dp, vec2dp{pc.x, pc.y, 1.0}}) {
+            for (value_t const a0 : angles) {
+                for (value_t const a : {a0, value_t(-a0)}) {
+                    for (int with_t = 0; with_t < 2; ++with_t) {
+                        CAPTURE(C);
+                        CAPTURE(a);
+                        vec2d const t = with_t ? vec2d(2.0 * rvec2()) : vec2d{};
+                        mvec2dp_u const M =
+                            rgpr(get_motor(vec2dp{t.x, t.y, 0.0}), get_motor(C, a));
+                        mat3 const T = motion_matrix(M);
+                        for (value_t const w : {1.0, 0.7, -2.5, 0.0}) {
+                            vec2d const x = rvec2();
+                            vec2dp const X = (w == 0.0) ? vec2dp{x.x, x.y, 0.0}
+                                                        : vec2dp{w * x.x, w * x.y, w};
+                            pts2 = std::max(pts2, rel(apply3(T, X), move2dp(X, M)));
+                        }
+                        // a line's equation coefficients, wdg(X, L) = c . X, move with
+                        // T^-T
+                        bivec2dp const L{rnd(), rnd(), rnd()};
+                        auto coeffs_of = [](bivec2dp const& l) {
+                            return std::vector<value_t>{
+                                value_t(wdg(vec2dp{1.0, 0.0, 0.0}, l)),
+                                value_t(wdg(vec2dp{0.0, 1.0, 0.0}, l)),
+                                value_t(wdg(vec2dp{0.0, 0.0, 1.0}, l))};
+                        };
+                        auto const c = inv_transpose(T, coeffs_of(L));
+                        auto const cm = coeffs_of(move2dp(L, M));
+                        lines2 = std::max(lines2, rel(vec2dp{c[0], c[1], c[2]},
+                                                      vec2dp{cm[0], cm[1], cm[2]}));
+                        mvec2dp_u const Q = get_motor_from_matrix(T);
+                        trip_m2 = std::max(trip_m2, same2(Q, M));
+                        sign2 = sign2 && (Q.c3 >= 0.0);
+                        CHECK(is_same_motion(Q, M));
+                        mat3 const Te{{{std::cos(a), -std::sin(a), t.x},
+                                       {std::sin(a), std::cos(a), t.y},
+                                       {0.0, 0.0, 1.0}}};
+                        trip_t2 = std::max(
+                            trip_t2, relm(motion_matrix(get_motor_from_matrix(Te)), Te));
+                    }
+                }
+            }
+        }
+        // measured, with and without fused multiply-add: points 2.2e-16 / 2.6e-16, lines
+        // 3.5e-16 / 3.5e-16, M -> T -> M 1.1e-16 / 1.1e-16, T -> M -> T 2.5e-16 / 2.5e-16
+        CHECK(pts2 < 1.0e-14);
+        CHECK(lines2 < 1.0e-14);
+        CHECK(trip_m2 < 1.0e-14);
+        CHECK(trip_t2 < 1.0e-14);
+        CHECK(sign2); // the e321 component of the motor read back is not negative
+        // the column convention: a quarter turn carries e1 to e2
+        mat3 const T90 = motion_matrix(get_motor(O_2dp, value_t(0.5 * pi)));
+        CHECK(std::abs(T90[1][0] - 1.0) < 1.0e-15);
+        CHECK(std::abs(T90[0][1] + 1.0) < 1.0e-15);
+        mvec2dp_u const N1 = rgpr(get_motor(vec2dp{0.5, -1.0, 0.0}),
+                                  get_motor(vec2dp{pc.x, pc.y, 1.0}, 2.0));
+        mvec2dp_u const N2 =
+            rgpr(get_motor(vec2dp{-0.3, 0.7, 0.0}), get_motor(O_2dp, -1.2));
+        mat3 const S1 = motion_matrix(N1);
+        mat3 S2x = S1, Sm = S1;
+        for (auto& row : S2x)
+            for (auto& x : row)
+                x *= 2.0;
+        for (auto& row : Sm)
+            for (auto& x : row)
+                x = -x;
+        mvec2dp_u const P1 = get_motor_from_matrix(S1);
+        CHECK(xcheck::coeffs(get_motor_from_matrix(S2x)) == xcheck::coeffs(P1));
+        CHECK(xcheck::coeffs(get_motor_from_matrix(Sm)) == xcheck::coeffs(P1));
+        // measured, with and without fused multiply-add: 3 M 1.1e-16 / 1.1e-16, -M 0 / 0,
+        // the product 1.2e-16 / 2.0e-16
+        CHECK(relm(motion_matrix(mvec2dp_u(3.0 * N1)), S1) < 1.0e-14);
+        CHECK(relm(motion_matrix(mvec2dp_u(-N1)), S1) < 1.0e-14);
+        CHECK(relm(motion_matrix(rgpr(N2, N1)), mul3(motion_matrix(N2), S1)) < 1.0e-14);
+        // the refusals
+        mat3 Sb = S1;
+        Sb[2][1] = 0.1;
+        CHECK_THROWS_WITH_AS(
+            get_motor_from_matrix(Sb),
+            "get_motor_from_matrix: the bottom row is not (0, 0, s) with s != 0",
+            std::invalid_argument);
+        mat3 Ss = S1;
+        Ss[2][2] = 0.0;
+        CHECK_THROWS_WITH_AS(
+            get_motor_from_matrix(Ss),
+            "get_motor_from_matrix: the bottom row is not (0, 0, s) with s != 0",
+            std::invalid_argument);
+        mat3 So = S1;
+        So[0][0] *= 1.001;
+        CHECK_THROWS_WITH_AS(
+            get_motor_from_matrix(So),
+            "get_motor_from_matrix: the rotation block is not orthonormal",
+            std::invalid_argument);
+        mat3 Sr = S1; // a reflection: the second column reversed
+        Sr[0][1] = -Sr[0][1];
+        Sr[1][1] = -Sr[1][1];
+        CHECK_THROWS_WITH_AS(
+            get_motor_from_matrix(Sr),
+            "get_motor_from_matrix: the rotation block is not right-handed",
+            std::invalid_argument);
+    }
+
     TEST_CASE("pga3dp: reading a motor near a full turn - far sheet, band, shortest")
     {
         if constexpr (!value_t_is_double) {

@@ -1114,3 +1114,24 @@
            without a word. It is still returned, and now says so. One recorded instance
            is gated in ga_stencil_test. The cause, the pins at a degenerate vertex, is
            not repaired.
+- 2026/12: a motor as a homogeneous matrix, and the polar decomposition.
+           motion_matrix(M) is the matrix of move3dp / move2dp on the column vector of a
+           point, [R t; 0 1], 4 x 4 in pga3dp and 3 x 3 in pga2dp, M unitized first;
+           get_motor_from_matrix(m, tol) is its inverse: a bottom row (0, 0, 0, s) is
+           divided by s, and the motor comes back with its pseudoscalar component not
+           negative (ga_usr_frames.hpp). The matrix moves points; a plane's components
+           move with T^-T, a line needs the 6 x 6 adjoint. ega3d gains
+           polar_decomposition(A, tol) -> {R, S}, A x = rotate(S x, R) with S symmetric
+           and positive semidefinite: R is fit_rotor's eigenvector for the pairs
+           (e_k, A e_k), exact at a half turn and at rank two, where A (A^T A)^(-1/2)
+           returns NaN; det A < 0 and a rank below two are refused. fit_rotor's
+           eigenproblem moved into detail::ega3d_fit_rotor, its outputs bit-identical.
+           ega2d gains ega3d's get_rotor_from_matrix(m, tol) and rotation_matrix(R) on
+           2 x 2 matrices, the rotor from 2 + f1 e1 + f2 e2 = 4 c0 R or its companion
+           for the half turn (-e12 at m = -1), and polar_decomposition(A, tol), whose R
+           turns by atan2(a10 - a01, a00 + a11) and is unique for every A != 0 with
+           det A >= 0, rank one included, so only det A < 0 and A = 0 are refused.
+           The half angle is detail::ega2d_turn_rotor, which the pga2dp
+           get_motor_from_matrix now uses too, its outputs bit-identical.
+           Gated in both algebras, each check seen to fail under a mutant; bound to
+           Python and Lua.

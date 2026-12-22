@@ -4,6 +4,7 @@
 #include "ga_test_arith_check.hpp"
 #include "ga_test_transwedge.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <type_traits>
@@ -267,6 +268,149 @@ TEST_SUITE("EGA contracts")
         CHECK(nrm(mvec2d_e(1.0, 0.0) * mvec2d_e(1.0, 0.0) - m1_2) > 1.0);
     }
 
+    TEST_CASE("ega2d: the rotor of a rotation matrix, and back")
+    {
+        // get_rotor_from_matrix / rotation_matrix: the rotor carrying e1, e2 onto the
+        // columns of a rotation matrix, exact at every angle, its scalar part not
+        // negative. The 2D frame form 2 + f1 e1 + f2 e2 = 4 c0 R vanishes at a half turn,
+        // where its companion (2 - f1 e1 - f2 e2) e12 takes over; at m = -1 the rotor is
+        // -e12, which get_rotor(e12, pi) rounds to.
+        if constexpr (!value_t_is_double) {
+            MESSAGE("skipped with value_t = float: the tolerances are placed in double's "
+                    "units");
+            return;
+        }
+        using mat2 = std::array<std::array<value_t, 2>, 2>;
+        auto mul = [](mat2 const& a, mat2 const& b) {
+            mat2 c{};
+            for (size_t i = 0; i < 2; ++i)
+                for (size_t j = 0; j < 2; ++j)
+                    for (size_t k = 0; k < 2; ++k)
+                        c[i][j] += a[i][k] * b[k][j];
+            return c;
+        };
+        auto diff = [](mat2 const& a, mat2 const& b) { // the largest entry difference
+            value_t d = 0.0;
+            for (size_t i = 0; i < 2; ++i)
+                for (size_t j = 0; j < 2; ++j)
+                    d = std::max(d, std::abs(a[i][j] - b[i][j]));
+            return d;
+        };
+        auto apply = [](mat2 const& m, vec2d const& v) {
+            return vec2d{m[0][0] * v.x + m[0][1] * v.y, m[1][0] * v.x + m[1][1] * v.y};
+        };
+        auto same = [](mvec2d_e const& Q, mvec2d_e const& R) {
+            return std::min(nrm(Q - R), nrm(Q + R));
+        };
+        xcheck::rng rnd(41);
+        // every quantity here is of size one, so the errors are absolute
+        std::vector<value_t> angles{0.0,
+                                    1.0e-9,
+                                    value_t(0.5 * pi),
+                                    value_t(pi - 1.0e-9),
+                                    value_t(pi),
+                                    value_t(pi + 1.0e-9),
+                                    value_t(-0.5 * pi),
+                                    2.5,
+                                    -2.5,
+                                    value_t(2.0 * pi - 1.0e-9)};
+        for (int k = 0; k < 20; ++k)
+            angles.push_back(value_t(2.0 * pi) * rnd());
+        value_t vecs = 0.0, rotor_trip = 0.0, matrix_trip = 0.0, built_trip = 0.0;
+        bool sign = true;
+        for (value_t const a : angles) {
+            CAPTURE(a);
+            mvec2d_e const R = get_rotor(e12_2d, a);
+            mat2 const m = rotation_matrix(R);
+            // the matrix acts on column vectors as rotate() does
+            for (int k = 0; k < 3; ++k) {
+                vec2d const v{rnd(), rnd()};
+                vecs = std::max(vecs, nrm(apply(m, v) - rotate(v, R)));
+            }
+            // R -> m -> R and m -> R -> m, on both sheets and for a rotor that is not
+            // unit
+            for (value_t const sc : {value_t(1.0), value_t(-1.0), value_t(3.0)}) {
+                mvec2d_e const Q =
+                    get_rotor_from_matrix(rotation_matrix(mvec2d_e(sc * R)));
+                rotor_trip = std::max(rotor_trip, same(Q, R));
+                matrix_trip = std::max(matrix_trip, diff(rotation_matrix(Q), m));
+                sign = sign && Q.c0 >= 0.0;
+            }
+            // m -> R -> m for a matrix built from the cosine and the sine
+            mat2 const t{{{std::cos(a), -std::sin(a)}, {std::sin(a), std::cos(a)}}};
+            built_trip =
+                std::max(built_trip, diff(rotation_matrix(get_rotor_from_matrix(t)), t));
+        }
+        // measured, with and without fused multiply-add: the vectors 4.3e-16 / 5.0e-16,
+        // R -> m -> R 2.5e-16 / 2.5e-16, m -> R -> m 5.0e-16 / 4.4e-16, from the cosine
+        // and the sine 3.3e-16 / 3.3e-16
+        CHECK(vecs < 1.0e-14);
+        CHECK(rotor_trip < 1.0e-14);
+        CHECK(matrix_trip < 1.0e-14);
+        CHECK(built_trip < 1.0e-14);
+        CHECK(sign);
+        // the column convention: a quarter turn carries e1 to e2
+        mat2 const m90 = rotation_matrix(get_rotor(e12_2d, value_t(0.5 * pi)));
+        CHECK(std::abs(m90[1][0] - 1.0) < 1.0e-15);
+        CHECK(std::abs(m90[0][1] + 1.0) < 1.0e-15);
+        // rotors compose as their matrices do; in the plane the two orders agree, so the
+        // composition order is not visible here
+        mvec2d_e const R1 = get_rotor(e12_2d, value_t(0.7));
+        mvec2d_e const R2 = get_rotor(e12_2d, value_t(-2.9));
+        mat2 const m21 = mul(rotation_matrix(R2), rotation_matrix(R1));
+        // measured, with and without fused multiply-add: R2 R1 4.4e-16 / 4.4e-16, R1 R2
+        // 1.1e-16 / 4.4e-16
+        CHECK(diff(rotation_matrix(R2 * R1), m21) < 1.0e-15);
+        CHECK(diff(rotation_matrix(R1 * R2), m21) < 1.0e-15);
+        // the half turn: at m = -1 both of +-e12 have the scalar part 0; the rotor is
+        // -e12, exactly
+        mvec2d_e const Qh = get_rotor_from_matrix(mat2{{{-1.0, 0.0}, {0.0, -1.0}}});
+        CHECK(Qh.c0 == 0.0);
+        CHECK(Qh.c1 == -1.0);
+        CHECK(nrm(Qh - get_rotor(e12_2d, value_t(pi))) < 1.0e-15);
+        // FALSIFICATION: the frame form alone vanishes there
+        mvec2d_e const F = mvec2d_e(scalar2d(2.0), pscalar2d(0.0)) +
+                           rotate(e1_2d, Qh) * e1_2d + rotate(e2_2d, Qh) * e2_2d;
+        CHECK(nrm(F) < 1.0e-15);
+        // a matrix off orthonormal by 1e-6 is refused at the default tolerance and read
+        // within a wider one
+        mvec2d_e const R11 = get_rotor(e12_2d, value_t(1.1));
+        mat2 const m11 = rotation_matrix(R11);
+        mat2 mo = m11;
+        mo[0][0] += 1.0e-6;
+        CHECK_THROWS_WITH_AS(get_rotor_from_matrix(mo),
+                             "get_rotor_from_matrix: the matrix is not orthonormal",
+                             std::invalid_argument);
+        CHECK(same(get_rotor_from_matrix(mo, 1.0e-5), R11) < 1.0e-6);
+        // the refusals: a scaled matrix, a shear, a reflection
+        mat2 m2x = m11;
+        for (auto& row : m2x)
+            for (auto& x : row)
+                x *= 2.0;
+        CHECK_THROWS_WITH_AS(get_rotor_from_matrix(m2x),
+                             "get_rotor_from_matrix: the matrix is not orthonormal",
+                             std::invalid_argument);
+        CHECK_THROWS_WITH_AS(get_rotor_from_matrix(mat2{{{1.0, 0.5}, {0.0, 1.0}}}),
+                             "get_rotor_from_matrix: the matrix is not orthonormal",
+                             std::invalid_argument);
+        mat2 mr = m11; // the second column reversed
+        mr[0][1] = -mr[0][1];
+        mr[1][1] = -mr[1][1];
+        CHECK_THROWS_WITH_AS(get_rotor_from_matrix(mr),
+                             "get_rotor_from_matrix: the matrix is not right-handed",
+                             std::invalid_argument);
+        CHECK_THROWS_WITH_AS(get_rotor_from_matrix(mat2{{{1.0, 0.0}, {0.0, -1.0}}}),
+                             "get_rotor_from_matrix: the matrix is not right-handed",
+                             std::invalid_argument);
+        // FALSIFICATION: the transposed matrix (row vectors) and rev(R) turn the other
+        // way
+        vec2d const v{0.3, -0.8};
+        mat2 const mt{{{m11[0][0], m11[1][0]}, {m11[0][1], m11[1][1]}}};
+        // measured: the transposed matrix 1.52, rev(R) 1.05
+        CHECK(nrm(apply(mt, v) - rotate(v, R11)) > 0.1);
+        CHECK(same(rev(R11), R11) > 0.1);
+    }
+
     TEST_CASE("ega3d: the rotor of a frame, of a rotation matrix, and fitted to pairs")
     {
         // get_rotor_from_frame / get_rotor_from_matrix / rotation_matrix / fit_rotor: the
@@ -353,6 +497,495 @@ TEST_SUITE("EGA contracts")
                             rotate(e1_3d, Rh) * e1_3d + rotate(e2_3d, Rh) * e2_3d +
                             rotate(e3_3d, Rh) * e3_3d;
         CHECK(nrm(S0) < 1.0e-14);
+    }
+
+    TEST_CASE("ega2d: the polar decomposition, a stretch then a turn")
+    {
+        // polar_decomposition(A) = {R, S}: A x = rotate(S x, R), the rotor R with a
+        // non-negative scalar part, S symmetric positive semidefinite. R turns by
+        // atan2(a10 - a01, a00 + a11), the angle that maximizes tr(R^T A); for det A >= 0
+        // it is unique for every A but zero, a rank of one included.
+        if constexpr (!value_t_is_double) {
+            MESSAGE("skipped with value_t = float: the tolerances are placed in double's "
+                    "units");
+            return;
+        }
+        using mat2 = std::array<std::array<value_t, 2>, 2>;
+        using mat3 = std::array<std::array<value_t, 3>, 3>;
+        auto mul = [](mat2 const& a, mat2 const& b) {
+            mat2 c{};
+            for (size_t i = 0; i < 2; ++i)
+                for (size_t j = 0; j < 2; ++j)
+                    for (size_t k = 0; k < 2; ++k)
+                        c[i][j] += a[i][k] * b[k][j];
+            return c;
+        };
+        auto transpose = [](mat2 const& a) {
+            return mat2{{{a[0][0], a[1][0]}, {a[0][1], a[1][1]}}};
+        };
+        auto msize = [](mat2 const& a) { // the largest entry's magnitude
+            value_t m = 0.0;
+            for (auto const& row : a)
+                for (value_t const x : row)
+                    m = std::max(m, std::abs(x));
+            return m;
+        };
+        auto relm = [&msize](mat2 const& a, mat2 const& b) { // relative to b, floor 1
+            value_t d = 0.0;
+            for (size_t i = 0; i < 2; ++i)
+                for (size_t j = 0; j < 2; ++j)
+                    d = std::max(d, std::abs(a[i][j] - b[i][j]));
+            return d / std::max(value_t(1.0), msize(b));
+        };
+        // A == R S as maps: A e_k against rotate(S e_k, R), relative to A
+        auto residual = [&msize](mat2 const& A, mvec2d_e const& R, mat2 const& S) {
+            value_t d = 0.0;
+            for (size_t k = 0; k < 2; ++k) {
+                vec2d const x = rotate(vec2d{S[0][k], S[1][k]}, R);
+                d = std::max({d, std::abs(x.x - A[0][k]), std::abs(x.y - A[1][k])});
+            }
+            return d / std::max(value_t(1.0), msize(A));
+        };
+        auto same = [](mvec2d_e const& Q, mvec2d_e const& R) {
+            return std::min(nrm(Q - R), nrm(Q + R));
+        };
+        auto diag = [](value_t a, value_t b) { return mat2{{{a, 0.0}, {0.0, b}}}; };
+        // tr(Q^T A) for the rotation Q by the angle a, the entries written out
+        auto objective = [](mat2 const& A, value_t a) {
+            return std::cos(a) * A[0][0] - std::sin(a) * A[0][1] + std::sin(a) * A[1][0] +
+                   std::cos(a) * A[1][1];
+        };
+        auto objective_of = [](mat2 const& A, mvec2d_e const& R) {
+            auto const q = rotation_matrix(R);
+            return q[0][0] * A[0][0] + q[0][1] * A[0][1] + q[1][0] * A[1][0] +
+                   q[1][1] * A[1][1];
+        };
+        xcheck::rng rnd(43);
+        auto rotor = [&rnd] { // a full turn either way: both sheets
+            return get_rotor(e12_2d, value_t(2.0 * pi) * rnd());
+        };
+        // S0 = Q diag(l) Q^T, symmetric positive semidefinite with the eigenvalues l
+        auto stretch = [&](value_t l1, value_t l2) {
+            mat2 const Q = rotation_matrix(rotor());
+            return mul(Q, mul(diag(l1, l2), transpose(Q)));
+        };
+        // the smallest eigenvalue of a symmetric S relative to its largest, closed form
+        auto min_eigen = [](mat2 const& S) {
+            value_t const mid = 0.5 * (S[0][0] + S[1][1]);
+            value_t const h = std::hypot(0.5 * (S[0][0] - S[1][1]), S[0][1]);
+            return (mid - h) / (mid + h);
+        };
+
+        // random A = R0 S0, the eigenvalues of S0 spread over 1e-3 .. 1e3. In the plane
+        // the turn is as well determined as A is (the vector (a00 + a11, a10 - a01) is
+        // at least |A| long), so R's error is not divided by a condition number
+        value_t r_err = 0.0, s_err = 0.0, res = 0.0, neg = 1.0, brute = -1.0;
+        bool symmetric = true, c0_sign = true;
+        for (int draw = 0; draw < 100; ++draw) {
+            mvec2d_e const R0 = rotor();
+            std::array<value_t, 2> l{1.0e-3, 1.0e3};
+            if (draw > 0) {
+                for (auto& x : l)
+                    x = std::pow(value_t(10.0), value_t(3.0) * rnd());
+            }
+            mat2 const S0 = stretch(l[0], l[1]);
+            mat2 const A = mul(rotation_matrix(R0), S0);
+            auto const [R, S] = polar_decomposition(A);
+            r_err = std::max(r_err, same(R, R0));
+            s_err = std::max(s_err, relm(S, S0));
+            res = std::max(res, residual(A, R, S));
+            neg = std::min(neg, min_eigen(S));
+            symmetric = symmetric && S[0][1] == S[1][0];
+            c0_sign = c0_sign && R.c0 >= 0.0;
+            // no rotation on a grid of 720 angles does better than R
+            value_t const fR = objective_of(A, R);
+            for (int j = 0; j < 720; ++j) {
+                value_t const a = value_t(pi) * (value_t(j) / value_t(360.0) - 1.0);
+                brute = std::max(brute, (objective(A, a) - fR) / msize(A));
+            }
+        }
+        // measured, with and without fused multiply-add: R 1.6e-16 / 1.7e-16, S 5.8e-16 /
+        // 5.8e-16, A - R S 5.8e-16 / 5.6e-16; the smallest eigenvalue of S over its
+        // largest 1e-6 (the spread's own); the best grid angle 7.2e-10 below R's
+        CHECK(r_err < 1.0e-14);
+        CHECK(s_err < 1.0e-14);
+        CHECK(res < 1.0e-14);
+        CHECK(neg > 0.0);
+        CHECK(brute < 1.0e-14);
+        CHECK(symmetric);
+        CHECK(c0_sign);
+
+        // a half turn, and the half turn of a diagonal A, whose stretch comes out exact
+        {
+            mvec2d_e const R0 = get_rotor(e12_2d, value_t(pi));
+            mat2 const S0 = stretch(0.5, 2.0);
+            mat2 const A = mul(rotation_matrix(R0), S0);
+            auto const [R, S] = polar_decomposition(A);
+            // measured, with and without fused multiply-add: R 1.7e-17 / 1.7e-17,
+            // S 8.6e-17 / 8.6e-17, A - R S 0 / 0
+            CHECK(same(R, R0) < 1.0e-14);
+            CHECK(relm(S, S0) < 1.0e-14);
+            CHECK(residual(A, R, S) < 1.0e-14);
+            auto const [Rd, Sd] = polar_decomposition(diag(-0.5, -2.0));
+            CHECK(Rd.c0 == 0.0);
+            CHECK(Rd.c1 == -1.0);
+            CHECK(relm(Sd, diag(0.5, 2.0)) == 0.0);
+        }
+        // rank one: S0 of eigenvalues (2, 0)
+        {
+            mvec2d_e const R0 = rotor();
+            mat2 const S0 = stretch(2.0, 0.0);
+            mat2 const A = mul(rotation_matrix(R0), S0);
+            auto const [R, S] = polar_decomposition(A);
+            // measured, with and without fused multiply-add: R 0 / 1.6e-16, S 9.2e-17 /
+            // 3.7e-16, A - R S 8.2e-17 / 3.3e-16, the smallest eigenvalue of S over its
+            // largest 5.6e-17 / 5.6e-17
+            CHECK(same(R, R0) < 1.0e-14);
+            CHECK(relm(S, S0) < 1.0e-14);
+            CHECK(residual(A, R, S) < 1.0e-14);
+            CHECK(min_eigen(S) > -1.0e-14);
+        }
+        // rank one with a zero column: A = [[0, 1], [0, 0]] turns by -pi/2 and leaves
+        // S = [[0, 0], [0, 1]]; a symmetric rank one A is its own stretch
+        {
+            auto const [R, S] = polar_decomposition(mat2{{{0.0, 1.0}, {0.0, 0.0}}});
+            // measured, with and without fused multiply-add: R 1.1e-16 / 1.1e-16,
+            // S 2.2e-16 / 2.2e-16
+            CHECK(nrm(R - get_rotor(e12_2d, value_t(-0.5 * pi))) < 1.0e-15);
+            CHECK(relm(S, diag(0.0, 1.0)) < 1.0e-15);
+            mat2 const P{{{1.0, 2.0}, {2.0, 4.0}}};
+            auto const [Rp, Sp] = polar_decomposition(P);
+            CHECK(Rp == mvec2d_e(1.0, 0.0));
+            CHECK(relm(Sp, P) == 0.0);
+        }
+        // a pure rotation: S = 1, R is get_rotor_from_matrix()'s
+        {
+            mat2 const A = rotation_matrix(rotor());
+            auto const [R, S] = polar_decomposition(A);
+            // measured, with and without fused multiply-add: S - 1 2.2e-16 / 1.1e-16, R 0
+            // / 0
+            CHECK(relm(S, diag(1.0, 1.0)) < 1.0e-14);
+            CHECK(nrm(R - get_rotor_from_matrix(A)) < 1.0e-14);
+        }
+        // equivariance: polar(Q A) = (Q R, S), polar(A Q) = (R Q, Q^T S Q)
+        {
+            mvec2d_e const R0 = rotor(), Qr = rotor();
+            mat2 const A = mul(rotation_matrix(R0), stretch(0.2, 4.0));
+            mat2 const Qm = rotation_matrix(Qr);
+            auto const [R, S] = polar_decomposition(A);
+            auto const [Rl, Sl] = polar_decomposition(mul(Qm, A));
+            auto const [Rr, Sr] = polar_decomposition(mul(A, Qm));
+            // measured, with and without fused multiply-add: Q R 0 / 1.1e-16, S 3.2e-16 /
+            // 8.0e-17, R Q 0 / 1.1e-16, Q^T S Q 1.6e-16 / 1.6e-16
+            CHECK(same(Rl, Qr * R) < 1.0e-14);
+            CHECK(relm(Sl, S) < 1.0e-14);
+            CHECK(same(Rr, R * Qr) < 1.0e-14);
+            CHECK(relm(Sr, mul(transpose(Qm), mul(S, Qm))) < 1.0e-14);
+        }
+        // the ega3d split of diag(A, 1) is this one: its rotor lies in the e12 plane, its
+        // stretch is diag(S, 1)
+        {
+            value_t d3r = 0.0, d3s = 0.0;
+            for (int k = 0; k < 20; ++k) {
+                std::array<value_t, 2> l{2.0, 0.0}; // the first draw has rank one
+                if (k > 0) {
+                    for (auto& x : l)
+                        x = std::pow(value_t(10.0), rnd());
+                }
+                mat2 const A = mul(rotation_matrix(rotor()), stretch(l[0], l[1]));
+                auto const [R, S] = polar_decomposition(A);
+                mat3 const A3{
+                    {{A[0][0], A[0][1], 0.0}, {A[1][0], A[1][1], 0.0}, {0.0, 0.0, 1.0}}};
+                auto const [R3, S3] = polar_decomposition(A3);
+                mvec3d_e const Re(scalar3d(R.c0), bivec3d{0.0, 0.0, R.c1});
+                d3r = std::max(d3r, std::min(nrm(Re - R3), nrm(Re + R3)));
+                mat2 const S3b{{{S3[0][0], S3[0][1]}, {S3[1][0], S3[1][1]}}};
+                d3s = std::max({d3s, relm(S, S3b), std::abs(S3[2][2] - value_t(1.0)),
+                                std::abs(S3[0][2]), std::abs(S3[1][2])});
+            }
+            // measured, with and without fused multiply-add: R 2.5e-16 / 2.5e-16,
+            // S 5.9e-16 / 7.9e-16
+            CHECK(d3r < 1.0e-14);
+            CHECK(d3s < 1.0e-14);
+        }
+        // the refusals: det A < 0, and A = 0; rank one is not refused (above)
+        CHECK_THROWS_WITH_AS(polar_decomposition(diag(1.0, -2.0)),
+                             "polar_decomposition: det A < 0, no rotation leaves a "
+                             "positive semidefinite stretch (the nearest rotation turns "
+                             "by atan2(a10 - a01, a00 + a11))",
+                             std::invalid_argument);
+        CHECK_THROWS_WITH_AS(polar_decomposition(mat2{{{0.0, 1.0}, {1.0, 0.0}}}),
+                             "polar_decomposition: det A < 0, no rotation leaves a "
+                             "positive semidefinite stretch (the nearest rotation turns "
+                             "by atan2(a10 - a01, a00 + a11))",
+                             std::invalid_argument);
+        CHECK_THROWS_WITH_AS(polar_decomposition(mat2{}),
+                             "polar_decomposition: A = 0, the turn is not determined",
+                             std::invalid_argument);
+        // FALSIFICATION: for a non-normal A, the left stretch A R^T in the place of S and
+        // rev(R) in the place of R do not reproduce A, and the angle
+        // atan2(a10 + a01, a00 + a11) does not maximize tr(R^T A)
+        {
+            mat2 const A{{{1.0, 2.0}, {0.3, 1.5}}};
+            auto const [R, S] = polar_decomposition(A);
+            value_t const wrong = std::atan2(A[1][0] + A[0][1], A[0][0] + A[1][1]);
+            // measured: A R^T 0.614, rev(R) 1.33, the wrong angle 2.33 below R's
+            CHECK(residual(A, R, mul(A, transpose(rotation_matrix(R)))) > 0.1);
+            CHECK(residual(A, rev(R), S) > 0.1);
+            CHECK(objective_of(A, R) - objective(A, wrong) > 0.1);
+        }
+    }
+
+    TEST_CASE("ega3d: the polar decomposition, a stretch then a turn")
+    {
+        // polar_decomposition(A) = {R, S}: A x = rotate(S x, R), the rotor R with a
+        // non-negative scalar part, S symmetric positive semidefinite. R is fit_rotor's
+        // eigenvector for the pairs (e_k, A e_k), exact at a half turn and at rank two.
+        if constexpr (!value_t_is_double) {
+            MESSAGE("skipped with value_t = float: the tolerances are placed in double's "
+                    "units");
+            return;
+        }
+        using mat3 = std::array<std::array<value_t, 3>, 3>;
+        auto mul = [](mat3 const& a, mat3 const& b) {
+            mat3 c{};
+            for (size_t i = 0; i < 3; ++i)
+                for (size_t j = 0; j < 3; ++j)
+                    for (size_t k = 0; k < 3; ++k)
+                        c[i][j] += a[i][k] * b[k][j];
+            return c;
+        };
+        auto transpose = [](mat3 const& a) {
+            mat3 t{};
+            for (size_t i = 0; i < 3; ++i)
+                for (size_t j = 0; j < 3; ++j)
+                    t[i][j] = a[j][i];
+            return t;
+        };
+        auto size = [](mat3 const& a) { // the largest entry's magnitude
+            value_t m = 0.0;
+            for (auto const& row : a)
+                for (value_t const x : row)
+                    m = std::max(m, std::abs(x));
+            return m;
+        };
+        auto relm = [&size](mat3 const& a, mat3 const& b) { // relative to b, floor 1
+            value_t d = 0.0;
+            for (size_t i = 0; i < 3; ++i)
+                for (size_t j = 0; j < 3; ++j)
+                    d = std::max(d, std::abs(a[i][j] - b[i][j]));
+            return d / std::max(value_t(1.0), size(b));
+        };
+        // A == R S as maps: A e_k against rotate(S e_k, R), relative to A
+        auto residual = [&size](mat3 const& A, mvec3d_e const& R, mat3 const& S) {
+            value_t d = 0.0;
+            for (size_t k = 0; k < 3; ++k) {
+                vec3d const x = rotate(vec3d{S[0][k], S[1][k], S[2][k]}, R);
+                d = std::max({d, std::abs(x.x - A[0][k]), std::abs(x.y - A[1][k]),
+                              std::abs(x.z - A[2][k])});
+            }
+            return d / std::max(value_t(1.0), size(A));
+        };
+        auto same = [](mvec3d_e const& Q, mvec3d_e const& R) {
+            return std::min(nrm(Q - R), nrm(Q + R));
+        };
+        auto diag = [](value_t a, value_t b, value_t c) {
+            return mat3{{{a, 0.0, 0.0}, {0.0, b, 0.0}, {0.0, 0.0, c}}};
+        };
+        xcheck::rng rnd(31);
+        auto rotor = [&rnd] { // drawn in order: the plane, then the angle
+            bivec3d const B{rnd(), rnd(), rnd()};
+            value_t const a = value_t(pi) * rnd();
+            return get_rotor(B, a);
+        };
+        // S0 = Q diag(l) Q^T, symmetric positive semidefinite with the eigenvalues l
+        auto stretch = [&](value_t l1, value_t l2, value_t l3) {
+            mat3 const Q = rotation_matrix(rotor());
+            return mul(Q, mul(diag(l1, l2, l3), transpose(Q)));
+        };
+        // the smallest eigenvalue of S relative to its largest: >= 0 up to rounding
+        auto min_eigen = [](mat3 const& S) {
+            std::vector<value_t> a(9);
+            for (size_t i = 0; i < 3; ++i)
+                for (size_t j = 0; j < 3; ++j)
+                    a[i * 3 + j] = S[i][j];
+            auto const e = hd::ga::detail::sym_eigen(a, 3);
+            value_t const lo = std::min({e.values[0], e.values[1], e.values[2]});
+            value_t const hi = std::max({e.values[0], e.values[1], e.values[2]});
+            return lo / hi;
+        };
+
+        // random A = R0 S0, the eigenvalues of S0 spread over 1e-3 .. 1e3. The turn is
+        // as well determined as A allows: a perturbation of A moves R by up to its size
+        // over the sum of the two smallest stretches, so R's error is compared after
+        // dividing by kappa = l_max / (l_mid + l_min)
+        value_t r_err = 0.0, s_err = 0.0, res = 0.0, neg = 1.0;
+        bool symmetric = true, c0_sign = true;
+        for (int draw = 0; draw < 100; ++draw) {
+            mvec3d_e const R0 = rotor();
+            std::array<value_t, 3> l{1.0e-3, 1.0, 1.0e3};
+            if (draw > 0) {
+                for (auto& x : l)
+                    x = std::pow(value_t(10.0), value_t(3.0) * rnd());
+            }
+            mat3 const S0 = stretch(l[0], l[1], l[2]);
+            std::sort(l.begin(), l.end());
+            value_t const kappa = l[2] / (l[0] + l[1]);
+            mat3 const A = mul(rotation_matrix(R0), S0);
+            auto const [R, S] = polar_decomposition(A);
+            r_err = std::max(r_err, same(R, R0) / kappa);
+            s_err = std::max(s_err, relm(S, S0));
+            res = std::max(res, residual(A, R, S));
+            neg = std::min(neg, min_eigen(S));
+            symmetric = symmetric && S[0][1] == S[1][0] && S[0][2] == S[2][0] &&
+                        S[1][2] == S[2][1];
+            c0_sign = c0_sign && R.c0 >= 0.0;
+        }
+        // measured, with and without fused multiply-add: R's error over kappa 4.5e-16 /
+        // 4.3e-16, S 8.0e-16 / 8.3e-16, A - R S 9.3e-16 / 9.9e-16; the smallest
+        // eigenvalue of S over its largest 1e-6 (the spread's own)
+        CHECK(r_err < 1.0e-14);
+        CHECK(s_err < 1.0e-14);
+        CHECK(res < 1.0e-14);
+        CHECK(neg > 0.0);
+        CHECK(symmetric);
+        CHECK(c0_sign);
+
+        // a half turn: the frame form 1 + sum_k f_k e_k of R0's frame vanishes there
+        {
+            mvec3d_e const R0 = get_rotor(bivec3d{0.3, -0.4, 0.866}, pi);
+            mat3 const S0 = stretch(0.5, 2.0, 3.0);
+            mat3 const A = mul(rotation_matrix(R0), S0);
+            auto const [R, S] = polar_decomposition(A);
+            // measured, with and without fused multiply-add: R 4.7e-16 / 6.5e-16, S
+            // 3.5e-16 / 3.5e-16, A - R S 4.8e-16 / 6.2e-16
+            CHECK(same(R, R0) < 1.0e-14);
+            CHECK(relm(S, S0) < 1.0e-14);
+            CHECK(residual(A, R, S) < 1.0e-14);
+            mvec3d_e const F = mvec3d_e(scalar3d(1.0), bivec3d{}) +
+                               rotate(e1_3d, R0) * e1_3d + rotate(e2_3d, R0) * e2_3d +
+                               rotate(e3_3d, R0) * e3_3d;
+            CHECK(nrm(F) < 1.0e-14); // FALSIFICATION: nothing to normalize
+        }
+        // rank two: S0 of eigenvalues (2, 0.5, 0)
+        {
+            mvec3d_e const R0 = rotor();
+            mat3 const S0 = stretch(2.0, 0.5, 0.0);
+            mat3 const A = mul(rotation_matrix(R0), S0);
+            auto const [R, S] = polar_decomposition(A);
+            // measured, with and without fused multiply-add: R 6.3e-16 / 3.9e-16, S
+            // 3.9e-16 / 4.3e-16, A - R S 2.9e-16 / 5.9e-16, the smallest eigenvalue of S
+            // over its largest -4.6e-17 / 1.6e-17
+            CHECK(same(R, R0) < 1.0e-14);
+            CHECK(relm(S, S0) < 1.0e-14);
+            CHECK(residual(A, R, S) < 1.0e-14);
+            CHECK(min_eigen(S) > -1.0e-14);
+        }
+        // coplanar directions, the case of fitting a rotor to pairs: A = sum_i v_i u_i^T
+        // with every u_i in the e12 plane has a zero third column. The polar factor is
+        // the rotor fit_rotor() returns; Doran and Lasenby's A (A^T A)^(-1/2),
+        // Geometric Algebra for Physicists, eq. (12.148), divides by the zero
+        // eigenvalue of A^T A and returns NaN
+        {
+            mvec3d_e const R0 = get_rotor(bivec3d{0.3, -0.4, 0.866}, 2.5);
+            std::vector<vec3d> const u{{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.6, 0.8, 0.0}};
+            std::vector<vec3d> v;
+            mat3 A{};
+            for (auto const& x : u) {
+                vec3d const y = rotate(x, R0);
+                v.push_back(y);
+                std::array<value_t, 3> const xa{x.x, x.y, x.z}, ya{y.x, y.y, y.z};
+                for (size_t i = 0; i < 3; ++i)
+                    for (size_t j = 0; j < 3; ++j)
+                        A[i][j] += ya[i] * xa[j];
+            }
+            auto const [R, S] = polar_decomposition(A);
+            // measured, with and without fused multiply-add: R 1.6e-16 / 1.5e-16, against
+            // fit_rotor 2.6e-16 / 1.5e-16, A - R S 4.4e-16 / 1.5e-16
+            CHECK(same(R, R0) < 1.0e-14);
+            CHECK(nrm(R - fit_rotor(u, v)) < 1.0e-14);
+            CHECK(residual(A, R, S) < 1.0e-14);
+            // FALSIFICATION: (12.148), (A^T A)^(-1/2) from the eigenvectors of A^T A
+            mat3 const AtA = mul(transpose(A), A);
+            std::vector<value_t> a(9);
+            for (size_t i = 0; i < 3; ++i)
+                for (size_t j = 0; j < 3; ++j)
+                    a[i * 3 + j] = AtA[i][j];
+            auto const e = hd::ga::detail::sym_eigen(a, 3);
+            mat3 Wm{};
+            for (size_t i = 0; i < 3; ++i)
+                for (size_t j = 0; j < 3; ++j)
+                    for (size_t k = 0; k < 3; ++k)
+                        Wm[i][j] += e.vectors[i * 3 + k] / std::sqrt(e.values[k]) *
+                                    e.vectors[j * 3 + k];
+            mat3 const Rdl = mul(A, Wm);
+            bool any_nan = false;
+            for (auto const& row : Rdl)
+                for (value_t const x : row)
+                    any_nan = any_nan || std::isnan(x);
+            CHECK(any_nan);
+        }
+        // the smallest stretch 1e-12, which is not a rank below two
+        {
+            mvec3d_e const R0 = rotor();
+            mat3 const S0 = stretch(1.0, 0.5, 1.0e-12);
+            mat3 const A = mul(rotation_matrix(R0), S0);
+            auto const [R, S] = polar_decomposition(A);
+            // measured, with and without fused multiply-add: R 1.2e-16 / 1.8e-16, S
+            // 3.3e-16 / 2.2e-16, A - R S 1.1e-16 / 1.1e-16
+            CHECK(same(R, R0) < 1.0e-14);
+            CHECK(relm(S, S0) < 1.0e-14);
+            CHECK(residual(A, R, S) < 1.0e-14);
+        }
+        // a pure rotation: S = 1, R is get_rotor_from_matrix()'s
+        {
+            mat3 const A = rotation_matrix(rotor());
+            auto const [R, S] = polar_decomposition(A);
+            // measured, with and without fused multiply-add: S - 1 4.4e-16 / 8.9e-16, R
+            // 2.1e-16 / 2.8e-16
+            CHECK(relm(S, diag(1.0, 1.0, 1.0)) < 1.0e-14);
+            CHECK(nrm(R - get_rotor_from_matrix(A)) < 1.0e-14);
+        }
+        // equivariance: polar(Q A) = (Q R, S), polar(A Q) = (R Q, Q^T S Q)
+        {
+            mvec3d_e const R0 = rotor(), Qr = rotor();
+            mat3 const A = mul(rotation_matrix(R0), stretch(0.2, 1.5, 4.0));
+            mat3 const Qm = rotation_matrix(Qr);
+            auto const [R, S] = polar_decomposition(A);
+            auto const [Rl, Sl] = polar_decomposition(mul(Qm, A));
+            auto const [Rr, Sr] = polar_decomposition(mul(A, Qm));
+            // measured, with and without fused multiply-add: Q R 1.3e-16 / 1.9e-16, S
+            // 4.7e-16 / 3.6e-16, R Q 3.4e-16 / 1.2e-16, Q^T S Q 2.5e-16 / 1.7e-16
+            CHECK(same(Rl, Qr * R) < 1.0e-14);
+            CHECK(relm(Sl, S) < 1.0e-14);
+            CHECK(same(Rr, R * Qr) < 1.0e-14);
+            CHECK(relm(Sr, mul(transpose(Qm), mul(S, Qm))) < 1.0e-14);
+            // FALSIFICATION: the left stretch A R^T in the place of S, and rev(R) in the
+            // place of R, do not reproduce A for a non-normal A
+            // measured: A - V R 0.49, A - rev(R) S 0.29
+            CHECK(residual(A, R, mul(A, transpose(rotation_matrix(R)))) > 0.1);
+            CHECK(residual(A, rev(R), S) > 0.1);
+        }
+        // the refusals: det A < 0, and a rank below two
+        CHECK_THROWS_WITH_AS(polar_decomposition(diag(-1.0, -1.0, -1.0)),
+                             "polar_decomposition: det A < 0, no rotation leaves a "
+                             "positive semidefinite stretch (fit_rotor gives the nearest "
+                             "rotation)",
+                             std::invalid_argument);
+        CHECK_THROWS_WITH_AS(polar_decomposition(diag(1.0, 2.0, -3.0)),
+                             "polar_decomposition: det A < 0, no rotation leaves a "
+                             "positive semidefinite stretch (fit_rotor gives the nearest "
+                             "rotation)",
+                             std::invalid_argument);
+        CHECK_THROWS_WITH_AS(polar_decomposition(mat3{
+                                 {{1.0, 2.0, 3.0}, {2.0, 4.0, 6.0}, {-1.0, -2.0, -3.0}}}),
+                             "polar_decomposition: the rank of A is below two, the turn "
+                             "is not determined",
+                             std::invalid_argument);
+        CHECK_THROWS_WITH_AS(polar_decomposition(mat3{}),
+                             "polar_decomposition: the rank of A is below two, the turn "
+                             "is not determined",
+                             std::invalid_argument);
     }
 
     TEST_CASE("ega2d / ega3d: a small target, angle or frame is not a degenerate one")

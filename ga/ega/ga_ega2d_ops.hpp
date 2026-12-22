@@ -7,8 +7,8 @@
 #include "ga_ega2d_ops_basics.hpp"   // ega2d ops basics
 #include "ga_ega2d_ops_products.hpp" // ega2d ops products
 
-#include <array>   // std::array (reciprocal_frame)
-#include <utility> // std::pair
+#include <array>   // std::array (reciprocal_frame, the rotation matrices)
+#include <utility> // std::pair (polar_decomposition)
 #include <vector>
 
 /////////////////////////////////////////////////////////////////////////////////////////
@@ -21,6 +21,9 @@
 // - log_shortest(rotor) -> bivec    -> generator of the shorter representative
 // - sqrt(rotor) -> rotor            -> sqrt function (w.r.t. gpr) halves the rot. angle
 // - get_rotor()                     -> provide a rotor
+// - get_rotor_from_matrix()         -> the rotor of a rotation matrix
+// - rotation_matrix()               -> the rotation matrix of a rotor
+// - polar_decomposition()           -> a linear map as a stretch, then a turn: A = R S
 // - rotate(), rotate_opt()          -> rotate object with rotor (sandwich + optimized)
 // - project_onto(), reject_from()   -> projection and rejection
 // - reflect_on(), reflect_on_vec()  -> reflections
@@ -656,6 +659,159 @@ inline std::array<Vec2d<T>, 2> reciprocal_frame(Vec2d<T> const& a1, Vec2d<T> con
     }
     PScalar2d<T> const Ai = inv(A);
     return {a2 * Ai, -(a1 * Ai)};
+}
+
+} // namespace hd::ga::ega
+
+
+namespace hd::ga::detail {
+
+// The rotor of a turn by theta, from (c, s) = r (cos(theta), sin(theta)) and r = |(c, s)|
+// > 0, without trigonometry: R = cos(theta/2) - sin(theta/2) e12, the rotor
+// get_rotor(e12, theta), which turns e1 towards e2 for theta > 0, its scalar part made
+// non-negative. With Z = c - s e12 = r R^2,
+//
+//     r + Z = 2 r cos(theta/2) R,        (r - Z) e12 = -2 r sin(theta/2) R,
+//
+// so R is either one normalized, up to its sign. The first vanishes at a half turn, the
+// second at no turn; the first is taken where c >= 0, the second where c < 0, and the one
+// taken is never shorter than sqrt(2) r. The inputs are not checked here. Shared by
+// get_rotor_from_matrix(), polar_decomposition() and the pga2dp get_motor_from_matrix()
+// (ga_usr_frames.hpp); kept in hd::ga::detail, out of the binding generator's scan.
+template <typename T>
+    requires(numeric_type<T>)
+inline MVec2d_E<T> ega2d_turn_rotor(T c, T s, T r)
+{
+    // (cos(theta/2), sin(theta/2)), up to a common factor of either sign
+    T ch = (c >= T(0.0)) ? r + c : s;
+    T sh = (c >= T(0.0)) ? s : r - c;
+    T const len = std::sqrt(ch * ch + sh * sh);
+    ch /= len;
+    sh /= len;
+    if (ch < T(0.0)) {
+        ch = -ch;
+        sh = -sh;
+    }
+    return MVec2d_E<T>(Scalar2d<T>(ch), PScalar2d<T>(-sh));
+}
+
+} // namespace hd::ga::detail
+
+
+namespace hd::ga::ega {
+
+////////////////////////////////////////////////////////////////////////////////
+// the rotor of a rotation matrix, the rotation matrix of a rotor, and a linear map as a
+// stretch followed by a turn
+//
+// get_rotor_from_matrix(m): the rotor R with rotate(e_k, R) == f_k for the matrix acting
+// on column vectors, v' = m v, so m[i][j] = e_i . f_j: column j is the image of e_j. With
+// c0 the scalar part of R (a unit rotor), the 2D frame form is
+//
+//     2 + f1 e1 + f2 e2 = 2 (1 + R^2) = 4 c0 R,
+//
+// because e1 X e1 + e2 X e2 = 2 rev(X) for an even X. It vanishes at a half turn, where
+// its companion (2 - f1 e1 - f2 e2) e12 does not (detail::ega2d_turn_rotor). R comes back
+// with its scalar part non-negative; at the half turn itself, m = -1, where both of
+// +-e12 have the scalar part 0, it is -e12, which get_rotor(e12, pi) =
+// cos(-pi/2) + sin(-pi/2) e12 rounds to. The matrix must be orthonormal and
+// right-handed to `tol` (|f_i . f_j - delta_ij| and the distance of f1 ^ f2 from 1). Any
+// other matrix has no rotor -- and a scaled one would give a wrong rotor silently -- so
+// it is refused (std::invalid_argument).
+//
+// rotation_matrix(R) is its inverse, m[i][j] = e_i . rotate(e_j, R), for the rotation R
+// describes (R is normalized). Rotors compose as their matrices do,
+// rotation_matrix(R2 * R1) == rotation_matrix(R2) * rotation_matrix(R1); in the plane
+// both products commute.
+//
+// polar_decomposition(A): a linear map split into a stretch and a turn, A = R S -- the
+// right polar decomposition, stretch first,
+//
+//     A x = rotate(S x, R)        for every x,
+//
+// with R a rotor (scalar part >= 0) and S symmetric and positive semidefinite; the
+// matrix acts on column vectors, as above. R is the rotation that maximizes
+// tr(R^T A) = sum_k a_k . rotate(e_k, R), a_k = A e_k, which is c cos(theta) +
+// s sin(theta) with (c, s) = (a00 + a11, a10 - a01): theta = atan2(s, c), the rotor of
+// Z = a1 e1 + a2 e2 = c - s e12. S = R^T A, symmetrized (it is symmetric in exact
+// arithmetic).
+//
+// A is the sum of a conformal part rho R and a symmetric traceless part N of eigenvalues
+// +-sigma, so S = rho 1 + R^T N has the eigenvalues rho +- sigma and det A = rho^2 -
+// sigma^2: for det A >= 0, S is positive semidefinite and (c, s) = 2 rho (cos(theta),
+// sin(theta)) is at least |A| long (Frobenius norms). R is therefore unique for every A
+// but zero, a rank of one included -- in 3D a rank below two leaves the turn open -- and
+// a perturbation dA moves its angle by at most sqrt(2) |dA| / |A|.
+//
+// Refused (std::invalid_argument): det A < 0 beyond `tol` times |a1| |a2|, where no
+// rotation leaves a positive semidefinite S -- the nearest rotation then still turns by
+// atan2(a10 - a01, a00 + a11) -- and A = 0, where every rotation is as near
+// (|(c, s)| not above `tol` times |a1| + |a2|).
+////////////////////////////////////////////////////////////////////////////////
+template <typename T>
+    requires(numeric_type<T>)
+inline MVec2d_E<T> get_rotor_from_matrix(std::array<std::array<T, 2>, 2> const& m,
+                                         value_t tol = eps_congruent)
+{
+    Vec2d<T> const f1{m[0][0], m[1][0]}, f2{m[0][1], m[1][1]};
+    if (!(std::abs(T(dot(f1, f1)) - T(1.0)) <= T(tol) &&
+          std::abs(T(dot(f2, f2)) - T(1.0)) <= T(tol) &&
+          std::abs(T(dot(f1, f2))) <= T(tol))) {
+        throw std::invalid_argument(
+            "get_rotor_from_matrix: the matrix is not orthonormal");
+    }
+    if (!(std::abs(T(wdg(f1, f2)) - T(1.0)) <= T(tol))) {
+        throw std::invalid_argument(
+            "get_rotor_from_matrix: the matrix is not right-handed");
+    }
+    // 2 + Z with Z = f1 e1 + f2 e2 = (m00 + m11) + (m01 - m10) e12, |Z| = 2
+    return detail::ega2d_turn_rotor(T(f1.x + f2.y), T(f1.y - f2.x), T(2.0));
+}
+
+template <typename T>
+    requires(numeric_type<T>)
+inline std::array<std::array<T, 2>, 2> rotation_matrix(MVec2d_E<T> const& R)
+{
+    MVec2d_E<T> const Rn = normalize(R);
+    Vec2d<T> const f1 = rotate(Vec2d<T>{1.0, 0.0}, Rn);
+    Vec2d<T> const f2 = rotate(Vec2d<T>{0.0, 1.0}, Rn);
+    return {{{f1.x, f2.x}, {f1.y, f2.y}}};
+}
+
+template <typename T>
+    requires(numeric_type<T>)
+inline std::pair<MVec2d_E<T>, std::array<std::array<T, 2>, 2>>
+polar_decomposition(std::array<std::array<T, 2>, 2> const& A, value_t tol = eps_congruent)
+{
+    std::array<Vec2d<T>, 2> const a{Vec2d<T>{A[0][0], A[1][0]},
+                                    Vec2d<T>{A[0][1], A[1][1]}};
+    T const n0 = T(nrm(a[0])), n1 = T(nrm(a[1]));
+    // det A = a1 ^ a2, judged against Hadamard's bound |det A| <= |a1| |a2|
+    if (!(T(wdg(a[0], a[1])) >= -T(tol) * n0 * n1)) {
+        throw std::invalid_argument(
+            "polar_decomposition: det A < 0, no rotation leaves a positive semidefinite "
+            "stretch (the nearest rotation turns by atan2(a10 - a01, a00 + a11))");
+    }
+    T const c = A[0][0] + A[1][1];
+    T const s = A[1][0] - A[0][1];
+    T const r = std::sqrt(c * c + s * s);
+    if (!(r > T(tol) * (n0 + n1))) {
+        throw std::invalid_argument(
+            "polar_decomposition: A = 0, the turn is not determined");
+    }
+    MVec2d_E<T> const R = detail::ega2d_turn_rotor(c, s, r);
+    // S = R^T A: column k is a_k turned back, rotate(a_k, rev(R))
+    std::array<std::array<T, 2>, 2> S{};
+    MVec2d_E<T> const Ri = rev(R);
+    for (size_t k = 0; k < 2; ++k) {
+        Vec2d<T> const sk = rotate(a[k], Ri);
+        S[0][k] = sk.x;
+        S[1][k] = sk.y;
+    }
+    T const m = T(0.5) * (S[0][1] + S[1][0]);
+    S[0][1] = m;
+    S[1][0] = m;
+    return {R, S};
 }
 
 } // namespace hd::ga::ega

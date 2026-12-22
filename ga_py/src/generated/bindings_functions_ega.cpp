@@ -125,6 +125,10 @@ void register_functions_ega(nb::module_& m)
               return get_rotor_from_frame(a0, a1, a2, a3);
           });
     m.def("get_rotor_from_matrix",
+          [](std::array<std::array<double, 2>, 2> const& a0, double a1) {
+              return get_rotor_from_matrix(a0, a1);
+          });
+    m.def("get_rotor_from_matrix",
           [](std::array<std::array<double, 3>, 3> const& a0, double a1) {
               return get_rotor_from_matrix(a0, a1);
           });
@@ -286,6 +290,10 @@ void register_functions_ega(nb::module_& m)
     m.def("nrm_sq", [](mvec3d_e const& a0) { return nrm_sq(a0); });
     m.def("nrm_sq", [](mvec3d_u const& a0) { return nrm_sq(a0); });
     m.def("nrm_sq", [](mvec3d const& a0) { return nrm_sq(a0); });
+    m.def("polar_decomposition", [](std::array<std::array<double, 2>, 2> const& a0,
+                                    double a1) { return polar_decomposition(a0, a1); });
+    m.def("polar_decomposition", [](std::array<std::array<double, 3>, 3> const& a0,
+                                    double a1) { return polar_decomposition(a0, a1); });
     m.def("project_onto",
           [](vec2d const& a0, vec2d const& a1) { return project_onto(a0, a1); });
     m.def("project_onto",
@@ -368,6 +376,7 @@ void register_functions_ega(nb::module_& m)
     m.def("rotate_opt", [](std::vector<bivec3d> const& a0, mvec3d_e const& a1) {
         return rotate_opt(a0, a1);
     });
+    m.def("rotation_matrix", [](mvec2d_e const& a0) { return rotation_matrix(a0); });
     m.def("rotation_matrix", [](mvec3d_e const& a0) { return rotation_matrix(a0); });
     m.def("rotor_from_euler_zyx", [](double a0, double a1, double a2) {
         return rotor_from_euler_zyx(a0, a1, a2);
