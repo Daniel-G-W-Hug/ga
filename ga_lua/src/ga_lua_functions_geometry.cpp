@@ -309,6 +309,67 @@ void register_functions_geometry(sol::state& lua)
     ega.set_function(
         "rotor_from_euler_zyx",
         sol::resolve<mvec3d_e(value_t, value_t, value_t)>(rotor_from_euler_zyx));
+
+    // the rotor of a frame or of a rotation matrix, the matrix of a rotor, and the rotor
+    // fitted to pairs of directions; a matrix is a table of three rows, m[i][j] = e_i .
+    // f_j
+    ega.set_function(
+        "get_rotor_from_frame",
+        sol::overload(
+            sol::resolve<mvec3d_e(vec3d const&, vec3d const&, vec3d const&, value_t)>(
+                get_rotor_from_frame),
+            [](vec3d const& f1, vec3d const& f2, vec3d const& f3) {
+                return get_rotor_from_frame(f1, f2, f3);
+            }));
+    auto const to_matrix3 = [](sol::table const& t) {
+        std::array<std::array<value_t, 3>, 3> m{};
+        for (size_t i = 0; i < 3; ++i) {
+            sol::table const row = t[i + 1];
+            for (size_t j = 0; j < 3; ++j)
+                m[i][j] = row[j + 1];
+        }
+        return m;
+    };
+    ega.set_function("get_rotor_from_matrix",
+                     sol::overload(
+                         [to_matrix3](sol::table const& m, value_t tol) {
+                             return get_rotor_from_matrix(to_matrix3(m), tol);
+                         },
+                         [to_matrix3](sol::table const& m) {
+                             return get_rotor_from_matrix(to_matrix3(m));
+                         }));
+    ega.set_function("rotation_matrix", [](mvec3d_e const& R) {
+        return sol::as_nested(rotation_matrix(R));
+    });
+    // the lists come as Lua tables (of vec3d / vec3dp, the weights of numbers)
+    ega.set_function(
+        "fit_rotor",
+        sol::overload(
+            [faces_of](sol::table const& u, sol::table const& v, sol::table const& w) {
+                return fit_rotor(faces_of(u, vec3d{}), faces_of(v, vec3d{}),
+                                 faces_of(w, value_t{}));
+            },
+            [faces_of](sol::table const& u, sol::table const& v) {
+                return fit_rotor(faces_of(u, vec3d{}), faces_of(v, vec3d{}));
+            }));
+    pga.set_function(
+        "get_motor_from_frame",
+        sol::overload(
+            sol::resolve<mvec3dp_e(vec3dp const&, vec3d const&, vec3d const&,
+                                   vec3d const&, value_t)>(get_motor_from_frame),
+            [](vec3dp const& P, vec3d const& f1, vec3d const& f2, vec3d const& f3) {
+                return get_motor_from_frame(P, f1, f2, f3);
+            }));
+    pga.set_function(
+        "fit_motor",
+        sol::overload(
+            [faces_of](sol::table const& p, sol::table const& q, sol::table const& w) {
+                return fit_motor(faces_of(p, vec3dp{}), faces_of(q, vec3dp{}),
+                                 faces_of(w, value_t{}));
+            },
+            [faces_of](sol::table const& p, sol::table const& q) {
+                return fit_motor(faces_of(p, vec3dp{}), faces_of(q, vec3dp{}));
+            }));
     sta.set_function("get_rotor",
                      sol::overload(
                          // sta

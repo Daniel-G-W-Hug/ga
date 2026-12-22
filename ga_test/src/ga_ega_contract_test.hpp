@@ -149,14 +149,16 @@ TEST_SUITE("EGA contracts")
 
     TEST_CASE("ega: exp, log and sqrt at the identity")
     {
-        // a zero angle or a zero plane is no rotation; log of no rotation is zero; and
-        // the square root of the 2 pi rotor (-1, the identity rotation) is the identity
+        // a zero angle or a zero plane is no rotation; log of no rotation is zero; the
+        // square root of the 2 pi rotor (-1, the identity rotation) is the identity in
+        // 3d, where -1 determines no plane, and the quarter turn e12 in 2d, where it does
+        // (the next test case states the contract; until 2026-12-22 2d gave 1 as well)
         mvec3d_e const id3(scalar3d(1.0), bivec3d{});
         CHECK(exp(e12_3d, 0.0) == id3);
         CHECK(exp(bivec3d{}, 1.2) == id3);
         CHECK(log(id3) == bivec3d{});
         CHECK(sqrt(mvec3d_e(-1.0, 0.0, 0.0, 0.0)) == id3);
-        CHECK(sqrt(mvec2d_e(-1.0, 0.0)) == mvec2d_e(1.0, 0.0));
+        CHECK(sqrt(mvec2d_e(-1.0, 0.0)) == mvec2d_e(0.0, 1.0));
     }
 
     TEST_CASE("ega2d / ega3d: log round-trips on both sheets, through both roots")
@@ -180,6 +182,177 @@ TEST_SUITE("EGA contracts")
                 auto const R3 = s * get_rotor(B, a);
                 CHECK(is_same_rotation(exp(log(R3)), R3));
             }
+    }
+
+    TEST_CASE("ega2d / ega3d: log inverts exp on the rotor; one band at the far root")
+    {
+        // The library's logarithm contract (every algebra, since 2026-12-22): log()
+        // inverts exp() on the ROTOR, exp(log(R)) == R on both sheets and not only up to
+        // the sign, wherever R determines its generator. At the far root R = -1 -- and
+        // within 64 eps of it, a full angle within 7.5e-7 rad of a full turn -- every 3d
+        // plane gives -1, and the generator of -R is read; sqrt(R) == exp(log(R) / 2);
+        // log_shortest() reads the rotation's shorter representative. The 2d plane is
+        // unique, so 2d's far root has its generator: log(-1) == pi, sqrt(-1) == e12.
+        //
+        // The reading's own conditioning is the rounding times phi / sin(phi), phi the
+        // half angle: ~6e5 for a turn 1e-5 rad short of a full one, hence two tolerances.
+        if constexpr (!value_t_is_double) {
+            MESSAGE(
+                "skipped with value_t = float: the band and the tolerances are placed "
+                "in double's units");
+            return;
+        }
+        bivec3d const B = bivec3d{0.3, -0.4, 0.866} / nrm(bivec3d{0.3, -0.4, 0.866});
+        for (double const s : {1.0, -1.0}) {
+            CAPTURE(s);
+            for (auto const [a, tol] :
+                 {std::pair{0.3, 1.0e-14}, std::pair{pi - 1.0e-9, 1.0e-14},
+                  std::pair{pi, 1.0e-14}, std::pair{pi + 1.0e-9, 1.0e-14},
+                  std::pair{2.0 * pi + 0.3, 1.0e-14}, std::pair{3.0 * pi, 1.0e-14},
+                  std::pair{2.0 * pi - 1.0e-5, 1.0e-9},
+                  std::pair{2.0 * pi + 1.0e-5, 1.0e-9}}) {
+                CAPTURE(a);
+                auto const R3 = s * get_rotor(B, a);
+                CHECK(nrm(exp(log(R3)) - R3) < tol);
+                CHECK(nrm(sqrt(R3) * sqrt(R3) - R3) < tol);
+                auto const R2 = s * get_rotor(pscalar2d(1.0), a);
+                CHECK(nrm(exp(log(R2)) - R2) < 1.0e-14);
+                CHECK(nrm(sqrt(R2) * sqrt(R2) - R2) < 1.0e-14);
+            }
+            // the far root's band: exp(log(R)) == -R in 3d, == R in 2d
+            for (double const d : {-1.0e-7, 0.0, 1.0e-7}) {
+                CAPTURE(d);
+                mvec3d_e const R3 = s * get_rotor(B, 2.0 * pi + d);
+                auto const R3_read = (s > 0.0) ? mvec3d_e(-R3) : R3; // s = 1: R3 ~ -1
+                CHECK(nrm(exp(log(R3)) - R3_read) < 1.0e-14);
+                CHECK(nrm(sqrt(R3) * sqrt(R3) - R3_read) < 1.0e-14);
+                auto const R2 = s * get_rotor(pscalar2d(1.0), 2.0 * pi + d);
+                CHECK(nrm(exp(log(R2)) - R2) < 1.0e-14);
+                CHECK(nrm(sqrt(R2) * sqrt(R2) - R2) < 1.0e-14);
+            }
+        }
+        // the far root itself
+        mvec3d_e const m1_3(scalar3d(-1.0), bivec3d{});
+        mvec2d_e const m1_2(scalar2d(-1.0), pscalar2d(0.0));
+        CHECK(log(m1_3) == bivec3d{});
+        CHECK(sqrt(m1_3) == mvec3d_e(scalar3d(1.0), bivec3d{}));
+        CHECK(value_t(log(m1_2)) == doctest::Approx(pi).epsilon(1.0e-15));
+        CHECK(nrm(sqrt(m1_2) * sqrt(m1_2) - m1_2) < 1.0e-15);
+        // log_shortest: the rotation's shorter representative, a half angle <= pi / 2
+        for (double const a : {0.3, 2.0, pi, 4.0, 2.0 * pi - 0.3, 3.0 * pi + 0.1}) {
+            CAPTURE(a);
+            for (double const s : {1.0, -1.0}) {
+                mvec3d_e const R3 = s * get_rotor(B, a);
+                auto const L3 = log_shortest(R3);
+                CHECK(L3 == log(R3.c0 >= 0.0 ? R3 : mvec3d_e(-R3)));
+                CHECK(nrm(L3) <= 0.5 * pi + 1.0e-12);
+                CHECK(is_same_rotation(exp(L3), R3));
+                auto const R2 = s * get_rotor(pscalar2d(1.0), a);
+                CHECK(std::abs(value_t(log_shortest(R2))) <= 0.5 * pi + 1.0e-12);
+                CHECK(is_same_rotation(exp(log_shortest(R2)), R2));
+            }
+        }
+        // FALSIFICATION: the 3d reading before 2026-12-22, whose band was nrm(gr2 R) <= 5
+        // eps, read a turn 1e-7 rad short of a full one as the exact spinor -- the
+        // band's expectation, exp(log(R)) == -R, fails for it by the whole of |2R|.
+        auto old_log = [](mvec3d_e const& R) {
+            bivec3d const Bv = gr2(R);
+            value_t const sn = nrm(Bv);
+            if (sn <= detail::safe_epsilon<value_t>()) return bivec3d{};
+            return (std::atan2(sn, R.c0) / sn) * Bv;
+        };
+        auto const Rb = get_rotor(B, 2.0 * pi - 1.0e-7);
+        CHECK(nrm(exp(old_log(Rb)) - mvec3d_e(-Rb)) > 1.0);
+        // and 2d's former sqrt(-1) == 1 squares to +1, not to -1
+        CHECK(nrm(mvec2d_e(1.0, 0.0) * mvec2d_e(1.0, 0.0) - m1_2) > 1.0);
+    }
+
+    TEST_CASE("ega3d: the rotor of a frame, of a rotation matrix, and fitted to pairs")
+    {
+        // get_rotor_from_frame / get_rotor_from_matrix / rotation_matrix / fit_rotor: the
+        // rotor carrying e1, e2, e3 onto a right-handed orthonormal frame, exact at every
+        // angle. The closed form 1 + f1 e1 + f2 e2 + f3 e3 = 4 c0 R (Hestenes, NFCM
+        // 5-(3.37); Doran & Lasenby (4.116)) vanishes at a half turn; three more forms,
+        // one per half turn about e1, e2, e3, cover it (Shepperd's largest diagonal).
+        if constexpr (!value_t_is_double) {
+            MESSAGE("skipped with value_t = float: the tolerances are placed in double's "
+                    "units");
+            return;
+        }
+        auto same = [](mvec3d_e const& Q, mvec3d_e const& R) {
+            return std::min(nrm(Q - R), nrm(Q + R));
+        };
+        std::vector<vec3d> const u{{1.0, 0.0, 0.0},
+                                   {0.3, 0.8, -0.2},
+                                   {-0.5, 0.1, 0.9},
+                                   {0.2, -0.7, 0.4},
+                                   {0.6, 0.6, 0.6}};
+        value_t worst = 0.0;
+        for (bivec3d const& Bp : {e23_3d, e31_3d, e12_3d, bivec3d{0.3, -0.4, 0.866},
+                                  bivec3d{-0.7, 0.1, 0.2}, bivec3d{1.0, 1.0, -1.0}}) {
+            for (double const a : {0.0, 1.0e-9, 0.7, 0.5 * pi, 2.0, pi - 1.0e-9, pi,
+                                   pi + 1.0e-9, 5.0, 2.0 * pi - 1.0e-9}) {
+                CAPTURE(Bp);
+                CAPTURE(a);
+                auto const R = get_rotor(Bp, a);
+                vec3d const f1 = rotate(e1_3d, R), f2 = rotate(e2_3d, R),
+                            f3 = rotate(e3_3d, R);
+                auto const Q = get_rotor_from_frame(f1, f2, f3);
+                worst = std::max(worst, same(Q, R));
+                CHECK(Q.c0 >= 0.0);
+                auto const m = rotation_matrix(R);
+                worst = std::max(worst, same(get_rotor_from_matrix(m), R));
+                auto const mq = rotation_matrix(Q);
+                for (size_t i = 0; i < 3; ++i)
+                    for (size_t j = 0; j < 3; ++j)
+                        CHECK(std::abs(mq[i][j] - m[i][j]) < 1.0e-15);
+                std::vector<vec3d> v;
+                for (auto const& x : u)
+                    v.push_back(rotate(x, R));
+                worst = std::max(worst, same(fit_rotor(u, v), R));
+            }
+        }
+        CHECK(worst < 1.0e-14);
+        // the matrix acts on column vectors: a quarter turn in e12 carries e1 to e2, so
+        // column 0 is (0, 1, 0) and column 1 is (-1, 0, 0)
+        auto const m90 = rotation_matrix(get_rotor(e12_3d, 0.5 * pi));
+        CHECK(std::abs(m90[1][0] - 1.0) < 1.0e-15);
+        CHECK(std::abs(m90[0][1] + 1.0) < 1.0e-15);
+        CHECK(std::abs(m90[2][2] - 1.0) < 1.0e-15);
+        // the fit: coplanar directions, weights, and a frame off orthonormal by 1e-6,
+        // which the frame function refuses and the fit reads as its nearest rotation
+        auto const R = get_rotor(bivec3d{0.3, -0.4, 0.866}, 2.5);
+        std::vector<vec3d> const uc{{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.6, 0.8, 0.0}};
+        std::vector<vec3d> vc;
+        for (auto const& x : uc)
+            vc.push_back(rotate(x, R));
+        CHECK(same(fit_rotor(uc, vc), R) < 1.0e-14);
+        CHECK(same(fit_rotor(uc, vc, {1.0, 2.0, 0.5}), R) < 1.0e-14);
+        vec3d const g1 = rotate(e1_3d, R) + vec3d{1.0e-6, 0.0, 0.0};
+        vec3d const g2 = rotate(e2_3d, R), g3 = rotate(e3_3d, R);
+        CHECK_THROWS_AS(get_rotor_from_frame(g1, g2, g3), std::invalid_argument);
+        CHECK(same(fit_rotor(std::vector<vec3d>{e1_3d, e2_3d, e3_3d}, {g1, g2, g3}), R) <
+              1.0e-6);
+        // the refusals
+        CHECK_THROWS_WITH_AS(get_rotor_from_frame(e1_3d, e2_3d, vec3d(-e3_3d)),
+                             "get_rotor_from_frame: the frame is not right-handed",
+                             std::invalid_argument);
+        CHECK_THROWS_WITH_AS(get_rotor_from_frame(vec3d(2.0 * e1_3d), e2_3d, e3_3d),
+                             "get_rotor_from_frame: the frame is not orthonormal",
+                             std::invalid_argument);
+        CHECK_THROWS_WITH_AS(
+            fit_rotor(std::vector<vec3d>{e1_3d, vec3d(2.0 * e1_3d)},
+                      {e2_3d, vec3d(2.0 * e2_3d)}),
+            "fit_rotor: the directions do not fix a rotation (they are all parallel)",
+            std::invalid_argument);
+        CHECK_THROWS_WITH_AS(fit_rotor(uc, vc, {1.0, -1.0, 1.0}),
+                             "fit_rotor: a weight is negative", std::invalid_argument);
+        // FALSIFICATION: the closed form alone vanishes at a half turn
+        auto const Rh = get_rotor(bivec3d{0.3, -0.4, 0.866}, pi);
+        mvec3d_e const S0 = mvec3d_e(scalar3d(1.0), bivec3d{}) +
+                            rotate(e1_3d, Rh) * e1_3d + rotate(e2_3d, Rh) * e2_3d +
+                            rotate(e3_3d, Rh) * e3_3d;
+        CHECK(nrm(S0) < 1.0e-14);
     }
 
     TEST_CASE("ega2d / ega3d: a small target, angle or frame is not a degenerate one")

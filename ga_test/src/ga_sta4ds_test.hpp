@@ -970,6 +970,33 @@ TEST_SUITE("STA 3D Tests")
             CHECK(K.w == doctest::Approx(0.0).epsilon(1.0e-12));
         }
 
+        // ---- 2b. a second law that sees the convention: the energy flux ----------
+        // The energy-momentum tensor T(n) = -1/2 F n F (Doran & Lasenby, Geometric
+        // Algebra for Physicists, eqs. 7.59-7.61) gives, at n = g4, the energy density
+        // (E^2 + B^2)/2 on g4 and the Poynting vector E x B (Griffiths 8.10) on the
+        // spatial vectors. Under the other sign pair the flux reverses -- the force is
+        // not the only law that tells the two conventions apart.
+        {
+            value_t const ex = 0.3, ey = -1.2, ez = 0.8, bx = 1.1, by = 0.4, bz = -0.6;
+            auto const Fe = faraday(ex, ey, ez, bx, by, bz);
+            auto const T = gr1(-0.5 * (Fe * g4_4ds * Fe));
+            // E x B, written out independently (Gibbs)
+            value_t const sx = ey * bz - ez * by, sy = ez * bx - ex * bz,
+                          sz = ex * by - ey * bx;
+            CHECK(T.x == doctest::Approx(sx));
+            CHECK(T.y == doctest::Approx(sy));
+            CHECK(T.z == doctest::Approx(sz));
+            CHECK(T.w == doctest::Approx(0.5 * (ex * ex + ey * ey + ez * ez + bx * bx +
+                                                by * by + bz * bz)));
+            // FALSIFICATION: the magnetic part with the other sign (+B on g23, g31, g12)
+            // carries the energy against the Poynting vector
+            bivec4ds const Fo{ex, ey, ez, bx, by, bz};
+            auto const To = gr1(-0.5 * (Fo * g4_4ds * Fo));
+            CHECK(To.x == doctest::Approx(-sx));
+            CHECK(To.y == doctest::Approx(-sy));
+            CHECK(To.z == doctest::Approx(-sz));
+        }
+
         // ---- 3. the general Lorentz force, K = q gr1(F u)  (Griffiths 12.128) ------
         value_t const Ex = 0.3, Ey = -1.2, Ez = 0.8, Bx = 1.1, By = 0.4, Bz = -0.6;
         value_t const vx = 0.2, vy = -0.35, vz = 0.1;

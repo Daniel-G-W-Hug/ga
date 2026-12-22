@@ -2486,12 +2486,12 @@ TEST_SUITE("PGA3DP: dynamic_system3dp (M3)")
         value_t const I_pin = m * (L * L + h * h) / 12.0 + m * L * L / 4.0;
         value_t const w_ref = -m * v * (L / 2.0) / I_pin;
         vec3dp const end_b{-0.5, 0.0, 0.0, 1.0};
-        auto build = [&](value_t vy) {
+        auto build = [&](value_t vy, value_t vx = 0.0) {
             closed_loop_system3dp cl;
             cl.system().set_gravity(vec3dp{});
             cl.add_frame(static_frame3dp("W"));
             cl.add_body(static_frame3dp("rod", vec3dp{0.0, 0.0, 0.0, 1.0}), rod,
-                        kin_state3dp{.vel = vec3dp{0.0, vy, 0.0, 0.0}});
+                        kin_state3dp{.vel = vec3dp{vx, vy, 0.0, 0.0}});
             size_t const c = cl.add_loop_constraint(
                 loop_constraint3dp{cl.index_of("rod"), end_b, cl.index_of("W"), end_b,
                                    constraint3dp::coincidence});
@@ -2537,6 +2537,18 @@ TEST_SUITE("PGA3DP: dynamic_system3dp (M3)")
             CHECK(ve.y == doctest::Approx(0.5 * v).epsilon(1e-12));
             CHECK(std::abs(ve.x) + std::abs(ve.z) < 1e-12);
             CHECK(cl.system().total_energy() < 0.5 * m * v * v);
+        }
+        { // e acts on EVERY row: a point contact's rows include the tangential ones, so
+          // a sliding end comes back with -e times its sliding velocity too (the
+          // impact() doc block; a normal-only restitution is not provided)
+            auto [cl, c] = build(-v, 0.3);
+            vec3dp const before = vel_at(cl, end_b);
+            cl.activate_loop_with_impact(c, 0.5);
+            vec3dp const ve = vel_at(cl, end_b);
+            CHECK(ve.x == doctest::Approx(-0.5 * before.x).epsilon(1e-12));
+            CHECK(ve.y == doctest::Approx(-0.5 * before.y).epsilon(1e-12));
+            // FALSIFICATION: a normal-only restitution would keep the sliding velocity
+            CHECK(std::abs(ve.x - before.x) > 0.1 * std::abs(before.x));
         }
         { // zero closing velocity: no impulse, the state untouched to the bit
             auto [cl, c] = build(0.0);
@@ -5264,6 +5276,74 @@ TEST_SUITE("PGA3DP: closed_loop_system3dp")
 
 TEST_SUITE("PGA3DP: coordinate transformation")
 {
+
+    TEST_CASE("pga3dp: the inertia map is self-adjoint in the twist-momentum pairing")
+    {
+        // <a, I[b]> = <b, I[a]> with <Omega, P> = -rwdg(Omega, P), the pairing of twists
+        // and momenta (2 T = <Omega, I[Omega]> > 0): the map is self-adjoint and positive
+        // in it, as Hestenes-Sobczyk's symmetric linear function is in its inner product
+        // (eq. 3-(4.2b)). The 6x6 storage is not a symmetric matrix -- its off-diagonal
+        // blocks are antisymmetric -- and the map is not symmetric under dot either, so
+        // neither can be diagonalised as it stands.
+        Inertia3dp<value_t> I{};
+        I += get_point_inertia(1.0, vec3dp{0.3, -0.2, 0.5, 1.0});
+        I += get_point_inertia(2.0, vec3dp{-0.4, 0.6, 0.1, 1.0});
+        I += get_point_inertia(0.7, vec3dp{0.2, 0.4, -0.8, 1.0});
+        I += get_point_inertia(1.5, vec3dp{-0.5, -0.3, 0.3, 1.0});
+        std::vector<bivec3dp> const W{
+            {1.0, 0.2, -0.3, 0.4, 0.0, 0.5},   {-0.2, 0.7, 0.1, -0.3, 0.6, 0.2},
+            {0.4, -0.5, 0.9, 0.1, -0.2, -0.7}, {0.0, 0.0, 1.0, 0.0, 0.0, 0.0},
+            {0.0, 0.0, 0.0, 1.0, 0.0, 0.0},    {0.3, 0.3, 0.3, -0.6, 0.2, 0.1}};
+        auto pairing = [](bivec3dp const& a, bivec3dp const& b) {
+            return -value_t(rwdg(a, b));
+        };
+        value_t worst = 0.0, worst_dot = 0.0;
+        for (auto const& a : W) {
+            CHECK(pairing(a, I(a)) > 0.0);
+            for (auto const& b : W) {
+                worst = std::max(worst, std::abs(pairing(a, I(b)) - pairing(b, I(a))));
+                worst_dot = std::max(
+                    worst_dot, std::abs(value_t(dot(a, I(b))) - value_t(dot(b, I(a)))));
+            }
+        }
+        CHECK(worst < 1.0e-12);
+        // FALSIFICATION: the stored matrix and the map under dot are not symmetric, and a
+        // perturbed entry breaks the self-adjointness
+        value_t asym = 0.0;
+        auto const v = I.view();
+        for (size_t i = 0; i < 6; ++i)
+            for (size_t j = 0; j < 6; ++j)
+                asym = std::max(asym, value_t(std::abs(v[i, j] - v[j, i])));
+        CHECK(asym > 0.1);
+        CHECK(worst_dot > 0.1);
+        auto J = I;
+        J.data[1] += 0.3;
+        value_t worst_j = 0.0;
+        for (auto const& a : W)
+            for (auto const& b : W)
+                worst_j =
+                    std::max(worst_j, std::abs(pairing(a, J(b)) - pairing(b, J(a))));
+        CHECK(worst_j > 1.0e-3);
+    }
+
+    TEST_CASE("pga3dp: the ENU motor from its frame -- the two routes agree everywhere")
+    {
+        // enu_to_ecef_motor builds the motor from longitude and co-latitude; the motor of
+        // the frame of enu_at, by get_motor_from_frame, must be the same motion at every
+        // position -- the meridian lon = 90 deg included, where east is -e1 and the frame
+        // needs a half turn (which a closed-form alignment cannot do), and the poles.
+        for (double const lat_deg : {-90.0, -60.0, 0.0, 30.0, 52.5, 89.9, 90.0}) {
+            for (double const lon_deg : {-180.0, -90.0, 0.0, 13.4, 90.0, 135.0, 180.0}) {
+                CAPTURE(lat_deg);
+                CAPTURE(lon_deg);
+                geo_pos const p{deg2rad(lat_deg), deg2rad(lon_deg), 100.0};
+                auto const F = enu_at(p);
+                auto const M = get_motor_from_frame(geo_to_ecef(p), to_vec3d(F.east),
+                                                    to_vec3d(F.north), to_vec3d(F.up));
+                CHECK(is_same_motion(M, enu_to_ecef_motor(p), 1.0e-12));
+            }
+        }
+    }
 
     TEST_CASE("pga3dp: coordinate transformation ECEF to ENU")
     {

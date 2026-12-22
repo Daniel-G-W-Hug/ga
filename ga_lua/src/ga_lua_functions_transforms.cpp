@@ -63,6 +63,12 @@ void register_functions_transforms(sol::state& lua)
     sta.set_function("log", sol::overload(
                                 // sta
                                 sol::resolve<bivec4ds(mvec4ds_e const&)>(log)));
+    // the generator of the transformation's shorter representative (pga: rlog_shortest)
+    ega.set_function("log_shortest",
+                     sol::overload(sol::resolve<pscalar2d(mvec2d_e const&)>(log_shortest),
+                                   sol::resolve<bivec3d(mvec3d_e const&)>(log_shortest)));
+    sta.set_function("log_shortest",
+                     sol::resolve<bivec4ds(mvec4ds_e const&)>(log_shortest));
 
     ega.set_function("sqrt",
                      sol::overload(sol::resolve<mvec2d_e(mvec2d_e const&)>(sqrt),

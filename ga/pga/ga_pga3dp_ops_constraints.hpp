@@ -651,6 +651,13 @@ class closed_loop_system3dp {
     // elastic one. The rates are written back; the position is unchanged (an impact is
     // instantaneous). Returns Λ, one block per active row set.
     //
+    // e acts on EVERY active row. On a point contact (a coincidence loop) the rows
+    // include the tangential directions, so e > 0 reverses the sliding velocity as well:
+    // e = 1 is the bounce of a perfectly rough elastic ball, which keeps its kinetic
+    // energy, and 0 < e < 1 returns -e times the tangential velocity too. A restitution
+    // of the normal velocity alone, with friction deciding the tangential impulse, is not
+    // provided; the contact layer uses e = 0.
+    //
     // This is distinct from the drift stabilisation of step(): that projection is the
     // Euclidean min-norm correction in coordinate space and is right for round-off, not
     // for physics -- a light foot and a heavy torso would be corrected alike.

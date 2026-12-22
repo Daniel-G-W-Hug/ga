@@ -115,8 +115,19 @@ void register_functions_ega(nb::module_& m)
     m.def("exp", [](pscalar3d const& a0) { return exp(a0); });
     m.def("exp", [](mvec3d const& a0) { return exp(a0); });
     m.def("exp", [](bivec3d const& a0, double a1) { return exp(a0, a1); });
+    m.def("fit_rotor",
+          [](std::vector<vec3d> const& a0, std::vector<vec3d> const& a1,
+             std::vector<double> const& a2) { return fit_rotor(a0, a1, a2); });
     m.def("get_rotor", [](pscalar2d const& a0, double a1) { return get_rotor(a0, a1); });
     m.def("get_rotor", [](bivec3d const& a0, double a1) { return get_rotor(a0, a1); });
+    m.def("get_rotor_from_frame",
+          [](vec3d const& a0, vec3d const& a1, vec3d const& a2, double a3) {
+              return get_rotor_from_frame(a0, a1, a2, a3);
+          });
+    m.def("get_rotor_from_matrix",
+          [](std::array<std::array<double, 3>, 3> const& a0, double a1) {
+              return get_rotor_from_matrix(a0, a1);
+          });
     m.def("gr_inv", [](scalar2d const& a0) { return gr_inv(a0); });
     m.def("gr_inv", [](vec2d const& a0) { return gr_inv(a0); });
     m.def("gr_inv", [](pscalar2d const& a0) { return gr_inv(a0); });
@@ -237,6 +248,8 @@ void register_functions_ega(nb::module_& m)
     m.def("l_undual", [](mvec2d const& a0) { return l_undual(a0); });
     m.def("log", [](mvec2d_e const& a0) { return log(a0); });
     m.def("log", [](mvec3d_e const& a0) { return log(a0); });
+    m.def("log_shortest", [](mvec2d_e const& a0) { return log_shortest(a0); });
+    m.def("log_shortest", [](mvec3d_e const& a0) { return log_shortest(a0); });
     m.def("normalize", [](scalar2d const& a0) { return normalize(a0); });
     m.def("normalize", [](vec2d const& a0) { return normalize(a0); });
     m.def("normalize", [](pscalar2d const& a0) { return normalize(a0); });
@@ -355,6 +368,7 @@ void register_functions_ega(nb::module_& m)
     m.def("rotate_opt", [](std::vector<bivec3d> const& a0, mvec3d_e const& a1) {
         return rotate_opt(a0, a1);
     });
+    m.def("rotation_matrix", [](mvec3d_e const& a0) { return rotation_matrix(a0); });
     m.def("rotor_from_euler_zyx", [](double a0, double a1, double a2) {
         return rotor_from_euler_zyx(a0, a1, a2);
     });

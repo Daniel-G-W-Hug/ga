@@ -331,6 +331,29 @@ TEST_SUITE("CGA contracts")
         fmt::println("");
     }
 
+    TEST_CASE("cga2dc / cga3dc: rsqrt at and near the far root")
+    {
+        // rsqrt(M) == rexp(rlog(M) / 2), the library's contract in every algebra (since
+        // 2026-12-22; the cga roots were built that way first): the far root, a full
+        // turn, is rooted on the near sheet, and every root squares to its motor's
+        // transform.
+        if constexpr (!value_t_is_double) {
+            MESSAGE("skipped with value_t = float: the tolerances are placed in double's "
+                    "units");
+            return;
+        }
+        for (auto const [d, tol] : {std::pair{1.0e-5, 1.0e-9}, std::pair{1.0e-9, 1.0e-12},
+                                    std::pair{0.0, 1.0e-12}}) {
+            CAPTURE(d);
+            auto const R2 = get_rotation(1.0, 2.0, 2.0 * pi - d);
+            auto const S2 = rsqrt(R2);
+            CHECK(is_same_transform(rgpr(S2, S2), R2, tol));
+            auto const R3 = get_rotation(1.0, 2.0, 0.5, 0.3, -0.4, 0.866, 2.0 * pi - d);
+            auto const S3 = rsqrt(R3);
+            CHECK(is_same_transform(rgpr(S3, S3), R3, tol));
+        }
+    }
+
     TEST_CASE("cga2dc / cga3dc: reading a motor near a full turn - far sheet, band")
     {
         fmt::println(

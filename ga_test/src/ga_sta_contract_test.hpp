@@ -139,6 +139,167 @@ TEST_SUITE("STA contracts")
         }
     }
 
+    TEST_CASE("sta4ds: log inverts exp on the rotor; far-sheet boosts; the far root")
+    {
+        // The library's logarithm contract (every algebra, since 2026-12-22): log()
+        // inverts exp() on the ROTOR, exp(log(R)) == R on both sheets, wherever R
+        // determines its generator, and sqrt(R) == exp(log(R) / 2). A far-sheet boost
+        // -exp(f B_hat) has the exact, NON-simple logarithm f B_hat + pi J (J the dual
+        // rotation plane) and gets it; log_shortest() reads the boost alone. The far root
+        // -1 and its band (|R + 1|^2 <= 128 eps, a rotation within 7.5e-7 rad of a full
+        // turn) read -R, the same transformation, as in every algebra; a null rotor on
+        // the far sheet, -(1 + N), has no logarithm at all and lies in the band.
+        if constexpr (!value_t_is_double) {
+            MESSAGE(
+                "skipped with value_t = float: the band and the tolerances are placed "
+                "in double's units");
+            return;
+        }
+        auto dist = [](mvec4ds_e const& A, mvec4ds_e const& Bm) {
+            return std::sqrt(value_t(detail::coeff_sq(mvec4ds_e(A - Bm))));
+        };
+        bivec4ds const rot{0.0, 0.0, 0.0, 0.6, 0.0, 0.8},
+            bst{0.6, 0.0, 0.8, 0.0, 0.0, 0.0};
+        for (double const s : {1.0, -1.0}) {
+            CAPTURE(s);
+            for (auto const [a, tol] :
+                 {std::pair{0.3, 1.0e-14}, std::pair{pi, 1.0e-14},
+                  std::pair{3.0 * pi, 1.0e-14}, std::pair{2.0 * pi + 0.3, 1.0e-14},
+                  std::pair{2.0 * pi - 1.0e-5, 1.0e-9}}) {
+                CAPTURE(a);
+                auto const R = s * get_rotor(rot, a);
+                CHECK(dist(exp(log(R)), R) < tol);
+                CHECK(dist(sqrt(R) * sqrt(R), R) < tol);
+            }
+            for (double const f : {0.3, 2.0, 7.0}) { // boosts, both sheets
+                CAPTURE(f);
+                mvec4ds_e const R = s * get_boost(bst, f);
+                CHECK(dist(exp(log(R)), R) < 1.0e-13 * std::cosh(f));
+                CHECK(dist(sqrt(R) * sqrt(R), R) < 1.0e-13 * std::cosh(f));
+                auto const L = log_shortest(R);
+                CHECK(L == log(value_t(gr0(R)) >= 0.0 ? R : mvec4ds_e(-R)));
+                CHECK(is_same_transform(exp(L), R));
+            }
+            for (double const a : {0.3, 2.0}) { // non-simple, both sheets
+                CAPTURE(a);
+                auto const R = s * get_boost(bivec4ds{0.0, 0.0, 1.0, 0.0, 0.0, 0.0}, a) *
+                               get_rotor(bivec4ds{0.0, 0.0, 0.0, 0.0, 0.0, 1.0}, 2.5 * a);
+                CHECK(dist(exp(log(R)), R) < 1.0e-13 * std::cosh(a));
+                CHECK(dist(sqrt(R) * sqrt(R), R) < 1.0e-13 * std::cosh(a));
+            }
+        }
+        // a boost combined with a small turn, built exactly and as a product of seven
+        // pieces, which carries rounding. Until 2026-12-22 log() threw "division by zero"
+        // for a turn of 1e-8 rad or less in a boost of rapidity 2 or more, and for a
+        // large boost carrying only rounding, since its simplicity test was absolute
+        // while the rounding grows with the coefficients; a turn of 1e-8 rad in a boost
+        // of 0.5 came back 5e-3 off. The residuals scale with the squared coefficient
+        // size n2 (sqrt renormalises, which costs n2 roundings): measured at most 4e-14
+        // (log) and 8e-13 (sqrt) of the rotor's size at rapidity 10, at most 2e-15 up
+        // to 2.
+        // a boost plane with three components: products of boosts in it carry rounding
+        // into the rotation part, and from there into the pseudoscalar part
+        bivec4ds const bg = normalize(bivec4ds{0.3, -0.5, 0.81, 0.0, 0.0, 0.0});
+        bivec4ds const jh = detail::sta4ds_biv_dual(bg); // the dual rotation plane
+        for (double const f : {0.5, 2.0, 5.0, 10.0}) {
+            CAPTURE(f);
+            for (double const th : {0.0, 1.0e-12, 1.0e-8, 1.0e-4, 0.3, 0.5 * pi, 3.0}) {
+                CAPTURE(th);
+                bivec4ds const G = (0.5 * f) * bg + (0.5 * th) * jh;
+                mvec4ds_e const P = exp(bivec4ds((1.0 / 7.0) * G));
+                mvec4ds_e Q = P;
+                for (int k = 1; k < 7; ++k)
+                    Q = Q * P;
+                for (mvec4ds_e const R : {exp(G), detail::sta4ds_nearest_rotor(Q)}) {
+                    value_t const n2 = value_t(detail::coeff_sq(R));
+                    CHECK(dist(exp(log(R)), R) < 1.0e-14 * n2 * std::sqrt(n2));
+                    CHECK(dist(sqrt(R) * sqrt(R), R) < 1.0e-14 * n2 * std::sqrt(n2));
+                }
+            }
+        }
+        // a null rotor 1 + N with a generic null bivector N of size ~30, exact and built
+        // as a product of seven pieces: both squares of its bivector part are rounding,
+        // and so is its pseudoscalar part. The old absolute test sent it to the
+        // non-simple branch, and exp(log(R)) came back 180 off; measured now 5.5e-10
+        // (4e-12 of the rotor's size)
+        {
+            auto const Rg0 = exp(bivec4ds{0.4, -0.3, 0.9, 0.2, 0.5, -0.1});
+            bivec4ds const Nn =
+                30.0 *
+                gr2(Rg0 * mvec4ds_e(bivec4ds{1.0, 0.0, 0.0, 0.0, 0.0, 1.0}) * rev(Rg0));
+            mvec4ds_e const P = exp(bivec4ds((1.0 / 7.0) * Nn));
+            mvec4ds_e Q = P;
+            for (int k = 1; k < 7; ++k)
+                Q = Q * P;
+            for (mvec4ds_e const R : {exp(Nn), detail::sta4ds_nearest_rotor(Q)}) {
+                CAPTURE(R);
+                value_t const n2 = value_t(detail::coeff_sq(R));
+                CHECK(dist(exp(log(R)), R) < 1.0e-14 * n2 * std::sqrt(n2));
+                CHECK(dist(sqrt(R) * sqrt(R), R) < 1.0e-14 * n2 * std::sqrt(n2));
+            }
+        }
+        // the pure boost carrying g4 onto v = R g4 rev(R) is sqrt(v g4) (Doran & Lasenby
+        // (5.126)); v g4 is a pure boost with rounding in its rotation part
+        auto const Rg = exp(bivec4ds{0.4, -0.3, 0.9, 0.2, 0.5, -0.1});
+        auto const v = transform(g4_4ds, Rg);
+        auto const vg = v * g4_4ds;
+        auto const L = sqrt(mvec4ds_e(gr0(vg), gr2(vg), gr4(vg)));
+        CHECK(std::sqrt(value_t(detail::coeff_sq(vec4ds(transform(g4_4ds, L) - v)))) <
+              1.0e-13);
+        CHECK(std::abs(value_t(gr4(L))) < 1.0e-13); // a boost: no pseudoscalar part
+        // FALSIFICATION 3: the two defects fixed on 2026-12-22, each on a case above.
+        // (a) The product-built boost of rapidity 10 without a turn: its pseudoscalar
+        // part is rounding only, and lies above the old absolute floor, so the old test
+        // sent it to the non-simple branch.
+        {
+            mvec4ds_e const P = exp(bivec4ds((5.0 / 7.0) * bg));
+            mvec4ds_e Q = P;
+            for (int k = 1; k < 7; ++k)
+                Q = Q * P;
+            auto const Rn = detail::sta4ds_nearest_rotor(Q);
+            CHECK(std::abs(value_t(gr4(Rn))) > detail::safe_epsilon<value_t>());
+            CHECK(std::abs(value_t(gr4(Rn))) < 1.0e-12);
+        }
+        // (b) A turn of 1e-8 rad in a boost of rapidity 2: the size of the rotation part
+        // as the old code computed it, sqrt((nSv - bv_s) / 2), has lost every digit
+        {
+            bivec4ds const Bq = gr2(exp(bivec4ds(1.0 * bg + 0.5e-8 * jh)));
+            value_t const bv_s = detail::sta4ds_geom_sq(Bq);
+            value_t const bv_ps = value_t(gr4(mvec4ds_e(Bq) * mvec4ds_e(Bq)));
+            value_t const nsv = std::sqrt(bv_s * bv_s + bv_ps * bv_ps);
+            value_t const q_old =
+                std::sqrt(std::max(value_t(0.0), value_t(0.5) * (nsv - bv_s)));
+            value_t const q_true = std::cosh(1.0) * std::sin(0.5e-8);
+            CHECK(std::abs(q_old - q_true) > 0.1 * q_true);
+        }
+        // the far root and its band read -R: a rotation 1e-7 short of a full turn, a tiny
+        // boost on the far sheet, -1 itself, and -(1 + N)
+        auto const N = mvec4ds_e(scalar4ds(1.0), bivec4ds{0.5, 0.0, 0.0, 0.0, 0.0, 0.5},
+                                 pscalar4ds(0.0));
+        mvec4ds_e const one(scalar4ds(1.0), bivec4ds{}, pscalar4ds(0.0));
+        for (mvec4ds_e const R :
+             {mvec4ds_e(get_rotor(rot, 2.0 * pi - 1.0e-7)),
+              mvec4ds_e(-get_boost(bst, 1.0e-8)), mvec4ds_e(-one), mvec4ds_e(-N)}) {
+            CAPTURE(R);
+            CHECK(dist(exp(log(R)), mvec4ds_e(-R)) < 1.0e-14);
+            CHECK(dist(sqrt(R) * sqrt(R), mvec4ds_e(-R)) < 1.0e-14);
+        }
+        CHECK(log(mvec4ds_e(-one)) == bivec4ds{});
+        CHECK(sqrt(mvec4ds_e(-one)) == one);
+        // FALSIFICATION 1: a far-sheet boost read as before 2026-12-22 -- the boost
+        // alone, now log_shortest() -- reproduces -R, not R.
+        auto const Rf = mvec4ds_e(-get_boost(bst, 2.0));
+        CHECK(dist(exp(log_shortest(Rf)), Rf) > 1.0);
+        // FALSIFICATION 2: the rotation branch before 2026-12-22 (band nrm(gr2 R) <= 5
+        // eps) read a turn 1e-7 short of a full one as the exact spinor; the band's
+        // expectation exp(log(R)) == -R fails for it by the whole of |2R|.
+        auto const Rb = get_rotor(rot, 2.0 * pi - 1.0e-7);
+        bivec4ds const Bv = gr2(Rb);
+        value_t const bn = nrm(Bv);
+        auto const old = (std::atan2(bn, value_t(gr0(Rb))) / bn) * Bv;
+        CHECK(dist(exp(old), mvec4ds_e(-Rb)) > 1.0);
+    }
+
     TEST_CASE("sta4ds: a small object inverts, is projected onto and frames")
     {
         // A SMALL object is not a degenerate one (2026-10-27). The storage types'

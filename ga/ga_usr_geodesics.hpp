@@ -1706,18 +1706,18 @@ inline mvec3dp_e enu_to_ecef_motor(geo_pos const& p, ellipsoid const& el = wgs84
 // Motor for a station given as an ECEF POINT rather than as a geo_pos -- the companion to
 // enu_at(vec3dp), so a caller holding only a fix does not have to convert by hand.
 //
-// It deliberately does NOT build the motor from the frame enu_at() already computed,
-// which looks like the natural unification. That needs a rotation carrying the reference
-// frame onto the local one, and every "align a onto b" construction -- sqrt(rgpr(l2,
-// rrev(l1))) via get_motor_from_lines, or the closed form 1 + sum(b_i a_i) -- is singular
-// when that rotation is by pi, where its axis is undetermined. Measured on a 5-degree
-// grid, the two-step line-alignment form fails across the WHOLE lon = 90 degree meridian
-// (20 of 888 points, axes reversed), because there the second step must send e1 to -e1.
-//
-// enu_to_ecef_motor has no such inversion: longitude and co-latitude are the position's
-// own coordinates, so it is correct at every latitude and longitude, poles included. That
-// is why the frame and the motor are built by two different routes and cross-checked
-// against each other in the tests, rather than one being derived from the other.
+// The motor is built from the position's own coordinates, longitude and co-latitude
+// (enu_to_ecef_motor), correct at every latitude and longitude, poles included. The frame
+// of enu_at() is built from the geometry, and the two routes are cross-checked against
+// each other in the tests. The frame can also be turned into the motor directly,
+// get_motor_from_frame(P, east, north, up) (ga_usr_frames.hpp): it is exact at every
+// angle and agrees with this motor everywhere, the lon = 90 degree meridian included,
+// where east is -e1 and the turn is a half turn. What fails there is the construction of
+// a rotation from ONE vector pair or from the closed form alone: sqrt(rgpr(l2,
+// rrev(l1))) via get_motor_from_lines, and 1 + sum(b_i a_i), both singular at a half
+// turn (measured on a 5-degree grid, the two-step line alignment failed across the whole
+// lon = 90 degree meridian, 20 of 888 points, axes reversed). A whole frame determines
+// the rotation; only those two formulas do not.
 inline mvec3dp_e enu_motor_at(vec3dp const& P, ellipsoid const& el = wgs84)
 {
     return enu_to_ecef_motor(ecef_to_geo(P, el), el);

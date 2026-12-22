@@ -57,5 +57,8 @@
 // magnetostatics in 2D and 3D: fields in ega, wrenches in pga (after both)
 #include "ga_usr_magnetostatics.hpp" // line currents, segments, dipoles, stress, wrench
 
+// frames and fits: the motor of a frame, the motor fitted to point pairs (after both)
+#include "ga_usr_frames.hpp" // get_motor_from_frame, fit_motor
+
 // fmt-support is defined outside of other namespaces
 #include "detail/ga_fmt_support.hpp" // printing support (fmt library)

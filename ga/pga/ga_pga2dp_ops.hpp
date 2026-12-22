@@ -127,7 +127,13 @@ template <typename T>
     requires(numeric_type<T>)
 constexpr MVec2dp_U<T> rsqrt(MVec2dp_U<T> const& M)
 {
-    return unitize(M + PScalar2dp<T>(1.0));
+    // rsqrt(M) == rexp(0.5 * rlog(M)), so the far root's rule is rlog()'s: within 64 eps
+    // of -I (a full turn, whose centre M does not determine) the motor -M, the same
+    // motion, is rooted, and rsqrt(-I) == I. Until 2026-12-22 the far root threw (M + I
+    // has no weight to unitize there) and near it the root lost the last part of the
+    // angle: a motor 1e-9 rad short of a full turn came back 1e-9 off.
+    bool const far_root = unitize(M).c3 <= T(-1.0) + T(64.0) * eps;
+    return unitize((far_root ? MVec2dp_U<T>(-M) : M) + PScalar2dp<T>(1.0));
 }
 
 ////////////////////////////////////////////////////////////////////////////////

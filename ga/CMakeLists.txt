@@ -82,6 +82,7 @@ set(HEADERS
     ga_usr_consts.hpp
     ga_usr_electrodynamics.hpp
     ga_usr_fd.hpp
+    ga_usr_frames.hpp
     ga_usr_geodesics.hpp
     ga_usr_grid.hpp
     ga_usr_magnetostatics.hpp

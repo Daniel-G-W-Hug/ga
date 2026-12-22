@@ -1164,6 +1164,115 @@ TEST_SUITE("PGA contracts")
         fmt::println("");
     }
 
+    TEST_CASE("pga2dp / pga3dp: rsqrt follows rlog at the far root; anti-parallel lines")
+    {
+        // rsqrt(M) == rexp(rlog(M) / 2) (the library's contract, since 2026-12-22):
+        // within 64 eps of -I -- a full turn, whose centre or axis M does not determine
+        // -- the motor -M, the same motion, is rooted, so rsqrt(-I) == I. Until then the
+        // far root threw (M + I has no weight to unitize) and a motor 1e-9 rad short of a
+        // full turn came back 1e-9 off. The root carries the reading's conditioning, the
+        // rounding times phi / sin(phi): ~6e5 at 1e-5 rad short of a full turn.
+        if constexpr (!value_t_is_double) {
+            MESSAGE(
+                "skipped with value_t = float: the band and the tolerances are placed "
+                "in double's units");
+            return;
+        }
+        bivec3dp const L =
+            unitize(wdg(vec3dp{1.0, 2.0, 0.5, 1.0}, vec3dp{1.3, 1.6, 1.4, 1.0}));
+        vec2dp const P{1.0, 2.0, 1.0};
+        for (double const s : {1.0, -1.0}) {
+            CAPTURE(s);
+            for (auto const [a, tol] :
+                 {std::pair{0.3, 1.0e-12}, std::pair{pi, 1.0e-12},
+                  std::pair{2.0 * pi - 1.0e-5, 1.0e-9},
+                  std::pair{2.0 * pi - 1.0e-9, 1.0e-12}, std::pair{2.0 * pi, 1.0e-12},
+                  std::pair{2.0 * pi + 1.0e-9, 1.0e-12}}) {
+                CAPTURE(a);
+                auto const M3 = s * get_motor(L, a);
+                auto const S3 = rsqrt(M3);
+                CHECK(is_same_motion(rgpr(S3, S3), M3, tol));
+                CHECK(is_same_motion(S3, rexp(0.5 * rlog(M3)), tol));
+                auto const M2 = s * get_motor(P, a);
+                auto const S2 = rsqrt(M2);
+                CHECK(is_same_motion(rgpr(S2, S2), M2, tol));
+                CHECK(is_same_motion(S2, rexp(0.5 * rlog(M2)), tol));
+            }
+        }
+        // FALSIFICATION: pga2dp's closed form without the far-root rule, the
+        // pre-2026-12-22 rsqrt: 1e-9 short of a full turn its square misses the motion
+        auto const Mo = get_motor(P, 2.0 * pi - 1.0e-9);
+        auto const So = unitize(Mo + pscalar2dp(1.0));
+        CHECK_FALSE(is_same_motion(rgpr(So, So), Mo));
+        // anti-parallel lines: carrying one onto the other takes a half turn about an
+        // undetermined axis, refused (until 2026-12-22 by accident, from inside rsqrt)
+        CHECK_THROWS_AS(get_motor_from_lines(L, bivec3dp(-L)), std::invalid_argument);
+        auto const Ld = bivec3dp(-move3dp(L, get_motor(vec3dp{0.0, 0.0, 1.0, 0.0})));
+        CHECK_THROWS_AS(get_motor_from_lines(L, Ld), std::invalid_argument);
+        // a line turned by pi - 1e-3, outside the band, is still carried with its
+        // orientation
+        auto const L1 = move3dp(x_axis_3dp, get_motor(z_axis_3dp, pi - 1.0e-3));
+        CHECK(is_close(move3dp(x_axis_3dp, get_motor_from_lines(x_axis_3dp, L1)), L1,
+                       1.0e-12));
+    }
+
+    TEST_CASE("pga3dp: the motor of a frame, and a motor fitted to point pairs")
+    {
+        // get_motor_from_frame carries the origin to P and e1, e2, e3 to the frame, at
+        // every angle (ega3d's get_rotor_from_frame); fit_motor matches the weighted
+        // centroids and fits the turn about them (ega3d's fit_rotor).
+        if constexpr (!value_t_is_double) {
+            MESSAGE("skipped with value_t = float: the tolerances are placed in double's "
+                    "units");
+            return;
+        }
+        vec3dp const P{1.0, -2.0, 3.0, 1.0};
+        for (bivec3d const& Bp : {bivec3d{1.0, 0.0, 0.0}, bivec3d{0.3, -0.4, 0.866}}) {
+            for (double const a : {0.0, 1.0, pi - 1.0e-9, pi}) {
+                CAPTURE(a);
+                auto const R = ega::get_rotor(Bp, a);
+                vec3d const f[3] = {ega::rotate(vec3d{1.0, 0.0, 0.0}, R),
+                                    ega::rotate(vec3d{0.0, 1.0, 0.0}, R),
+                                    ega::rotate(vec3d{0.0, 0.0, 1.0}, R)};
+                auto const M = get_motor_from_frame(P, f[0], f[1], f[2]);
+                CHECK(is_close(unitize(move3dp(O_3dp, M)), P, 1.0e-14));
+                vec3d const e[3] = {vec3d{1.0, 0.0, 0.0}, vec3d{0.0, 1.0, 0.0},
+                                    vec3d{0.0, 0.0, 1.0}};
+                for (size_t k = 0; k < 3; ++k) {
+                    auto const d = move3dp(vec3dp(e[k].x, e[k].y, e[k].z, 0.0), M);
+                    CHECK(is_close(d, vec3dp(f[k].x, f[k].y, f[k].z, 0.0), 1.0e-14));
+                }
+            }
+        }
+        // a motor fitted to five points (one carried by a screw about a line off the
+        // origin and a translation); weights do not change an exact fit
+        auto const Mt = rgpr(get_motor(vec3dp{0.5, -1.0, 2.0, 0.0}),
+                             get_motor(unitize(wdg(vec3dp{1.0, 2.0, 0.5, 1.0},
+                                                   vec3dp{1.3, 1.6, 1.4, 1.0})),
+                                       2.0));
+        std::vector<vec3dp> const p{{0.0, 0.0, 0.0, 1.0},
+                                    {1.0, 0.0, 0.0, 1.0},
+                                    {0.0, 2.0, 0.0, 1.0},
+                                    {0.0, 0.0, 3.0, 1.0},
+                                    {1.0, 1.0, 1.0, 1.0}};
+        std::vector<vec3dp> q;
+        for (auto const& x : p)
+            q.push_back(unitize(move3dp(x, Mt)));
+        CHECK(is_same_motion(fit_motor(p, q), Mt, 1.0e-12));
+        CHECK(is_same_motion(fit_motor(p, q, {1.0, 2.0, 0.5, 1.0, 3.0}), Mt, 1.0e-12));
+        // the refusals: points on one line fix no turn; a direction is not a point
+        std::vector<vec3dp> const col{
+            {0.0, 0.0, 0.0, 1.0}, {1.0, 0.0, 0.0, 1.0}, {2.0, 0.0, 0.0, 1.0}};
+        std::vector<vec3dp> colq;
+        for (auto const& x : col)
+            colq.push_back(unitize(move3dp(x, Mt)));
+        CHECK_THROWS_AS(fit_motor(col, colq), std::invalid_argument);
+        CHECK_THROWS_AS(get_motor_from_frame(vec3dp{1.0, 0.0, 0.0, 0.0},
+                                             vec3d{1.0, 0.0, 0.0}, vec3d{0.0, 1.0, 0.0},
+                                             vec3d{0.0, 0.0, 1.0}),
+                        std::invalid_argument);
+    }
+
     TEST_CASE("pga3dp: reading a motor near a full turn - far sheet, band, shortest")
     {
         if constexpr (!value_t_is_double) {

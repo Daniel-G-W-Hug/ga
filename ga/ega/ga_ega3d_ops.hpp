@@ -3,6 +3,7 @@
 // Copyright 2024-2026, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
+#include "../detail/ga_solver.hpp"   // detail::sym_eigen (fit_rotor)
 #include "../ga_usr_consts.hpp"      // named basis-blade constants
 #include "ga_ega3d_ops_basics.hpp"   // ega3d ops basics
 #include "ga_ega3d_ops_products.hpp" // ega3d ops products
@@ -24,12 +25,17 @@
 //                                      (the centre span{1, I_3d} acts as the complex
 //                                      numbers, so the series close)
 // - log(rotor) -> bivec             -> logarithm function (w.r.t. gpr, inverse of exp)
+// - log_shortest(rotor) -> bivec    -> generator of the shorter representative
 // - sqrt(rotor) -> rotor            -> sqrt function (w.r.t. gpr) halves the rot. angle
 // - get_rotor()                     -> provide a rotor
 // - euler_zyz(), rotor_from_euler_zyz()
 //                                   -> proper Euler angles of a rotor, and back
 // - euler_zyx(), rotor_from_euler_zyx()
 //                                   -> yaw, pitch, roll of a rotor, and back
+// - get_rotor_from_frame(), get_rotor_from_matrix()
+//                                   -> the rotor of a frame / of a rotation matrix
+// - rotation_matrix()               -> the rotation matrix of a rotor
+// - fit_rotor()                     -> the rotor best mapping directions onto others
 // - rotate(), rotate_opt()          -> rotate object with rotor (sandwich + optimized)
 // - ortho_proj3d()                  -> orthogonal projection onto a blade of higher grade
 // - project_onto(), reject_from()   -> projection and rejection
@@ -338,49 +344,66 @@ inline MVec3d<T> sin(MVec3d<T> const& Z)
 
 ////////////////////////////////////////////////////////////////////////////////
 // 3d logarithm w.r.t. the geometric product -- the inverse of exp()
+//
+// The contract is the library's (stated at ega2d's log): log() is the exact inverse of
+// exp() on BOTH sheets, exp(log(R)) == R, wherever R determines its generator; R and -R
+// read a full turn apart.
+//
+// R = cos(phi) + sin(phi) B_hat (the quaternion form), with B = phi * B_hat. Recover
+// phi = atan2(nrm(gr2 R), gr0 R) in [0, pi] and B = (phi / sin(phi)) gr2(R), since
+// nrm(gr2 R) = |sin(phi)|; phi ~ 0 is the identity (zero generator).
+//
+// THE FAR ROOT, R = -1, a full turn: every plane gives exp(pi B_hat) = -1, so R does not
+// determine B_hat. There, and within 64 eps of it (R's scalar part <= -1 + 64 eps of its
+// norm, a full angle within ~7.5e-7 rad of a full turn), -R -- the same rotation -- is
+// read instead: log(-1) == 0. The band is the pga and cga logarithms' (since 2026-10-28):
+// near the root the plane comes from a bivector part of the order of its own rounding.
+// Until 2026-12-22 the band here was nrm(gr2 R) <= 5 eps, a different width from every
+// other algebra.
 ////////////////////////////////////////////////////////////////////////////////
 template <typename T>
     requires(numeric_type<T>)
 constexpr BiVec3d<T> log(MVec3d_E<T> const& R)
 {
-    // R = cos(phi) + sin(phi) B_hat (the quaternion form), with B = phi * B_hat. Recover
-    // phi = atan2(nrm(gr2 R), gr0 R) and B = (phi / sin(phi)) gr2(R), since nrm(gr2 R) =
-    // |sin(phi)|. phi ~ 0 is the identity (zero generator); phi ~ pi leaves B_hat
-    // ambiguous (the usual axis ambiguity of a rotation logarithm). B and -B are
-    // equivalent (see exp).
-    BiVec3d<T> const Bv = gr2(R);
+    // the far root band; c0 < 0 keeps the zero rotor out of it (it has no rotation)
+    bool const far_root = R.c0 < T(0.0) && R.c0 <= (T(-1.0) + T(64.0) * eps) * nrm(R);
+    MVec3d_E<T> const Rn = far_root ? MVec3d_E<T>(-R) : R;
+    BiVec3d<T> const Bv = gr2(Rn);
     T const s = nrm(Bv); // = |sin(phi)|
     if (s <= detail::safe_epsilon<T>()) {
-        return BiVec3d<T>{}; // phi ~ 0 -> identity transformation
+        return BiVec3d<T>{}; // phi ~ 0 -> identity (the far root was read as -R above)
     }
-    T const phi = std::atan2(s, R.c0); // R.c0 = cos(phi)
+    T const phi = std::atan2(s, Rn.c0); // Rn.c0 = cos(phi)
     return (phi / s) * Bv;
+}
+
+// The generator of the ROTATION's shortest representative: log() of the one of +-R whose
+// scalar part is not negative, a rotation by at most a half turn (pga3dp's
+// rlog_shortest() for rotors).
+template <typename T>
+    requires(numeric_type<T>)
+constexpr BiVec3d<T> log_shortest(MVec3d_E<T> const& R)
+{
+    return log(R.c0 >= T(0.0) ? R : MVec3d_E<T>(-R));
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////
-// sqrt(motor) w.r.t. geometric product
+// sqrt(rotor) w.r.t. the geometric product: sqrt(R) = exp(0.5 * log(R)), the rotor with
+// half of R's angle, so sqrt(R) * sqrt(R) == R on both sheets -- except at the far root,
+// where log() reads -R and sqrt(-1) == 1 (the square root of the same rotation).
+//
+// It is the square root of the ROTOR: a non-unit R is read as the rotation it describes
+// (log() is scale-invariant) and the result is a unit rotor. Until 2026-12-22 it was
+// normalize(1 + R), the same root away from -1, with the far root detected by an exact
+// float compare: a rotor -1 up to rounding went through the normalization of a vanishing
+// argument and returned a rotation that is not a square root.
 ////////////////////////////////////////////////////////////////////////////////
 template <typename T>
     requires(numeric_type<T>)
 constexpr MVec3d_E<T> sqrt(MVec3d_E<T> const& R)
 {
-    auto nrmsq = nrm_sq(R);
-    auto M{R};
-    if (nrmsq != 1.0) {
-        M = normalize(M); // motor must be normalized!
-    }
-    if (M.c0 == -1.0 && M.c1 == 0.0 && M.c2 == 0.0 && M.c3 == 0.0) { // rotation by 2*pi
-        M.c0 = 1.0; // replace by identity transformation
-    }
-
-    // when M is a unit rotor, i.e. |M|=1, with B the unit bivector of its plane (B*B =
-    // -1) M      = exp(-phi*B) = cos(phi) - B*sin(phi) 1 + M  = (1+cos(phi)) - B *
-    // sin(phi) Imagine this as adding two unit vectors. The sum points at direction
-    // -phi/2. The normalization gives us the rotation with half the angle. normalize(1 +
-    // M) = cos(phi/2) - B*sin(phi/2) = exp(-phi/2*B) = sqrt(M)
-
-    return normalize(Scalar3d<T>(1.0) + M);
+    return exp(T(0.5) * log(R));
 }
 
 
@@ -1237,6 +1260,188 @@ inline std::array<Vec3d<T>, 3> reciprocal_frame(Vec3d<T> const& a1, Vec3d<T> con
     }
     PScalar3d<T> const Ai = inv(A);
     return {wdg(a2, a3) * Ai, -(wdg(a1, a3) * Ai), wdg(a1, a2) * Ai};
+}
+
+
+////////////////////////////////////////////////////////////////////////////////
+// a rotor from a frame or from a rotation matrix, the rotation matrix of a rotor, and the
+// rotor that best maps pairs of directions onto each other
+//
+// get_rotor_from_frame(f1, f2, f3): the rotor R with rotate(e_k, R) == f_k, for a
+// right-handed orthonormal frame. With c0 the scalar part of R (a unit rotor),
+//
+//     1 + f1 e1 + f2 e2 + f3 e3 = 4 c0 R,
+//
+// because sum_k R e_k rev(R) e_k = 4 c0 R - 1 -- the frame form of Doran & Lasenby,
+// Geometric Algebra for Physicists, eq. (4.116), and of Hestenes, New Foundations for
+// Classical Mechanics, eq. 5-(3.37), whose rotor is this one reversed. It vanishes at a
+// half turn, c0 = 0. R composed with a half turn about e1, e2 or e3 reverses two of the
+// f_k, which gives three more forms,
+//
+//     S_j b_j = 4 c_j R,    S_j = 1 + sum_k s_jk f_k e_k,
+//     s_j = (+,+,+), (+,-,-), (-,+,-), (-,-,+),    b_j = 1, e23, e31, e12,
+//
+// c_j R's scalar part and its three bivector coefficients, up to sign. The form with the
+// largest scalar part, 4 c_j^2 >= 1, is used, so |S_j| >= 2 and none is singular at any
+// angle (Shepperd's choice of the largest diagonal; NFCM's (3.38)-(3.41) is the e3 form,
+// with the sign of (3.41) printed reversed). The result's scalar part is made
+// non-negative.
+//
+// The frame must be orthonormal and right-handed to `tol` (|f_i . f_j - delta_ij| and the
+// triple product's distance from 1). Any other frame has no rotor -- and a scaled one
+// would give a wrong rotor silently -- so it is refused (std::invalid_argument). For a
+// measured, slightly non-orthonormal frame use fit_rotor({e1, e2, e3}, {f1, f2, f3}),
+// which returns the nearest rotation.
+//
+// get_rotor_from_matrix(m): the same for the matrix acting on column vectors, v' = m v,
+// so m[i][j] = e_i . f_j: column j is the image of e_j. rotation_matrix(R) is its
+// inverse, m[i][j] = e_i . rotate(e_j, R), for the rotation R describes (R is
+// normalized).
+//
+// fit_rotor(u, v, w): the rotor that best maps the directions u_i onto the v_i: it
+// maximises sum_i w_i v_i . rotate(u_i, R) (Wahba's problem; Davenport's q-method). With
+// a Lagrange multiplier for R rev(R) = 1, the multivector derivative of the objective
+// (Doran & Lasenby, sec. 11.1) vanishes where
+//
+//     sum_i w_i v_i R u_i = lambda R,
+//
+// so R is the eigenvector of the largest eigenvalue of that linear map on the even
+// subalgebra: a symmetric 4 x 4 problem (detail::sym_eigen). It is exact on exact data at
+// every angle, coplanar directions included, and never returns a reflection. The weights
+// are optional (empty: all 1) and must not be negative. Pairs that do not fix a rotation
+// -- all directions parallel, where the two largest eigenvalues coincide -- are refused
+// (std::invalid_argument).
+////////////////////////////////////////////////////////////////////////////////
+template <typename T>
+    requires(numeric_type<T>)
+inline MVec3d_E<T> get_rotor_from_frame(Vec3d<T> const& f1, Vec3d<T> const& f2,
+                                        Vec3d<T> const& f3, value_t tol = eps_congruent)
+{
+    std::array<Vec3d<T>, 3> const f{f1, f2, f3};
+    for (size_t i = 0; i < 3; ++i) {
+        for (size_t j = 0; j < 3; ++j) {
+            T const target = (i == j) ? T(1.0) : T(0.0);
+            if (!(std::abs(T(dot(f[i], f[j])) - target) <= T(tol))) {
+                throw std::invalid_argument(
+                    "get_rotor_from_frame: the frame is not orthonormal");
+            }
+        }
+    }
+    if (!(std::abs(T(wdg(wdg(f1, f2), f3)) - T(1.0)) <= T(tol))) {
+        throw std::invalid_argument(
+            "get_rotor_from_frame: the frame is not right-handed");
+    }
+    std::array<Vec3d<T>, 3> const e{Vec3d<T>{1.0, 0.0, 0.0}, Vec3d<T>{0.0, 1.0, 0.0},
+                                    Vec3d<T>{0.0, 0.0, 1.0}};
+    std::array<std::array<T, 3>, 4> const s{
+        {{1.0, 1.0, 1.0}, {1.0, -1.0, -1.0}, {-1.0, 1.0, -1.0}, {-1.0, -1.0, 1.0}}};
+    // the scalar parts 4 c_j^2 of the four forms: f_k . e_k is the k-th diagonal entry
+    size_t best = 0;
+    T best_scalar = T(0.0);
+    for (size_t j = 0; j < 4; ++j) {
+        T const scalar = T(1.0) + s[j][0] * f1.x + s[j][1] * f2.y + s[j][2] * f3.z;
+        if (scalar > best_scalar) {
+            best_scalar = scalar;
+            best = j;
+        }
+    }
+    MVec3d_E<T> S(Scalar3d<T>(1.0), BiVec3d<T>{});
+    for (size_t k = 0; k < 3; ++k) {
+        S = S + s[best][k] * (f[k] * e[k]);
+    }
+    std::array<BiVec3d<T>, 4> const b{BiVec3d<T>{}, BiVec3d<T>{1.0, 0.0, 0.0},
+                                      BiVec3d<T>{0.0, 1.0, 0.0},
+                                      BiVec3d<T>{0.0, 0.0, 1.0}};
+    MVec3d_E<T> R = normalize(
+        (best == 0) ? S : MVec3d_E<T>(S * MVec3d_E<T>(Scalar3d<T>(0.0), b[best])));
+    if (R.c0 < T(0.0)) R = -R;
+    return R;
+}
+
+template <typename T>
+    requires(numeric_type<T>)
+inline MVec3d_E<T> get_rotor_from_matrix(std::array<std::array<T, 3>, 3> const& m,
+                                         value_t tol = eps_congruent)
+{
+    return get_rotor_from_frame(Vec3d<T>{m[0][0], m[1][0], m[2][0]},
+                                Vec3d<T>{m[0][1], m[1][1], m[2][1]},
+                                Vec3d<T>{m[0][2], m[1][2], m[2][2]}, tol);
+}
+
+template <typename T>
+    requires(numeric_type<T>)
+inline std::array<std::array<T, 3>, 3> rotation_matrix(MVec3d_E<T> const& R)
+{
+    MVec3d_E<T> const Rn = normalize(R);
+    std::array<Vec3d<T>, 3> const col{rotate(Vec3d<T>{1.0, 0.0, 0.0}, Rn),
+                                      rotate(Vec3d<T>{0.0, 1.0, 0.0}, Rn),
+                                      rotate(Vec3d<T>{0.0, 0.0, 1.0}, Rn)};
+    std::array<std::array<T, 3>, 3> m{};
+    for (size_t j = 0; j < 3; ++j) {
+        m[0][j] = col[j].x;
+        m[1][j] = col[j].y;
+        m[2][j] = col[j].z;
+    }
+    return m;
+}
+
+template <typename T>
+    requires(numeric_type<T>)
+inline MVec3d_E<T> fit_rotor(std::vector<Vec3d<T>> const& u,
+                             std::vector<Vec3d<T>> const& v, std::vector<T> const& w = {})
+{
+    if (u.size() != v.size() || (!w.empty() && w.size() != u.size())) {
+        throw std::invalid_argument("fit_rotor: u, v and w must have the same length");
+    }
+    // the size of the objective, sum_i w_i |u_i| |v_i|, the eigenvalues' scale
+    T scale = T(0.0);
+    for (size_t i = 0; i < u.size(); ++i) {
+        T const wi = w.empty() ? T(1.0) : w[i];
+        if (!(wi >= T(0.0))) {
+            throw std::invalid_argument("fit_rotor: a weight is negative");
+        }
+        scale += wi * T(nrm(u[i])) * T(nrm(v[i]));
+    }
+    if (!(scale > T(0.0))) {
+        throw std::invalid_argument("fit_rotor: no pair with a weight and a length");
+    }
+    // K[a][b] = <rev(B_a) L(B_b)>_0 on the even basis B = {1, e23, e31, e12}, with
+    // L(psi) = sum_i w_i v_i psi u_i (symmetric in that inner product)
+    std::array<MVec3d_E<T>, 4> const B{
+        MVec3d_E<T>(Scalar3d<T>(1.0), BiVec3d<T>{}),
+        MVec3d_E<T>(Scalar3d<T>(0.0), BiVec3d<T>{1.0, 0.0, 0.0}),
+        MVec3d_E<T>(Scalar3d<T>(0.0), BiVec3d<T>{0.0, 1.0, 0.0}),
+        MVec3d_E<T>(Scalar3d<T>(0.0), BiVec3d<T>{0.0, 0.0, 1.0})};
+    std::vector<T> K(16, T(0.0));
+    for (size_t bc = 0; bc < 4; ++bc) {
+        MVec3d_E<T> L(Scalar3d<T>(0.0), BiVec3d<T>{});
+        for (size_t i = 0; i < u.size(); ++i) {
+            T const wi = w.empty() ? T(1.0) : w[i];
+            L = L + wi * ((v[i] * B[bc]) * u[i]);
+        }
+        for (size_t a = 0; a < 4; ++a) {
+            K[a * 4 + bc] = T(gr0(rev(B[a]) * L));
+        }
+    }
+    auto const eig = detail::sym_eigen(K, 4);
+    size_t k1 = 0;
+    for (size_t k = 1; k < 4; ++k) {
+        if (eig.values[k] > eig.values[k1]) k1 = k;
+    }
+    T second = std::numeric_limits<T>::lowest();
+    for (size_t k = 0; k < 4; ++k) {
+        if (k != k1) second = std::max(second, eig.values[k]);
+    }
+    if (!(eig.values[k1] - second > T(eps_congruent) * scale)) {
+        throw std::invalid_argument(
+            "fit_rotor: the directions do not fix a rotation (they are all parallel)");
+    }
+    MVec3d_E<T> R(Scalar3d<T>(eig.vectors[0 * 4 + k1]),
+                  BiVec3d<T>{eig.vectors[1 * 4 + k1], eig.vectors[2 * 4 + k1],
+                             eig.vectors[3 * 4 + k1]});
+    R = normalize(R);
+    if (R.c0 < T(0.0)) R = -R;
+    return R;
 }
 
 } // namespace hd::ga::ega

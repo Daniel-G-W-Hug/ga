@@ -18,6 +18,7 @@
 // - exp(bivec) -> rotor             -> exponential function (w.r.t. gpr)
 // - exp(mvec), cos(mvec), sin(mvec) -> closed-form functions of a GENERAL multivector
 // - log(rotor) -> bivec             -> logarithm function (w.r.t. gpr, inverse of exp)
+// - log_shortest(rotor) -> bivec    -> generator of the shorter representative
 // - sqrt(rotor) -> rotor            -> sqrt function (w.r.t. gpr) halves the rot. angle
 // - get_rotor()                     -> provide a rotor
 // - rotate(), rotate_opt()          -> rotate object with rotor (sandwich + optimized)
@@ -213,41 +214,53 @@ inline MVec2d<T> sin(MVec2d<T> const& Z)
 
 ////////////////////////////////////////////////////////////////////////////////
 // 2d logarithm w.r.t. the geometric product -- the inverse of exp()
+//
+// THE CONTRACT, the same in every algebra of the library (ega2d, ega3d, sta4ds and, as
+// rlog / rsqrt, pga2dp, pga3dp, cga2dc, cga3dc):
+//
+//   - log() is the exact inverse of exp() on BOTH sheets of the double cover,
+//     exp(log(R)) == R, wherever R determines its generator. R and -R are the same
+//     rotation, and log() keeps them apart: they read a full turn apart.
+//   - At the far root, R = -1, a rotation by a full turn, the generator is determined in
+//     the plane only: R = -1 = exp(pi e12), and log(-1) = pi. In three dimensions and up
+//     every plane gives the same -1; there (within 64 eps of -1) log() returns the
+//     generator of -R, the same rotation -- see ega3d's log().
+//   - log_shortest() reads the ROTATION: the generator of the one of +-R whose scalar
+//     part is not negative, an angle |phi| <= pi/2 (a rotation by at most a half turn).
+//   - sqrt(R) == exp(0.5 * log(R)), so the rules above hold for sqrt() too.
+//
+// R = cos(phi) + sin(phi) e12  =>  phi = atan2(sin(phi), cos(phi)), in (-pi, pi]
+// (atan2 is scale-invariant, so a non-unit rotor needs no normalization)
 ////////////////////////////////////////////////////////////////////////////////
 template <typename T>
     requires(numeric_type<T>)
 constexpr PScalar2d<T> log(MVec2d_E<T> const& R)
 {
-    // R = cos(phi) + sin(phi) e12  =>  phi = atan2(sin(phi), cos(phi))
-    // (atan2 is scale-invariant, so a non-unit rotor needs no normalization)
     return PScalar2d<T>(std::atan2(R.c1, R.c0));
+}
+
+template <typename T>
+    requires(numeric_type<T>)
+constexpr PScalar2d<T> log_shortest(MVec2d_E<T> const& R)
+{
+    return log(R.c0 >= T(0.0) ? R : MVec2d_E<T>(-R));
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////
-// sqrt(motor) w.r.t. geometric product
+// sqrt(rotor) w.r.t. the geometric product: sqrt(R) = exp(0.5 * log(R)), the rotor with
+// half of R's angle, so sqrt(R) * sqrt(R) == R on both sheets.
+//
+// It is the square root of the ROTOR: a non-unit R is read as the rotation it describes
+// (log() is scale-invariant) and the result is a unit rotor. sqrt(-1) is e12, the quarter
+// turn: e12 * e12 == -1. (Until 2026-12-22 it was 1, which is the square root of the
+// same ROTATION but not of the rotor, and disagreed with log(-1) = pi.)
 ////////////////////////////////////////////////////////////////////////////////
 template <typename T>
     requires(numeric_type<T>)
 constexpr MVec2d_E<T> sqrt(MVec2d_E<T> const& R)
 {
-    auto nrmsq = nrm_sq(R);
-    auto M{R};
-    if (nrmsq != 1.0) {
-        M = normalize(M); // motor must be normalized!
-    }
-    if (M.c0 == -1.0 && M.c1 == 0.0) { // rotation by 2*pi
-        M.c0 = 1.0;                    // replace by identity transformation
-    }
-
-    // when M is a unit rotor, i.e. |M|=1, we have
-    // M      = exp(-phi*e12_2d) = cos(phi) - e12_2d*sin(phi)
-    // 1 + M  = (1+cos(phi)) - e12_2d * sin(phi)
-    // Imagine this as adding two unit vectors. The sum points at direction -phi/2.
-    // The normalization gives us the rotation with half the angle.
-    // normalize(1 + M) = cos(phi/2) - e12_2d*sin(phi/2) = exp(-phi/2*e12_2d) = sqrt(M)
-
-    return normalize(Scalar2d<T>(1.0) + M);
+    return exp(PScalar2d<T>(T(0.5) * T(log(R))));
 }
 
 

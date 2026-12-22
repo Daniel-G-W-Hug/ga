@@ -11,6 +11,7 @@
 #include <array>       // std::array
 #include <numbers>     // std::numbers::pi_v
 #include <span>        // std::span
+#include <stdexcept>   // std::invalid_argument
 #include <type_traits> // std::type_identity_t
 #include <utility>     // std::forward
 #include <vector>      // std::vector
@@ -210,8 +211,16 @@ constexpr MVec3dp_E<T> rexp(BiVec3dp<T> const& B)
 
 template <typename T>
     requires(numeric_type<T>)
-constexpr MVec3dp_E<T> rsqrt(MVec3dp_E<T> const& M)
+constexpr MVec3dp_E<T> rsqrt(MVec3dp_E<T> const& M_in)
 {
+    // rsqrt(M) == rexp(0.5 * rlog(M)), so the far root's rule is rlog()'s: within 64 eps
+    // of -I (a full turn, whose axis M does not determine) the motor -M, the same motion,
+    // is rooted, and rsqrt(-I) == I. Until 2026-12-22 the far root threw (M + I has no
+    // weight to unitize there) and near it the root lost the last part of the angle: a
+    // screw 1e-9 rad short of a full turn came back 1e-9 off.
+    bool const far_root = unitize(M_in).c7 <= T(-1.0) + T(64.0) * eps;
+    MVec3dp_E<T> const M = far_root ? MVec3dp_E<T>(-M_in) : M_in;
+
     if (std::abs(M.c0) < eps) {
         // simple motor, if M.c0 == 0.0 (i.e. no scalar part)
         return unitize(M + PScalar3dp<T>(1.0));
@@ -546,8 +555,22 @@ constexpr MVec3dp_E<std::common_type_t<T, U>> get_motor_from_lines(BiVec3dp<T> c
         lu2 = unitize(lu2);
     }
 
+    // ANTI-PARALLEL lines (the same line reversed, or reversed and displaced): the motor
+    // of the two half turns is a full turn, -I up to a translation, and carrying l1 onto
+    // l2 with its orientation takes a half turn about an axis the lines do not
+    // determine. rsqrt() would root the same motion's other sheet and keep the
+    // orientation, so the case is refused. (Until 2026-12-22 it threw from inside
+    // rsqrt(), by accident, and near it returned a root that missed by the remaining
+    // angle.)
+    auto const L2L1 = rgpr(lu2, rrev(lu1));
+    if (unitize(L2L1).c7 <= T(-1.0) + T(64.0) * eps) {
+        throw std::invalid_argument(
+            "get_motor_from_lines: the lines are anti-parallel; the motion carrying one "
+            "onto the other is a half turn about an undetermined axis");
+    }
+
     // the resulting motor must be unitized to avoid surprises
-    auto M{rsqrt(rgpr(lu2, rrev(lu1)))}; // the UNITIZED lines (see above)
+    auto M{rsqrt(L2L1)}; // the UNITIZED lines (see above)
     w_nrm_sq = weight_nrm_sq(M);
     if (detail::has_weight(w_nrm_sq) && (w_nrm_sq != 1.0)) {
         M = unitize(M);

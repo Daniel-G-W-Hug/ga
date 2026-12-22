@@ -231,6 +231,9 @@ void register_functions_pga(nb::module_& m)
     m.def("expand", [](point3d const& a0, plane3d const& a1) { return expand(a0, a1); });
     m.def("expand", [](point3d const& a0, line3d const& a1) { return expand(a0, a1); });
     m.def("expand", [](line3d const& a0, plane3d const& a1) { return expand(a0, a1); });
+    m.def("fit_motor",
+          [](std::vector<vec3dp> const& a0, std::vector<vec3dp> const& a1,
+             std::vector<double> const& a2) { return fit_motor(a0, a1, a2); });
     m.def("geo_to_ecef",
           [](geo_pos const& a0, ellipsoid const& a1) { return geo_to_ecef(a0, a1); });
     m.def("geo_to_ecef",
@@ -287,6 +290,9 @@ void register_functions_pga(nb::module_& m)
     m.def("get_motor", [](vector3d const& a0) { return get_motor(a0); });
     m.def("get_motor",
           [](bivec3dp const& a0, double a1, double a2) { return get_motor(a0, a1, a2); });
+    m.def("get_motor_from_frame",
+          [](vec3dp const& a0, vec3d const& a1, vec3d const& a2, vec3d const& a3,
+             double a4) { return get_motor_from_frame(a0, a1, a2, a3, a4); });
     m.def("get_motor_from_lines", [](bivec2dp const& a0, bivec2dp const& a1) {
         return get_motor_from_lines(a0, a1);
     });
