@@ -2,16 +2,23 @@
 // Licensed under the terms specified in LICENSE.txt file.
 
 /////////////////////////////////////////////////////////////////////////////////////////
-// projective incidence theorems in the plane model G(3,0,0) from the literature
-// (Doran & Lasenby; Hestenes & Ziegler), pinned on the library
+// two topics from the literature, pinned on the library:
 //
-// Residuals are relative to the product of the operands' sizes; "measured" gives the
-// largest over the configurations, with / without fused multiply-add contraction.
+// - projective incidence theorems in the plane model G(3,0,0) (Doran & Lasenby;
+//   Hestenes & Ziegler); residuals relative to the product of the operands' sizes
+//
+// - spherical trigonometry by bivectors and rotors (Hestenes, New Foundations for
+//   Classical Mechanics (NFCM), 2nd ed., appendix A); residuals of angles and cosines,
+//   absolute
+//
+// "measured" gives the largest over the configurations, with / without fused
+// multiply-add contraction.
 /////////////////////////////////////////////////////////////////////////////////////////
 
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <vector>
 
 namespace ega_literature {
 
@@ -66,6 +73,108 @@ inline vec3d lin_map(matrix3 const& f, vec3d const& v)
     return vec3d{f[0][0] * v.x + f[0][1] * v.y + f[0][2] * v.z,
                  f[1][0] * v.x + f[1][1] * v.y + f[1][2] * v.z,
                  f[2][0] * v.x + f[2][1] * v.y + f[2][2] * v.z};
+}
+
+// A spherical triangle as NFCM appendix A names it: the vertices are unit vectors a, b,
+// c; the sides A, B, C are the angles between them, A opposite a; the unit bivectors
+// Ah, Bh, Ch of the side planes are oriented cyclically (A.6), Ah from b to c, Bh from c
+// to a, Ch from a to b; the angles at_a, at_b, at_c at the vertices are the angles
+// between the two side planes through a vertex, both written FROM the vertex.
+struct spherical_triangle {
+    vec3d a, b, c;
+    value_t A, B, C;
+    bivec3d Ah, Bh, Ch;
+    value_t at_a, at_b, at_c;
+};
+
+inline spherical_triangle spherical(vec3d const& a, vec3d const& b, vec3d const& c)
+{
+    return {a,
+            b,
+            c,
+            angle(b, c),
+            angle(c, a),
+            angle(a, b),
+            normalize(wdg(b, c)),
+            normalize(wdg(c, a)),
+            normalize(wdg(a, b)),
+            angle(wdg(a, b), wdg(a, c)),
+            angle(wdg(b, c), wdg(b, a)),
+            angle(wdg(c, a), wdg(c, b))};
+}
+
+// eight random triangles, each ordered right-handed, [a b c] > 0, as NFCM's figure A.3
+inline std::vector<spherical_triangle> random_triangles(coordinates& g)
+{
+    std::vector<spherical_triangle> t;
+    for (int k = 0; k < 8; ++k) {
+        vec3d const a = normalize(g.point()), b = normalize(g.point()),
+                    c = normalize(g.point());
+        t.push_back(bracket(a, b, c) > 0.0 ? spherical(a, b, c) : spherical(a, c, b));
+    }
+    return t;
+}
+
+// the classic cases: the octant, three right angles; a sliver, two vertices a radian
+// apart on the equator and the third 1e-3 above the middle of their arc (angles 2.1e-3,
+// 2.1e-3 and pi - 3.7e-3); three points 120 degrees apart and 1e-3 above the equator,
+// enclosing nearly the northern hemisphere (angles pi - 3.5e-3)
+inline std::vector<spherical_triangle> classic_triangles()
+{
+    value_t const d = 1.0e-3;
+    value_t const third = value_t(2.0 * pi / 3.0);
+    auto const above = [d](value_t lon) {
+        return vec3d{std::cos(d) * std::cos(lon), std::cos(d) * std::sin(lon),
+                     std::sin(d)};
+    };
+    return {spherical(e1_3d, e2_3d, e3_3d),
+            spherical(e1_3d, vec3d{std::cos(value_t(1.0)), std::sin(value_t(1.0)), 0.0},
+                      above(0.5)),
+            spherical(above(0.0), above(third), above(2.0 * third))};
+}
+
+// the classical reference for the angle at v between the great circles toward p and q:
+// the angle between their tangent vectors at v, in coordinates
+inline value_t tangent_angle(vec3d const& v, vec3d const& p, vec3d const& q)
+{
+    vec3d const s = p - value_t(dot(p, v)) * v;
+    vec3d const t = q - value_t(dot(q, v)) * v;
+    value_t const cx = s.y * t.z - s.z * t.y;
+    value_t const cy = s.z * t.x - s.x * t.z;
+    value_t const cz = s.x * t.y - s.y * t.x;
+    return std::atan2(std::sqrt(cx * cx + cy * cy + cz * cz), value_t(dot(s, t)));
+}
+
+// the area of the triangle as the solid angle its vertices subtend, Van Oosterom &
+// Strackee: tan(E / 2) = |a . (b x c)| / (1 + a . b + b . c + c . a), in coordinates
+inline value_t solid_angle(vec3d const& a, vec3d const& b, vec3d const& c)
+{
+    value_t const abc = a.x * (b.y * c.z - b.z * c.y) + a.y * (b.z * c.x - b.x * c.z) +
+                        a.z * (b.x * c.y - b.y * c.x);
+    return value_t(2.0) *
+           std::atan2(std::abs(abc), value_t(1.0) + value_t(dot(a, b)) +
+                                         value_t(dot(b, c)) + value_t(dot(c, a)));
+}
+
+// (A.10), the cosine law for the sides: cos Z = cos X cos Y + sin X sin Y cos z, with z
+// the angle opposite the side Z; returns the residual
+inline value_t cosine_law_sides(value_t X, value_t Y, value_t Z, value_t z)
+{
+    return std::cos(Z) -
+           (std::cos(X) * std::cos(Y) + std::sin(X) * std::sin(Y) * std::cos(z));
+}
+
+// (A.14), the cosine law for the angles: cos z = -cos x cos y + sin x sin y cos Z
+inline value_t cosine_law_angles(value_t x, value_t y, value_t z, value_t Z)
+{
+    return std::cos(z) -
+           (-std::cos(x) * std::cos(y) + std::sin(x) * std::sin(y) * std::cos(Z));
+}
+
+// a side read off BOTH parts of its rotor, u v = cos C + Ch sin C (A.5)
+inline value_t two_part_angle(vec3d const& u, vec3d const& v)
+{
+    return std::atan2(nrm(wdg(u, v)), value_t(dot(u, v)));
 }
 
 } // namespace ega_literature
@@ -383,3 +492,306 @@ TEST_SUITE("EGA literature: projective incidence")
     }
 
 } // TEST_SUITE("EGA literature: projective incidence")
+
+
+TEST_SUITE("EGA literature: spherical trigonometry")
+{
+
+    TEST_CASE("ega3d: spherical trigonometry by rotors -- Hestenes NFCM appendix A")
+    {
+        // NFCM appendix A: three unit vectors a, b, c are the vertices of a triangle on
+        // the unit sphere; the side A opposite a is the angle between b and c, and the
+        // angle at_a at a is the angle between the two side planes through a. The
+        // product of two vertices is the rotor of their side,
+        //
+        //     a b = exp(C Ch) = cos C + Ch sin C,   Ch = (a ^ b) / |a ^ b|       (A.5)
+        //
+        // cyclically, so the product of the three side rotors is (a b)(b c)(c a) = 1
+        // (A.8). The product of two side planes is the rotor of the angle between them,
+        //
+        //     Bh Ah = exp(at_c dual(c)) = cos at_c + dual(c) sin at_c           (A.7)
+        //
+        // (NFCM's i c is dual(c): odd dimension, a vector, no reversion sign), and the
+        // product of the three is Bh^2 = -1 (A.12). (A.7) holds for a right-handed
+        // triangle, [a b c] > 0, as NFCM's figure A.3 draws it; in the mirrored order its
+        // bivector parts change sign. The scalar parts of these products give the cosine
+        // laws (A.10), (A.14), the trivector a ^ b ^ c the sine law (A.15)-(A.17).
+        //
+        // In the library the side A is angle(b, c) and the angle at a is
+        // angle(wdg(a, b), wdg(a, c)), both planes written from the vertex (or both
+        // toward it). In NFCM's cyclic orientation (A.6) one plane leaves the vertex and
+        // the other enters it, and angle(Bh, Ah) is the SUPPLEMENT pi - at_c; the
+        // library's dot is positive definite on bivectors, dot(Bh, Ah) = -cos at_c, while
+        // NFCM's Bh . Ah = <Bh Ah>_0 = cos at_c (A.4a) is gr0(Bh * Ah).
+        //
+        // (A.12) is NFCM's composition of rotations, 5-(3.26): with the library's rotors
+        // the right-handed turn by 2 at_b about b followed by 2 at_a about a is the turn
+        // by -2 at_c about c. The polar triangle (exercise A.2) has the poles of the
+        // sides as its vertices, dual(b ^ c) normalized on the side of a; its sides are
+        // pi minus the angles and its angles pi minus the sides.
+        //
+        // Eight random triangles, tolerance 1e-14, and three classic ones (the octant, a
+        // sliver, one enclosing nearly a hemisphere: angles near 0 and pi, which the arc
+        // cosine in angle() reads less accurately), tolerance 2e-13. Measured, random /
+        // classic: (A.5) 2.9e-15 / 2.2e-16, the side as nrm(log(a * b)) 3.1e-15 /
+        // 4.4e-16, (A.8) 3.0e-15 / 2.5e-16, (A.7) 5.0e-16 / 3.0e-14, (A.12) 4.3e-16 /
+        // 3.2e-14, the angle against the tangent vectors 8.9e-16 / 3.0e-14, both planes
+        // toward the vertex 4.4e-16 / 0, the supplement 2.2e-15 / 6.4e-14, dot and gr0
+        // 2.2e-16 / 2.2e-16, (A.10) 1.3e-15 / 2.2e-16, (A.14) 3.3e-16 / 1.1e-16, (A.15)
+        // 2.5e-15 / 2.3e-14, the polar triangle 4.1e-15 / 6.4e-14, the mirrored order
+        // 4.9e-16 / 5.2e-15.
+        if constexpr (!value_t_is_double) {
+            MESSAGE("skipped with value_t = float: the tolerances are placed in double's "
+                    "units");
+            return;
+        }
+        using namespace ega_literature;
+        coordinates g{2026122206u};
+        std::vector<spherical_triangle> triangles = random_triangles(g);
+        for (auto const& t : classic_triangles()) {
+            triangles.push_back(t);
+        }
+        mvec3d_e const one{scalar3d(1.0), bivec3d{}};
+        mvec3d_e const minus_one{scalar3d(-1.0), bivec3d{}};
+        for (size_t k = 0; k < triangles.size(); ++k) {
+            CAPTURE(k);
+            bool const random = k < 8;
+            value_t const tol = random ? 1.0e-14 : 2.0e-13;
+            auto const& [a, b, c, A, B, C, Ah, Bh, Ch, at_a, at_b, at_c] = triangles[k];
+            REQUIRE(bracket(a, b, c) > 0.0);
+            // (A.5) and (A.8): the side rotors and their product; a side is the angle of
+            // its rotor
+            CHECK(dist(a * b, exp(Ch, C)) < tol);
+            CHECK(dist(b * c, exp(Ah, A)) < tol);
+            CHECK(dist(c * a, exp(Bh, B)) < tol);
+            CHECK(dist(nrm(log(a * b)), C) < tol);
+            CHECK(dist(nrm(log(b * c)), A) < tol);
+            CHECK(dist(nrm(log(c * a)), B) < tol);
+            CHECK(dist(exp(Ch, C) * exp(Ah, A) * exp(Bh, B), one) < tol);
+            // (A.7) and (A.12): the products of the side planes and their product
+            CHECK(dist(Bh * Ah, exp(dual(c), at_c)) < tol);
+            CHECK(dist(Ch * Bh, exp(dual(a), at_a)) < tol);
+            CHECK(dist(Ah * Ch, exp(dual(b), at_b)) < tol);
+            CHECK(dist(exp(dual(c), at_c) * exp(dual(b), at_b) * exp(dual(a), at_a),
+                       minus_one) < tol);
+            // 5-(3.26): two turns compose to a third, about the third vertex
+            mvec3d_e const turns = get_rotor(dual(a), value_t(2.0) * at_a) *
+                                   get_rotor(dual(b), value_t(2.0) * at_b);
+            CHECK(is_same_rotation(turns, get_rotor(dual(c), value_t(-2.0) * at_c)));
+            // the angle at a vertex against the classical reference; angle(bivec, bivec)
+            // for planes written from, toward, and from and toward the vertex
+            CHECK(dist(at_a, tangent_angle(a, b, c)) < tol);
+            CHECK(dist(at_b, tangent_angle(b, c, a)) < tol);
+            CHECK(dist(at_c, tangent_angle(c, a, b)) < tol);
+            CHECK(dist(angle(wdg(a, c), wdg(b, c)), at_c) < tol);
+            CHECK(dist(angle(Bh, Ah), value_t(pi) - at_c) < tol);
+            CHECK(dist(angle(Ch, Bh), value_t(pi) - at_a) < tol);
+            CHECK(dist(angle(Ah, Ch), value_t(pi) - at_b) < tol);
+            CHECK(dist(value_t(dot(Bh, Ah)), -std::cos(at_c)) < tol);
+            CHECK(dist(value_t(gr0(Bh * Ah)), std::cos(at_c)) < tol);
+            // (A.10) and (A.14), the cosine laws, each in its three cyclic forms
+            CHECK(std::abs(cosine_law_sides(A, B, C, at_c)) < tol);
+            CHECK(std::abs(cosine_law_sides(B, C, A, at_a)) < tol);
+            CHECK(std::abs(cosine_law_sides(C, A, B, at_b)) < tol);
+            CHECK(std::abs(cosine_law_angles(at_a, at_b, at_c, C)) < tol);
+            CHECK(std::abs(cosine_law_angles(at_b, at_c, at_a, A)) < tol);
+            CHECK(std::abs(cosine_law_angles(at_c, at_a, at_b, B)) < tol);
+            // (A.15)-(A.17): a ^ b ^ c = (a ^ Ah) sin A, and its three forms in the sides
+            // and angles, the sine law without a division
+            value_t const abc = bracket(a, b, c);
+            CHECK(dist(abc, value_t(wdg(a, Ah)) * std::sin(A)) < tol);
+            CHECK(dist(abc, std::sin(B) * std::sin(C) * std::sin(at_a)) < tol);
+            CHECK(dist(abc, std::sin(C) * std::sin(A) * std::sin(at_b)) < tol);
+            CHECK(dist(abc, std::sin(A) * std::sin(B) * std::sin(at_c)) < tol);
+            // exercise A.2: the polar triangle
+            spherical_triangle const p =
+                spherical(normalize(dual(wdg(b, c))), normalize(dual(wdg(c, a))),
+                          normalize(dual(wdg(a, b))));
+            CHECK(bracket(p.a, p.b, p.c) > 0.0);
+            CHECK(value_t(dot(a, p.a)) > 0.0);
+            CHECK(dist(p.A, value_t(pi) - at_a) < tol);
+            CHECK(dist(p.B, value_t(pi) - at_b) < tol);
+            CHECK(dist(p.C, value_t(pi) - at_c) < tol);
+            CHECK(dist(p.at_a, value_t(pi) - A) < tol);
+            CHECK(dist(p.at_b, value_t(pi) - B) < tol);
+            CHECK(dist(p.at_c, value_t(pi) - C) < tol);
+            // the mirrored order a, c, b: (A.7) with the angle's sign changed
+            spherical_triangle const m = spherical(a, c, b);
+            CHECK(dist(m.Bh * m.Ah, exp(dual(m.c), -m.at_c)) < tol);
+            if (random) {
+                // FALSIFICATION 1: the supplement angle(Bh, Ah) taken for the angle c
+                // flips the sign of the last term of (A.10) (measured at least 4.9e-2)
+                CHECK(std::abs(cosine_law_sides(A, B, C, angle(Bh, Ah))) > 1.0e-3);
+                // FALSIFICATION 2: the third turn in the other sense (measured: the
+                // rotors differ by at least 0.20)
+                CHECK_FALSE(
+                    is_same_rotation(turns, get_rotor(dual(c), value_t(2.0) * at_c)));
+                // FALSIFICATION 3: (A.7) in the mirrored order with the angle's sign kept
+                // (measured at least 0.10)
+                CHECK(dist(m.Bh * m.Ah, exp(dual(m.c), m.at_c)) > 1.0e-3);
+            }
+        }
+    }
+
+    TEST_CASE("ega3d: the area of a spherical triangle and the azimuth on a sphere -- "
+              "NFCM exercise A.9")
+    {
+        // NFCM exercise A.9: the area of a triangle on the unit sphere is its spherical
+        // excess, E = at_a + at_b + at_c - pi (Girard). Two readings that use no angle at
+        // a vertex: the solid angle of the vertices (Van Oosterom & Strackee, in
+        // coordinates), and the rotors that carry one vertex onto the next along the
+        // sides, get_rotor(wdg(a, b), C) taking a to b. Carried round the triangle, a
+        // comes back turned about itself by the area,
+        //
+        //     R_ca R_bc R_ab = get_rotor(dual(a), E)       ([a b c] > 0)
+        //
+        // the holonomy of the sphere (Gauss-Bonnet). The octant has the area pi/2, the
+        // triangle near a hemisphere nearly 2 pi. Measured: Girard against the solid
+        // angle, relative, random 1.8e-15, the octant 0, near the hemisphere 9.2e-15,
+        // the sliver 5.0e-11 (its angles near 0 and pi, through the arc cosine); the
+        // carried vertex 3.0e-15, the composed turn 3.6e-15, its angle against the solid
+        // angle 1.5e-15 relative.
+        //
+        // A small triangle, legs 1e-3 and 5e-4 about a right angle, turned into a general
+        // position: angle() takes the arc cosine of a . b, whose rounding it divides by
+        // the sine of the side, and misses the leg 5e-4 by 6.2e-10 relative; both parts
+        // of the rotor, atan2(|a ^ b|, a . b), read it to 1.2e-13. The area 2.5e-7 is a
+        // small difference of the vertices' coordinates, and every reading loses digits
+        // against the exact tan(E / 2) = tan(1e-3 / 2) tan(5e-4 / 2): Girard's sum,
+        // which also cancels against pi, by 1.1e-7 relative, the solid angle by 5.6e-11,
+        // the rotors by 2.1e-10. A side 1e-6 short of a half turn: angle() misses by
+        // 6.7e-11 to 1.8e-10, both parts by 0. 1e-8 short, both parts still read it,
+        // while nrm(log(a * b)), which reads a side outside that band to the
+        // rounding, returns the remainder 1e-8: the rotor lies within 64 eps of -1.
+        //
+        // On a sphere the triangle of the north pole n and two places p1, p2 has the
+        // great-circle distance as the side between the places, the difference of
+        // longitude as the angle at n, and the azimuth at p1 as the angle at p1, from the
+        // plane toward n to the plane toward p2, signed by [n p1 p2] (east positive).
+        // Against the haversine formula and the classical azimuth
+        // atan2(sin dl cos f2, cos f1 sin f2 - sin f1 cos f2 cos dl) for Berlin to
+        // Madrid (52 31'12"N 13 24'36"E, 40 25'N 3 43'W) and six random pairs, measured:
+        // the distance 8.9e-16, the angle at n 8.9e-16, the azimuth 2.2e-15. Berlin to
+        // Madrid: 0.29353225 rad (1870.09 km on a sphere of radius 6371 km), azimuth
+        // -2.2550339 (WGS84: -2.2535).
+        if constexpr (!value_t_is_double) {
+            MESSAGE("skipped with value_t = float: the tolerances are placed in double's "
+                    "units");
+            return;
+        }
+        using namespace ega_literature;
+        coordinates g{2026122206u};
+        std::vector<spherical_triangle> triangles = random_triangles(g);
+        for (auto const& t : classic_triangles()) {
+            triangles.push_back(t);
+        }
+        for (size_t k = 0; k < triangles.size(); ++k) {
+            CAPTURE(k);
+            auto const& [a, b, c, A, B, C, Ah, Bh, Ch, at_a, at_b, at_c] = triangles[k];
+            value_t const area = solid_angle(a, b, c);
+            value_t const excess = at_a + at_b + at_c - value_t(pi);
+            value_t const tol = (k == 9) ? 1.0e-9 : 5.0e-14; // 9: the sliver
+            CHECK(dist(excess, area) / area < tol);
+            // the rotors along the sides, and the turn they compose to
+            mvec3d_e const R_ab = get_rotor(wdg(a, b), C);
+            mvec3d_e const R_bc = get_rotor(wdg(b, c), A);
+            mvec3d_e const R_ca = get_rotor(wdg(c, a), B);
+            CHECK(dist(rotate(a, R_ab), b) < 1.0e-14);
+            CHECK(dist(rotate(b, R_bc), c) < 1.0e-14);
+            CHECK(dist(rotate(c, R_ca), a) < 1.0e-14);
+            mvec3d_e const carried = R_ca * R_bc * R_ab;
+            CHECK(dist(carried, get_rotor(dual(a), area)) < 1.0e-14);
+            CHECK(dist(value_t(2.0) * nrm(log(carried)), area) / area < 1.0e-14);
+            // FALSIFICATION: the excess without the -pi (misses by pi)
+            CHECK(dist(excess + value_t(pi), area) > 1.0);
+        }
+        // the octant: a right angle at each vertex and an eighth of the sphere
+        spherical_triangle const& oct = triangles[8];
+        CHECK(dist(oct.at_a, value_t(pi / 2.0)) < 1.0e-15);
+        CHECK(dist(solid_angle(oct.a, oct.b, oct.c), value_t(pi / 2.0)) < 1.0e-15);
+        CHECK(dist(oct.at_a + oct.at_b + oct.at_c - value_t(pi), value_t(pi / 2.0)) <
+              1.0e-15);
+        // the small triangle, turned by a rotor in general position
+        {
+            value_t const d = 1.0e-3;
+            mvec3d_e const R = get_rotor(bivec3d{0.3, -0.5, 0.8}, value_t(1.1));
+            vec3d const a = rotate(vec3d{1.0, 0.0, 0.0}, R);
+            vec3d const b = rotate(vec3d{std::cos(d), std::sin(d), 0.0}, R);
+            vec3d const c = rotate(vec3d{std::cos(d / 2), 0.0, std::sin(d / 2)}, R);
+            CHECK(dist(two_part_angle(a, b), d) / d < 1.0e-12);
+            CHECK(dist(two_part_angle(c, a), d / 2) / (d / 2) < 1.0e-12);
+            // FALSIFICATION: the arc cosine of angle() (measured at least 1.7e-10 for
+            // the leg 5e-4)
+            CHECK(std::max(dist(angle(a, b), d) / d, dist(angle(c, a), d / 2) / (d / 2)) >
+                  1.0e-12);
+            // the area of a right triangle with legs p and q: tan(E / 2) = tan(p / 2)
+            // tan(q / 2)
+            value_t const area =
+                value_t(2.0) * std::atan(std::tan(d / 2) * std::tan(d / 4));
+            spherical_triangle const t = spherical(a, b, c);
+            CHECK(dist(t.at_a + t.at_b + t.at_c - value_t(pi), area) / area < 1.0e-6);
+            CHECK(dist(solid_angle(a, b, c), area) / area < 1.0e-9);
+            mvec3d_e const carried = get_rotor(wdg(c, a), two_part_angle(c, a)) *
+                                     get_rotor(wdg(b, c), two_part_angle(b, c)) *
+                                     get_rotor(wdg(a, b), two_part_angle(a, b));
+            CHECK(dist(value_t(2.0) * nrm(log(carried)), area) / area < 1.0e-9);
+            // a side 1e-6 short of a half turn
+            value_t const e = 1.0e-6;
+            vec3d const q = rotate(
+                vec3d{std::cos(value_t(pi) - e), std::sin(value_t(pi) - e), 0.0}, R);
+            CHECK(dist(two_part_angle(a, q), value_t(pi) - e) < 1.0e-14);
+            // FALSIFICATION: angle() (measured at least 6.7e-11)
+            CHECK(dist(angle(a, q), value_t(pi) - e) > 1.0e-13);
+            // 1e-8 short: the rotor a q lies within 64 eps of -1, where log() reads the
+            // generator of -(a q), the remainder to a half turn (measured 4.1e-17
+            // / 3.1e-17)
+            value_t const e8 = 1.0e-8;
+            vec3d const q8 = rotate(
+                vec3d{std::cos(value_t(pi) - e8), std::sin(value_t(pi) - e8), 0.0}, R);
+            CHECK(dist(two_part_angle(a, q8), value_t(pi) - e8) < 1.0e-14);
+            CHECK(dist(nrm(log(a * q8)), e8) < 1.0e-15);
+        }
+        // distance and azimuth on a sphere
+        auto const place = [](value_t lat, value_t lon) {
+            return vec3d{std::cos(lat) * std::cos(lon), std::cos(lat) * std::sin(lon),
+                         std::sin(lat)};
+        };
+        coordinates h{2026122207u};
+        std::vector<std::array<value_t, 4>> pairs{
+            {deg2rad(52.0 + 31.0 / 60.0 + 12.0 / 3600.0),
+             deg2rad(13.0 + 24.0 / 60.0 + 36.0 / 3600.0), deg2rad(40.0 + 25.0 / 60.0),
+             deg2rad(-(3.0 + 43.0 / 60.0))}};
+        for (int k = 0; k < 6; ++k) {
+            pairs.push_back({value_t(pi / 2.0) * h.next(), value_t(pi) * h.next(),
+                             value_t(pi / 2.0) * h.next(), value_t(pi) * h.next()});
+        }
+        vec3d const n = e3_3d;
+        for (size_t k = 0; k < pairs.size(); ++k) {
+            CAPTURE(k);
+            auto const [f1, l1, f2, l2] = pairs[k];
+            vec3d const p1 = place(f1, l1), p2 = place(f2, l2);
+            value_t const dl = l2 - l1;
+            value_t const sf = std::sin((f2 - f1) / 2), sl = std::sin(dl / 2);
+            value_t const haversine =
+                value_t(2.0) *
+                std::asin(std::sqrt(sf * sf + std::cos(f1) * std::cos(f2) * sl * sl));
+            value_t const azimuth_ref = std::atan2(
+                std::sin(dl) * std::cos(f2),
+                std::cos(f1) * std::sin(f2) - std::sin(f1) * std::cos(f2) * std::cos(dl));
+            CHECK(dist(angle(p1, p2), haversine) < 1.0e-14);
+            CHECK(dist(angle(wdg(n, p1), wdg(n, p2)),
+                       std::abs(std::remainder(dl, value_t(2.0 * pi)))) < 1.0e-14);
+            value_t const side = bracket(n, p1, p2) >= 0.0 ? 1.0 : -1.0;
+            value_t const azimuth = side * angle(wdg(p1, n), wdg(p1, p2));
+            CHECK(dist(azimuth, azimuth_ref) < 1.0e-14);
+            if (k == 0) {
+                // Berlin to Madrid departs west of south
+                CHECK(dist(azimuth, value_t(-2.2550339)) < 1.0e-7);
+                CHECK(dist(angle(p1, p2), value_t(0.29353225)) < 1.0e-8);
+                // FALSIFICATION: the azimuth unsigned (misses by 4.5)
+                CHECK(dist(angle(wdg(p1, n), wdg(p1, p2)), azimuth_ref) > 1.0);
+            }
+        }
+    }
+
+} // TEST_SUITE("EGA literature: spherical trigonometry")
