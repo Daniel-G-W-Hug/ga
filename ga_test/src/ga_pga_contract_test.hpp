@@ -1700,4 +1700,74 @@ TEST_SUITE("PGA contracts")
         CHECK(transwedge::gpr_mismatches<mvec3dp, 4, twdg_pga3dp>(true) > 0);
         CHECK(transwedge::gpr_mismatches<mvec3dp, 4, twdg_pga3dp>(false, true) > 0);
     }
+
+    TEST_CASE("pga3dp: the Baker-Campbell-Hausdorff series to third order ties rexp, "
+              "rlog and rcmt -- Doran & Lasenby (11.75)")
+    {
+        // Doran & Lasenby's (11.75) carries over to motors with the regressive product:
+        // for bivectors A and B,
+        //
+        //     rlog(rexp(A) (x) rexp(B))
+        //       = A + B + rcmt(A, B) + 1/3 (rcmt(A, rcmt(A, B)) + rcmt(B, rcmt(B, A)))
+        //         + O(s^4)
+        //
+        // with (x) = rgpr and rcmt(A, B) = (A (x) B - B (x) A) / 2, half the regressive
+        // commutator, as D&L's A x B is half the commutator (with the full commutator
+        // the coefficients are 1/2 and 1/12). The motor joints' integrator uses the same
+        // series: its correction Omega + 1/2 rcmt(B, Omega) + 1/12 rcmt(B, rcmt(B,
+        // Omega)), for a motor M (x) rexp(1/2 B), is the part of it linear in the second
+        // argument. A0 and B0 below each turn and translate. With A = s A0 and B = s B0
+        // the remainder falls 16x per halving of s, a gate on the ORDER; the series with
+        // 1/2 rcmt or -rcmt in its second-order term falls only 4x, without its
+        // third-order term 8x. Measured over s = 0.1, 0.05, 0.025, with and without
+        // fused multiply-add: the series 15.76 and 15.80 (its remainder 4.2e-8 at
+        // s = 0.025), with 1/2 rcmt and with -rcmt 4.00 and 4.00, without the third
+        // order 8.00 and 8.00.
+        if constexpr (!value_t_is_double) {
+            MESSAGE("skipped with value_t = float: the tolerances are placed in double's "
+                    "units");
+            return;
+        }
+        bivec3dp const A0{0.3, -0.7, 0.5, 0.6, -0.2, 0.4};
+        bivec3dp const B0{-0.4, 0.2, 0.9, -0.3, 0.8, 0.1};
+        auto remainder = [&](value_t s, value_t k2, value_t k3) {
+            bivec3dp const A = s * A0, B = s * B0;
+            bivec3dp const series = A + B + k2 * rcmt(A, B) +
+                                    k3 * (rcmt(A, rcmt(A, B)) + rcmt(B, rcmt(B, A)));
+            return std::sqrt(
+                value_t(hd::ga::detail::coeff_sq(rlog(rgpr(rexp(A), rexp(B))) - series)));
+        };
+        auto falls = [&](value_t k2, value_t k3) {
+            value_t const e0 = remainder(value_t(0.1), k2, k3);
+            value_t const e1 = remainder(value_t(0.05), k2, k3);
+            value_t const e2 = remainder(value_t(0.025), k2, k3);
+            return std::array<value_t, 2>{e0 / e1, e1 / e2};
+        };
+        // rcmt is half the regressive commutator, relative to the operands' sizes
+        // (measured 8.0e-17, with and without fused multiply-add)
+        auto size = [](mvec3dp const& X) {
+            return std::sqrt(value_t(hd::ga::detail::coeff_sq(X)));
+        };
+        mvec3dp const AB = rgpr(mvec3dp(A0), mvec3dp(B0));
+        mvec3dp const BA = rgpr(mvec3dp(B0), mvec3dp(A0));
+        CHECK(size(mvec3dp(rcmt(A0, B0)) - value_t(0.5) * (AB - BA)) /
+                  (size(mvec3dp(A0)) * size(mvec3dp(B0))) <
+              1.0e-15);
+        auto const dl = falls(value_t(1.0), value_t(1.0 / 3.0));
+        auto const half = falls(value_t(0.5), value_t(1.0 / 3.0));
+        auto const minus = falls(value_t(-1.0), value_t(1.0 / 3.0));
+        auto const second = falls(value_t(1.0), value_t(0.0));
+        for (value_t const r : dl) {
+            CHECK(r > 14.0);
+            CHECK(r < 18.0);
+        }
+        // FALSIFICATION: 1/2 rcmt or -rcmt in the second-order term leaves an O(s^2)
+        // remainder, falling 4x; the series cut after its second order an O(s^3) one, 8x
+        for (value_t const r : half)
+            CHECK(std::abs(r - 4.0) < 0.5);
+        for (value_t const r : minus)
+            CHECK(std::abs(r - 4.0) < 0.5);
+        for (value_t const r : second)
+            CHECK(std::abs(r - 8.0) < 0.5);
+    }
 }
