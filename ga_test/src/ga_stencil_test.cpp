@@ -3230,6 +3230,307 @@ TEST_SUITE("dense solver: lstsq_solve / nullspace_project")
         // ... but a diagonal matrix needs no sweep
         CHECK_NOTHROW((void)detail::sym_eigen(std::vector<double>{2, 0, 0, 5}, 2, 0));
     }
+
+    TEST_CASE("generalized_sym_eigen: K V = M V diag(lambda), V^T M V = Id, ascending")
+    {
+        // seeded pencils of sizes 1 .. 8: K indefinite (B + B^T) or positive definite
+        // (B B^T), M = C C^T + 0.1 Id positive definite. The eigen equation, the
+        // M-orthonormality, the order; the Cholesky factor on its own
+        std::mt19937 rng(20261222);
+        std::normal_distribution<double> nd(0.0, 1.0);
+        double worst_eq = 0.0;
+        double worst_orth = 0.0;
+        double worst_chol = 0.0;
+        bool ascending = true;
+        bool lower = true; // L lower triangular with a positive diagonal
+        for (size_t n = 1; n <= 8; ++n) {
+            for (int rep = 0; rep < 40; ++rep) {
+                std::vector<double> b(n * n), c(n * n);
+                for (auto& x : b)
+                    x = nd(rng);
+                for (auto& x : c)
+                    x = nd(rng);
+                std::vector<double> K(n * n, 0.0), M(n * n, 0.0);
+                for (size_t i = 0; i < n; ++i) {
+                    for (size_t j = 0; j < n; ++j) {
+                        if (rep % 2 == 0) K[i * n + j] = b[i * n + j] + b[j * n + i];
+                        for (size_t k = 0; k < n; ++k) {
+                            M[i * n + j] += c[i * n + k] * c[j * n + k];
+                            if (rep % 2 == 1) K[i * n + j] += b[i * n + k] * b[j * n + k];
+                        }
+                    }
+                    M[i * n + i] += 0.1;
+                }
+                auto const [lambda, V] = generalized_sym_eigen(K, M, n);
+                double sk = 0.0;
+                double sm = 0.0;
+                for (size_t i = 0; i < n * n; ++i) {
+                    sk = std::max(sk, std::abs(K[i]));
+                    sm = std::max(sm, std::abs(M[i]));
+                }
+                for (size_t k = 0; k < n; ++k) {
+                    if (k > 0 && lambda[k] < lambda[k - 1]) ascending = false;
+                    double vk = 0.0;
+                    for (size_t j = 0; j < n; ++j)
+                        vk = std::max(vk, std::abs(V[j * n + k]));
+                    for (size_t i = 0; i < n; ++i) {
+                        double kv = 0.0;
+                        double mv = 0.0;
+                        for (size_t j = 0; j < n; ++j) {
+                            kv += K[i * n + j] * V[j * n + k];
+                            mv += M[i * n + j] * V[j * n + k];
+                        }
+                        worst_eq = std::max(worst_eq,
+                                            std::abs(kv - lambda[k] * mv) /
+                                                ((sk + std::abs(lambda[k]) * sm) * vk));
+                    }
+                    for (size_t l = 0; l < n; ++l) {
+                        double vmv = 0.0;
+                        for (size_t i = 0; i < n; ++i)
+                            for (size_t j = 0; j < n; ++j)
+                                vmv += V[i * n + k] * M[i * n + j] * V[j * n + l];
+                        worst_orth = std::max(worst_orth, std::abs(vmv - (k == l)));
+                    }
+                }
+                auto const L = detail::cholesky(M, n);
+                for (size_t i = 0; i < n; ++i) {
+                    for (size_t j = 0; j < n; ++j) {
+                        double llt = 0.0;
+                        for (size_t k = 0; k < n; ++k)
+                            llt += L[i * n + k] * L[j * n + k];
+                        worst_chol =
+                            std::max(worst_chol, std::abs(llt - M[i * n + j]) / sm);
+                        if (j > i && L[i * n + j] != 0.0) lower = false;
+                    }
+                    if (!(L[i * n + i] > 0.0)) lower = false;
+                }
+            }
+        }
+        // measured 1.3e-14 (relative to (|K| + |lambda| |M|) |v|), 1.1e-14 (M's
+        // condition, up to some 1e3, enters V^T M V; 1.4e-14 without fused multiply-add)
+        // and 3.2e-16
+        CHECK(worst_eq < 1.0e-13);
+        CHECK(worst_orth < 1.0e-12);
+        CHECK(worst_chol < 1.0e-15);
+        CHECK(ascending);
+        CHECK(lower);
+
+        // falsifier: the ordinary problem of M^-1 K is not symmetric -- sym_eigen refuses
+        // it, and its symmetric part has other eigenvalues
+        size_t const n = 4;
+        std::vector<double> b(n * n), c(n * n);
+        for (auto& x : b)
+            x = nd(rng);
+        for (auto& x : c)
+            x = nd(rng);
+        std::vector<double> K(n * n, 0.0), M(n * n, 0.0);
+        for (size_t i = 0; i < n; ++i) {
+            for (size_t j = 0; j < n; ++j) {
+                for (size_t k = 0; k < n; ++k) {
+                    K[i * n + j] += b[i * n + k] * b[j * n + k];
+                    M[i * n + j] += c[i * n + k] * c[j * n + k];
+                }
+            }
+            M[i * n + i] += 0.1;
+        }
+        std::vector<double> mk(n * n); // M^-1 K, column by column
+        for (size_t j = 0; j < n; ++j) {
+            std::vector<double> col(n);
+            for (size_t i = 0; i < n; ++i)
+                col[i] = K[i * n + j];
+            auto const x = lu_solve(M, col, n);
+            for (size_t i = 0; i < n; ++i)
+                mk[i * n + j] = x[i];
+        }
+        CHECK_THROWS_WITH_AS((void)detail::sym_eigen(mk, n),
+                             "sym_eigen: the matrix is not symmetric", Solver_error);
+        std::vector<double> mk_sym(n * n);
+        for (size_t i = 0; i < n; ++i)
+            for (size_t j = 0; j < n; ++j)
+                mk_sym[i * n + j] = 0.5 * (mk[i * n + j] + mk[j * n + i]);
+        auto wrong = detail::sym_eigen(mk_sym, n).values;
+        std::sort(wrong.begin(), wrong.end());
+        auto const right = generalized_sym_eigen(K, M, n).first;
+        double dev = 0.0;
+        for (size_t k = 0; k < n; ++k)
+            dev = std::max(dev, std::abs(wrong[k] - right[k]) / std::abs(right[n - 1]));
+        CHECK(dev > 1.0e-2);
+        fmt::println(
+            "  320 pencils of sizes 1 .. 8: K V - M V diag(lambda) {:.1e}, "
+            "V^T M V - Id {:.1e}, L L^T - M {:.1e}; the symmetric part of M^-1 K "
+            "off by {:.2f} of the largest eigenvalue",
+            worst_eq, worst_orth, worst_chol, dev);
+    }
+
+    TEST_CASE("generalized_sym_eigen: a double eigenvalue, a spread of 1e8, float, "
+              "refusals")
+    {
+        // a double eigenvalue: M = L L^T and K = L Q diag(1, 1, 2, 3) Q^T L^T, L lower
+        // triangular, Q a product of plane rotations -- the pencil's eigenvalues are
+        // those of the diagonal, its eigenvectors L^-T Q
+        std::vector<double> const L0{2.0,  0.0, 0.0, 0.0, 0.5, 1.5,  0.0, 0.0,
+                                     -0.3, 0.2, 1.0, 0.0, 0.1, -0.4, 0.6, 0.8};
+        std::vector<double> q{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+        for (auto [i, j, phi] : {std::tuple{0, 1, 0.3},
+                                 {1, 2, -0.7},
+                                 {2, 3, 1.1},
+                                 {0, 3, 0.45},
+                                 {1, 3, -0.2}}) {
+            double const cs = std::cos(phi);
+            double const sn = std::sin(phi);
+            for (size_t k = 0; k < 4; ++k) {
+                double const ki = q[k * 4 + size_t(i)];
+                double const kj = q[k * 4 + size_t(j)];
+                q[k * 4 + size_t(i)] = cs * ki - sn * kj;
+                q[k * 4 + size_t(j)] = sn * ki + cs * kj;
+            }
+        }
+        std::array<double, 4> const lam{1, 1, 2, 3};
+        std::vector<double> lq(16, 0.0), K(16, 0.0), M(16, 0.0);
+        for (size_t i = 0; i < 4; ++i)
+            for (size_t j = 0; j < 4; ++j)
+                for (size_t k = 0; k < 4; ++k)
+                    lq[i * 4 + j] += L0[i * 4 + k] * q[k * 4 + j];
+        for (size_t i = 0; i < 4; ++i) {
+            for (size_t j = 0; j < 4; ++j) {
+                for (size_t k = 0; k < 4; ++k) {
+                    K[i * 4 + j] += lq[i * 4 + k] * lam[k] * lq[j * 4 + k];
+                    M[i * 4 + j] += L0[i * 4 + k] * L0[j * 4 + k];
+                }
+            }
+        }
+        for (size_t i = 0; i < 4; ++i) {
+            for (size_t j = i + 1; j < 4; ++j) {
+                K[j * 4 + i] = K[i * 4 + j];
+                M[j * 4 + i] = M[i * 4 + j];
+            }
+        }
+        auto const [ld, Vd] = generalized_sym_eigen(K, M, 4);
+        double e_double = 0.0;
+        for (size_t k = 0; k < 4; ++k)
+            e_double = std::max(e_double, std::abs(ld[k] - lam[k]));
+        double o_double = 0.0;
+        for (size_t k = 0; k < 4; ++k) {
+            for (size_t l = 0; l < 4; ++l) {
+                double vmv = 0.0;
+                for (size_t i = 0; i < 4; ++i)
+                    for (size_t j = 0; j < 4; ++j)
+                        vmv += Vd[i * 4 + k] * M[i * 4 + j] * Vd[j * 4 + l];
+                o_double = std::max(o_double, std::abs(vmv - (k == l)));
+            }
+        }
+        CHECK(e_double < 1.0e-14); // measured 2.7e-15 (1.8e-15 without fused mult.-add)
+        CHECK(o_double < 1.0e-14); // measured 6.7e-16 (8.9e-16)
+
+        // a spread of 1e8. A stiff spring (1e8) and a soft one (1) in a chain of two
+        // masses: the soft mode is a property of the pencil to the last digit, the
+        // closed form omega^2 = qc / (qa omega_hi^2) of det(K - omega^2 M) = 0 computes
+        // it without cancellation, and the solver returns it to rounding -- sym_eigen's
+        // stopping rule, relative to the whole matrix, loses nothing here
+        double e_low = 0.0;
+        double e_high = 0.0;
+        for (auto [m1, m2] : {std::pair{1.0, 1.0}, {3.0, 0.5}}) {
+            double const k1 = 1.0e8;
+            double const k2 = 1.0;
+            std::vector<double> const Kc{k1 + k2, -k2, -k2, k2};
+            std::vector<double> const Mc{m1, 0.0, 0.0, m2};
+            double const qa = m1 * m2;
+            double const qb = (k1 + k2) * m2 + k2 * m1;
+            double const qc = k1 * k2;
+            double const hi = (qb + std::sqrt(qb * qb - 4.0 * qa * qc)) / (2.0 * qa);
+            double const lo = qc / (qa * hi);
+            auto const lc = generalized_sym_eigen(Kc, Mc, 2).first;
+            e_low = std::max(e_low, std::abs(lc[0] - lo) / lo);
+            e_high = std::max(e_high, std::abs(lc[1] - hi) / hi);
+        }
+        CHECK(e_low < 1.0e-15);  // measured 0
+        CHECK(e_high < 1.0e-15); // measured 3.0e-16
+        // ... while a pencil whose spread is mixed into every entry (eigenvalues 1 .. 1e8
+        // through a full M and a rotation) carries the absolute error eps |K| that any
+        // backward-stable solver carries: the smallest eigenvalue to about eps * 1e8
+        std::mt19937 rng(20261222);
+        std::normal_distribution<double> nd(0.0, 1.0);
+        size_t const n = 5;
+        std::array<double, 5> const spread{1.0, 10.0, 1.0e3, 1.0e6, 1.0e8};
+        std::vector<double> b(n * n), Mm(n * n, 0.0), S(n * n, 0.0);
+        for (auto& x : b)
+            x = nd(rng);
+        for (size_t i = 0; i < n; ++i) {
+            for (size_t j = 0; j < n; ++j) {
+                for (size_t k = 0; k < n; ++k)
+                    Mm[i * n + j] += b[i * n + k] * b[j * n + k];
+                S[i * n + j] = b[i * n + j] + b[j * n + i];
+            }
+            Mm[i * n + i] += 1.0;
+        }
+        auto const Q = detail::sym_eigen(S, n).vectors; // orthonormal
+        auto const Lm = detail::cholesky(Mm, n);
+        std::vector<double> lqm(n * n, 0.0), Km(n * n, 0.0);
+        for (size_t i = 0; i < n; ++i)
+            for (size_t j = 0; j < n; ++j)
+                for (size_t k = 0; k < n; ++k)
+                    lqm[i * n + j] += Lm[i * n + k] * Q[k * n + j];
+        for (size_t i = 0; i < n; ++i)
+            for (size_t j = 0; j < n; ++j)
+                for (size_t k = 0; k < n; ++k)
+                    Km[i * n + j] += lqm[i * n + k] * spread[k] * lqm[j * n + k];
+        for (size_t i = 0; i < n; ++i)
+            for (size_t j = i + 1; j < n; ++j)
+                Km[j * n + i] = Km[i * n + j];
+        auto const lm = generalized_sym_eigen(Km, Mm, n).first;
+        double const e_mixed = std::abs(lm[0] - spread[0]) / spread[0];
+        CHECK(e_mixed < 2.0e-8); // measured 2.4e-9 (6.7e-10 without fused multiply-add);
+                                 // eps * 1e8 = 2.2e-8
+        CHECK(std::abs(lm[4] - spread[4]) / spread[4] < 1.0e-14);
+
+        // float
+        auto const f = generalized_sym_eigen(std::vector<float>{2, 1, 1, 2},
+                                             std::vector<float>{2, 0, 0, 2}, 2)
+                           .first;
+        CHECK(std::abs(f[0] - 0.5f) < 1e-6f);
+        CHECK(std::abs(f[1] - 1.5f) < 1e-6f);
+
+        // refused, each with its own message
+        std::vector<double> const I2{1, 0, 0, 1};
+        CHECK_THROWS_WITH_AS(
+            (void)generalized_sym_eigen(std::vector<double>{1, 2, 3}, I2, 2),
+            "hd::ga::generalized_sym_eigen: K and M must be n x n", Solver_error);
+        CHECK_THROWS_WITH_AS(
+            (void)generalized_sym_eigen(I2, std::vector<double>{1, 0, 0}, 2),
+            "hd::ga::generalized_sym_eigen: K and M must be n x n", Solver_error);
+        CHECK_THROWS_WITH_AS(
+            (void)generalized_sym_eigen(std::vector<double>{1, 2, 0, 1}, I2, 2),
+            "hd::ga::generalized_sym_eigen: K is not symmetric", Solver_error);
+        CHECK_THROWS_WITH_AS(
+            (void)generalized_sym_eigen(I2, std::vector<double>{1, 0.5, 0, 1}, 2),
+            "hd::ga::generalized_sym_eigen: M is not symmetric", Solver_error);
+        for (auto const& Mbad : {std::vector<double>{1, 0, 0, -1},          // indefinite
+                                 std::vector<double>{1, 0, 0, 0},           // singular
+                                 std::vector<double>{1, 1, 1, 1 + 0x1p-52}, // pivot eps
+                                 std::vector<double>{1, 0, 0, std::nan("")}}) {
+            CHECK_THROWS_WITH_AS((void)generalized_sym_eigen(I2, Mbad, 2),
+                                 "hd::ga::generalized_sym_eigen: M is not positive "
+                                 "definite",
+                                 Solver_error);
+        }
+        // ... but a pivot above n eps max(M_ii) is a matrix, however ill-conditioned
+        CHECK_NOTHROW(
+            (void)generalized_sym_eigen(I2, std::vector<double>{1, 1, 1, 1 + 1e-12}, 2));
+        CHECK_THROWS_WITH_AS(
+            (void)generalized_sym_eigen(std::vector<double>{2, 1, 1, 2}, I2, 2, 0),
+            "hd::ga::generalized_sym_eigen: no convergence in max_sweeps sweeps",
+            Solver_error);
+        CHECK_THROWS_WITH_AS((void)detail::cholesky(std::vector<double>{1, 2, 3}, 2),
+                             "cholesky: the matrix is not n x n", Solver_error);
+        CHECK_THROWS_WITH_AS((void)detail::cholesky(std::vector<double>{1, 0, 0, -1}, 2),
+                             "cholesky: the matrix is not positive definite",
+                             Solver_error);
+        fmt::println(
+            "  a double eigenvalue to {:.1e} (M-orthonormal to {:.1e}); a spread "
+            "of 1e8: the stiff-and-soft chain's soft mode to {:.1e}, a mixed "
+            "pencil's smallest eigenvalue to {:.1e}",
+            e_double, o_double, e_low, e_mixed);
+    }
 }
 TEST_SUITE("quadrature from the stencil generator")
 {

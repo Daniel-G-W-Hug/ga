@@ -3,7 +3,10 @@
 
 #include "doctest/doctest.h"
 
+#include <algorithm> // std::max, std::sort
+#include <array>     // std::array
 #include <cmath>
+#include <cstring> // std::memcpy, std::memcmp (the state compared byte for byte)
 #include <iostream>
 #include <limits>    // std::numeric_limits
 #include <stdexcept> // std::runtime_error
@@ -7180,6 +7183,314 @@ TEST_SUITE("PGA2DP: physics tests implementation")
     }
 
 } // TEST_SUITE("PGA2DP: physics tests implementation")
+
+/////////////////////////////////////////////////////////////////////////////////////////
+// Small oscillations: linearize() and modal_analysis() in the plane
+/////////////////////////////////////////////////////////////////////////////////////////
+
+// every number the system's state is made of, in one flat list to be compared byte by
+// byte: per frame its pose, relative twist and relative acceleration twist, per joint its
+// coordinate, rate, motor and rates, and the clock
+inline std::vector<value_t> state_bits2dp(dynamic_system2dp const& s)
+{
+    std::vector<value_t> out;
+    auto put = [&out](auto const& x) {
+        static_assert(sizeof(x) % sizeof(value_t) == 0);
+        std::vector<value_t> buf(sizeof(x) / sizeof(value_t));
+        std::memcpy(buf.data(), &x, sizeof(x));
+        out.insert(out.end(), buf.begin(), buf.end());
+    };
+    for (size_t f = 0; f < s.size(); ++f) {
+        put(s.frame(f).get_pose());
+        put(s.relative_twist(f));
+        put(s.relative_accel_twist(f));
+        auto const& js = s.joint_props(f);
+        put(js.phi);
+        put(js.omega);
+        put(js.M);
+        out.insert(out.end(), js.rate.begin(), js.rate.end());
+    }
+    put(s.time());
+    return out;
+}
+
+inline bool same_bits2dp(std::vector<value_t> const& a, std::vector<value_t> const& b)
+{
+    return a.size() == b.size() &&
+           std::memcmp(a.data(), b.data(), a.size() * sizeof(value_t)) == 0;
+}
+
+// the largest entry of V^T M V - Id: the mode shapes' M-orthonormality
+inline value_t modal_orthonormality2dp(std::vector<value_t> const& V,
+                                       std::vector<value_t> const& M, size_t n)
+{
+    value_t worst = 0.0;
+    for (size_t a = 0; a < n; ++a) {
+        for (size_t b = 0; b < n; ++b) {
+            value_t s = 0.0;
+            for (size_t i = 0; i < n; ++i)
+                for (size_t j = 0; j < n; ++j)
+                    s += V[i * n + a] * M[i * n + j] * V[j * n + b];
+            worst = std::max(worst, std::abs(s - value_t(a == b ? 1.0 : 0.0)));
+        }
+    }
+    return worst;
+}
+
+TEST_SUITE("PGA2DP: small oscillations -- linearize and modal_analysis")
+{
+    TEST_CASE(
+        "pga2dp: a rigid body on grounded springs -- the free joint's modes against "
+        "the analytic body")
+    {
+        fmt::println("pga2dp: modal_analysis of a body on grounded springs");
+        // a free body (mass m, inertia J about its centre) at (1.5, -0.5), held by three
+        // grounded springs at body points a_i with stiffnesses (kx_i, ky_i) along the
+        // world axes, no gravity. For a small motion (u, v) of the centre and a turn
+        // theta, an anchor moves by (u - theta a_y, v + theta a_x), so in (u, v, theta)
+        //
+        //     K = sum_i [[ kx,      0,     -kx a_y            ],
+        //                [ 0,       ky,     ky a_x            ],
+        //                [ -kx a_y, ky a_x, kx a_y^2 + ky a_x^2 ]],   M = diag(m, m, J)
+        //
+        // and the modes are the eigenvalues of M^-1/2 K M^-1/2 (NFCM (6-4.29)-(6-4.33)),
+        // by sym_eigen. The library's coordinates are the free joint's: the body twist's
+        // components, perturbed in the integrator's chart M0 (x) rexp(1/2 h S_k) -- the
+        // body frame, not the world's, which a body off the origin tells apart.
+        value_t const m = 3.0, jz = 0.4;
+        dynamic_system2dp s;
+        s.set_gravity(vec2dp{0.0, 0.0, 0.0});
+        s.add_frame(static_frame2dp("W"));
+        s.add_body(static_frame2dp("b", vec2dp{1.5, -0.5, 1.0}),
+                   make_body_from_inertia(m, jz));
+        struct spring {
+            value_t ax, ay, kx, ky;
+        };
+        std::array<spring, 3> const sps{spring{0.6, 0.1, 100.0, 20.0},
+                                        spring{-0.4, 0.3, 30.0, 80.0},
+                                        spring{0.1, -0.5, 50.0, 10.0}};
+        for (auto const& sp : sps)
+            s.add_grounded_spring(1, vec2dp{sp.ax, sp.ay, 1.0}, vec2dp{sp.kx, sp.ky, 0.0},
+                                  0.0);
+        std::vector<value_t> kw(9, 0.0);
+        for (auto const& sp : sps) {
+            kw[0] += sp.kx;
+            kw[2] -= sp.kx * sp.ay;
+            kw[6] -= sp.kx * sp.ay;
+            kw[4] += sp.ky;
+            kw[5] += sp.ky * sp.ax;
+            kw[7] += sp.ky * sp.ax;
+            kw[8] += sp.kx * sp.ay * sp.ay + sp.ky * sp.ax * sp.ax;
+        }
+        std::array<value_t, 3> const w{1.0 / std::sqrt(m), 1.0 / std::sqrt(m),
+                                       1.0 / std::sqrt(jz)};
+        std::vector<value_t> a(9);
+        for (size_t i = 0; i < 3; ++i)
+            for (size_t j = 0; j < 3; ++j)
+                a[i * 3 + j] = w[i] * kw[i * 3 + j] * w[j];
+        auto ref = hd::ga::detail::sym_eigen(a, 3).values;
+        std::sort(ref.begin(), ref.end());
+        auto const md = modal_analysis(s);
+        REQUIRE(md.n == 3);
+        value_t e_w = 0.0;
+        for (size_t k = 0; k < 3; ++k)
+            e_w = std::max(e_w, std::abs(md.omega_sq[k] - ref[k]) / ref[2]);
+        // measured 6.6e-11 (4.8e-11 without fused multiply-add) and an asymmetry of
+        // 7.4e-11: the rounding of the springs' forces, differenced 1.6 m off the origin
+        // (eps |f| / h)
+        CHECK(e_w < 1.0e-9);
+        CHECK(md.asymmetry < 1.0e-9);
+        CHECK(modal_orthonormality2dp(md.shapes, md.M, 3) < 1.0e-14);
+        fmt::println("  omega^2 = {:.10f}, {:.10f}, {:.10f} against the analytic body to "
+                     "{:.1e}",
+                     md.omega_sq[0], md.omega_sq[1], md.omega_sq[2], e_w);
+        fmt::println("");
+    }
+
+    TEST_CASE(
+        "pga2dp: a driven joint is a moving base -- a bead on a spinning rod, and a "
+        "rotor on a slider")
+    {
+        fmt::println("pga2dp: linearize under a driven joint");
+        // a rod spun at Omega about the origin by a DRIVEN joint (massless), carrying a
+        // bead of mass m on two prismatic joints along the rod's own axes, each with a
+        // spring k, the bead at the axis. In the rotating coordinates
+        //
+        //     M = m Id,   K = (k - m Omega^2) Id,   G = 2 m Omega [[0, -1], [1, 0]],
+        //
+        // the centrifugal softening and the Coriolis coupling, both from the moving base;
+        // the undamped modes k / m - Omega^2 (twice) turn NEGATIVE past the critical
+        // speed sqrt(k / m): the bead leaves the axis.
+        value_t const m = 0.5, k = 20.0;
+        auto rod = [&](value_t om) {
+            dynamic_system2dp s;
+            s.set_gravity(vec2dp{0.0, 0.0, 0.0});
+            s.add_frame(static_frame2dp("W"));
+            s.add_revolute_body(static_frame2dp("rod"), make_body_from_inertia(0.0, 0.0),
+                                O_2dp);
+            s.set_driven_rate(s.index_of("rod"), om);
+            s.add_prismatic_body(static_frame2dp("carrier"),
+                                 make_body_from_inertia(0.0, 0.0), vec2dp{1.0, 0.0, 0.0});
+            s.set_joint_spring_damper(s.index_of("carrier"), k, 0.0);
+            s.add_prismatic_body(static_frame2dp("bead"), make_disc_body(m, 0.02),
+                                 vec2dp{0.0, 1.0, 0.0});
+            s.set_joint_spring_damper(s.index_of("bead"), k, 0.0);
+            return s;
+        };
+        value_t e_m = 0.0, e_k = 0.0, e_g = 0.0, e_w = 0.0;
+        for (value_t const om : {3.0, 9.0}) { // below and above sqrt(k / m) = 6.32
+            auto s = rod(om);
+            auto const lin = linearize(s, {});
+            REQUIRE(lin.n == 2);
+            value_t const kc = k - m * om * om;
+            e_m = std::max({e_m, std::abs(lin.M[0] - m) / m, std::abs(lin.M[3] - m) / m,
+                            std::abs(lin.M[1]) / m});
+            e_k = std::max({e_k, std::abs(lin.K[0] - kc) / k, std::abs(lin.K[3] - kc) / k,
+                            std::abs(lin.K[1]) / k});
+            e_g = std::max(e_g, std::abs(std::abs(lin.G[1]) - 2.0 * m * om) / (m * om));
+            CHECK(lin.G[2] == -lin.G[1]);
+            auto const md = modal_analysis(s);
+            for (size_t i = 0; i < 2; ++i)
+                e_w = std::max(e_w, std::abs(md.omega_sq[i] - kc / m) / (k / m));
+            CHECK((md.omega_sq[0] < 0.0) == (om * om > k / m));
+        }
+        // measured: M and G exact, K and the modes to 1.8e-16
+        CHECK(e_m < 1.0e-14);
+        CHECK(e_k < 1.0e-11);
+        CHECK(e_g < 1.0e-11);
+        CHECK(e_w < 1.0e-11);
+
+        // a rotor of mass m spun by a driven joint on a massless slider with a spring k:
+        // the slider carries nothing but the rotor, so mass_matrix() -- which leaves a
+        // driven joint's body out -- is zero, while linearize's M = mass_bias().first is
+        // m, and the mode is k / m
+        dynamic_system2dp r;
+        r.set_gravity(vec2dp{0.0, 0.0, 0.0});
+        r.add_frame(static_frame2dp("W"));
+        r.add_prismatic_body(static_frame2dp("slider"), make_body_from_inertia(0.0, 0.0),
+                             vec2dp{1.0, 0.0, 0.0});
+        r.set_joint_spring_damper(r.index_of("slider"), k, 0.0);
+        r.add_revolute_body(static_frame2dp("rotor"), make_disc_body(m, 0.1), O_2dp);
+        r.set_driven_rate(r.index_of("rotor"), 50.0);
+        auto const mr = modal_analysis(r);
+        REQUIRE(mr.n == 1);
+        CHECK(std::abs(mr.M[0] - m) < 1.0e-14 * m);
+        CHECK(std::abs(mr.omega_sq[0] - k / m) < 1.0e-12 * k / m);
+        CHECK(r.mass_matrix()[0] == 0.0);
+        fmt::println(
+            "  the bead: M to {:.1e}, K = k - m Omega^2 to {:.1e}, G = 2 m Omega "
+            "to {:.1e}, modes to {:.1e}, negative above the critical speed; the "
+            "rotor on its slider: omega^2 = {:.6f} (k / m = {:.6f})",
+            e_m, e_k, e_g, e_w, mr.omega_sq[0], k / m);
+        fmt::println("");
+    }
+
+    TEST_CASE(
+        "pga2dp: linearize returns the system bit for bit -- a step after it equals "
+        "a step without it")
+    {
+        fmt::println("pga2dp: linearize leaves the system as it found it");
+        // the planar tree with every joint family, a driven joint and every force
+        // element, every rate nonzero, a PD law on one joint; one step taken and the
+        // accelerations written into the acceleration twists, which the assembly zeroes
+        dynamic_system2dp s;
+        l2_tree2dp(s);
+        size_t const bl = s.index_of("blade");
+        s.set_joint_torque(
+            bl, dynamic_system2dp::torque_law([bl](dynamic_system2dp const& sy, value_t) {
+                return -4.0 * sy.joint_phi(bl) - 0.3 * sy.joint_omega(bl);
+            }));
+        s.step(1.0e-3);
+        s.sync_accelerations();
+        dynamic_system2dp twin = s;
+        auto const before = state_bits2dp(s);
+        auto const lin = linearize(s, {});
+        CHECK(lin.n == s.dof_coords().size());
+        CHECK(same_bits2dp(state_bits2dp(s), before));
+        for (int i = 0; i < 20; ++i) {
+            s.step(1.0e-3);
+            twin.step(1.0e-3);
+        }
+        CHECK(same_bits2dp(state_bits2dp(s), state_bits2dp(twin)));
+
+        // ... also when the analysis throws half way
+        s.sync_accelerations();
+        value_t const phi0 = s.joint_phi(bl);
+        s.set_joint_torque(bl, dynamic_system2dp::torque_law(
+                                   [bl, phi0](dynamic_system2dp const& sy, value_t) {
+                                       if (sy.joint_phi(bl) != phi0)
+                                           throw std::runtime_error("the blade moved");
+                                       return 0.0;
+                                   }));
+        auto const before_throw = state_bits2dp(s);
+        CHECK_THROWS_WITH_AS((void)linearize(s, {}), "the blade moved",
+                             std::runtime_error);
+        CHECK(same_bits2dp(state_bits2dp(s), before_throw));
+        fmt::println("  {} coordinates (free, revolute, prismatic; a driven joint): the "
+                     "state byte for byte the same after linearize and after a throw "
+                     "inside it",
+                     lin.n);
+        fmt::println("");
+    }
+
+    TEST_CASE("pga2dp: modal_analysis -- refusals: a moving state, a state off "
+              "equilibrium, a coordinate at its range")
+    {
+        fmt::println("pga2dp: what linearize and modal_analysis refuse");
+        auto pendulum = [](value_t q1, value_t q2) {
+            dynamic_system2dp s;
+            s.add_frame(static_frame2dp("W"));
+            s.add_revolute_body(static_frame2dp("b1", vec2dp{0.0, -1.0, 1.0}),
+                                make_plate_body(1.0, 0.2, 0.2), vec2dp{0.0, 1.0, 1.0}, q1,
+                                0.0, s.index_of("W"));
+            s.add_revolute_body(static_frame2dp("b2", vec2dp{0.0, -0.7, 1.0}),
+                                make_plate_body(0.5, 0.2, 0.2), vec2dp{0.0, 0.7, 1.0}, q2,
+                                0.0, s.index_of("b1"));
+            return s;
+        };
+        // NFCM's double pendulum (exercise 6-4.1) in the plane, plates of side 0.2: the
+        // closed form of the 3D case, its revolute screws now the pivot points
+        value_t const m1 = 1.0, m2 = 0.5, l1 = 1.0, l2 = 0.7, g = 9.81;
+        value_t const ma = (m1 + m2) * l1 * l1 + m1 * 0.04 / 6.0, mb = m2 * l1 * l2,
+                      mc = m2 * l2 * l2 + m2 * 0.04 / 6.0;
+        value_t const ka = (m1 + m2) * g * l1, kc = m2 * g * l2;
+        value_t const qa = ma * mc - mb * mb, qb = ka * mc + kc * ma, qc = ka * kc;
+        value_t const w2_hi = (qb + std::sqrt(qb * qb - 4.0 * qa * qc)) / (2.0 * qa);
+        value_t const w2_lo = qc / (qa * w2_hi);
+        auto s = pendulum(0.0, 0.0);
+        auto const md = modal_analysis(s);
+        CHECK(std::abs(md.omega_sq[0] - w2_lo) < 1.0e-11 * w2_lo); // measured 1.7e-13
+        CHECK(std::abs(md.omega_sq[1] - w2_hi) < 1.0e-11 * w2_hi);
+        s.set_joint_rate(s.index_of("b1"), -0.1);
+        CHECK_THROWS_WITH_AS((void)modal_analysis(s),
+                             "modal_analysis: joint 'b1' moves; the modes are those of a "
+                             "state at rest (linearize() gives the matrices about a "
+                             "moving one)",
+                             std::invalid_argument);
+        auto off = pendulum(0.3, -0.2);
+        CHECK_THROWS_WITH_AS(
+            (void)modal_analysis(off),
+            "modal_analysis: not an equilibrium -- the stiffness has a "
+            "skew part N above 1e-6 of K (linearize() gives the matrices "
+            "and q_dd0 there)",
+            std::invalid_argument);
+        auto at_stop = pendulum(0.0, 0.0);
+        at_stop.set_joint_range(at_stop.index_of("b2"), joint_range2dp{-1.0e-7, 0.5});
+        CHECK_THROWS_WITH_AS(
+            (void)linearize(at_stop, {}),
+            "linearize: joint 'b2' stands within the step h of its range; "
+            "set_joint would clamp the perturbation",
+            std::invalid_argument);
+        CHECK_NOTHROW((void)linearize(at_stop, linearize_options2dp{1.0e-8, {}}));
+        fmt::println("  the double pendulum: omega^2 = {:.12f}, {:.12f} (closed form "
+                     "{:.12f}, {:.12f}); refused: a moving coordinate, a state off "
+                     "equilibrium, a coordinate within h of its range",
+                     md.omega_sq[0], md.omega_sq[1], w2_lo, w2_hi);
+        fmt::println("");
+    }
+
+} // TEST_SUITE("PGA2DP: small oscillations -- linearize and modal_analysis")
+
 
 /////////////////////////////////////////////////////////////////////////////////////////
 // Geodetic coordinates in the meridian section (the 2D case of ga_usr_geodesics.hpp)

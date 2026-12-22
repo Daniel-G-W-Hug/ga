@@ -100,6 +100,9 @@ void register_functions_top(nb::module_& m)
              fd_kind const& a3, int a4) { return fd_derivative(a0, a1, a2, a3, a4); });
     m.def("four_velocity",
           [](vec3d const& a0, double a1) { return four_velocity(a0, a1); });
+    m.def("generalized_sym_eigen",
+          [](std::vector<double> const& a0, std::vector<double> const& a1, int a2,
+             int a3) { return generalized_sym_eigen(a0, a1, a2, a3); });
     m.def("geodesic_direct",
           [](geo_pos const& a0, double a1, double a2, ellipsoid const& a3) {
               return geodesic_direct(a0, a1, a2, a3);

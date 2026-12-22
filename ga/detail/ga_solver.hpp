@@ -125,6 +125,15 @@
 //     of `vectors` (row-major) belongs to values[k]. A building block in `detail`, as
 //     the QR primitives are.
 //
+// 8.) GENERALIZED SYMMETRIC EIGENPROBLEM: K v = lambda M v for K and M symmetric (n x n),
+//     M positive definite -- the normal modes of M q'' + K q = 0, lambda = omega^2:
+//
+//       auto const [lambda, V] = hd::ga::generalized_sym_eigen(K, M, n);
+//
+//     The eigenvalues ASCENDING; column k of V (row-major) the eigenvector of lambda[k],
+//     M-orthonormal (V^T M V = Id). Through the Cholesky factor of M (detail::cholesky)
+//     and sym_eigen on L^-1 K L^-T, LAPACK dsygv's route.
+//
 // Adapted from the hd utility library and made internal to the ga library so the
 // physics ops carry no external dependency.
 /////////////////////////////////////////////////////////////////////////////////////////
@@ -2015,5 +2024,163 @@ inline sym_eigen_result<T> sym_eigen(std::vector<T> a, size_t n, int max_sweeps 
 }
 
 } // namespace detail
+
+/////////////////////////////////////////////////////////////////////////////////////////
+// The Cholesky factor of a symmetric positive definite A (n x n, row-major): A = L L^T,
+// L lower triangular with a positive diagonal, returned row-major with zeros above the
+// diagonal. Only A's lower triangle is read. A pivot -- the diagonal of the remaining
+// Schur complement, L_jj^2 -- at or below n eps max_i(A_ii) throws, as does a NaN: a
+// matrix that is not positive definite, or so close to singular that its factor would
+// carry no digit of the smallest direction. A building block of generalized_sym_eigen,
+// in `detail` like sym_eigen.
+/////////////////////////////////////////////////////////////////////////////////////////
+namespace detail {
+
+template <typename T> inline std::vector<T> cholesky(std::vector<T> const& a, size_t n)
+{
+    if (a.size() != n * n) {
+        throw Solver_error("cholesky: the matrix is not n x n");
+    }
+    T diag_max = T(0);
+    for (size_t i = 0; i < n; ++i)
+        diag_max = std::max(diag_max, a[i * n + i]);
+    T const pivot_floor = T(n) * std::numeric_limits<T>::epsilon() * diag_max;
+    std::vector<T> L(n * n, T(0));
+    for (size_t j = 0; j < n; ++j) {
+        T d = a[j * n + j];
+        for (size_t k = 0; k < j; ++k)
+            d -= L[j * n + k] * L[j * n + k];
+        if (!(d > pivot_floor)) {
+            throw Solver_error("cholesky: the matrix is not positive definite");
+        }
+        T const ljj = std::sqrt(d);
+        L[j * n + j] = ljj;
+        for (size_t i = j + 1; i < n; ++i) {
+            T s = a[i * n + j];
+            for (size_t k = 0; k < j; ++k)
+                s -= L[i * n + k] * L[j * n + k];
+            L[i * n + j] = s / ljj;
+        }
+    }
+    return L;
+}
+
+} // namespace detail
+
+/////////////////////////////////////////////////////////////////////////////////////////
+// THE GENERALIZED SYMMETRIC EIGENPROBLEM K v = lambda M v, K and M symmetric (n x n,
+// row-major), M positive definite: the normal modes of M q'' + K q = 0, with
+// lambda = omega^2 (negative for an unstable mode, zero for a free one). LAPACK dsygv's
+// route (Golub & Van Loan, Matrix Computations, Sec. 8.7): the Cholesky factor
+// M = L L^T turns the pencil into the ordinary symmetric problem
+//
+//     C w = lambda w,     C = L^-1 K L^-T,     v = L^-T w
+//
+// C by two triangular solves, symmetrized against their rounding, then diagonalized by
+// sym_eigen under its own stopping rule. Returns {lambda, V}: the eigenvalues ASCENDING
+// (sym_eigen leaves them unsorted; equal ones keep sym_eigen's order) and V row-major,
+// column k the eigenvector of lambda[k], M-ORTHONORMAL, V^T M V = Id, so that
+// V^T K V = diag(lambda) -- the normalization a modal analysis wants: a mode shape
+// carries unit modal mass. Throws Solver_error, the message naming this function, for K
+// or M not n x n, for either not symmetric (sym_eigen's test: to 1000 eps of its largest
+// entry), for M not positive definite (a Cholesky pivot at or below n eps max_i(M_ii),
+// see detail::cholesky) and when the rotations do not converge within max_sweeps.
+//
+// Accuracy, measured (ga_stencil_test.cpp): on seeded pencils of sizes 1 to 8 the
+// residual K V - M V diag(lambda) to 1.3e-14 of (|K| + |lambda| |M|) |v|, V^T M V - Id
+// to 1.4e-14. An eigenvalue carries an absolute error of about eps |K|. At a spread
+// lambda_max / lambda_min = 1e8, a stiff and a soft spring in a chain return the soft
+// mode exactly -- sym_eigen's stopping rule, relative to the whole matrix, loses
+// nothing there -- while a pencil with that spread mixed into every entry returns its
+// smallest eigenvalue to 2.4e-9, within the eps * 1e8 its own representation allows.
+/////////////////////////////////////////////////////////////////////////////////////////
+template <typename T>
+std::pair<std::vector<T>, std::vector<T>>
+generalized_sym_eigen(std::vector<T> const& K, std::vector<T> const& M, size_t n,
+                      int max_sweeps = 50)
+{
+    if (K.size() != n * n || M.size() != n * n) {
+        throw Solver_error("hd::ga::generalized_sym_eigen: K and M must be n x n");
+    }
+    auto is_symmetric = [n](std::vector<T> const& a) {
+        T scale = T(0);
+        for (T const x : a)
+            scale = std::max(scale, std::abs(x));
+        T const sym_tol =
+            T(1000) * std::numeric_limits<T>::epsilon() * std::max(scale, T(1));
+        for (size_t i = 0; i < n; ++i)
+            for (size_t j = i + 1; j < n; ++j)
+                if (!(std::abs(a[i * n + j] - a[j * n + i]) <= sym_tol)) return false;
+        return true;
+    };
+    if (!is_symmetric(K)) {
+        throw Solver_error("hd::ga::generalized_sym_eigen: K is not symmetric");
+    }
+    if (!is_symmetric(M)) {
+        throw Solver_error("hd::ga::generalized_sym_eigen: M is not symmetric");
+    }
+    std::vector<T> L;
+    try {
+        L = detail::cholesky(M, n);
+    }
+    catch (Solver_error const&) {
+        throw Solver_error("hd::ga::generalized_sym_eigen: M is not positive definite");
+    }
+    // X = L^-1 K, column by column (forward substitution)
+    std::vector<T> X(n * n);
+    for (size_t c = 0; c < n; ++c) {
+        for (size_t i = 0; i < n; ++i) {
+            T s = K[i * n + c];
+            for (size_t k = 0; k < i; ++k)
+                s -= L[i * n + k] * X[k * n + c];
+            X[i * n + c] = s / L[i * n + i];
+        }
+    }
+    // C = X L^-T, i.e. row r of C solves L y = (row r of X)^T; then symmetrized
+    std::vector<T> C(n * n);
+    for (size_t r = 0; r < n; ++r) {
+        for (size_t i = 0; i < n; ++i) {
+            T s = X[r * n + i];
+            for (size_t k = 0; k < i; ++k)
+                s -= L[i * n + k] * C[r * n + k];
+            C[r * n + i] = s / L[i * n + i];
+        }
+    }
+    for (size_t i = 0; i < n; ++i) {
+        for (size_t j = i + 1; j < n; ++j) {
+            T const s = (C[i * n + j] + C[j * n + i]) / T(2);
+            C[i * n + j] = s;
+            C[j * n + i] = s;
+        }
+    }
+    detail::sym_eigen_result<T> e;
+    try {
+        e = detail::sym_eigen(std::move(C), n, max_sweeps);
+    }
+    catch (Solver_error const&) {
+        throw Solver_error("hd::ga::generalized_sym_eigen: no convergence in max_sweeps "
+                           "sweeps");
+    }
+    std::vector<size_t> order(n);
+    for (size_t k = 0; k < n; ++k)
+        order[k] = k;
+    std::stable_sort(order.begin(), order.end(),
+                     [&e](size_t a, size_t b) { return e.values[a] < e.values[b]; });
+    // lambda sorted; V's column k = L^-T w of the eigenvector order[k] (back
+    // substitution on L^T)
+    std::vector<T> lambda(n);
+    std::vector<T> V(n * n);
+    for (size_t k = 0; k < n; ++k) {
+        size_t const src = order[k];
+        lambda[k] = e.values[src];
+        for (size_t i = n; i-- > 0;) {
+            T s = e.vectors[i * n + src];
+            for (size_t j = i + 1; j < n; ++j)
+                s -= L[j * n + i] * V[j * n + k];
+            V[i * n + k] = s / L[i * n + i];
+        }
+    }
+    return {std::move(lambda), std::move(V)};
+}
 
 } // namespace hd::ga

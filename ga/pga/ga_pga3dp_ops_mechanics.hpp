@@ -64,6 +64,10 @@
 // - moment_about(R, F)  -> the torque of a force line about a point
 // - couple(M)           -> the wrench of a torque alone (ga_pga3dp_ops.hpp)
 // - compute_omega_dot() -> the angular acceleration of a moving frame
+// - linearize(sys, opt) -> M dq'' + (D + G) dq' + (K + N) dq = 0 about the state
+//                          (linearize_options3dp in, linearization3dp out)
+// - modal_analysis(sys) -> the normal modes K phi = omega^2 M phi about an equilibrium
+//                          (modes3dp)
 //
 // Read-offs on dynamic_system3dp (the ones an external law consumes):
 //
@@ -3576,6 +3580,264 @@ class dynamic_system3dp : public kinematic_system3dp {
         commit_state(rc, u_mem); // integrated state -> joints + kinematic layers
     }
 };
+
+/////////////////////////////////////////////////////////////////////////////////////////
+// SMALL OSCILLATIONS about a state of a dynamic_system3dp: the linearized equation of
+// motion (linearize) and the normal modes about an equilibrium (modal_analysis).
+//
+// The dynamics of the dof coordinates q (dof_coords() order) is the residual
+//
+//     r(q, q', q'') = inverse_dynamics(q'') - joint_torques() = 0
+//
+// -- the generalized forces a drive would have to add for q'', less those the
+// registered actuators do add (mass_bias()'s convention, M q'' = RHS + tau). Expanded to
+// first order about the state (q0, q0') and its accelerations q_dd0 =
+// joint_accelerations(), at which r = 0:
+//
+//     M dq'' + (D + G) dq' + (K + N) dq = 0
+//
+//     K + N = dr/dq    (at q0', q_dd0)   K symmetric: stiffness,  N skew: circulatory
+//     D + G = dr/dq'   (at q0,  q_dd0)   D symmetric: damping,    G skew: gyroscopic
+//
+// M = mass_bias().first, the matrix the forward dynamics solves: it keeps the inertia of
+// kinematically DRIVEN joints below a dof joint, which mass_matrix() leaves out (a
+// rotor spun by a driven joint on a massless carrier: mass_matrix() is singular). Both
+// derivatives are central differences of r, so they see every force the dynamics sees
+// -- gravity, joint springs, dampers and stops, grounded springs, applied wrenches and
+// torques given as laws of the state (a PD hold), and the extra_wrenches() seam. A
+// coordinate joint is perturbed by set_joint, a MOTOR joint in the integrator's own
+// chart, M0 (x) rexp(1/2 h S_k) with S_k its k-th body-frame screw: its coordinates are
+// those of the step's generator B, zero at the state, with the joint's rates as their
+// rates there. (Where a motor joint MOVES, B' = Omega + 1/2 [B, Omega] adds a term
+// linear in B that these matrices do not carry; at rest it vanishes.) A driven joint
+// stays where the clock puts it -- a moving base, not a coordinate.
+//
+// The central difference errs by O(h^2) in truncation and by about eps |f| / h in
+// rounding, |f| the size of the forces it differences. At the default h = 1e-6 (rad, m,
+// or a chart coordinate), measured: a double pendulum's stiffness to 1.7e-13 (the
+// truncation, h^2 / 6 of it), a body held by springs 1.6 m off the origin to 7e-11 (the
+// rounding). A coordinate joint within h of its range is refused: set_joint clamps into
+// the range, and a stop is not smooth at its bound.
+//
+// The system is returned BIT FOR BIT as it came in -- joints, poses, twists, the
+// acceleration twists the assembly zeroes; the clock is not touched -- also when the
+// analysis throws. Call it between steps, not from a law inside one. Loop closures are
+// not seen: closed_loop_system3dp holds its spanning tree as a dynamic_system3dp
+// (system()), and handed that tree, these functions return the TREE's matrices and
+// modes, the closures ignored.
+/////////////////////////////////////////////////////////////////////////////////////////
+
+// The central-difference steps of linearize(): `h` on every dof coordinate and on its
+// rate, in the coordinate's own units; `h_coord`, when not empty, one step per dof
+// coordinate (dof_coords() order) in its place; linearize() and modal_analysis() default
+// them.
+struct linearize_options3dp {
+    value_t h{1.0e-6};
+    std::vector<value_t> h_coord{};
+};
+
+// The linearized equation of motion M dq'' + (D + G) dq' + (K + N) dq = 0 about a state:
+// n dof coordinates, the matrices n x n row-major, q_dd0 the accelerations at the state
+// (zero at an equilibrium).
+struct linearization3dp {
+    size_t n{0};
+    std::vector<value_t> q_dd0;
+    std::vector<value_t> M, D, G, K, N;
+};
+
+// The normal modes about an equilibrium: omega_sq ascending and signed, `shapes` n x n
+// row-major with column k the shape of omega_sq[k] in joint coordinates, M-orthonormal
+// (shapes^T M shapes = Id); M and K the matrices solved, q_dd0 the accelerations at the
+// state, asymmetry = |N|_F / |K|_F (Frobenius norms).
+struct modes3dp {
+    size_t n{0};
+    std::vector<value_t> omega_sq;
+    std::vector<value_t> shapes;
+    std::vector<value_t> M, K;
+    std::vector<value_t> q_dd0;
+    value_t asymmetry{0.0};
+};
+
+inline linearization3dp linearize(dynamic_system3dp& sys,
+                                  linearize_options3dp const& options = {})
+{
+    auto const rc = sys.dof_coords();
+    size_t const n = rc.size();
+    std::vector<value_t> h(n, options.h);
+    if (!options.h_coord.empty()) {
+        if (options.h_coord.size() != n)
+            throw std::invalid_argument(
+                "linearize: options.h_coord needs one step per dof coordinate (" +
+                std::to_string(n) + "), got " + std::to_string(options.h_coord.size()));
+        h = options.h_coord;
+    }
+    for (value_t const hk : h)
+        if (!(hk > value_t(0)) || !std::isfinite(hk))
+            throw std::invalid_argument(
+                "linearize: every step must be positive and finite");
+    for (size_t c = 0; c < n; ++c) {
+        size_t const f = rc[c].frame;
+        auto const& js = sys.joint_props(f);
+        if (!js.screws.empty()) continue;
+        if (js.phi - h[c] < js.range.lo || js.phi + h[c] > js.range.hi)
+            throw std::invalid_argument("linearize: joint '" + sys.frame(f).get_name() +
+                                        "' stands within the step h of its range; "
+                                        "set_joint would clamp the perturbation");
+    }
+
+    // the state the analysis starts from: restored bit for bit at the end
+    size_t const nf = sys.size();
+    std::vector<pose3dp> pose(nf);
+    std::vector<twist3dp> vel(nf), acc(nf);
+    for (size_t f = 0; f < nf; ++f) {
+        pose[f] = sys.frame(f).get_pose();
+        vel[f] = sys.relative_twist(f);
+        acc[f] = sys.relative_accel_twist(f);
+    }
+    struct joint_start {
+        value_t phi{0.0}, omega{0.0};
+        mvec3dp_e M;
+        std::vector<value_t> rate;
+    };
+    std::vector<joint_start> js0(nf);
+    for (size_t const f : sys.dof_joints()) {
+        auto const& js = sys.joint_props(f);
+        js0[f] = joint_start{js.phi, js.omega, js.M, js.rate};
+    }
+    auto reset_joint = [&](size_t f) {
+        if (sys.joint_props(f).screws.empty()) {
+            sys.set_joint(f, js0[f].phi);
+            sys.set_joint_rate(f, js0[f].omega);
+        }
+        else {
+            sys.set_joint_motor(f, js0[f].M);
+            sys.set_joint_rates(f, js0[f].rate);
+        }
+    };
+    auto restore = [&]() {
+        for (size_t const f : sys.dof_joints())
+            reset_joint(f);
+        for (size_t f = 0; f < nf; ++f) {
+            sys.set_pose(f, pose[f]);
+            sys.set_twist(f, vel[f]);
+            sys.set_accel_twist(f, acc[f]);
+        }
+    };
+
+    linearization3dp lin;
+    lin.n = n;
+    try {
+        lin.q_dd0 = sys.joint_accelerations();
+        lin.M = sys.mass_bias().first;
+        auto residual = [&]() {
+            auto r = sys.inverse_dynamics(lin.q_dd0);
+            auto const tau = sys.joint_torques();
+            for (size_t i = 0; i < n; ++i)
+                r[i] -= tau[i];
+            return r;
+        };
+        // move coordinate c by s: its position (rate == false) or its rate
+        auto perturb = [&](size_t c, value_t s, bool rate) {
+            size_t const f = rc[c].frame;
+            auto const& js = sys.joint_props(f);
+            if (js.screws.empty()) {
+                if (rate) sys.set_joint_rate(f, js0[f].omega + s);
+                else sys.set_joint(f, js0[f].phi + s);
+                return;
+            }
+            if (rate) {
+                auto rates = js0[f].rate;
+                rates[rc[c].k] += s;
+                sys.set_joint_rates(f, rates);
+            }
+            else {
+                sys.set_joint_motor(
+                    f, rgpr(js0[f].M, rexp(value_t(0.5) * s * js.screws[rc[c].k])));
+            }
+        };
+        std::vector<value_t> KN(n * n), DG(n * n);
+        for (size_t c = 0; c < n; ++c) {
+            for (bool const rate : {false, true}) {
+                perturb(c, h[c], rate);
+                auto const rp = residual();
+                perturb(c, -h[c], rate);
+                auto const rm = residual();
+                reset_joint(rc[c].frame);
+                auto& out = rate ? DG : KN;
+                for (size_t i = 0; i < n; ++i)
+                    out[i * n + c] = (rp[i] - rm[i]) / (value_t(2) * h[c]);
+            }
+        }
+        lin.K.assign(n * n, value_t(0));
+        lin.N.assign(n * n, value_t(0));
+        lin.D.assign(n * n, value_t(0));
+        lin.G.assign(n * n, value_t(0));
+        for (size_t i = 0; i < n; ++i) {
+            for (size_t j = 0; j < n; ++j) {
+                lin.K[i * n + j] = value_t(0.5) * (KN[i * n + j] + KN[j * n + i]);
+                lin.N[i * n + j] = value_t(0.5) * (KN[i * n + j] - KN[j * n + i]);
+                lin.D[i * n + j] = value_t(0.5) * (DG[i * n + j] + DG[j * n + i]);
+                lin.G[i * n + j] = value_t(0.5) * (DG[i * n + j] - DG[j * n + i]);
+            }
+        }
+    }
+    catch (...) {
+        restore();
+        throw;
+    }
+    restore();
+    return lin;
+}
+
+// THE NORMAL MODES about an EQUILIBRIUM: K phi = omega^2 M phi with the M and K of
+// linearize(), by generalized_sym_eigen. The dof coordinates must be at rest (every rate
+// zero; refused otherwise); a driven joint may move -- it is the base, and its
+// centrifugal stiffness is part of K. omega_sq comes ascending and SIGNED: negative, an
+// unstable mode (it grows as cosh); about zero, a rigid-body mode that no force resists.
+// The modes are undamped: D and G belong to linearize().
+//
+// A state that is not an equilibrium has no modes in this sense. Its dr/dq picks up
+// dM/dq q_dd0, and on a motor joint the generalized forces through the chart's bracket,
+// both asymmetric -- so it is refused when |N|_F exceeds 1e-6 |K|_F (as is a circulatory
+// force at an equilibrium, a follower load, whose N is not zero either), and q_dd0 is
+// reported always. With ONE degree of freedom N vanishes identically and the refusal
+// cannot fire: there the reported q_dd0 is the check (a pendulum held off its rest
+// returns the slope of its restoring force as a "mode").
+inline modes3dp modal_analysis(dynamic_system3dp& sys,
+                               linearize_options3dp const& options = {})
+{
+    for (auto const& c : sys.dof_coords()) {
+        auto const& js = sys.joint_props(c.frame);
+        value_t const rate = js.screws.empty() ? js.omega : js.rate[c.k];
+        if (rate != value_t(0))
+            throw std::invalid_argument(
+                "modal_analysis: joint '" + sys.frame(c.frame).get_name() +
+                "' moves; the modes are those of a state at rest (linearize() gives "
+                "the matrices about a moving one)");
+    }
+    auto lin = linearize(sys, options);
+    size_t const n = lin.n;
+    value_t k_sq = 0.0;
+    value_t n_sq = 0.0;
+    for (size_t i = 0; i < n * n; ++i) {
+        k_sq += lin.K[i] * lin.K[i];
+        n_sq += lin.N[i] * lin.N[i];
+    }
+    if (n_sq > value_t(1.0e-12) * k_sq)
+        throw std::invalid_argument(
+            "modal_analysis: not an equilibrium -- the stiffness has a skew part N "
+            "above 1e-6 of K (linearize() gives the matrices and q_dd0 there)");
+    auto [omega_sq, shapes] = generalized_sym_eigen(lin.K, lin.M, n);
+    modes3dp md;
+    md.n = n;
+    md.omega_sq = std::move(omega_sq);
+    md.shapes = std::move(shapes);
+    md.asymmetry = (k_sq > value_t(0)) ? std::sqrt(n_sq / k_sq) : value_t(0);
+    md.M = std::move(lin.M);
+    md.K = std::move(lin.K);
+    md.q_dd0 = std::move(lin.q_dd0);
+    return md;
+}
 
 } // namespace hd::ga::pga
 

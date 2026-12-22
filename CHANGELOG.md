@@ -1159,3 +1159,42 @@
            axis bit for bit against the unrolled grid and the theorem across the seam;
            the refusals. Three mutants refused: n on the right, the inward normal, a face
            dropped.
+- 2026/12: small oscillations of a dynamic system, and the generalized symmetric
+           eigenproblem. ga_solver.hpp gains generalized_sym_eigen(K, M, n, max_sweeps =
+           50) -> {lambda, V}: K v = lambda M v for K and M symmetric, M positive
+           definite, through the Cholesky factor M = L L^T (detail::cholesky, new) and
+           sym_eigen on L^-1 K L^-T, LAPACK dsygv's route; lambda ascending, V
+           M-orthonormal (V^T M V = Id). Refused with Solver_error: sizes, either matrix
+           not symmetric (sym_eigen's test), M not positive definite (a pivot at or below
+           n eps max_i M_ii), no convergence. The existing solvers are byte-identical.
+           pga2dp and pga3dp gain linearize(sys, options) -> linearization{2,3}dp {n,
+           q_dd0, M, D, G, K, N}, the equation M dq'' + (D + G) dq' + (K + N) dq = 0
+           about the system's state: central differences of inverse_dynamics(q_dd0) -
+           joint_torques() over every dof coordinate and its rate (step 1e-6, per
+           coordinate in linearize_options{2,3}dp, defaulted), so gravity, springs,
+           stops, grounded springs, force laws and the extra_wrenches() seam all
+           enter; a motor joint
+           perturbed in the integrator's chart M0 (x) rexp(1/2 h S_k); M =
+           mass_bias().first, which keeps the inertia of driven joints that
+           mass_matrix() leaves out. modal_analysis(sys, options) -> modes{2,3}dp
+           {omega_sq ascending and signed, M-orthonormal shapes, M, K, q_dd0,
+           asymmetry}: the undamped modes K phi = omega^2 M phi. Refused: a dof
+           coordinate that moves, a state whose skew part N exceeds 1e-6 of K (not an
+           equilibrium; with one degree of freedom N vanishes and q_dd0 is the check), a
+           coordinate within the step of its range. The system is handed back bit for
+           bit, also when a force law throws inside the analysis; loop closures are not
+           seen. Gated: seeded pencils of sizes 1-8 to 1.3e-14, a double eigenvalue, a
+           spread of 1e8 (a stiff and a soft spring: the soft mode exact), float, each
+           refusal; a spring-mass chain fixed at one end and at both (Hestenes NFCM
+           (6-3.17)-(6-3.40)) to 1.6e-15 and 4.3e-11; NFCM's double pendulum (exercise
+           6-4.1) to 1.7e-13 of its closed form, K against the Hessian of
+           potential_energy() to 4.2e-8, the slow mode back after one period to the
+           amplitude squared; the stiffness converging as h^2; a ball-jointed pendulum
+           equal to its three-revolute twin, with and without a grounded spring; a
+           gimbal around a driven rotor (G = J Omega, mass_matrix() zero there); a bead
+           on a spinning rod (k - m Omega^2, 2 m Omega); a free body on grounded springs;
+           the state compared byte for byte. Six mutants refused: mass_matrix() for M,
+           the eigenvalues of K alone, K's sign flipped, the motor perturbed on the
+           left, a state off equilibrium accepted, the acceleration twists not restored.
+           Python binds generalized_sym_eigen; linearize, modal_analysis and their
+           structs stay C++, as the systems do.

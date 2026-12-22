@@ -140,6 +140,14 @@ SKIP_TYPE_SPELLINGS = {
     # and not bound, so their parameter structs would be the only trace in Python
     "grid_solve_options",
     "grid_solve_report",
+    # the options and the results of linearize / modal_analysis: both take a
+    # dynamic_system{2,3}dp, which is not bound, so these structs would be the only trace
+    "linearize_options2dp",
+    "linearize_options3dp",
+    "linearization2dp",
+    "linearization3dp",
+    "modes2dp",
+    "modes3dp",
 }
 
 
