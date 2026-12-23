@@ -43,6 +43,16 @@ namespace hd::ga::detail {
 // values continued to their limits (1, 1) at w2 = 0 -- which is also the exact answer
 // for a null argument, where the series terminate after the linear term.
 // Passing -w2 instead yields (cos(r), sin(r)/r), so one helper serves exp and cos/sin.
+//
+// For |w2| <= 5 eps (eps the machine epsilon) the Taylor series in w2, which are the
+// same for both branches, are cut after their linear terms:
+//
+//     cosh(r) = 1 + w2/2 + w2^2/24 + ...,     sinh(r)/r = 1 + w2/6 + w2^2/120 + ...
+//
+// The first omitted term, w2^2/24 <= (5 eps)^2 / 24, is far below eps/4, half the
+// spacing of the numbers just below 1. Until 2026-12-23 both values were 1 there, which
+// dropped w2/2 from the scalar part: up to 2.5 eps, five units of the last place below
+// 1, for an argument up to 3.3e-8 in double and 7.7e-4 in float.
 template <typename T>
     requires(numeric_type<T>)
 inline std::pair<T, T> ega2d_euler_pair(T w2)
@@ -55,7 +65,7 @@ inline std::pair<T, T> ega2d_euler_pair(T w2)
         T const r = std::sqrt(-w2);
         return {std::cos(r), std::sin(r) / r};
     }
-    return {T(1.0), T(1.0)};
+    return {T(1.0) + T(0.5) * w2, T(1.0) + w2 / T(6.0)};
 }
 
 } // namespace hd::ga::detail
@@ -142,8 +152,12 @@ constexpr MVec2d_E<T> exp(PScalar2d<T> B)
     //   - sta4ds exp(PScalar4ds): I commutes with bivectors only, and the result is
     //     not even a unit versor.
     // See those two blocks for the details.
+    //
+    // The angle is the coefficient itself. Until 2026-12-23 it was sign(B) * nrm(B),
+    // the same number, but through a square that underflows: in float a B below 1.1e-19
+    // came back with digits lost, and below 3.7e-23 as the identity.
 
-    auto phi = sign(B) * nrm(B);
+    T const phi = T(B) + T(0.0); // + 0: a -0 reads as +0, as sign(B) * nrm(B) gave
     return MVec2d_E<T>(Scalar2d<T>(std::cos(phi)), PScalar2d<T>(std::sin(phi)));
 }
 

@@ -268,6 +268,82 @@ TEST_SUITE("EGA contracts")
         CHECK(nrm(mvec2d_e(1.0, 0.0) * mvec2d_e(1.0, 0.0) - m1_2) > 1.0);
     }
 
+    TEST_CASE("ega2d / ega3d: exp keeps a small bivector in float and double")
+    {
+        // A small rotation is a small number, not no rotation: exp(B) for |B| down to
+        // 1e-20 keeps B to a few units of the last place, in the build's own value_t, and
+        // log() gives it back -- for a rotor from exp() and for one built by get_rotor().
+        // The scalar part is the cosine to rounding. Until 2026-12-23 ega3d's exp() and
+        // log() returned the identity and the zero generator below 5 machine epsilons (in
+        // float 6.0e-7: a gyroscope step of 1e-7 rad was lost), exp(B, theta) did so for
+        // a small theta or a small plane, ega2d's exp() lost digits below 1e-19 in float
+        // (a square that underflows), and the general exp() of ega2d dropped up to five
+        // units of the last place from the scalar part below 3.3e-8 (double) and 7.7e-4
+        // (float), magnitudes 2e-8 and 5e-4 below. Runs in the float build, which it is
+        // about.
+        double const ulp = std::numeric_limits<value_t>::epsilon();
+        // got within n units of the last place of ref (a zero ref asks for an exact 0)
+        auto within_ulps = [ulp](double got, double ref, double n) {
+            return std::abs(got - ref) <= n * ulp * std::abs(ref);
+        };
+        // sin(t) / t and the cosine in double, accurate far beyond float's last place
+        auto sinc_d = [](double t) {
+            return (t < 1.0e-4) ? 1.0 - t * t / 6.0 : std::sin(t) / t;
+        };
+        bivec3d const Bh = normalize(bivec3d{0.3, -0.4, 0.866});
+        for (double const xd : {1e-3, 5e-4, 1e-5, 6e-7, 1e-7, 2e-8, 1e-9, 1e-12, 1e-20}) {
+            CAPTURE(xd);
+            value_t const x = value_t(xd);
+            double const xx = x; // the argument as the build represents it
+
+            // ega3d: exp(B), and the round trips through log()
+            bivec3d const B = x * Bh;
+            double const ph =
+                std::sqrt(double(B.x) * B.x + double(B.y) * B.y + double(B.z) * B.z);
+            auto const R = exp(B);
+            CHECK(within_ulps(R.c1, B.x * sinc_d(ph), 4.0));
+            CHECK(within_ulps(R.c2, B.y * sinc_d(ph), 4.0));
+            CHECK(within_ulps(R.c3, B.z * sinc_d(ph), 4.0));
+            CHECK(std::abs(R.c0 - std::cos(ph)) <= 0.5 * ulp);
+            auto const L = log(R);
+            CHECK(within_ulps(L.x, B.x, 4.0));
+            CHECK(within_ulps(L.y, B.y, 4.0));
+            CHECK(within_ulps(L.z, B.z, 4.0));
+            // a rotor built independently, cos(x) + sin(x) Bh: exp(log(G)) == G
+            auto const G = get_rotor(Bh, value_t(-2.0) * x);
+            auto const GG = exp(log(G));
+            CHECK(within_ulps(GG.c1, G.c1, 4.0));
+            CHECK(within_ulps(GG.c2, G.c2, 4.0));
+            CHECK(within_ulps(GG.c3, G.c3, 4.0));
+            CHECK(std::abs(GG.c0 - G.c0) <= 0.5 * ulp);
+            // sqrt halves the angle: sqrt(G G) == G
+            auto const S = sqrt(get_rotor(Bh, value_t(-4.0) * x));
+            CHECK(within_ulps(S.c1, G.c1, 4.0));
+            CHECK(within_ulps(S.c3, G.c3, 4.0));
+            // exp(plane, angle): a small angle, and a small plane naming a plane
+            auto const Ra = exp(Bh, x);
+            CHECK(within_ulps(Ra.c3, Bh.z * std::sin(xx), 4.0));
+            auto const Rp = exp(B, value_t(0.5));
+            CHECK(within_ulps(Rp.c3, Bh.z * std::sin(double(value_t(0.5))), 4.0));
+
+            // ega2d: exp of the pseudoscalar and its logarithm, exp of a general
+            // multivector (circular and hyperbolic)
+            auto const R2 = exp(pscalar2d(x));
+            CHECK(within_ulps(R2.c1, std::sin(xx), 4.0));
+            CHECK(within_ulps(value_t(log(R2)), xx, 4.0));
+            auto const Z1 = exp(mvec2d(scalar2d(0.0), vec2d{}, pscalar2d(x)));
+            CHECK(within_ulps(Z1.c3, std::sin(xx), 4.0));
+            CHECK(std::abs(Z1.c0 - std::cos(xx)) <= 0.5 * ulp);
+            auto const Z2 = exp(mvec2d(scalar2d(0.0), vec2d{x, 0.0}, pscalar2d(0.0)));
+            CHECK(within_ulps(Z2.c1, std::sinh(xx), 4.0));
+            CHECK(std::abs(Z2.c0 - std::cosh(xx)) <= 0.5 * ulp);
+        }
+        // exp(0) is exactly the identity, log of the identity exactly zero
+        CHECK(exp(bivec3d{}) == mvec3d_e(scalar3d(1.0), bivec3d{}));
+        CHECK(exp(bivec3d{}).c3 == 0.0);
+        CHECK(log(mvec3d_e(scalar3d(1.0), bivec3d{})).z == 0.0);
+    }
+
     TEST_CASE("ega2d: the rotor of a rotation matrix, and back")
     {
         // get_rotor_from_matrix / rotation_matrix: the rotor carrying e1, e2 onto the

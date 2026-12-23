@@ -344,10 +344,18 @@ inline MVec3dc_U<T> get_translation(T dx, T dy, T dz)
     // followed by reflection on the parallel plane at half the distance
     T const n2 = std::sqrt(dx * dx + dy * dy + dz * dz);
     if (n2 < std::numeric_limits<T>::epsilon()) {
-        return MVec3dc_U<T>(Vec3dc<T>(T(0.0), T(0.0), T(0.0), T(0.0), T(0.0)),
-                            TriVec3dc<T>(T(0.0), T(0.0), T(0.0), T(0.0), T(0.0), T(0.0),
-                                         T(0.0), T(0.0), T(0.0), T(0.0)),
-                            PScalar3dc<T>(T(1.0)));
+        // a SMALL translation: the exponential series terminates, M = I + t with the
+        // generator t linear in the displacement, so t is read off the translation by
+        // the displacement scaled to a largest component of 1 and scaled back -- exact
+        // to rounding, and clear of the square in n2, which underflows in float below
+        // about 1e-19. A zero displacement is the identity. Until 2026-12-23 every
+        // translation below machine epsilon (1.2e-7 in float) returned the identity.
+        T const m = std::max({std::abs(dx), std::abs(dy), std::abs(dz)});
+        if (m == T(0.0)) {
+            return MVec3dc_U<T>(Vec3dc<T>{}, TriVec3dc<T>{}, PScalar3dc<T>(T(1.0)));
+        }
+        MVec3dc_U<T> const M1 = get_translation(dx / m, dy / m, dz / m);
+        return MVec3dc_U<T>(Vec3dc<T>{}, m * gr3(M1), PScalar3dc<T>(T(1.0)));
     }
     T const nx = dx / n2, ny = dy / n2, nz = dz / n2;
     auto const M = rgpr(plane3dc(nx, ny, nz, T(0.5) * n2), plane3dc(nx, ny, nz, T(0.0)));

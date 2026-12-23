@@ -1198,3 +1198,29 @@
            left, a state off equilibrium accepted, the acceleration twists not restored.
            Python binds generalized_sym_eigen; linearize, modal_analysis and their
            structs stay C++, as the systems do.
+- 2026/12: a small rotation is a small number, not none: the exponentials keep a small
+           generator, in float as in double, and the ega3d logarithm gives it back.
+           ega3d exp(B) returned the identity for |B| <= 5 machine epsilons (in float
+           6.0e-7: a gyroscope step of 1e-7 rad was lost) and now returns 1 + B there, the
+           Taylor series of cos and sinc cut after their constant terms, exact to rounding
+           while |B| < sqrt(eps/2) (1.1e-8 in double, 2.4e-4 in float); exp(B, theta) did
+           the same for a small theta or a small plane (only a zero angle or a zero
+           bivector is the identity now). ega3d log had the mirror defect and read the
+           zero generator below that size; it now returns gr2(R) / gr0(R) there, the
+           series of atan(x) / x, exact for x^2 < 3 eps / 4, and sqrt follows. ega2d
+           exp(pscalar) took its angle through a square that underflows in float below
+           1.1e-19; the general exp of ega2d and sta4ds exp dropped the linear term of the
+           series from the scalar part, up to five units of the last place below 1, for a
+           generator up to 3.3e-8 in double and 7.7e-4 in float; cga3dc get_translation
+           returned the identity for a displacement below machine epsilon. Every switch
+           stays where the closed form always stopped, so no result for a larger
+           generator changes. Left as they are, measured: two terms of second order in
+           the generator, the scalar part of a pga3dp screw motor (dropped where the
+           product of the generator's two parts is below eps) and the pseudoscalar part of
+           a non-simple sta4ds exp (dropped where B ^ B is below 5 eps), each at most 5
+           machine epsilons; the motion they perform and log(exp(B)) are the same to
+           rounding. Gated in the contract tests ("... keeps a small bivector / motion in
+           float and double", one per algebra family touched) at magnitudes 1e-3 to
+           1e-20, to 4 units of the last place, in the double, float and no-FMA builds,
+           both directions (log(exp(B)) == B and exp(log(R)) == R for a versor built by
+           get_rotor, get_rotation or get_translation); each falsified by the old code.

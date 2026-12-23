@@ -303,6 +303,53 @@ TEST_SUITE("STA contracts")
         CHECK(dist(exp(old), mvec4ds_e(-Rb)) > 1.0);
     }
 
+    TEST_CASE("sta4ds: exp keeps a small bivector in float and double")
+    {
+        // A small rotation or boost keeps its generator to a few units of the last place,
+        // down to 1e-20, in the build's own value_t, and log() gives it back -- for a
+        // rotor from exp() and for one built by get_rotor() / get_boost(). The scalar
+        // part is the cosine (hyperbolic cosine) to rounding. Until 2026-12-23 exp()
+        // returned 1 + B for a plane whose geometric square was below 5 machine epsilons,
+        // which dropped up to five units of the last place from the scalar part (a plane
+        // up to 3.3e-8 in double and 7.7e-4 in float, magnitudes 2e-8 and 5e-4 below).
+        // Runs in the float build, which it is about.
+        double const ulp = std::numeric_limits<value_t>::epsilon();
+        // got within n units of the last place of ref (a zero ref asks for an exact 0)
+        auto within_ulps = [ulp](double got, double ref, double n) {
+            return std::abs(got - ref) <= n * ulp * std::abs(ref);
+        };
+        for (double const xd : {1e-3, 5e-4, 1e-5, 6e-7, 1e-7, 2e-8, 1e-9, 1e-12, 1e-20}) {
+            CAPTURE(xd);
+            value_t const x = value_t(xd);
+            double const xx = x; // the argument as the build represents it
+
+            auto const Rr = exp(x * g12_4ds); // a rotation
+            CHECK(within_ulps(gr2(Rr).mz, std::sin(xx), 4.0));
+            CHECK(std::abs(value_t(gr0(Rr)) - std::cos(xx)) <= 0.5 * ulp);
+            CHECK(within_ulps(log(Rr).mz, xx, 4.0));
+            auto const Rb = exp(x * g14_4ds); // a boost
+            CHECK(within_ulps(gr2(Rb).vx, std::sinh(xx), 4.0));
+            CHECK(std::abs(value_t(gr0(Rb)) - std::cosh(xx)) <= 0.5 * ulp);
+            CHECK(within_ulps(log(Rb).vx, xx, 4.0));
+
+            // rotors built independently: exp(log(G)) == G, and sqrt halves the angle
+            auto const Gr = get_rotor(g12_4ds, value_t(2.0) * x);
+            auto const GGr = exp(log(Gr));
+            CHECK(within_ulps(gr2(GGr).mz, gr2(Gr).mz, 4.0));
+            CHECK(std::abs(value_t(gr0(GGr)) - value_t(gr0(Gr))) <= ulp);
+            CHECK(within_ulps(gr2(sqrt(get_rotor(g12_4ds, value_t(4.0) * x))).mz,
+                              gr2(Gr).mz, 4.0));
+            auto const Gb = get_boost(g14_4ds, value_t(2.0) * x);
+            auto const GGb = exp(log(Gb));
+            CHECK(within_ulps(gr2(GGb).vx, gr2(Gb).vx, 4.0));
+            CHECK(std::abs(value_t(gr0(GGb)) - value_t(gr0(Gb))) <= ulp);
+        }
+        // exp(0) is exactly the identity, log of the identity exactly zero
+        CHECK(value_t(gr0(exp(bivec4ds{}))) == 1.0);
+        CHECK(gr2(exp(bivec4ds{})).mz == 0.0);
+        CHECK(log(exp(bivec4ds{})).mz == 0.0);
+    }
+
     TEST_CASE("sta4ds: a small object inverts, is projected onto and frames")
     {
         // A SMALL object is not a degenerate one (2026-10-27). The storage types'

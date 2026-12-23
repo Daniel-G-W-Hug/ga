@@ -169,6 +169,17 @@ inline std::array<T, 36> sta_rotor_xf_mat_bivec(MVec4ds_E<T> const& R)
 //   lambda < 0 (spacelike / rotation):  cos(t)  + (sin(t)/t)  b,  t = sqrt(-lambda)
 //   lambda > 0 (timelike  / boost):     cosh(t) + (sinh(t)/t) b,  t = sqrt( lambda)
 //   lambda = 0 (lightlike / null):      1 + b   (exact: b*b == 0 kills all higher terms)
+//
+// For |lambda| <= 5 eps (eps the machine epsilon) the Taylor series in lambda, the same
+// for both branches, are cut after their linear terms:
+//
+//     cos(t), cosh(t) = 1 + lambda/2 + lambda^2/24 + ...
+//     sin(t)/t, sinh(t)/t = 1 + lambda/6 + lambda^2/120 + ...
+//
+// The first omitted term, lambda^2/24 <= (5 eps)^2 / 24, is far below eps/4, half the
+// spacing of the numbers just below 1. Until 2026-12-23 the result there was 1 + b,
+// which dropped lambda/2 from the scalar part: up to 2.5 eps, five units of the last
+// place below 1, for a plane up to 3.3e-8 in double and 7.7e-4 in float.
 template <typename T>
     requires(numeric_type<T>)
 inline MVec4ds_E<T> sta4ds_exp_simple(BiVec4ds<T> const& b, T lambda)
@@ -181,7 +192,9 @@ inline MVec4ds_E<T> sta4ds_exp_simple(BiVec4ds<T> const& b, T lambda)
         T const t = std::sqrt(lambda);
         return MVec4ds_E<T>(Scalar4ds<T>(std::cosh(t)), (std::sinh(t) / t) * b);
     }
-    return MVec4ds_E<T>(Scalar4ds<T>(1.0), b); // null / zero plane -> 1 + b (exact)
+    // small, null or zero plane: the series (exact, 1 + b, for a null one)
+    return MVec4ds_E<T>(Scalar4ds<T>(T(1.0) + T(0.5) * lambda),
+                        (T(1.0) + lambda / T(6.0)) * b);
 }
 
 // I * B for a bivector B (geometric product by the unit pseudoscalar) -> bivector.

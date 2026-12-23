@@ -613,6 +613,64 @@ TEST_SUITE("CGA contracts")
         }
     }
 
+    TEST_CASE("cga2dc / cga3dc: rlog keeps a small motion in float and double")
+    {
+        // A small rotation or translation is a small number, not no motion: rlog() of a
+        // versor near the identity returns its generator to a few units of the last
+        // place, down to 1e-20, in the build's own value_t, and rexp() of it gives the
+        // versor back -- for versors built by get_rotation() / get_translation() and for
+        // generators through rexp(). Until 2026-12-23 cga3dc's get_translation() returned
+        // the identity for a displacement below machine epsilon (1.2e-7 in float). Runs
+        // in the float build, which it is about.
+        double const ulp = std::numeric_limits<value_t>::epsilon();
+        // got within n units of the last place of ref (a zero ref asks for an exact 0)
+        auto within_ulps = [ulp](double got, double ref, double n) {
+            return std::abs(got - ref) <= n * ulp * std::abs(ref);
+        };
+        auto same6 = [&](bivec2dc const& a, bivec2dc const& b) {
+            return within_ulps(a.vx, b.vx, 4.0) && within_ulps(a.vy, b.vy, 4.0) &&
+                   within_ulps(a.vz, b.vz, 4.0) && within_ulps(a.mx, b.mx, 4.0) &&
+                   within_ulps(a.my, b.my, 4.0) && within_ulps(a.mz, b.mz, 4.0);
+        };
+        auto same10 = [&](trivec3dc const& a, trivec3dc const& b) {
+            return within_ulps(a.vx, b.vx, 4.0) && within_ulps(a.vy, b.vy, 4.0) &&
+                   within_ulps(a.vz, b.vz, 4.0) && within_ulps(a.mx, b.mx, 4.0) &&
+                   within_ulps(a.my, b.my, 4.0) && within_ulps(a.mz, b.mz, 4.0) &&
+                   within_ulps(a.px, b.px, 4.0) && within_ulps(a.py, b.py, 4.0) &&
+                   within_ulps(a.pz, b.pz, 4.0) && within_ulps(a.pw, b.pw, 4.0);
+        };
+        value_t const one(1.0), two(2.0), three(3.0), zero(0.0);
+        // the generators of a half turn about (1, 2) and about the line through (1, 2, 3)
+        // along e3 (unit), and of a translation by (2, 0, 0)
+        bivec2dc const fp{0.0, 0.0, 0.0, -1.0, -2.0, -1.0};
+        trivec3dc const l3 = line3dc(one, two, three, zero, zero, one);
+        trivec3dc const t3 = rlog(get_translation(two, zero, zero));
+        for (double const xd : {1e-3, 1e-5, 6e-7, 1e-7, 1e-9, 1e-12, 1e-20}) {
+            CAPTURE(xd);
+            value_t const x = value_t(xd);
+
+            // cga2dc: a rotation by 2x about (1, 2), a translation by (2x, 0)
+            auto const R2 = get_rotation(one, two, two * x);
+            CHECK(same6(rlog(R2), x * fp));
+            CHECK(same6(gr2(rexp(rlog(R2))), gr2(R2)));
+            CHECK(same6(rlog(rexp(x * fp)), x * fp));
+            CHECK(
+                same6(rlog(get_translation(two * x, zero)), bivec2dc{0, 0, 0, 0, -x, 0}));
+
+            // cga3dc: a rotation by 2x about l3, a translation by (2x, 0, 0)
+            auto const R3 = get_rotation(one, two, three, zero, zero, one, two * x);
+            CHECK(same10(rlog(R3), x * l3));
+            CHECK(same10(gr3(rexp(rlog(R3))), gr3(R3)));
+            auto const T3 = get_translation(two * x, zero, zero);
+            CHECK(same10(rlog(T3), x * t3));
+            CHECK(same10(gr3(rexp(rlog(T3))), gr3(T3)));
+            CHECK(same10(gr3(T3), x * t3));
+        }
+        // a zero displacement is exactly the identity
+        CHECK(get_translation(zero, zero, zero) ==
+              mvec3dc_u(vec3dc{}, trivec3dc{}, pscalar3dc(1.0)));
+    }
+
     TEST_CASE("cga2dc / cga3dc: reading a motor near a full turn - far sheet, band")
     {
         fmt::println(

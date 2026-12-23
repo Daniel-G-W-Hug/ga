@@ -221,11 +221,28 @@ constexpr MVec3d_E<T> exp(BiVec3d<T> const& B)
     // (B_hat is the bivector representing a plane, a 2D subspace of 3D space)
     //
     // ATTENTION: B = -phi * B_hat = phi * (-B_hat) are equivalent and indistinguishable
+    //
+    // SMALL ANGLES: exp(B) = cos(phi) + sinc(phi) B, sinc(phi) = sin(phi) / phi. Below
+    // phi = 5 eps (eps the machine epsilon) B_hat = B / phi would divide by a vanishing
+    // norm (whose square underflows in float below about 1e-19), so the Taylor series
+    // take over there, cut after their constant terms:
+    //
+    //     cos(phi) = 1 - phi^2/2 + ...,     sinc(phi) = 1 - phi^2/6 + ...
+    //
+    // The first omitted term, phi^2/2, stays below eps/4 -- half the spacing of the
+    // numbers just below 1 -- while phi < sqrt(eps/2): 1.1e-8 in double, 2.4e-4 in
+    // float. 5 eps (1.1e-15 and 6.0e-7) lies far inside, so there exp(B) == 1 + B to
+    // rounding; the switch stays where the closed form always stopped, and no result
+    // above it changes. exp(0) is exactly the identity. Until 2026-12-23 this branch
+    // returned the identity and dropped B: in a float build a rotation below 6e-7 rad,
+    // a gyroscope step, was lost entirely.
 
     T const B_nrm = nrm(B);
     if (B_nrm <= detail::safe_epsilon<T>()) {
-        return MVec3d_E<T>(Scalar3d<T>(1.0),
-                           BiVec3d<T>{}); // return identity transformation
+        if (B.x == T(0.0) && B.y == T(0.0) && B.z == T(0.0)) {
+            return MVec3d_E<T>(Scalar3d<T>(1.0), BiVec3d<T>{}); // the identity
+        }
+        return MVec3d_E<T>(Scalar3d<T>(1.0), B); // the series: 1 + B
     }
     auto B_hat{B / B_nrm};
 
@@ -352,7 +369,18 @@ inline MVec3d<T> sin(MVec3d<T> const& Z)
 //
 // R = cos(phi) + sin(phi) B_hat (the quaternion form), with B = phi * B_hat. Recover
 // phi = atan2(nrm(gr2 R), gr0 R) in [0, pi] and B = (phi / sin(phi)) gr2(R), since
-// nrm(gr2 R) = |sin(phi)|; phi ~ 0 is the identity (zero generator).
+// nrm(gr2 R) = |sin(phi)|.
+//
+// NEAR THE IDENTITY phi / s = atan(x) / (x c), with s = nrm(gr2 R), c = gr0(R) and
+// x = s / c (scale-invariant, as atan2 is), and the Taylor series atan(x) / x =
+// 1 - x^2/3 + ... cut after its constant term gives B = gr2(R) / c. The first omitted
+// term, x^2/3, stays below eps/4 (eps the machine epsilon) while x^2 < 3 eps / 4, i.e.
+// x < 1.3e-8 in double and 3.0e-4 in float. The series is used where s <= 5 eps, where
+// the closed form always stopped (so no result above it changes), and only where x is
+// that small: a rotor of tiny norm with a large angle still reads through atan2. A zero
+// bivector part reads as the zero generator. Until 2026-12-23 every s <= 5 eps read as
+// the zero generator, which lost a rotation below 6.0e-7 rad in float (1.1e-15 in
+// double) on the way back, as exp() lost it on the way out.
 //
 // THE FAR ROOT, R = -1, a full turn: every plane gives exp(pi B_hat) = -1, so R does not
 // determine B_hat. There, and within 64 eps of it (R's scalar part <= -1 + 64 eps of its
@@ -371,10 +399,15 @@ constexpr BiVec3d<T> log(MVec3d_E<T> const& R)
     MVec3d_E<T> const Rn = far_root ? MVec3d_E<T>(-R) : R;
     BiVec3d<T> const Bv = gr2(Rn);
     T const s = nrm(Bv); // = |sin(phi)|
-    if (s <= detail::safe_epsilon<T>()) {
-        return BiVec3d<T>{}; // phi ~ 0 -> identity (the far root was read as -R above)
+    if (Bv.x == T(0.0) && Bv.y == T(0.0) && Bv.z == T(0.0)) {
+        return BiVec3d<T>{}; // no rotation (the far root was read as -R above)
     }
-    T const phi = std::atan2(s, Rn.c0); // Rn.c0 = cos(phi)
+    T const c = Rn.c0; // = cos(phi)
+    if (s <= detail::safe_epsilon<T>() && c > T(0.0) &&
+        s * s <= T(0.75) * std::numeric_limits<T>::epsilon() * c * c) {
+        return (T(1.0) / c) * Bv; // near the identity: the series (see above)
+    }
+    T const phi = std::atan2(s, c);
     return (phi / s) * Bv;
 }
 
@@ -439,15 +472,24 @@ template <typename T, typename U>
 constexpr MVec3d_E<std::common_type_t<T, U>> exp(BiVec3d<T> const& B, U theta)
 {
     using ctype = std::common_type_t<T, U>;
-    if ((nrm(B) <= detail::safe_epsilon<T>()) ||
-        (std::abs(theta) <= detail::safe_epsilon<T>())) {
-        return MVec3d_E<T>(Scalar3d<T>(1.0),
-                           BiVec3d<T>{}); // return identity transformation
+    // A ZERO angle, and a zero bivector, which names no plane, give the identity. cos and
+    // sin need no branch for a small angle (sin(theta) is theta to rounding), and a small
+    // B names a plane as well as a large one: below 5 eps it is scaled to a largest
+    // component of 1 before it is normalized, since the square in its norm underflows
+    // (in float below about 1e-19). Until 2026-12-23 both a |theta| and a |B| up to 5 eps
+    // (6.0e-7 in float) returned the identity: a small step was lost, and so was any
+    // rotation in a plane given by a small bivector.
+    if (theta == U(0.0) || (B.x == T(0.0) && B.y == T(0.0) && B.z == T(0.0))) {
+        return MVec3d_E<ctype>(Scalar3d<ctype>(1.0), BiVec3d<ctype>{}); // the identity
     }
+    BiVec3d<T> const B_hat =
+        (nrm(B) > detail::safe_epsilon<T>())
+            ? normalize(B)
+            : normalize(
+                  (T(1.0) / std::max({std::abs(B.x), std::abs(B.y), std::abs(B.z)})) * B);
 
     // B must be normalized or otherwise it will not only be scaled with angle theta
-    return MVec3d_E<ctype>(Scalar3d<ctype>(std::cos(theta)),
-                           normalize(B) * std::sin(theta));
+    return MVec3d_E<ctype>(Scalar3d<ctype>(std::cos(theta)), B_hat * std::sin(theta));
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////
@@ -1397,6 +1439,14 @@ namespace hd::ga::detail {
 // largest, zero where the pairs fix no rotation. The inputs are not checked here: each
 // caller validates them and words its own refusal from the gap. Kept in hd::ga::detail,
 // out of the binding generator's scan.
+//
+// Cost: the general Jacobi solver (sym_eigen) dominates, about 0.55 us per fit (measured
+// 2026-12-22, Apple M5 Pro, -O2). If that ever matters -- fits at a high rate or many per
+// cycle -- a dedicated 4 x 4 kernel is about 11x faster with identical results: Newton's
+// method on the characteristic polynomial for the largest eigenvalue, the eigenvector as
+// a column of the adjugate of K - lambda I, and sym_eigen kept as the fallback where the
+// eigen-gap is small (nearly degenerate data); a prototype measured 48 ns and stayed
+// exact at a half turn. Not adopted while no consumer needs the speed.
 template <typename T> struct ega3d_rotor_fit {
     MVec3d_E<T> R; // the top eigenvector: the rotor
     T gap;         // the largest eigenvalue minus the second largest
