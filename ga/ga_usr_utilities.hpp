@@ -13,6 +13,7 @@
 #include <utility>   // std::pair, std::move (rk4_step vector overload)
 #include <vector>    // std::vector (rk4_step vector overload)
 
+#include "detail/ga_dop853_tableau.hpp"
 #include "detail/type_t/ga_scalar_t.hpp"
 #include "ga_value_t.hpp"
 
@@ -683,6 +684,421 @@ class abm2_adaptive_integrator {
     value_t last_dt_{0.0};                   // last accepted step (diagnostic)
     value_t dt_min_, dt_max_;
     size_t accepted_{0}, rejected_{0};
+};
+
+////////////////////////////////////////////////////////////////////////////////
+// Dormand-Prince 8(5,3) with step control (DOP853)
+//
+// The explicit Runge-Kutta method of order 8 of Dormand and Prince with Hairer's step
+// control (Hairer, Norsett, Wanner, "Solving Ordinary Differential Equations I", sec.
+// II.10, and Hairer's dop853.f; the tableau in detail/ga_dop853_tableau.hpp), with the
+// interface of abm2_adaptive_integrator: step(f, u, t, dt, atol, rtol) takes one
+// ACCEPTED step, advances u in place and returns the new time; dt is in/out, the step to
+// attempt on entry and the suggested next one on exit. 12 stages per step; the last
+// evaluation of an accepted step is the first stage of the next (FSAL), so an accepted
+// step costs 12 evaluations and a rejected one 11.
+//
+// The error estimate is dop853.f's combination of a 5th- and a 3rd-order estimate,
+//
+//     err = |h| s5 / sqrt(n (s5 + 0.01 s3)),   s_k = sum_i (e_k,i / sc_i)^2,
+//
+//     sc_i = atol_i + rtol max(|u_i|, |u_new_i|),
+//
+// which falls like h^8; a step is accepted when err <= 1. The step control is dop853.f's
+// default: h_new = h / clamp(err^(1/8) / 0.9, 1/6, 1/0.333), and no increase right after
+// a rejection. atol is a scalar or one value per component: the components of a state
+// can differ by orders of magnitude (an orbit's time against its position).
+//
+// Beyond dop853.f:
+//
+// - COMPENSATED SUMMATION: the update u + h sum_j b_j k_j of every component, and the
+//   time t + h, are summed with Kahan's compensation. A long run adds small increments to
+//   large values, and an increment that repeats rounds the same way every step: summed
+//   plainly the rounding grows linearly with the number of steps, compensated it stays at
+//   the last digit (test case "dop853_integrator: the compensated update"). A build with
+//   -ffast-math may remove the compensation, which is algebraically zero.
+// - The first stage is reused only while the state is the one the last step left: when
+//   the caller changed u or t in between (a manoeuvre, a reset), it is evaluated anew and
+//   the compensation cleared, instead of reusing a stale derivative.
+//
+// With dt <= 0 on entry the first step is estimated from the problem (dop853.f's HINIT,
+// one extra evaluation). A step that shrinks below the resolution of t (0.1 |h| <=
+// machine epsilon |t|, dop853.f's test) throws std::runtime_error: the problem is
+// singular there, or the right-hand side returned a non-finite value. Forward in t only.
+//
+// step_fixed(f, u, t, dt) takes one step of exactly dt without control (12 evaluations),
+// for landing on a prescribed time; its overload with atol, rtol and err_out also reports
+// the error norm the step would have had (computed only when asked).
+////////////////////////////////////////////////////////////////////////////////
+class dop853_integrator {
+
+  public:
+
+    explicit dop853_integrator(size_t n,
+                               value_t dt_max = std::numeric_limits<value_t>::max()) :
+        n_(n), bk_(n), yt_(n), yn_(n), c_(n), u_last_(n), dt_max_(dt_max)
+    {
+        for (auto& k : k_)
+            k.resize(n);
+        if (!(dt_max > value_t(0.0)))
+            throw std::invalid_argument("dop853_integrator: dt_max must be positive");
+    }
+
+    // one ACCEPTED step from t (see above); returns the new time
+    template <typename RHS>
+    value_t step(RHS&& f, std::vector<value_t>& u, value_t t, value_t& dt, value_t atol,
+                 value_t rtol)
+    {
+        check_tolerances(atol, rtol);
+        return step_impl(f, u, t, dt, [atol](size_t) { return atol; }, rtol);
+    }
+
+    // the same with one absolute tolerance per component
+    template <typename RHS>
+    value_t step(RHS&& f, std::vector<value_t>& u, value_t t, value_t& dt,
+                 std::vector<value_t> const& atol, value_t rtol)
+    {
+        check_tolerances(atol, rtol);
+        return step_impl(f, u, t, dt, [&atol](size_t i) { return atol[i]; }, rtol);
+    }
+
+    // one step of exactly dt, no error control; returns t + dt
+    template <typename RHS>
+    value_t step_fixed(RHS&& f, std::vector<value_t>& u, value_t t, value_t dt)
+    {
+        if (!(dt > value_t(0.0)))
+            throw std::invalid_argument("dop853_integrator: step_fixed needs dt > 0");
+        first_stage(f, u, t);
+        stages(f, u, t, dt);
+        return accept(f, u, t, dt);
+    }
+
+    // the same, reporting the error norm the step would have had in *err_out
+    template <typename RHS>
+    value_t step_fixed(RHS&& f, std::vector<value_t>& u, value_t t, value_t dt,
+                       value_t atol, value_t rtol, value_t* err_out = nullptr)
+    {
+        if (!(dt > value_t(0.0)))
+            throw std::invalid_argument("dop853_integrator: step_fixed needs dt > 0");
+        check_tolerances(atol, rtol);
+        first_stage(f, u, t);
+        stages(f, u, t, dt);
+        if (err_out) *err_out = error(u, dt, [atol](size_t) { return atol; }, rtol);
+        return accept(f, u, t, dt);
+    }
+
+    // Integrate from t0 to t_end starting with dt0 (<= 0: estimated); the last step is
+    // shortened to land exactly on t_end. Returns t_end.
+    template <typename RHS>
+    value_t integrate(RHS&& f, std::vector<value_t>& u, value_t t0, value_t t_end,
+                      value_t dt0, value_t atol, value_t rtol)
+    {
+        check_tolerances(atol, rtol);
+        return integrate_impl(
+            f, u, t0, t_end, dt0, [atol](size_t) { return atol; }, rtol);
+    }
+
+    template <typename RHS>
+    value_t integrate(RHS&& f, std::vector<value_t>& u, value_t t0, value_t t_end,
+                      value_t dt0, std::vector<value_t> const& atol, value_t rtol)
+    {
+        check_tolerances(atol, rtol);
+        return integrate_impl(
+            f, u, t0, t_end, dt0, [&atol](size_t i) { return atol[i]; }, rtol);
+    }
+
+    // forget the first stage, the compensation and the counters
+    void reset()
+    {
+        fsal_ = false;
+        std::fill(c_.begin(), c_.end(), value_t(0.0));
+        t_lo_ = value_t(0.0);
+        accepted_ = rejected_ = evaluations_ = 0;
+    }
+
+    size_t accepted() const { return accepted_; }
+    size_t rejected() const { return rejected_; }
+    size_t evaluations() const { return evaluations_; }
+    value_t last_dt() const { return last_dt_; }
+
+  private:
+
+    // the tableau in value_t (a float build converts the 30-digit literals once, here)
+    static constexpr value_t A(int i, int j)
+    {
+        return value_t(detail::dop853::dp8_a[i][j]);
+    }
+    static constexpr value_t B(int i) { return value_t(detail::dop853::dp8_b[i]); }
+    static constexpr value_t C(int i) { return value_t(detail::dop853::dp8_c[i]); }
+    static constexpr value_t ER(int i) { return value_t(detail::dop853::dp8_er[i]); }
+
+    void check_tolerances(value_t atol, value_t rtol) const
+    {
+        if (!(rtol >= value_t(0.0)) || !(atol >= value_t(0.0)))
+            throw std::invalid_argument(
+                "dop853_integrator: atol and rtol must not be negative");
+        if (!(rtol > value_t(0.0)) && !(atol > value_t(0.0)))
+            throw std::invalid_argument(
+                "dop853_integrator: atol and rtol must not both be zero");
+    }
+
+    void check_tolerances(std::vector<value_t> const& atol, value_t rtol) const
+    {
+        if (atol.size() != n_)
+            throw std::invalid_argument("dop853_integrator: atol must have one value "
+                                        "per component of the state");
+        if (!(rtol >= value_t(0.0)))
+            throw std::invalid_argument("dop853_integrator: rtol must not be negative");
+        for (value_t const a : atol)
+            if (!(a >= value_t(0.0)) || (!(a > value_t(0.0)) && !(rtol > value_t(0.0))))
+                throw std::invalid_argument("dop853_integrator: each atol must be "
+                                            "positive, or not negative with rtol > 0");
+    }
+
+    template <typename RHS>
+    void eval(RHS& f, value_t t, std::vector<value_t> const& y, std::vector<value_t>& k)
+    {
+        f(t, y, k);
+        ++evaluations_;
+    }
+
+    // the first stage f(t, u): reused from the last accepted step while u and t are the
+    // ones it left, evaluated anew (and the compensation cleared) otherwise
+    template <typename RHS>
+    void first_stage(RHS& f, std::vector<value_t> const& u, value_t t)
+    {
+        if (u.size() != n_)
+            throw std::invalid_argument(
+                "dop853_integrator: the state's size is not the one it was built for");
+        if (fsal_ && t == t_last_ && u == u_last_) return;
+        eval(f, t, u, k_[0]);
+        std::fill(c_.begin(), c_.end(), value_t(0.0));
+        t_lo_ = value_t(0.0);
+        u_last_ = u;
+        t_last_ = t;
+        fsal_ = true;
+    }
+
+    // the stages 1..11 and the 8th-order solution yn_ (bk_ = sum_j b_j k_j); the sums are
+    // written out over the nonzero coefficients only, as in dop853.f
+    template <typename RHS>
+    void stages(RHS& f, std::vector<value_t> const& u, value_t t, value_t h)
+    {
+        auto const& k = k_;
+        for (size_t i = 0; i < n_; ++i)
+            yt_[i] = u[i] + h * (A(1, 0) * k[0][i]);
+        eval(f, t + C(1) * h, yt_, k_[1]);
+        for (size_t i = 0; i < n_; ++i)
+            yt_[i] = u[i] + h * (A(2, 0) * k[0][i] + A(2, 1) * k[1][i]);
+        eval(f, t + C(2) * h, yt_, k_[2]);
+        for (size_t i = 0; i < n_; ++i)
+            yt_[i] = u[i] + h * (A(3, 0) * k[0][i] + A(3, 2) * k[2][i]);
+        eval(f, t + C(3) * h, yt_, k_[3]);
+        for (size_t i = 0; i < n_; ++i)
+            yt_[i] =
+                u[i] + h * (A(4, 0) * k[0][i] + A(4, 2) * k[2][i] + A(4, 3) * k[3][i]);
+        eval(f, t + C(4) * h, yt_, k_[4]);
+        for (size_t i = 0; i < n_; ++i)
+            yt_[i] =
+                u[i] + h * (A(5, 0) * k[0][i] + A(5, 3) * k[3][i] + A(5, 4) * k[4][i]);
+        eval(f, t + C(5) * h, yt_, k_[5]);
+        for (size_t i = 0; i < n_; ++i)
+            yt_[i] = u[i] + h * (A(6, 0) * k[0][i] + A(6, 3) * k[3][i] +
+                                 A(6, 4) * k[4][i] + A(6, 5) * k[5][i]);
+        eval(f, t + C(6) * h, yt_, k_[6]);
+        for (size_t i = 0; i < n_; ++i)
+            yt_[i] =
+                u[i] + h * (A(7, 0) * k[0][i] + A(7, 3) * k[3][i] + A(7, 4) * k[4][i] +
+                            A(7, 5) * k[5][i] + A(7, 6) * k[6][i]);
+        eval(f, t + C(7) * h, yt_, k_[7]);
+        for (size_t i = 0; i < n_; ++i)
+            yt_[i] =
+                u[i] + h * (A(8, 0) * k[0][i] + A(8, 3) * k[3][i] + A(8, 4) * k[4][i] +
+                            A(8, 5) * k[5][i] + A(8, 6) * k[6][i] + A(8, 7) * k[7][i]);
+        eval(f, t + C(8) * h, yt_, k_[8]);
+        for (size_t i = 0; i < n_; ++i)
+            yt_[i] =
+                u[i] + h * (A(9, 0) * k[0][i] + A(9, 3) * k[3][i] + A(9, 4) * k[4][i] +
+                            A(9, 5) * k[5][i] + A(9, 6) * k[6][i] + A(9, 7) * k[7][i] +
+                            A(9, 8) * k[8][i]);
+        eval(f, t + C(9) * h, yt_, k_[9]);
+        for (size_t i = 0; i < n_; ++i)
+            yt_[i] =
+                u[i] + h * (A(10, 0) * k[0][i] + A(10, 3) * k[3][i] + A(10, 4) * k[4][i] +
+                            A(10, 5) * k[5][i] + A(10, 6) * k[6][i] + A(10, 7) * k[7][i] +
+                            A(10, 8) * k[8][i] + A(10, 9) * k[9][i]);
+        eval(f, t + C(10) * h, yt_, k_[10]);
+        for (size_t i = 0; i < n_; ++i)
+            yt_[i] = u[i] +
+                     h * (A(11, 0) * k[0][i] + A(11, 3) * k[3][i] + A(11, 4) * k[4][i] +
+                          A(11, 5) * k[5][i] + A(11, 6) * k[6][i] + A(11, 7) * k[7][i] +
+                          A(11, 8) * k[8][i] + A(11, 9) * k[9][i] + A(11, 10) * k[10][i]);
+        eval(f, t + C(11) * h, yt_, k_[11]);
+        for (size_t i = 0; i < n_; ++i) {
+            bk_[i] = B(0) * k[0][i] + B(5) * k[5][i] + B(6) * k[6][i] + B(7) * k[7][i] +
+                     B(8) * k[8][i] + B(9) * k[9][i] + B(10) * k[10][i] +
+                     B(11) * k[11][i];
+            yn_[i] = u[i] + h * bk_[i];
+        }
+    }
+
+    // dop853.f's error norm of the step just staged
+    template <typename AT>
+    value_t error(std::vector<value_t> const& u, value_t h, AT const& atol,
+                  value_t rtol) const
+    {
+        auto const& k = k_;
+        value_t const bhh1 = value_t(detail::dop853::bhh1);
+        value_t const bhh2 = value_t(detail::dop853::bhh2);
+        value_t const bhh3 = value_t(detail::dop853::bhh3);
+        value_t s5 = 0.0, s3 = 0.0;
+        for (size_t i = 0; i < n_; ++i) {
+            value_t const sc =
+                atol(i) + rtol * std::max(std::abs(u[i]), std::abs(yn_[i]));
+            value_t const e3 = bk_[i] - bhh1 * k[0][i] - bhh2 * k[8][i] - bhh3 * k[11][i];
+            value_t const e5 = ER(0) * k[0][i] + ER(5) * k[5][i] + ER(6) * k[6][i] +
+                               ER(7) * k[7][i] + ER(8) * k[8][i] + ER(9) * k[9][i] +
+                               ER(10) * k[10][i] + ER(11) * k[11][i];
+            if (sc > value_t(0.0)) {
+                s3 += (e3 / sc) * (e3 / sc);
+                s5 += (e5 / sc) * (e5 / sc);
+            }
+            else if (e3 != value_t(0.0) || e5 != value_t(0.0)) {
+                return std::numeric_limits<value_t>::infinity(); // no scale, an error
+            }
+        }
+        value_t deno = s5 + value_t(0.01) * s3;
+        if (deno <= value_t(0.0)) deno = value_t(1.0);
+        return std::abs(h) * s5 * std::sqrt(value_t(1.0) / (value_t(n_) * deno));
+    }
+
+    // the accepted step's update, compensated, and the next step's first stage
+    template <typename RHS>
+    value_t accept(RHS& f, std::vector<value_t>& u, value_t t, value_t h)
+    {
+        for (size_t i = 0; i < n_; ++i) {
+            value_t const yk = h * bk_[i] - c_[i];
+            value_t const tn = u[i] + yk;
+            c_[i] = (tn - u[i]) - yk;
+            u[i] = tn;
+        }
+        value_t const hk = h - t_lo_;
+        value_t const t_new = t + hk;
+        t_lo_ = (t_new - t) - hk;
+        eval(f, t_new, u, k_[0]);
+        u_last_ = u;
+        t_last_ = t_new;
+        fsal_ = true;
+        return t_new;
+    }
+
+    // dop853.f's HINIT: the first step from the size of f and of its change
+    template <typename RHS, typename AT>
+    value_t initial_step(RHS& f, std::vector<value_t> const& u, value_t t, AT const& atol,
+                         value_t rtol)
+    {
+        value_t dnf = 0.0, dny = 0.0;
+        for (size_t i = 0; i < n_; ++i) {
+            value_t const sk = atol(i) + rtol * std::abs(u[i]);
+            if (sk > value_t(0.0)) {
+                dnf += (k_[0][i] / sk) * (k_[0][i] / sk);
+                dny += (u[i] / sk) * (u[i] / sk);
+            }
+        }
+        value_t h = (dnf <= value_t(1.0e-10) || dny <= value_t(1.0e-10))
+                        ? value_t(1.0e-6)
+                        : std::sqrt(dny / dnf) * value_t(0.01);
+        h = std::min(h, dt_max_);
+        for (size_t i = 0; i < n_; ++i)
+            yt_[i] = u[i] + h * k_[0][i];
+        eval(f, t + h, yt_, k_[1]);
+        value_t der2 = 0.0;
+        for (size_t i = 0; i < n_; ++i) {
+            value_t const sk = atol(i) + rtol * std::abs(u[i]);
+            if (sk > value_t(0.0))
+                der2 += ((k_[1][i] - k_[0][i]) / sk) * ((k_[1][i] - k_[0][i]) / sk);
+        }
+        der2 = std::sqrt(der2) / h;
+        value_t const der12 = std::max(std::abs(der2), std::sqrt(dnf));
+        value_t const h1 = (der12 <= value_t(1.0e-15))
+                               ? std::max(value_t(1.0e-6), h * value_t(1.0e-3))
+                               : std::pow(value_t(0.01) / der12, value_t(0.125));
+        return std::min({value_t(100.0) * h, h1, dt_max_});
+    }
+
+    template <typename RHS, typename AT>
+    value_t step_impl(RHS& f, std::vector<value_t>& u, value_t t, value_t& dt,
+                      AT const& atol, value_t rtol)
+    {
+        constexpr value_t safe = value_t(0.9), facc1 = value_t(1.0) / value_t(0.333),
+                          facc2 = value_t(1.0) / value_t(6.0);
+        first_stage(f, u, t);
+        value_t h = (dt > value_t(0.0)) ? dt : initial_step(f, u, t, atol, rtol);
+        h = std::min(h, dt_max_);
+        bool rejected = false;
+        for (;;) {
+            if (!(value_t(0.1) * h >
+                  std::abs(t) * std::numeric_limits<value_t>::epsilon()))
+                throw std::runtime_error(
+                    "dop853_integrator: the step fell below the resolution of t (a "
+                    "singularity, or a non-finite right-hand side)");
+            stages(f, u, t, h);
+            value_t const err = error(u, h, atol, rtol);
+            if (err <= value_t(1.0)) {
+                value_t const fac =
+                    std::clamp(std::pow(err, value_t(0.125)) / safe, facc2, facc1);
+                value_t h_next = h / fac;
+                if (rejected) h_next = std::min(h_next, h);
+                dt = std::min(h_next, dt_max_);
+                last_dt_ = h;
+                ++accepted_;
+                return accept(f, u, t, h);
+            }
+            ++rejected_;
+            rejected = true;
+            // a non-finite err (a non-finite stage) shrinks the step by the largest
+            // factor
+            value_t const fac11 =
+                std::isfinite(err) ? std::pow(err, value_t(0.125)) : safe * facc1;
+            h /= std::min(facc1, fac11 / safe);
+        }
+    }
+
+    template <typename RHS, typename AT>
+    value_t integrate_impl(RHS& f, std::vector<value_t>& u, value_t t0, value_t t_end,
+                           value_t dt0, AT const& atol, value_t rtol)
+    {
+        if (!(t_end >= t0))
+            throw std::invalid_argument("dop853_integrator: integrate needs t_end >= t0");
+        value_t t = t0, dt = dt0;
+        value_t const tiny = value_t(4.0) * std::numeric_limits<value_t>::epsilon() *
+                             std::max(std::abs(t0), std::abs(t_end));
+        while (t_end - t > tiny) {
+            value_t const rem = t_end - t;
+            bool const clamped = (dt > value_t(0.0)) && !(dt < rem);
+            value_t dt_io = clamped ? rem : dt;
+            t = step_impl(f, u, t, dt_io, atol, rtol);
+            if (clamped && last_dt_ == rem) { // landed: exactly on t_end
+                t = t_end;
+                t_last_ = t_end;
+                t_lo_ = value_t(0.0);
+                break;
+            }
+            dt = dt_io;
+        }
+        return t_end;
+    }
+
+    size_t n_;
+    std::array<std::vector<value_t>, 12> k_; // the stages; k_[0] = f(t, u)
+    std::vector<value_t> bk_, yt_, yn_;      // sum b k, a stage's state, 8th order
+    std::vector<value_t> c_;                 // the update's Kahan compensation
+    std::vector<value_t> u_last_;            // the state the last step left
+    value_t t_last_{0.0}, t_lo_{0.0};        // its time, and the time's compensation
+    value_t dt_max_;
+    value_t last_dt_{0.0};
+    bool fsal_{false};
+    size_t accepted_{0}, rejected_{0}, evaluations_{0};
 };
 
 } // namespace hd::ga

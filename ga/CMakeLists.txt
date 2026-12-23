@@ -15,6 +15,7 @@ set(HEADERS
     detail/fmt/ga_fmt_mechanics.hpp
     detail/ga_fmt_support.hpp
     #
+    detail/ga_dop853_tableau.hpp
     detail/ga_error_handling.hpp
     detail/ga_foundation.hpp
     detail/ga_quadrature.hpp

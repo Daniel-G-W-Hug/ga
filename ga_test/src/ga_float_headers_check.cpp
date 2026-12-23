@@ -59,6 +59,14 @@ using namespace hd::ga;
     (void)abm2_adaptive_integrator(2).integrate(rhs, u, value_t(0.0), value_t(1.0),
                                                 value_t(0.1), value_t(1.0e-3),
                                                 value_t(1.0e-3));
+    dop853_integrator dp(2);
+    (void)dp.integrate(rhs, u, value_t(0.0), value_t(1.0), value_t(0.0), value_t(1.0e-3),
+                       value_t(1.0e-3));
+    value_t dt = value_t(0.1), err = value_t(0.0);
+    (void)dp.step(rhs, u, value_t(1.0), dt, std::vector<value_t>(2, value_t(1.0e-3)),
+                  value_t(1.0e-3));
+    (void)dp.step_fixed(rhs, u, value_t(2.0), value_t(0.1), value_t(1.0e-3),
+                        value_t(1.0e-3), &err);
     std::vector<vec3dp> v(2), r(2);
     std::array<std::vector<vec3dp>, 2> uh{v, v};
     (void)rk4_step(v, uh, r, value_t(0.1), 1);

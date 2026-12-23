@@ -1244,3 +1244,23 @@
            generators through rexp(), none below the threshold (5e-16 to 1e-20), and a
            translation kept at any size; it runs in the float build and fails there with
            the old logarithms.
+- 2026/12: dop853_integrator, the Dormand-Prince 8(5,3) method with step control
+           (Hairer's dop853.f), beside rk4_integrator and abm2_adaptive_integrator and
+           with abm2_adaptive_integrator's interface: step(f, u, t, dt, atol, rtol) takes
+           one accepted step, integrate() lands on t_end exactly, step_fixed() takes one
+           step of a given length and can report the error norm it would have had. atol
+           is a scalar or one value per component. Beyond dop853.f: the update and the
+           time are summed with Kahan's compensation -- an increment that repeats rounds
+           the same way every step, so u' = 0.1 summed plainly over 1e5 steps is 7.7e-10
+           off, compensated exact -- and the first stage is reused only while the state is
+           the one the last step left. The tableau, detail/ga_dop853_tableau.hpp, carries
+           dop853.f's 30-digit values, copied by script from SciPy (BSD-3-Clause);
+           ga_test/utilities/check_dop853_tableau.py checks them against all 200 order
+           conditions up to order 8 and the two estimators' conditions, in exact
+           arithmetic. Gated in ga_integrator_test: order 8 with fixed steps (236-248x
+           per halving on a circular orbit), the error norm's h^8, the stage times (a
+           coupled non-autonomous equation sees a single wrong one), the error against the
+           tolerance, 16x fewer evaluations than RK4 on a Kepler orbit for a smaller
+           error, the compensated update, the reuse after a change of the state, the
+           refusals; each gate seen to fail under a mutant. Instantiated in the float
+           header check; not bound to Python or Lua.

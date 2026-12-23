@@ -3,7 +3,8 @@
 
 // Standalone test/benchmark target for the ODE integrators (ga/ga_usr_utilities.hpp):
 // RK4 (canonical 4th-order) vs ABM2 (Adams-Bashforth-Moulton 2nd-order
-// predictor-corrector).
+// predictor-corrector), and DOP853 (Dormand-Prince 8(5,3) with step control,
+// ga_integrator_dop853_test.hpp).
 //
 // This is a NORMAL doctest executable -- it respects CMAKE_BUILD_TYPE, so the timing
 // cases are meaningful in Debug AND Release (unlike the forced-O3 benchmarks in
@@ -438,6 +439,7 @@ TEST_SUITE("usr_utilities: step functions")
     }
 
 } // TEST_SUITE("usr_utilities: step functions")
+#include "ga_integrator_dop853_test.hpp"
 #include "ga_integrator_literature_test.hpp"
 #include "ga_utilities_contract_test.hpp"
 #include "ga_utilities_preconditions_test.hpp"
