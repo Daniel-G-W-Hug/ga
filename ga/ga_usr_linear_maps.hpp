@@ -80,7 +80,7 @@
 // columns: those columns are long along the direction f shortens most, and their long
 // parts cancel in a wedge, which then loses about one factor of f's condition number per
 // grade. Measured over 2000 random 4 x 4 maps, a plane's round trip through the inverse:
-// 5.0e-10 by wedges of the columns, 1.7e-13 by the formula -- as good as a point's.
+// 1.0e-9 by wedges of the columns, 1.4e-13 by the formula -- as good as a point's.
 //
 // THE CAMERA. A pinhole camera is a 3 x 4 map P from pga3dp onto pga2dp, the projective
 // plane of the image: an image point (x, y, w) is the pixel (x / w, y / w), w the depth
