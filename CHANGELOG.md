@@ -1399,3 +1399,15 @@
            partner) cost up to 20 times the baseline and grew with the mesh; it now
            buckets the edges by their lower vertex and pairs them within the bucket,
            with the same refusals and messages.
+- 2026/12: the mass properties in Python: get_mesh_inertia and make_body_from_mesh
+           hand-bound in ga_py/src/bindings_mechanics.cpp, the mesh as NumPy arrays
+           (vertices (n, 3) of floats, triangles (m, 3) of integers; other dtypes and
+           layouts converted on the way in, a negative index refused like one without a
+           vertex); the records mesh_mass_properties3dp and principal_axes3dp and the
+           functions move_inertia and principal_axes generated. fmt formatters for both
+           records (detail/fmt/ga_fmt_mechanics.hpp), pinned in the 3D formatting suite.
+           ga_py/tests/test_mass_properties.py (7 tests): the L-bracket against its closed
+           form, a tetrahedron against numpy's determinant and NFCM's second moment, the
+           dtype conversion, the body, the principal axes, a moved point mass, the
+           refusals. Not bound to Lua (listed with the dynamics skips in the ga_lua
+           utilities README).

@@ -1226,7 +1226,9 @@ Helpers used only by the C++ ops (not public API) belong in `hd::ga::detail`, wh
 
 **Five files are HAND-written and the generator never touches them** (`ga_py/src/`):
 `bindings_rk4_step.cpp` (templated on `VecType`), `bindings_mechanics.cpp` (the `inertia*`
-struct shapes, and `screw_axis3dp`, whose `pitch()` member makes it no pure-data struct),
+struct shapes; `screw_axis3dp`, whose `pitch()` member makes it no pure-data struct; and
+`get_mesh_inertia` / `make_body_from_mesh`, whose `std::span` meshes become NumPy arrays
+`(n, 3)` of floats and `(m, 3)` of integers -- their result records are generated),
 `bindings_projections.cpp` (the fully generic
 `decltype(auto) f(arg1&&, arg2&&)` templates: the projection / antiprojection families,
 `dist{2,3}dp`, `try_unitize`, `is_simple`'s defaulted tolerance, and `convex_distance`,

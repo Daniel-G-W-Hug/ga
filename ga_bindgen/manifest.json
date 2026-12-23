@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-23T17:07:44+00:00",
+  "generated_at": "2026-12-23T23:07:55+00:00",
   "source_files": [
     "ga/ga_ega.hpp",
     "ga/ga_pga.hpp",
@@ -4180,7 +4180,7 @@
       ],
       "base_class": null,
       "source_file": "ga/ga_usr_linear_maps.hpp",
-      "source_line": 906
+      "source_line": 976
     },
     {
       "namespace": "hd::ga",
@@ -4782,7 +4782,7 @@
       ],
       "base_class": null,
       "source_file": "ga/ga_usr_linear_maps.hpp",
-      "source_line": 904
+      "source_line": 974
     },
     {
       "namespace": "hd::ga",
@@ -4812,7 +4812,7 @@
       ],
       "base_class": null,
       "source_file": "ga/ga_usr_linear_maps.hpp",
-      "source_line": 905
+      "source_line": 975
     },
     {
       "namespace": "hd::ga",
@@ -4842,7 +4842,7 @@
       ],
       "base_class": null,
       "source_file": "ga/ga_usr_linear_maps.hpp",
-      "source_line": 903
+      "source_line": 973
     },
     {
       "namespace": "hd::ga",
@@ -8903,7 +8903,7 @@
       "constructors": [],
       "base_class": null,
       "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-      "source_line": 1176
+      "source_line": 1218
     },
     {
       "namespace": "hd::ga::pga",
@@ -9073,7 +9073,7 @@
       "constructors": [],
       "base_class": null,
       "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-      "source_line": 1406
+      "source_line": 1710
     },
     {
       "namespace": "hd::ga::pga",
@@ -9129,7 +9129,7 @@
       "constructors": [],
       "base_class": null,
       "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-      "source_line": 1339
+      "source_line": 1643
     },
     {
       "namespace": "hd::ga::pga",
@@ -9257,7 +9257,7 @@
       "constructors": [],
       "base_class": null,
       "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-      "source_line": 1426
+      "source_line": 1730
     },
     {
       "namespace": "hd::ga::pga",
@@ -9313,7 +9313,7 @@
       "constructors": [],
       "base_class": null,
       "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-      "source_line": 971
+      "source_line": 1013
     },
     {
       "namespace": "hd::ga::pga",
@@ -9397,6 +9397,34 @@
     },
     {
       "namespace": "hd::ga::pga",
+      "name": "mesh_mass_properties3dp",
+      "underlying": "mesh_mass_properties3dp",
+      "canonical_underlying": "hd::ga::pga::mesh_mass_properties3dp",
+      "fields": [
+        {
+          "name": "volume",
+          "type": "value_t"
+        },
+        {
+          "name": "mass",
+          "type": "value_t"
+        },
+        {
+          "name": "center",
+          "type": "vec3dp"
+        },
+        {
+          "name": "inertia",
+          "type": "Inertia3dp<value_t>"
+        }
+      ],
+      "constructors": [],
+      "base_class": null,
+      "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
+      "source_line": 1307
+    },
+    {
+      "namespace": "hd::ga::pga",
       "name": "pose2dp",
       "underlying": "pose2dp",
       "canonical_underlying": "hd::ga::pga::pose2dp",
@@ -9433,7 +9461,27 @@
       "constructors": [],
       "base_class": null,
       "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-      "source_line": 563
+      "source_line": 605
+    },
+    {
+      "namespace": "hd::ga::pga",
+      "name": "principal_axes3dp",
+      "underlying": "principal_axes3dp",
+      "canonical_underlying": "hd::ga::pga::principal_axes3dp",
+      "fields": [
+        {
+          "name": "motor",
+          "type": "mvec3dp_e"
+        },
+        {
+          "name": "moments",
+          "type": "std::array<value_t, 3>"
+        }
+      ],
+      "constructors": [],
+      "base_class": null,
+      "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
+      "source_line": 1504
     },
     {
       "namespace": "hd::ga::pga",
@@ -9497,7 +9545,7 @@
       "constructors": [],
       "base_class": null,
       "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-      "source_line": 652
+      "source_line": 694
     },
     {
       "namespace": "hd::ga::pga",
@@ -9646,7 +9694,7 @@
       ],
       "base_class": null,
       "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-      "source_line": 961
+      "source_line": 1003
     },
     {
       "namespace": "hd::ga::pga",
@@ -23876,7 +23924,7 @@
             "const LinearMap3d<T> &"
           ],
           "source_file": "ga/ga_usr_linear_maps.hpp",
-          "source_line": 872
+          "source_line": 942
         }
       ]
     },
@@ -23956,7 +24004,7 @@
             "Scalar3d<T>"
           ],
           "source_file": "ga/ga_usr_linear_maps.hpp",
-          "source_line": 512
+          "source_line": 568
         },
         {
           "return_type": "Vec3d<T>",
@@ -23965,7 +24013,7 @@
             "const Vec3d<T> &"
           ],
           "source_file": "ga/ga_usr_linear_maps.hpp",
-          "source_line": 519
+          "source_line": 575
         },
         {
           "return_type": "BiVec3d<T>",
@@ -23974,7 +24022,7 @@
             "const BiVec3d<T> &"
           ],
           "source_file": "ga/ga_usr_linear_maps.hpp",
-          "source_line": 526
+          "source_line": 582
         },
         {
           "return_type": "PScalar3d<T>",
@@ -23983,7 +24031,7 @@
             "PScalar3d<T>"
           ],
           "source_file": "ga/ga_usr_linear_maps.hpp",
-          "source_line": 533
+          "source_line": 589
         },
         {
           "return_type": "MVec3d<T>",
@@ -23992,7 +24040,7 @@
             "const MVec3d<T> &"
           ],
           "source_file": "ga/ga_usr_linear_maps.hpp",
-          "source_line": 540
+          "source_line": 596
         }
       ]
     },
@@ -24318,7 +24366,7 @@
             "const LinearMap3d<T> &"
           ],
           "source_file": "ga/ga_usr_linear_maps.hpp",
-          "source_line": 548
+          "source_line": 604
         }
       ]
     },
@@ -24998,7 +25046,7 @@
             "const LinearMap3d<T> &"
           ],
           "source_file": "ga/ga_usr_linear_maps.hpp",
-          "source_line": 892
+          "source_line": 962
         }
       ]
     },
@@ -25258,7 +25306,7 @@
             "const LinearMap3d<T> &"
           ],
           "source_file": "ga/ga_usr_linear_maps.hpp",
-          "source_line": 880
+          "source_line": 950
         }
       ]
     },
@@ -27993,7 +28041,7 @@
             "const LinearMap3d<T> &"
           ],
           "source_file": "ga/ga_usr_linear_maps.hpp",
-          "source_line": 556
+          "source_line": 612
         }
       ]
     },
@@ -28828,7 +28876,7 @@
             "const LinearMap3dp<T> &"
           ],
           "source_file": "ga/ga_usr_linear_maps.hpp",
-          "source_line": 624
+          "source_line": 688
         },
         {
           "return_type": "LinearMap2dp<T>",
@@ -28836,7 +28884,7 @@
             "const LinearMap2dp<T> &"
           ],
           "source_file": "ga/ga_usr_linear_maps.hpp",
-          "source_line": 668
+          "source_line": 732
         }
       ]
     },
@@ -28920,7 +28968,7 @@
             "Scalar3dp<T>"
           ],
           "source_file": "ga/ga_usr_linear_maps.hpp",
-          "source_line": 277
+          "source_line": 331
         },
         {
           "return_type": "Vec3dp<T>",
@@ -28929,7 +28977,7 @@
             "const Vec3dp<T> &"
           ],
           "source_file": "ga/ga_usr_linear_maps.hpp",
-          "source_line": 284
+          "source_line": 338
         },
         {
           "return_type": "BiVec3dp<T>",
@@ -28938,7 +28986,7 @@
             "const BiVec3dp<T> &"
           ],
           "source_file": "ga/ga_usr_linear_maps.hpp",
-          "source_line": 292
+          "source_line": 345
         },
         {
           "return_type": "TriVec3dp<T>",
@@ -28947,7 +28995,7 @@
             "const TriVec3dp<T> &"
           ],
           "source_file": "ga/ga_usr_linear_maps.hpp",
-          "source_line": 300
+          "source_line": 352
         },
         {
           "return_type": "PScalar3dp<T>",
@@ -28956,7 +29004,7 @@
             "PScalar3dp<T>"
           ],
           "source_file": "ga/ga_usr_linear_maps.hpp",
-          "source_line": 308
+          "source_line": 359
         },
         {
           "return_type": "MVec3dp<T>",
@@ -28965,7 +29013,7 @@
             "const MVec3dp<T> &"
           ],
           "source_file": "ga/ga_usr_linear_maps.hpp",
-          "source_line": 315
+          "source_line": 366
         },
         {
           "return_type": "Scalar2dp<T>",
@@ -28974,7 +29022,7 @@
             "Scalar2dp<T>"
           ],
           "source_file": "ga/ga_usr_linear_maps.hpp",
-          "source_line": 398
+          "source_line": 452
         },
         {
           "return_type": "Vec2dp<T>",
@@ -28983,7 +29031,7 @@
             "const Vec2dp<T> &"
           ],
           "source_file": "ga/ga_usr_linear_maps.hpp",
-          "source_line": 405
+          "source_line": 459
         },
         {
           "return_type": "BiVec2dp<T>",
@@ -28992,7 +29040,7 @@
             "const BiVec2dp<T> &"
           ],
           "source_file": "ga/ga_usr_linear_maps.hpp",
-          "source_line": 412
+          "source_line": 466
         },
         {
           "return_type": "PScalar2dp<T>",
@@ -29001,7 +29049,7 @@
             "PScalar2dp<T>"
           ],
           "source_file": "ga/ga_usr_linear_maps.hpp",
-          "source_line": 419
+          "source_line": 473
         },
         {
           "return_type": "MVec2dp<T>",
@@ -29010,7 +29058,7 @@
             "const MVec2dp<T> &"
           ],
           "source_file": "ga/ga_usr_linear_maps.hpp",
-          "source_line": 426
+          "source_line": 480
         }
       ]
     },
@@ -29127,7 +29175,7 @@
             "const Vec2dp<T> &"
           ],
           "source_file": "ga/ga_usr_linear_maps.hpp",
-          "source_line": 852
+          "source_line": 917
         },
         {
           "return_type": "TriVec3dp<T>",
@@ -29136,7 +29184,7 @@
             "const BiVec2dp<T> &"
           ],
           "source_file": "ga/ga_usr_linear_maps.hpp",
-          "source_line": 860
+          "source_line": 927
         }
       ]
     },
@@ -29727,7 +29775,7 @@
             "const Camera3dp<T> &"
           ],
           "source_file": "ga/ga_usr_linear_maps.hpp",
-          "source_line": 844
+          "source_line": 909
         }
       ]
     },
@@ -30273,7 +30321,7 @@
             "const LinearMap3dp<T> &"
           ],
           "source_file": "ga/ga_usr_linear_maps.hpp",
-          "source_line": 324
+          "source_line": 375
         },
         {
           "return_type": "LinearMap2dp<T>",
@@ -30282,7 +30330,7 @@
             "const LinearMap2dp<T> &"
           ],
           "source_file": "ga/ga_usr_linear_maps.hpp",
-          "source_line": 434
+          "source_line": 488
         }
       ]
     },
@@ -30310,7 +30358,7 @@
             "const Inertia3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-          "source_line": 544
+          "source_line": 586
         }
       ]
     },
@@ -31124,7 +31172,7 @@
             "const BiVec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-          "source_line": 377
+          "source_line": 385
         }
       ]
     },
@@ -31151,7 +31199,7 @@
             "const BiVec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-          "source_line": 433
+          "source_line": 441
         }
       ]
     },
@@ -31173,7 +31221,23 @@
             "const Inertia3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-          "source_line": 482
+          "source_line": 490
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga::pga",
+      "name": "get_mesh_inertia",
+      "overloads": [
+        {
+          "return_type": "mesh_mass_properties3dp",
+          "param_types": [
+            "std::span<const vec3d>",
+            "std::span<const std::array<uint32_t, 3>>",
+            "value_t"
+          ],
+          "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
+          "source_line": 1418
         }
       ]
     },
@@ -31361,7 +31425,7 @@
             "const Vec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-          "source_line": 221
+          "source_line": 229
         }
       ]
     },
@@ -31501,7 +31565,7 @@
             "const LinearMap3dp<T> &"
           ],
           "source_file": "ga/ga_usr_linear_maps.hpp",
-          "source_line": 644
+          "source_line": 708
         },
         {
           "return_type": "auto",
@@ -31509,7 +31573,7 @@
             "const LinearMap2dp<T> &"
           ],
           "source_file": "ga/ga_usr_linear_maps.hpp",
-          "source_line": 688
+          "source_line": 752
         }
       ]
     },
@@ -31751,7 +31815,7 @@
             "const LinearMap3dp<T> &"
           ],
           "source_file": "ga/ga_usr_linear_maps.hpp",
-          "source_line": 632
+          "source_line": 696
         },
         {
           "return_type": "LinearMap2dp<T>",
@@ -31759,7 +31823,7 @@
             "const LinearMap2dp<T> &"
           ],
           "source_file": "ga/ga_usr_linear_maps.hpp",
-          "source_line": 676
+          "source_line": 740
         }
       ]
     },
@@ -32160,7 +32224,7 @@
             "const joint_range3dp &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-          "source_line": 1375
+          "source_line": 1679
         }
       ]
     },
@@ -32633,7 +32697,7 @@
             "const MVec3dp_E<T> &"
           ],
           "source_file": "ga/ga_usr_linear_maps.hpp",
-          "source_line": 654
+          "source_line": 718
         },
         {
           "return_type": "std::array<std::array<T, 3>, 3>",
@@ -32641,7 +32705,7 @@
             "const MVec2dp_U<T> &"
           ],
           "source_file": "ga/ga_usr_linear_maps.hpp",
-          "source_line": 697
+          "source_line": 761
         }
       ]
     },
@@ -32665,7 +32729,7 @@
             "const linearize_options3dp &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-          "source_line": 3678
+          "source_line": 3982
         }
       ]
     },
@@ -32711,7 +32775,24 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-          "source_line": 1220
+          "source_line": 1262
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga::pga",
+      "name": "make_body_from_mesh",
+      "overloads": [
+        {
+          "return_type": "body3dp",
+          "param_types": [
+            "std::span<const vec3d>",
+            "std::span<const std::array<uint32_t, 3>>",
+            "value_t",
+            "mesh_mass_properties3dp *"
+          ],
+          "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
+          "source_line": 1491
         }
       ]
     },
@@ -32728,7 +32809,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-          "source_line": 1191
+          "source_line": 1233
         }
       ]
     },
@@ -32753,7 +32834,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-          "source_line": 1201
+          "source_line": 1243
         }
       ]
     },
@@ -32817,7 +32898,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-          "source_line": 1255
+          "source_line": 1297
         }
       ]
     },
@@ -32919,7 +33000,7 @@
             "const linearize_options3dp &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-          "source_line": 3823
+          "source_line": 4127
         }
       ]
     },
@@ -32943,7 +33024,7 @@
             "const BiVec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-          "source_line": 125
+          "source_line": 133
         }
       ]
     },
@@ -33041,7 +33122,7 @@
             "const pose3dp &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-          "source_line": 696
+          "source_line": 738
         }
       ]
     },
@@ -33242,6 +33323,21 @@
     },
     {
       "namespace": "hd::ga::pga",
+      "name": "move_inertia",
+      "overloads": [
+        {
+          "return_type": "Inertia3dp<T>",
+          "param_types": [
+            "const Inertia3dp<T> &",
+            "const MVec3dp_E<T> &"
+          ],
+          "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
+          "source_line": 554
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga::pga",
       "name": "ortho_antiproj2dp",
       "overloads": [
         {
@@ -33358,7 +33454,7 @@
             "const MVec3dp_E<T> &"
           ],
           "source_file": "ga/ga_usr_linear_maps.hpp",
-          "source_line": 661
+          "source_line": 725
         }
       ]
     },
@@ -33386,7 +33482,21 @@
             "const mvec3dp_e &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-          "source_line": 710
+          "source_line": 752
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga::pga",
+      "name": "principal_axes",
+      "overloads": [
+        {
+          "return_type": "principal_axes3dp",
+          "param_types": [
+            "const Inertia3dp<value_t> &"
+          ],
+          "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
+          "source_line": 1521
         }
       ]
     },
@@ -33419,7 +33529,7 @@
             "const Vec3dp<T> &"
           ],
           "source_file": "ga/ga_usr_linear_maps.hpp",
-          "source_line": 815
+          "source_line": 876
         },
         {
           "return_type": "BiVec2dp<T>",
@@ -33428,7 +33538,7 @@
             "const BiVec3dp<T> &"
           ],
           "source_file": "ga/ga_usr_linear_maps.hpp",
-          "source_line": 824
+          "source_line": 887
         },
         {
           "return_type": "PScalar2dp<T>",
@@ -33437,7 +33547,7 @@
             "const TriVec3dp<T> &"
           ],
           "source_file": "ga/ga_usr_linear_maps.hpp",
-          "source_line": 835
+          "source_line": 900
         }
       ]
     },
@@ -37188,7 +37298,7 @@
             "const bivec3dp &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-          "source_line": 600
+          "source_line": 642
         },
         {
           "return_type": "screw_axis3dp",
@@ -37196,7 +37306,7 @@
             "const mvec3dp_e &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-          "source_line": 624
+          "source_line": 666
         }
       ]
     },
@@ -37220,7 +37330,7 @@
             "double"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-          "source_line": 657
+          "source_line": 699
         }
       ]
     },
@@ -37401,7 +37511,7 @@
             "const LinearMap3dp<T> &"
           ],
           "source_file": "ga/ga_usr_linear_maps.hpp",
-          "source_line": 333
+          "source_line": 384
         },
         {
           "return_type": "LinearMap2dp<T>",
@@ -37409,7 +37519,7 @@
             "const LinearMap2dp<T> &"
           ],
           "source_file": "ga/ga_usr_linear_maps.hpp",
-          "source_line": 442
+          "source_line": 496
         }
       ]
     },
@@ -59342,7 +59452,7 @@
             "const joint_range3dp &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-          "source_line": 1364
+          "source_line": 1668
         },
         {
           "return_type": "bool",
@@ -59351,7 +59461,7 @@
             "const joint_drive3dp &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-          "source_line": 1416
+          "source_line": 1720
         }
       ]
     },
@@ -63955,7 +64065,7 @@
       ],
       "scoped": true,
       "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-      "source_line": 1301
+      "source_line": 1605
     }
   ]
 }

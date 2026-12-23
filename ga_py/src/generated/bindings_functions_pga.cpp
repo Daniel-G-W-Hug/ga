@@ -637,11 +637,14 @@ void register_functions_pga(nb::module_& m)
           [](bivec3dp const& a0, mvec3dp_e const& a1) { return move3dp_opt(a0, a1); });
     m.def("move3dp_opt",
           [](trivec3dp const& a0, mvec3dp_e const& a1) { return move3dp_opt(a0, a1); });
+    m.def("move_inertia",
+          [](inertia3dp const& a0, mvec3dp_e const& a1) { return move_inertia(a0, a1); });
     m.def("plane_matrix", [](mvec3dp_e const& a0) { return plane_matrix(a0); });
     m.def("pose2dp_from_motor",
           [](mvec2dp_u const& a0) { return pose2dp_from_motor(a0); });
     m.def("pose3dp_from_motor",
           [](mvec3dp_e const& a0) { return pose3dp_from_motor(a0); });
+    m.def("principal_axes", [](inertia3dp const& a0) { return principal_axes(a0); });
     m.def("project",
           [](azimuthal_map const& a0, vec3dp const& a1) { return project(a0, a1); });
     m.def("project",

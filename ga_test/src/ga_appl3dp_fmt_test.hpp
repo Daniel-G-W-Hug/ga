@@ -91,6 +91,22 @@ TEST_SUITE("PGA3DP mechanics formatting")
         CHECK(bs.starts_with("body3dp(mass = 2.000, I = "));
         CHECK(bs.find(", I_inv = ") != std::string::npos);
         same_at_runtime(b);
+
+        mesh_mass_properties3dp mp;
+        mp.volume = 2;
+        mp.mass = 3;
+        mp.center = vec3dp(1, 2, 3, 1);
+        std::string const ms = fmt::format("{}", mp);
+        CHECK(ms.starts_with("mesh_mass_properties3dp(volume = 2, mass = 3, center = "
+                             "Vec3dp(1,2,3,1), inertia = "));
+        same_at_runtime(mp);
+
+        principal_axes3dp pa;
+        pa.moments = {0.25, 0.5, 0.75};
+        CHECK(fmt::format("{:.2f}", pa) ==
+              "principal_axes3dp(motor = MVec3dp_E(0.00,0.00,0.00,0.00,0.00,0.00,0.00,"
+              "1.00), moments = (0.25, 0.50, 0.75))");
+        same_at_runtime(pa);
     }
 
     TEST_CASE("pga3dp: formatting of a frame tree")

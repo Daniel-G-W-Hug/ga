@@ -13,6 +13,11 @@
 // Hand-binding here is the smallest path that exposes the full mechanics
 // workflow to Python — same pattern as bindings_rk4_step.cpp.
 //
+// get_mesh_inertia and make_body_from_mesh take the mesh as std::spans, which the
+// generator cannot map: here they take NumPy arrays, the vertices (n, 3) of floats and
+// the triangles (m, 3) of integers (other dtypes and layouts are converted on the way
+// in). Their result types, mesh_mass_properties3dp and body3dp, are generated.
+//
 // Surface lives under ga_py.pga (matches where vec2dp / bivec2dp /
 // move2dp etc. live, even though the typedefs `inertia2dp`/`inertia3dp`
 // are in `hd::ga`). See ga_bindgen/src/emit_nanobind.py::submodule_for —
@@ -20,6 +25,7 @@
 // typedef location.
 
 #include <nanobind/nanobind.h>
+#include <nanobind/ndarray.h>
 #include <nanobind/operators.h>
 #include <nanobind/stl/pair.h>
 #include <nanobind/stl/string.h>
@@ -27,10 +33,13 @@
 
 #include <fmt/format.h>
 
+#include <array>
+#include <cstdint>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "ga/ga_pga.hpp"
 
@@ -201,6 +210,53 @@ void bind_mechanics(nb::module_& pga)
         nb::arg("I_inv"), nb::arg("F"), nb::arg("Omega"), nb::arg("I"),
         "Right-hand side of the body-frame Euler ODE in 3dp:\n"
         "  Omega_dot = I_inv[ F - rcmt(Omega, I[Omega]) ]");
+
+    // ----- the mass properties of a closed triangle mesh -------------------
+    using vertices_t =
+        nb::ndarray<double const, nb::shape<-1, 3>, nb::c_contig, nb::device::cpu>;
+    using triangles_t =
+        nb::ndarray<int64_t const, nb::shape<-1, 3>, nb::c_contig, nb::device::cpu>;
+    auto const to_mesh = [](vertices_t const& v, triangles_t const& t) {
+        std::vector<vec3d> vs(v.shape(0));
+        for (size_t i = 0; i < vs.size(); ++i)
+            vs[i] = vec3d{v(i, 0), v(i, 1), v(i, 2)};
+        std::vector<std::array<uint32_t, 3>> ts(t.shape(0));
+        for (size_t i = 0; i < ts.size(); ++i)
+            for (size_t k = 0; k < 3; ++k) {
+                int64_t const x = t(i, k);
+                if (x < 0 || x > int64_t(UINT32_MAX)) {
+                    throw std::invalid_argument("get_mesh_inertia: the triangle index " +
+                                                std::to_string(x) +
+                                                " refers to no vertex of the mesh");
+                }
+                ts[i][k] = uint32_t(x);
+            }
+        return std::pair{std::move(vs), std::move(ts)};
+    };
+    pga.def(
+        "get_mesh_inertia",
+        [to_mesh](vertices_t const& vertices, triangles_t const& triangles,
+                  double density) {
+            auto const [vs, ts] = to_mesh(vertices, triangles);
+            return get_mesh_inertia(vs, ts, density);
+        },
+        nb::arg("vertices"), nb::arg("triangles"), nb::arg("density") = 1.0,
+        "The mass properties of a closed triangle mesh of uniform density: vertices "
+        "(n, 3), triangles (m, 3) of vertex indices, counter-clockwise seen from "
+        "outside. Returns the volume, the mass, the centre as a point and the inertia "
+        "map about it in the mesh's axes. Raises ValueError for a mesh that is not "
+        "closed and consistently oriented, a volume that is not positive, a density "
+        "that is not positive.");
+    pga.def(
+        "make_body_from_mesh",
+        [to_mesh](vertices_t const& vertices, triangles_t const& triangles,
+                  double density) {
+            auto const [vs, ts] = to_mesh(vertices, triangles);
+            return make_body_from_mesh(vs, ts, density);
+        },
+        nb::arg("vertices"), nb::arg("triangles"), nb::arg("density") = 1.0,
+        "A body3dp from a closed triangle mesh, its origin at the centre of mass and "
+        "its axes the mesh's; the centre itself comes from get_mesh_inertia.");
 
     // ----- screw_axis3dp ---------------------------------------------------
     // the shape the generator gives screw_axis2dp (two constructors, the fields

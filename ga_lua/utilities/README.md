@@ -241,9 +241,9 @@ fall.
 ## Status
 
 `ga_lua` is at `ga_py` parity except for deliberate skips and six open names --
-**1880/1953** bound (`lua_coverage.py --summary`, 2026-12-23; the totals count operator
-pairs since the `operators` kind was added). CGA and STA are 100%. Of the 73 that
-remain, 67 are skipped by decision:
+**1880/1959** bound (`lua_coverage.py --summary`, 2026-12-24; the totals count operator
+pairs since the `operators` kind was added). CGA and STA are 100%. Of the 79 that
+remain, 73 are skipped by decision:
 
 - **PGA, 16:** the `inertia2dp/3dp` matrix type, the `body2dp/3dp` records built from
   it, and the 12 dynamics functions (`make_*_body`, `get_*_inertia`,
@@ -265,6 +265,10 @@ remain, 67 are skipped by decision:
   functions `apply`, `compose`, `transpose`, `adjugate`, `inverse`, `grade_matrix` (in
   EGA and PGA), `project`, `center`, `back_project`, `line_matrix`, `plane_matrix`. The
   same: bound in Python, in Lua with a user.
+- **The mass properties, 6** (ga_pga3dp_ops_mechanics.hpp, 2026-12-24): the records
+  `mesh_mass_properties3dp`, `principal_axes3dp` and the functions `get_mesh_inertia`,
+  `make_body_from_mesh`, `move_inertia`, `principal_axes` -- built on the inertia map,
+  the class of the PGA dynamics skips above. Bound in Python, in Lua with a user.
 
 **Open, not decided (6):** `generalized_sym_eigen`, `make_quadrature` and the type
 `quadrature_rule`, and the grid enums `grid_boundary`, `grid_placement`, `grid_side` --

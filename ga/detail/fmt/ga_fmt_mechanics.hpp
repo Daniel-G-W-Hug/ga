@@ -1024,6 +1024,67 @@ struct fmt::formatter<hd::ga::pga::Inertia3dp<T>> : fmt::nested_formatter<T> {
 };
 
 
+// mesh_mass_properties3dp - volume, mass, centre and inertia map of a closed mesh
+template <> struct fmt::formatter<hd::ga::pga::mesh_mass_properties3dp> {
+
+    fmt::string_view spec_{};
+
+    constexpr auto parse(format_parse_context& ctx) -> decltype(ctx.begin())
+    {
+        auto const begin = ctx.begin();
+        auto it = begin;
+        while (it != ctx.end() && *it != '}')
+            ++it;
+        spec_ = fmt::string_view(begin, static_cast<size_t>(it - begin));
+        return it;
+    }
+
+    template <typename FormatContext>
+    auto format(hd::ga::pga::mesh_mass_properties3dp const& p, FormatContext& ctx) const
+    {
+        auto const child = fmt::format("{{:{}}}", spec_);
+        auto out = fmt::format_to(ctx.out(), "mesh_mass_properties3dp(volume = ");
+        out = fmt::format_to(out, fmt::runtime(child), p.volume);
+        out = fmt::format_to(out, ", mass = ");
+        out = fmt::format_to(out, fmt::runtime(child), p.mass);
+        out = fmt::format_to(out, ", center = ");
+        out = fmt::format_to(out, fmt::runtime(child), p.center);
+        out = fmt::format_to(out, ", inertia = ");
+        out = fmt::format_to(out, fmt::runtime(child), p.inertia);
+        return fmt::format_to(out, ")");
+    }
+};
+
+// principal_axes3dp - the principal frame (a motor) and the moments of an inertia map
+template <> struct fmt::formatter<hd::ga::pga::principal_axes3dp> {
+
+    fmt::string_view spec_{};
+
+    constexpr auto parse(format_parse_context& ctx) -> decltype(ctx.begin())
+    {
+        auto const begin = ctx.begin();
+        auto it = begin;
+        while (it != ctx.end() && *it != '}')
+            ++it;
+        spec_ = fmt::string_view(begin, static_cast<size_t>(it - begin));
+        return it;
+    }
+
+    template <typename FormatContext>
+    auto format(hd::ga::pga::principal_axes3dp const& a, FormatContext& ctx) const
+    {
+        auto const child = fmt::format("{{:{}}}", spec_);
+        auto out = fmt::format_to(ctx.out(), "principal_axes3dp(motor = ");
+        out = fmt::format_to(out, fmt::runtime(child), a.motor);
+        out = fmt::format_to(out, ", moments = (");
+        for (size_t k = 0; k < 3; ++k) {
+            if (k > 0) out = fmt::format_to(out, ", ");
+            out = fmt::format_to(out, fmt::runtime(child), a.moments[k]);
+        }
+        return fmt::format_to(out, "))");
+    }
+};
+
 ////////////////////////////////////////////////////////////////////////////////
 // body2dp - a body's inertial record (inertia map, its cached inverse, total mass)
 template <> struct fmt::formatter<hd::ga::pga::body2dp> {
