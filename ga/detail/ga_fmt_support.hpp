@@ -13,6 +13,7 @@
 #include "fmt/ga_fmt_geodesics.hpp"      // Geodesics formatters
 #include "fmt/ga_fmt_magnetostatics.hpp" // Magnetostatics formatters
 #include "fmt/ga_fmt_mechanics.hpp"      // Mechanics type formatters (Inertia)
+#include "fmt/ga_fmt_orbits.hpp"         // Orbit formatters
 
 /////////////////////////////////////////////////////////////////////////////////////////
 // Unified formatting support for all GA library types (backward compatibility)

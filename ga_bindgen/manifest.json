@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-22T22:14:22+00:00",
+  "generated_at": "2026-12-23T13:40:08+00:00",
   "source_files": [
     "ga/ga_ega.hpp",
     "ga/ga_pga.hpp",
@@ -13,6 +13,7 @@
     "hd::ga",
     "hd::ga::cga",
     "hd::ga::detail",
+    "hd::ga::detail::dop853",
     "hd::ga::ega",
     "hd::ga::pga",
     "hd::ga::pga::detail",
@@ -4347,6 +4348,17 @@
     },
     {
       "namespace": "hd::ga",
+      "name": "force_fn",
+      "underlying": "std::function<vec3d (const vec3d &, const vec3d &, value_t)>",
+      "canonical_underlying": "std::function<hd::ga::Vec3_t<double, hd::ga::vec3d_tag> (const hd::ga::Vec3_t<double, hd::ga::vec3d_tag> &, const hd::ga::Vec3_t<double, hd::ga::vec3d_tag> &, double)>",
+      "fields": [],
+      "constructors": [],
+      "base_class": null,
+      "source_file": "ga/ga_usr_orbits.hpp",
+      "source_line": 320
+    },
+    {
+      "namespace": "hd::ga",
       "name": "geo_pos",
       "underlying": "geo_pos",
       "canonical_underlying": "hd::ga::geo_pos",
@@ -4530,6 +4542,70 @@
     },
     {
       "namespace": "hd::ga",
+      "name": "kepler_elements",
+      "underlying": "kepler_elements",
+      "canonical_underlying": "hd::ga::kepler_elements",
+      "fields": [
+        {
+          "name": "a",
+          "type": "value_t"
+        },
+        {
+          "name": "e",
+          "type": "value_t"
+        },
+        {
+          "name": "i",
+          "type": "value_t"
+        },
+        {
+          "name": "raan",
+          "type": "value_t"
+        },
+        {
+          "name": "argp",
+          "type": "value_t"
+        },
+        {
+          "name": "nu",
+          "type": "value_t"
+        }
+      ],
+      "constructors": [],
+      "base_class": null,
+      "source_file": "ga/ga_usr_orbits.hpp",
+      "source_line": 68
+    },
+    {
+      "namespace": "hd::ga",
+      "name": "ks_state",
+      "underlying": "ks_state",
+      "canonical_underlying": "hd::ga::ks_state",
+      "fields": [
+        {
+          "name": "U",
+          "type": "mvec3d_e"
+        },
+        {
+          "name": "Up",
+          "type": "mvec3d_e"
+        },
+        {
+          "name": "E",
+          "type": "value_t"
+        },
+        {
+          "name": "tau",
+          "type": "value_t"
+        }
+      ],
+      "constructors": [],
+      "base_class": null,
+      "source_file": "ga/ga_usr_orbits.hpp",
+      "source_line": 255
+    },
+    {
+      "namespace": "hd::ga",
       "name": "lambert_azimuthal",
       "underlying": "lambert_azimuthal",
       "canonical_underlying": "hd::ga::lambert_azimuthal",
@@ -4650,6 +4726,30 @@
       "base_class": null,
       "source_file": "ga/ga_usr_magnetostatics.hpp",
       "source_line": 163
+    },
+    {
+      "namespace": "hd::ga",
+      "name": "look_angle",
+      "underlying": "look_angle",
+      "canonical_underlying": "hd::ga::look_angle",
+      "fields": [
+        {
+          "name": "azimuth",
+          "type": "value_t"
+        },
+        {
+          "name": "elevation",
+          "type": "value_t"
+        },
+        {
+          "name": "range",
+          "type": "value_t"
+        }
+      ],
+      "constructors": [],
+      "base_class": null,
+      "source_file": "ga/ga_usr_orbits.hpp",
+      "source_line": 197
     },
     {
       "namespace": "hd::ga",
@@ -6973,6 +7073,30 @@
     },
     {
       "namespace": "hd::ga",
+      "name": "orbit_state",
+      "underlying": "orbit_state",
+      "canonical_underlying": "hd::ga::orbit_state",
+      "fields": [
+        {
+          "name": "x",
+          "type": "vec3d"
+        },
+        {
+          "name": "v",
+          "type": "vec3d"
+        },
+        {
+          "name": "t",
+          "type": "value_t"
+        }
+      ],
+      "constructors": [],
+      "base_class": null,
+      "source_file": "ga/ga_usr_orbits.hpp",
+      "source_line": 59
+    },
+    {
+      "namespace": "hd::ga",
       "name": "plane3d",
       "underlying": "pga::Plane3d<value_t>",
       "canonical_underlying": "hd::ga::pga::Plane3d<double>",
@@ -8662,7 +8786,7 @@
       "constructors": [],
       "base_class": null,
       "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-      "source_line": 1159
+      "source_line": 1176
     },
     {
       "namespace": "hd::ga::pga",
@@ -8832,7 +8956,7 @@
       "constructors": [],
       "base_class": null,
       "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-      "source_line": 1389
+      "source_line": 1406
     },
     {
       "namespace": "hd::ga::pga",
@@ -8888,7 +9012,7 @@
       "constructors": [],
       "base_class": null,
       "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-      "source_line": 1322
+      "source_line": 1339
     },
     {
       "namespace": "hd::ga::pga",
@@ -9016,7 +9140,7 @@
       "constructors": [],
       "base_class": null,
       "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-      "source_line": 1409
+      "source_line": 1426
     },
     {
       "namespace": "hd::ga::pga",
@@ -9072,7 +9196,7 @@
       "constructors": [],
       "base_class": null,
       "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-      "source_line": 954
+      "source_line": 971
     },
     {
       "namespace": "hd::ga::pga",
@@ -9405,7 +9529,7 @@
       ],
       "base_class": null,
       "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-      "source_line": 944
+      "source_line": 961
     },
     {
       "namespace": "hd::ga::pga",
@@ -9539,7 +9663,7 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_utilities.hpp",
-          "source_line": 39
+          "source_line": 40
         }
       ]
     },
@@ -9720,6 +9844,23 @@
           ],
           "source_file": "ga/detail/type_t/ga_scalar_t.hpp",
           "source_line": 402
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga",
+      "name": "accept",
+      "overloads": [
+        {
+          "return_type": "value_t",
+          "param_types": [
+            "RHS &",
+            "std::vector<value_t> &",
+            "value_t",
+            "value_t"
+          ],
+          "source_file": "ga/ga_usr_utilities.hpp",
+          "source_line": 977
         }
       ]
     },
@@ -9994,7 +10135,7 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_utilities.hpp",
-          "source_line": 90
+          "source_line": 91
         }
       ]
     },
@@ -10024,7 +10165,7 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_utilities.hpp",
-          "source_line": 30
+          "source_line": 31
         }
       ]
     },
@@ -10184,6 +10325,35 @@
     },
     {
       "namespace": "hd::ga",
+      "name": "earth_rotation_angle",
+      "overloads": [
+        {
+          "return_type": "value_t",
+          "param_types": [
+            "value_t"
+          ],
+          "source_file": "ga/ga_usr_orbits.hpp",
+          "source_line": 161
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga",
+      "name": "ecef_rotor",
+      "overloads": [
+        {
+          "return_type": "mvec3d_e",
+          "param_types": [
+            "value_t",
+            "value_t"
+          ],
+          "source_file": "ga/ga_usr_orbits.hpp",
+          "source_line": 171
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga",
       "name": "electric_field",
       "overloads": [
         {
@@ -10199,6 +10369,38 @@
     },
     {
       "namespace": "hd::ga",
+      "name": "elements_from_state",
+      "overloads": [
+        {
+          "return_type": "kepler_elements",
+          "param_types": [
+            "const orbit_state &",
+            "value_t"
+          ],
+          "source_file": "ga/ga_usr_orbits.hpp",
+          "source_line": 115
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga",
+      "name": "error",
+      "overloads": [
+        {
+          "return_type": "value_t",
+          "param_types": [
+            "const std::vector<value_t> &",
+            "value_t",
+            "const AT &",
+            "value_t"
+          ],
+          "source_file": "ga/ga_usr_utilities.hpp",
+          "source_line": 947
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga",
       "name": "etrs89_laea",
       "overloads": [
         {
@@ -10206,6 +10408,23 @@
           "param_types": [],
           "source_file": "ga/ga_usr_geodesics.hpp",
           "source_line": 939
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga",
+      "name": "eval",
+      "overloads": [
+        {
+          "return_type": "void",
+          "param_types": [
+            "RHS &",
+            "value_t",
+            "const std::vector<value_t> &",
+            "std::vector<value_t> &"
+          ],
+          "source_file": "ga/ga_usr_utilities.hpp",
+          "source_line": 859
         }
       ]
     },
@@ -10269,6 +10488,22 @@
           ],
           "source_file": "ga/ga_usr_fd.hpp",
           "source_line": 485
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga",
+      "name": "first_stage",
+      "overloads": [
+        {
+          "return_type": "void",
+          "param_types": [
+            "RHS &",
+            "const std::vector<value_t> &",
+            "value_t"
+          ],
+          "source_file": "ga/ga_usr_utilities.hpp",
+          "source_line": 868
         }
       ]
     },
@@ -11309,6 +11544,24 @@
     },
     {
       "namespace": "hd::ga",
+      "name": "initial_step",
+      "overloads": [
+        {
+          "return_type": "value_t",
+          "param_types": [
+            "RHS &",
+            "const std::vector<value_t> &",
+            "value_t",
+            "const AT &",
+            "value_t"
+          ],
+          "source_file": "ga/ga_usr_utilities.hpp",
+          "source_line": 997
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga",
       "name": "integrate",
       "overloads": [
         {
@@ -11323,7 +11576,35 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_utilities.hpp",
-          "source_line": 655
+          "source_line": 656
+        },
+        {
+          "return_type": "value_t",
+          "param_types": [
+            "RHS &&",
+            "std::vector<value_t> &",
+            "value_t",
+            "value_t",
+            "value_t",
+            "value_t",
+            "value_t"
+          ],
+          "source_file": "ga/ga_usr_utilities.hpp",
+          "source_line": 793
+        },
+        {
+          "return_type": "value_t",
+          "param_types": [
+            "RHS &&",
+            "std::vector<value_t> &",
+            "value_t",
+            "value_t",
+            "value_t",
+            "const std::vector<value_t> &",
+            "value_t"
+          ],
+          "source_file": "ga/ga_usr_utilities.hpp",
+          "source_line": 802
         },
         {
           "return_type": "auto",
@@ -11343,6 +11624,26 @@
           ],
           "source_file": "ga/ga_usr_fd.hpp",
           "source_line": 579
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga",
+      "name": "integrate_impl",
+      "overloads": [
+        {
+          "return_type": "value_t",
+          "param_types": [
+            "RHS &",
+            "std::vector<value_t> &",
+            "value_t",
+            "value_t",
+            "value_t",
+            "const AT &",
+            "value_t"
+          ],
+          "source_file": "ga/ga_usr_utilities.hpp",
+          "source_line": 1068
         }
       ]
     },
@@ -11372,7 +11673,7 @@
             "T"
           ],
           "source_file": "ga/ga_usr_utilities.hpp",
-          "source_line": 234
+          "source_line": 235
         }
       ]
     },
@@ -11386,7 +11687,24 @@
             "T"
           ],
           "source_file": "ga/ga_usr_utilities.hpp",
-          "source_line": 241
+          "source_line": 242
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga",
+      "name": "j2_acceleration",
+      "overloads": [
+        {
+          "return_type": "vec3d",
+          "param_types": [
+            "const vec3d &",
+            "value_t",
+            "value_t",
+            "value_t"
+          ],
+          "source_file": "ga/ga_usr_orbits.hpp",
+          "source_line": 226
         }
       ]
     },
@@ -11426,6 +11744,35 @@
           ],
           "source_file": "ga/detail/ga_solver.hpp",
           "source_line": 1864
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga",
+      "name": "ks_from_state",
+      "overloads": [
+        {
+          "return_type": "ks_state",
+          "param_types": [
+            "const orbit_state &",
+            "value_t"
+          ],
+          "source_file": "ga/ga_usr_orbits.hpp",
+          "source_line": 268
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga",
+      "name": "ks_to_state",
+      "overloads": [
+        {
+          "return_type": "orbit_state",
+          "param_types": [
+            "const ks_state &"
+          ],
+          "source_file": "ga/ga_usr_orbits.hpp",
+          "source_line": 288
         }
       ]
     },
@@ -11477,6 +11824,21 @@
     },
     {
       "namespace": "hd::ga",
+      "name": "land",
+      "overloads": [
+        {
+          "return_type": "void",
+          "param_types": [
+            "F &",
+            "value_t"
+          ],
+          "source_file": "ga/ga_usr_orbits.hpp",
+          "source_line": 451
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga",
       "name": "linear_step",
       "overloads": [
         {
@@ -11487,7 +11849,24 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_utilities.hpp",
-          "source_line": 151
+          "source_line": 152
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga",
+      "name": "look_angles",
+      "overloads": [
+        {
+          "return_type": "look_angle",
+          "param_types": [
+            "const orbit_state &",
+            "const geo_pos &",
+            "value_t",
+            "const ellipsoid &"
+          ],
+          "source_file": "ga/ga_usr_orbits.hpp",
+          "source_line": 206
         }
       ]
     },
@@ -11719,7 +12098,7 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_utilities.hpp",
-          "source_line": 110
+          "source_line": 111
         }
       ]
     },
@@ -11864,7 +12243,7 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_utilities.hpp",
-          "source_line": 31
+          "source_line": 32
         }
       ]
     },
@@ -11894,7 +12273,7 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_utilities.hpp",
-          "source_line": 40
+          "source_line": 41
         }
       ]
     },
@@ -11908,7 +12287,7 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_utilities.hpp",
-          "source_line": 35
+          "source_line": 36
         }
       ]
     },
@@ -12090,7 +12469,7 @@
             "size_t"
           ],
           "source_file": "ga/ga_usr_utilities.hpp",
-          "source_line": 311
+          "source_line": 312
         }
       ]
     },
@@ -12108,7 +12487,7 @@
             "size_t"
           ],
           "source_file": "ga/ga_usr_utilities.hpp",
-          "source_line": 336
+          "source_line": 337
         },
         {
           "return_type": "std::pair<std::vector<VecType>, std::array<std::vector<VecType>, 2>>",
@@ -12120,7 +12499,7 @@
             "size_t"
           ],
           "source_file": "ga/ga_usr_utilities.hpp",
-          "source_line": 410
+          "source_line": 411
         }
       ]
     },
@@ -12134,7 +12513,7 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_utilities.hpp",
-          "source_line": 34
+          "source_line": 35
         }
       ]
     },
@@ -12195,7 +12574,7 @@
             "T"
           ],
           "source_file": "ga/ga_usr_utilities.hpp",
-          "source_line": 189
+          "source_line": 190
         },
         {
           "return_type": "T",
@@ -12203,7 +12582,7 @@
             "Scalar_t<T, Tag>"
           ],
           "source_file": "ga/ga_usr_utilities.hpp",
-          "source_line": 200
+          "source_line": 201
         }
       ]
     },
@@ -12217,7 +12596,7 @@
             "T"
           ],
           "source_file": "ga/ga_usr_utilities.hpp",
-          "source_line": 212
+          "source_line": 213
         },
         {
           "return_type": "T",
@@ -12225,7 +12604,7 @@
             "Scalar_t<T, Tag>"
           ],
           "source_file": "ga/ga_usr_utilities.hpp",
-          "source_line": 226
+          "source_line": 227
         }
       ]
     },
@@ -12241,7 +12620,7 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_utilities.hpp",
-          "source_line": 162
+          "source_line": 163
         }
       ]
     },
@@ -12257,7 +12636,7 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_utilities.hpp",
-          "source_line": 175
+          "source_line": 176
         }
       ]
     },
@@ -12302,6 +12681,23 @@
     },
     {
       "namespace": "hd::ga",
+      "name": "stages",
+      "overloads": [
+        {
+          "return_type": "void",
+          "param_types": [
+            "RHS &",
+            "const std::vector<value_t> &",
+            "value_t",
+            "value_t"
+          ],
+          "source_file": "ga/ga_usr_utilities.hpp",
+          "source_line": 885
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga",
       "name": "staggered_scheme",
       "overloads": [
         {
@@ -12312,6 +12708,22 @@
           ],
           "source_file": "ga/ga_usr_fd.hpp",
           "source_line": 237
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga",
+      "name": "state_from_elements",
+      "overloads": [
+        {
+          "return_type": "orbit_state",
+          "param_types": [
+            "const kepler_elements &",
+            "value_t",
+            "value_t"
+          ],
+          "source_file": "ga/ga_usr_orbits.hpp",
+          "source_line": 85
         }
       ]
     },
@@ -12328,7 +12740,7 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_utilities.hpp",
-          "source_line": 487
+          "source_line": 488
         },
         {
           "return_type": "value_t",
@@ -12339,7 +12751,7 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_utilities.hpp",
-          "source_line": 531
+          "source_line": 532
         },
         {
           "return_type": "value_t",
@@ -12352,7 +12764,83 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_utilities.hpp",
-          "source_line": 601
+          "source_line": 602
+        },
+        {
+          "return_type": "value_t",
+          "param_types": [
+            "RHS &&",
+            "std::vector<value_t> &",
+            "value_t",
+            "value_t &",
+            "value_t",
+            "value_t"
+          ],
+          "source_file": "ga/ga_usr_utilities.hpp",
+          "source_line": 749
+        },
+        {
+          "return_type": "value_t",
+          "param_types": [
+            "RHS &&",
+            "std::vector<value_t> &",
+            "value_t",
+            "value_t &",
+            "const std::vector<value_t> &",
+            "value_t"
+          ],
+          "source_file": "ga/ga_usr_utilities.hpp",
+          "source_line": 758
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga",
+      "name": "step_fixed",
+      "overloads": [
+        {
+          "return_type": "value_t",
+          "param_types": [
+            "RHS &&",
+            "std::vector<value_t> &",
+            "value_t",
+            "value_t"
+          ],
+          "source_file": "ga/ga_usr_utilities.hpp",
+          "source_line": 767
+        },
+        {
+          "return_type": "value_t",
+          "param_types": [
+            "RHS &&",
+            "std::vector<value_t> &",
+            "value_t",
+            "value_t",
+            "value_t",
+            "value_t",
+            "value_t *"
+          ],
+          "source_file": "ga/ga_usr_utilities.hpp",
+          "source_line": 778
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga",
+      "name": "step_impl",
+      "overloads": [
+        {
+          "return_type": "value_t",
+          "param_types": [
+            "RHS &",
+            "std::vector<value_t> &",
+            "value_t",
+            "value_t &",
+            "const AT &",
+            "value_t"
+          ],
+          "source_file": "ga/ga_usr_utilities.hpp",
+          "source_line": 1030
         }
       ]
     },
@@ -12369,7 +12857,7 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_utilities.hpp",
-          "source_line": 136
+          "source_line": 137
         }
       ]
     },
@@ -12394,6 +12882,22 @@
           ],
           "source_file": "ga/ga_usr_magnetostatics.hpp",
           "source_line": 480
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga",
+      "name": "subsatellite_point",
+      "overloads": [
+        {
+          "return_type": "geo_pos",
+          "param_types": [
+            "const orbit_state &",
+            "value_t",
+            "const ellipsoid &"
+          ],
+          "source_file": "ga/ga_usr_orbits.hpp",
+          "source_line": 190
         }
       ]
     },
@@ -12594,6 +13098,21 @@
           ],
           "source_file": "ga/ga_usr_geodesics.hpp",
           "source_line": 866
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga",
+      "name": "to_ecef",
+      "overloads": [
+        {
+          "return_type": "orbit_state",
+          "param_types": [
+            "const orbit_state &",
+            "value_t"
+          ],
+          "source_file": "ga/ga_usr_orbits.hpp",
+          "source_line": 180
         }
       ]
     },
@@ -12833,7 +13352,7 @@
             "const Vec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 922
+          "source_line": 930
         },
         {
           "return_type": "Vec3dc<T>",
@@ -12841,7 +13360,7 @@
             "const BiVec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 929
+          "source_line": 937
         },
         {
           "return_type": "BiVec3dc<T>",
@@ -12849,7 +13368,7 @@
             "const TriVec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 936
+          "source_line": 944
         },
         {
           "return_type": "TriVec3dc<T>",
@@ -12857,7 +13376,7 @@
             "const QuadVec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 943
+          "source_line": 951
         }
       ]
     },
@@ -12903,7 +13422,7 @@
             "const Vec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 778
+          "source_line": 786
         },
         {
           "return_type": "TriVec3dc<T>",
@@ -12911,7 +13430,7 @@
             "const BiVec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 785
+          "source_line": 793
         },
         {
           "return_type": "QuadVec3dc<T>",
@@ -12919,7 +13438,7 @@
             "const TriVec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 792
+          "source_line": 800
         },
         {
           "return_type": "PScalar3dc<T>",
@@ -12927,7 +13446,7 @@
             "const QuadVec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 799
+          "source_line": 807
         }
       ]
     },
@@ -13027,7 +13546,7 @@
             "const Vec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 806
+          "source_line": 814
         },
         {
           "return_type": "QuadVec3dc<T>",
@@ -13035,7 +13554,7 @@
             "const BiVec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 813
+          "source_line": 821
         },
         {
           "return_type": "TriVec3dc<T>",
@@ -13043,7 +13562,7 @@
             "const TriVec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 820
+          "source_line": 828
         },
         {
           "return_type": "BiVec3dc<T>",
@@ -13051,7 +13570,7 @@
             "const QuadVec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 827
+          "source_line": 835
         }
       ]
     },
@@ -13089,7 +13608,7 @@
             "const Vec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 834
+          "source_line": 842
         },
         {
           "return_type": "Vec3dc<T>",
@@ -13097,7 +13616,7 @@
             "const BiVec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 841
+          "source_line": 849
         },
         {
           "return_type": "Vec3dc<T>",
@@ -13105,7 +13624,7 @@
             "const TriVec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 848
+          "source_line": 856
         },
         {
           "return_type": "Vec3dc<T>",
@@ -13113,7 +13632,7 @@
             "const QuadVec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 855
+          "source_line": 863
         }
       ]
     },
@@ -13340,7 +13859,7 @@
             "T"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 569
+          "source_line": 577
         },
         {
           "return_type": "TriVec3dc<T>",
@@ -13350,7 +13869,7 @@
             "const Vec3d<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 632
+          "source_line": 640
         }
       ]
     },
@@ -14039,7 +14558,7 @@
             "const Vec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 862
+          "source_line": 870
         },
         {
           "return_type": "QuadVec3dc<T>",
@@ -14047,7 +14566,7 @@
             "const BiVec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 869
+          "source_line": 877
         },
         {
           "return_type": "QuadVec3dc<T>",
@@ -14055,7 +14574,7 @@
             "const TriVec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 876
+          "source_line": 884
         },
         {
           "return_type": "QuadVec3dc<T>",
@@ -14063,7 +14582,7 @@
             "const QuadVec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 883
+          "source_line": 891
         }
       ]
     },
@@ -14253,7 +14772,7 @@
             "T"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 584
+          "source_line": 592
         },
         {
           "return_type": "BiVec3dc<T>",
@@ -14263,7 +14782,7 @@
             "const Vec3d<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 639
+          "source_line": 647
         }
       ]
     },
@@ -14285,7 +14804,7 @@
             "const BiVec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1171
+          "source_line": 1179
         }
       ]
     },
@@ -14315,7 +14834,7 @@
             "const BiVec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1120
+          "source_line": 1128
         },
         {
           "return_type": "Vec3d<T>",
@@ -14323,7 +14842,7 @@
             "const TriVec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1132
+          "source_line": 1140
         },
         {
           "return_type": "Vec3d<T>",
@@ -14331,7 +14850,7 @@
             "const QuadVec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1146
+          "source_line": 1154
         }
       ]
     },
@@ -14803,7 +15322,7 @@
             "T"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 503
+          "source_line": 511
         },
         {
           "return_type": "BiVec3dc<T>",
@@ -14811,7 +15330,7 @@
             "const Vec3d<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 602
+          "source_line": 610
         }
       ]
     },
@@ -15024,7 +15543,7 @@
             "T"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 383
+          "source_line": 391
         }
       ]
     },
@@ -15040,7 +15559,7 @@
             "T"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 430
+          "source_line": 438
         }
       ]
     },
@@ -15070,7 +15589,7 @@
             "T"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 367
+          "source_line": 375
         }
       ]
     },
@@ -15111,7 +15630,7 @@
             "T"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 404
+          "source_line": 412
         }
       ]
     },
@@ -15560,7 +16079,7 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1309
+          "source_line": 1317
         },
         {
           "return_type": "bool",
@@ -15570,7 +16089,7 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1316
+          "source_line": 1324
         },
         {
           "return_type": "bool",
@@ -15580,7 +16099,7 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1325
+          "source_line": 1333
         },
         {
           "return_type": "bool",
@@ -15590,7 +16109,7 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1337
+          "source_line": 1345
         },
         {
           "return_type": "bool",
@@ -15600,7 +16119,7 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1350
+          "source_line": 1358
         },
         {
           "return_type": "bool",
@@ -15610,7 +16129,7 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1360
+          "source_line": 1368
         },
         {
           "return_type": "bool",
@@ -15620,7 +16139,7 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1367
+          "source_line": 1375
         },
         {
           "return_type": "bool",
@@ -15630,7 +16149,7 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1384
+          "source_line": 1392
         },
         {
           "return_type": "bool",
@@ -15640,7 +16159,7 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1401
+          "source_line": 1409
         }
       ]
     },
@@ -15706,7 +16225,7 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1213
+          "source_line": 1221
         },
         {
           "return_type": "bool",
@@ -15716,7 +16235,7 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1230
+          "source_line": 1238
         },
         {
           "return_type": "bool",
@@ -15726,7 +16245,7 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1242
+          "source_line": 1250
         },
         {
           "return_type": "bool",
@@ -15736,7 +16255,7 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1256
+          "source_line": 1264
         },
         {
           "return_type": "bool",
@@ -15746,7 +16265,7 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1270
+          "source_line": 1278
         },
         {
           "return_type": "bool",
@@ -15756,7 +16275,7 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1282
+          "source_line": 1290
         }
       ]
     },
@@ -15989,7 +16508,7 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1430
+          "source_line": 1438
         }
       ]
     },
@@ -16368,7 +16887,7 @@
             "T"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 527
+          "source_line": 535
         },
         {
           "return_type": "TriVec3dc<T>",
@@ -16377,7 +16896,7 @@
             "const Vec3d<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 616
+          "source_line": 624
         }
       ]
     },
@@ -16415,7 +16934,7 @@
             "const Vec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 890
+          "source_line": 898
         },
         {
           "return_type": "BiVec3dc<T>",
@@ -16423,7 +16942,7 @@
             "const BiVec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 898
+          "source_line": 906
         },
         {
           "return_type": "TriVec3dc<T>",
@@ -16431,7 +16950,7 @@
             "const TriVec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 906
+          "source_line": 914
         },
         {
           "return_type": "QuadVec3dc<T>",
@@ -16439,7 +16958,7 @@
             "const QuadVec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 914
+          "source_line": 922
         }
       ]
     },
@@ -16467,7 +16986,7 @@
             "T"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 540
+          "source_line": 548
         },
         {
           "return_type": "QuadVec3dc<T>",
@@ -16476,7 +16995,7 @@
             "T"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 625
+          "source_line": 633
         }
       ]
     },
@@ -16514,7 +17033,7 @@
             "const Vec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1042
+          "source_line": 1050
         },
         {
           "return_type": "Vec3d<T>",
@@ -16522,7 +17041,7 @@
             "const BiVec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1055
+          "source_line": 1063
         },
         {
           "return_type": "Vec3d<T>",
@@ -16530,7 +17049,7 @@
             "const TriVec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1069
+          "source_line": 1077
         },
         {
           "return_type": "Vec3d<T>",
@@ -16538,7 +17057,7 @@
             "const QuadVec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1080
+          "source_line": 1088
         }
       ]
     },
@@ -16886,7 +17405,7 @@
             "const Vec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 976
+          "source_line": 984
         },
         {
           "return_type": "T",
@@ -16894,7 +17413,7 @@
             "const BiVec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 992
+          "source_line": 1000
         },
         {
           "return_type": "T",
@@ -16902,7 +17421,7 @@
             "const TriVec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1008
+          "source_line": 1016
         },
         {
           "return_type": "T",
@@ -16910,7 +17429,7 @@
             "const QuadVec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1024
+          "source_line": 1032
         }
       ]
     },
@@ -16948,7 +17467,7 @@
             "const Vec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 665
+          "source_line": 673
         },
         {
           "return_type": "T",
@@ -16956,7 +17475,7 @@
             "const BiVec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 672
+          "source_line": 680
         },
         {
           "return_type": "T",
@@ -16964,7 +17483,7 @@
             "const TriVec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 679
+          "source_line": 687
         },
         {
           "return_type": "T",
@@ -16972,7 +17491,7 @@
             "const QuadVec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 686
+          "source_line": 694
         }
       ]
     },
@@ -17010,7 +17529,7 @@
             "const Vec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 698
+          "source_line": 706
         },
         {
           "return_type": "T",
@@ -17018,7 +17537,7 @@
             "const BiVec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 711
+          "source_line": 719
         },
         {
           "return_type": "T",
@@ -17026,7 +17545,7 @@
             "const TriVec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 724
+          "source_line": 732
         },
         {
           "return_type": "T",
@@ -17034,7 +17553,7 @@
             "const QuadVec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 737
+          "source_line": 745
         }
       ]
     },
@@ -19633,7 +20152,7 @@
             "T"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 490
+          "source_line": 498
         },
         {
           "return_type": "Vec3dc<T>",
@@ -19642,7 +20161,7 @@
             "T"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 595
+          "source_line": 603
         }
       ]
     },
@@ -21470,7 +21989,7 @@
             "T"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 517
+          "source_line": 525
         },
         {
           "return_type": "QuadVec3dc<T>",
@@ -21479,7 +21998,7 @@
             "T"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 609
+          "source_line": 617
         }
       ]
     },
@@ -21775,7 +22294,7 @@
             "const QuadVec3dc<T> &"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1199
+          "source_line": 1207
         }
       ]
     },
@@ -23241,7 +23760,7 @@
             "const Vec2d<U> &"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 74
+          "source_line": 84
         },
         {
           "return_type": "std::common_type_t<T, U>",
@@ -23291,7 +23810,7 @@
             "const MVec2d_E<T> &"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 114
+          "source_line": 124
         }
       ]
     },
@@ -23718,7 +24237,7 @@
             "const MVec2d<T> &"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 192
+          "source_line": 206
         },
         {
           "return_type": "MVec3d<T>",
@@ -23726,7 +24245,7 @@
             "const MVec3d<T> &"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 325
+          "source_line": 342
         }
       ]
     },
@@ -24007,7 +24526,7 @@
             "const MVec3d_E<T> &"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 558
+          "source_line": 600
         }
       ]
     },
@@ -24021,7 +24540,7 @@
             "const MVec3d_E<T> &"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 525
+          "source_line": 567
         }
       ]
     },
@@ -24035,7 +24554,7 @@
             "PScalar2d<T>"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 127
+          "source_line": 137
         },
         {
           "return_type": "MVec2d<T>",
@@ -24043,7 +24562,7 @@
             "const MVec2d<T> &"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 178
+          "source_line": 192
         },
         {
           "return_type": "MVec2d_E<std::common_type_t<T, U>>",
@@ -24052,7 +24571,7 @@
             "U"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 283
+          "source_line": 297
         },
         {
           "return_type": "MVec3d_E<T>",
@@ -24068,7 +24587,7 @@
             "PScalar3d<T>"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 266
+          "source_line": 283
         },
         {
           "return_type": "MVec3d<T>",
@@ -24076,7 +24595,7 @@
             "const MVec3d<T> &"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 315
+          "source_line": 332
         },
         {
           "return_type": "MVec3d_E<std::common_type_t<T, U>>",
@@ -24085,7 +24604,7 @@
             "U"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 439
+          "source_line": 472
         }
       ]
     },
@@ -24101,7 +24620,7 @@
             "const std::vector<T> &"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 1454
+          "source_line": 1504
         }
       ]
     },
@@ -24116,7 +24635,7 @@
             "U"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 312
+          "source_line": 326
         },
         {
           "return_type": "MVec3d_E<std::common_type_t<T, U>>",
@@ -24125,7 +24644,7 @@
             "U"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 473
+          "source_line": 515
         }
       ]
     },
@@ -24142,7 +24661,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 1318
+          "source_line": 1360
         }
       ]
     },
@@ -24157,7 +24676,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 753
+          "source_line": 767
         },
         {
           "return_type": "MVec3d_E<T>",
@@ -24166,7 +24685,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 1364
+          "source_line": 1406
         }
       ]
     },
@@ -24359,7 +24878,7 @@
             "const Vec2d<U> &"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 456
+          "source_line": 470
         },
         {
           "return_type": "std::vector<Vec3d<std::common_type_t<T, U>>>",
@@ -24368,7 +24887,7 @@
             "const Vec3d<U> &"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 981
+          "source_line": 1023
         },
         {
           "return_type": "std::vector<Vec3d<std::common_type_t<U, V, W>>>",
@@ -24378,7 +24897,7 @@
             "const Vec3d<W> &"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 1019
+          "source_line": 1061
         }
       ]
     },
@@ -24393,7 +24912,7 @@
             "const Vec2d<U> &"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 472
+          "source_line": 486
         },
         {
           "return_type": "std::vector<Vec3d<std::common_type_t<T, U>>>",
@@ -24402,7 +24921,7 @@
             "const Vec3d<U> &"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 997
+          "source_line": 1039
         },
         {
           "return_type": "std::vector<Vec3d<std::common_type_t<U, V, W>>>",
@@ -24412,7 +24931,7 @@
             "const Vec3d<W> &"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 1037
+          "source_line": 1079
         }
       ]
     },
@@ -24530,7 +25049,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 545
+          "source_line": 559
         },
         {
           "return_type": "bool",
@@ -24540,7 +25059,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 552
+          "source_line": 566
         },
         {
           "return_type": "bool",
@@ -24550,7 +25069,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 560
+          "source_line": 574
         },
         {
           "return_type": "bool",
@@ -24560,7 +25079,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 567
+          "source_line": 581
         },
         {
           "return_type": "bool",
@@ -24570,7 +25089,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 575
+          "source_line": 589
         },
         {
           "return_type": "bool",
@@ -24580,7 +25099,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 1123
+          "source_line": 1165
         },
         {
           "return_type": "bool",
@@ -24590,7 +25109,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 1130
+          "source_line": 1172
         },
         {
           "return_type": "bool",
@@ -24600,7 +25119,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 1138
+          "source_line": 1180
         },
         {
           "return_type": "bool",
@@ -24610,7 +25129,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 1146
+          "source_line": 1188
         },
         {
           "return_type": "bool",
@@ -24620,7 +25139,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 1153
+          "source_line": 1195
         },
         {
           "return_type": "bool",
@@ -24630,7 +25149,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 1162
+          "source_line": 1204
         },
         {
           "return_type": "bool",
@@ -24640,7 +25159,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 1171
+          "source_line": 1213
         }
       ]
     },
@@ -24656,7 +25175,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 490
+          "source_line": 504
         },
         {
           "return_type": "bool",
@@ -24666,7 +25185,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 507
+          "source_line": 521
         },
         {
           "return_type": "bool",
@@ -24676,7 +25195,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 516
+          "source_line": 530
         },
         {
           "return_type": "bool",
@@ -24686,7 +25205,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 1056
+          "source_line": 1098
         },
         {
           "return_type": "bool",
@@ -24696,7 +25215,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 1073
+          "source_line": 1115
         },
         {
           "return_type": "bool",
@@ -24706,7 +25225,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 1083
+          "source_line": 1125
         },
         {
           "return_type": "bool",
@@ -24716,7 +25235,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 1094
+          "source_line": 1136
         }
       ]
     },
@@ -24732,7 +25251,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 604
+          "source_line": 618
         },
         {
           "return_type": "bool",
@@ -24742,7 +25261,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 1203
+          "source_line": 1245
         }
       ]
     },
@@ -24995,7 +25514,7 @@
             "const MVec2d_E<T> &"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 240
+          "source_line": 254
         },
         {
           "return_type": "BiVec3d<T>",
@@ -25003,7 +25522,7 @@
             "const MVec3d_E<T> &"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 367
+          "source_line": 395
         }
       ]
     },
@@ -25017,7 +25536,7 @@
             "const MVec2d_E<T> &"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 247
+          "source_line": 261
         },
         {
           "return_type": "BiVec3d<T>",
@@ -25025,7 +25544,7 @@
             "const MVec3d_E<T> &"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 386
+          "source_line": 419
         }
       ]
     },
@@ -25813,7 +26332,7 @@
             "arg2 &&"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 809
+          "source_line": 851
         }
       ]
     },
@@ -25828,7 +26347,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 784
+          "source_line": 798
         },
         {
           "return_type": "std::pair<MVec3d_E<T>, std::array<std::array<T, 3>, 3>>",
@@ -25837,7 +26356,7 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 1507
+          "source_line": 1557
         }
       ]
     },
@@ -25852,7 +26371,7 @@
             "const Vec2d<U> &"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 397
+          "source_line": 411
         },
         {
           "return_type": "Vec3d<std::common_type_t<T, U>>",
@@ -25861,7 +26380,7 @@
             "const Vec3d<U> &"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 827
+          "source_line": 869
         },
         {
           "return_type": "Vec3d<std::common_type_t<T, U>>",
@@ -25870,7 +26389,7 @@
             "const BiVec3d<U> &"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 858
+          "source_line": 900
         },
         {
           "return_type": "BiVec3d<std::common_type_t<T, U>>",
@@ -25879,7 +26398,7 @@
             "const BiVec3d<U> &"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 894
+          "source_line": 936
         }
       ]
     },
@@ -26047,7 +26566,7 @@
             "const Vec2d<T> &"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 650
+          "source_line": 664
         },
         {
           "return_type": "std::array<Vec3d<T>, 3>",
@@ -26057,7 +26576,7 @@
             "const Vec3d<T> &"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 1250
+          "source_line": 1292
         }
       ]
     },
@@ -26072,7 +26591,7 @@
             "const Vec2d<U> &"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 432
+          "source_line": 446
         },
         {
           "return_type": "Vec3d<std::common_type_t<T, U>>",
@@ -26081,7 +26600,7 @@
             "const Vec3d<U> &"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 935
+          "source_line": 977
         },
         {
           "return_type": "Vec3d<std::common_type_t<T, U>>",
@@ -26090,7 +26609,7 @@
             "const BiVec3d<U> &"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 945
+          "source_line": 987
         },
         {
           "return_type": "BiVec3d<std::common_type_t<T, U>>",
@@ -26099,7 +26618,7 @@
             "const BiVec3d<U> &"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 955
+          "source_line": 997
         }
       ]
     },
@@ -26114,7 +26633,7 @@
             "const Vec2d<U> &"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 441
+          "source_line": 455
         },
         {
           "return_type": "Vec3d<std::common_type_t<T, U>>",
@@ -26123,7 +26642,7 @@
             "const Vec3d<U> &"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 965
+          "source_line": 1007
         }
       ]
     },
@@ -26138,7 +26657,7 @@
             "const Vec2d<U> &"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 410
+          "source_line": 424
         },
         {
           "return_type": "Vec3d<std::common_type_t<T, U>>",
@@ -26147,7 +26666,7 @@
             "const Vec3d<U> &"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 840
+          "source_line": 882
         },
         {
           "return_type": "Vec3d<std::common_type_t<T, U>>",
@@ -26156,7 +26675,7 @@
             "const BiVec3d<U> &"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 869
+          "source_line": 911
         },
         {
           "return_type": "BiVec3d<std::common_type_t<T, U>>",
@@ -26165,7 +26684,7 @@
             "const BiVec3d<U> &"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 907
+          "source_line": 949
         }
       ]
     },
@@ -26282,7 +26801,7 @@
             "const MVec2d_E<U> &"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 325
+          "source_line": 339
         },
         {
           "return_type": "MVec2d<std::common_type_t<T, U>>",
@@ -26291,7 +26810,7 @@
             "const MVec2d_E<U> &"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 379
+          "source_line": 393
         },
         {
           "return_type": "Vec3d<std::common_type_t<T, U>>",
@@ -26300,7 +26819,7 @@
             "const MVec3d_E<U> &"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 591
+          "source_line": 633
         },
         {
           "return_type": "BiVec3d<std::common_type_t<T, U>>",
@@ -26309,7 +26828,7 @@
             "const MVec3d_E<U> &"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 689
+          "source_line": 731
         },
         {
           "return_type": "MVec3d<std::common_type_t<T, U>>",
@@ -26318,7 +26837,7 @@
             "const MVec3d_E<U> &"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 784
+          "source_line": 826
         }
       ]
     },
@@ -26333,7 +26852,7 @@
             "const MVec2d_E<U> &"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 335
+          "source_line": 349
         },
         {
           "return_type": "std::vector<Vec2d<std::common_type_t<T, U>>>",
@@ -26342,7 +26861,7 @@
             "const MVec2d_E<U> &"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 354
+          "source_line": 368
         },
         {
           "return_type": "Vec3d<std::common_type_t<T, U>>",
@@ -26351,7 +26870,7 @@
             "const MVec3d_E<U> &"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 612
+          "source_line": 654
         },
         {
           "return_type": "std::vector<Vec3d<std::common_type_t<T, U>>>",
@@ -26360,7 +26879,7 @@
             "const MVec3d_E<U> &"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 648
+          "source_line": 690
         },
         {
           "return_type": "BiVec3d<std::common_type_t<T, U>>",
@@ -26369,7 +26888,7 @@
             "const MVec3d_E<U> &"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 705
+          "source_line": 747
         },
         {
           "return_type": "std::vector<BiVec3d<std::common_type_t<T, U>>>",
@@ -26378,7 +26897,7 @@
             "const MVec3d_E<U> &"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 742
+          "source_line": 784
         }
       ]
     },
@@ -26392,7 +26911,7 @@
             "const MVec2d_E<T> &"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 773
+          "source_line": 787
         },
         {
           "return_type": "std::array<std::array<T, 3>, 3>",
@@ -26400,7 +26919,7 @@
             "const MVec3d_E<T> &"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 1374
+          "source_line": 1416
         }
       ]
     },
@@ -26416,7 +26935,7 @@
             "T"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 549
+          "source_line": 591
         }
       ]
     },
@@ -26432,7 +26951,7 @@
             "T"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 540
+          "source_line": 582
         }
       ]
     },
@@ -27205,7 +27724,7 @@
             "const MVec2d<T> &"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 206
+          "source_line": 220
         },
         {
           "return_type": "MVec3d<T>",
@@ -27213,7 +27732,7 @@
             "const MVec3d<T> &"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 336
+          "source_line": 353
         }
       ]
     },
@@ -27227,7 +27746,7 @@
             "const MVec2d_E<T> &"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 264
+          "source_line": 278
         },
         {
           "return_type": "MVec3d_E<T>",
@@ -27235,7 +27754,7 @@
             "const MVec3d_E<T> &"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 405
+          "source_line": 438
         }
       ]
     },
@@ -28139,7 +28658,7 @@
             "const Vec2dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 766
+          "source_line": 781
         },
         {
           "return_type": "Scalar2dp<T>",
@@ -28147,7 +28666,7 @@
             "const Point2dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 773
+          "source_line": 788
         },
         {
           "return_type": "Vec2dp<T>",
@@ -28155,7 +28674,7 @@
             "const BiVec2dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 781
+          "source_line": 796
         },
         {
           "return_type": "Vec2dp<T>",
@@ -28163,7 +28682,7 @@
             "const Line2d<T> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 788
+          "source_line": 803
         },
         {
           "return_type": "BiVec2dp<T>",
@@ -28171,7 +28690,7 @@
             "PScalar2dp<T>"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 795
+          "source_line": 810
         },
         {
           "return_type": "Scalar3dp<T>",
@@ -28179,7 +28698,7 @@
             "const Vec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1378
+          "source_line": 1396
         },
         {
           "return_type": "Scalar3dp<T>",
@@ -28187,7 +28706,7 @@
             "const Point3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1385
+          "source_line": 1403
         },
         {
           "return_type": "Vec3dp<T>",
@@ -28195,7 +28714,7 @@
             "const BiVec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1393
+          "source_line": 1411
         },
         {
           "return_type": "Vec3dp<T>",
@@ -28203,7 +28722,7 @@
             "const Line3d<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1400
+          "source_line": 1418
         },
         {
           "return_type": "BiVec3dp<T>",
@@ -28211,7 +28730,7 @@
             "const TriVec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1408
+          "source_line": 1426
         },
         {
           "return_type": "BiVec3dp<T>",
@@ -28219,7 +28738,7 @@
             "const Plane3d<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1415
+          "source_line": 1433
         },
         {
           "return_type": "TriVec3dp<T>",
@@ -28227,7 +28746,7 @@
             "PScalar3dp<T>"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1423
+          "source_line": 1441
         }
       ]
     },
@@ -28243,7 +28762,7 @@
             "const Vec2dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 974
+          "source_line": 989
         },
         {
           "return_type": "std::array<TriVec3dp<T>, 6>",
@@ -28254,7 +28773,7 @@
             "const Vec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1634
+          "source_line": 1652
         }
       ]
     },
@@ -28819,7 +29338,7 @@
             "arg2 &&"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 595
+          "source_line": 610
         }
       ]
     },
@@ -28834,7 +29353,7 @@
             "arg2 &&"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1089
+          "source_line": 1107
         }
       ]
     },
@@ -28849,7 +29368,7 @@
             "arg2 &&"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 571
+          "source_line": 586
         }
       ]
     },
@@ -28864,7 +29383,7 @@
             "arg2 &&"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1060
+          "source_line": 1078
         }
       ]
     },
@@ -29505,7 +30024,7 @@
             "size_t *"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 923
+          "source_line": 938
         },
         {
           "return_type": "T",
@@ -29517,7 +30036,7 @@
             "size_t *"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 943
+          "source_line": 958
         },
         {
           "return_type": "T",
@@ -29527,7 +30046,7 @@
             "size_t *"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1581
+          "source_line": 1599
         },
         {
           "return_type": "T",
@@ -29539,7 +30058,7 @@
             "size_t *"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1603
+          "source_line": 1621
         }
       ]
     },
@@ -29553,7 +30072,7 @@
             "PScalar2d<T>"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 862
+          "source_line": 877
         },
         {
           "return_type": "BiVec3dp<T>",
@@ -29561,7 +30080,7 @@
             "const BiVec3d<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1516
+          "source_line": 1534
         }
       ]
     },
@@ -29576,7 +30095,7 @@
             "arg2 &&"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 872
+          "source_line": 887
         }
       ]
     },
@@ -29591,7 +30110,7 @@
             "arg2 &&"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1527
+          "source_line": 1545
         }
       ]
     },
@@ -29840,7 +30359,7 @@
             "const Line2d<U> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 666
+          "source_line": 681
         },
         {
           "return_type": "Line3d<std::common_type_t<T, U>>",
@@ -29849,7 +30368,7 @@
             "const Plane3d<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1220
+          "source_line": 1238
         },
         {
           "return_type": "Plane3d<std::common_type_t<T, U>>",
@@ -29858,7 +30377,7 @@
             "const Line3d<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1231
+          "source_line": 1249
         },
         {
           "return_type": "Plane3d<std::common_type_t<T, U>>",
@@ -29867,7 +30386,7 @@
             "const Plane3d<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1242
+          "source_line": 1260
         }
       ]
     },
@@ -30241,7 +30760,7 @@
             "U"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 264
+          "source_line": 279
         },
         {
           "return_type": "MVec2dp_U<T>",
@@ -30249,7 +30768,7 @@
             "const Vec2dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 297
+          "source_line": 312
         },
         {
           "return_type": "MVec2dp_U<T>",
@@ -30257,7 +30776,7 @@
             "const Vector2d<T> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 305
+          "source_line": 320
         },
         {
           "return_type": "MVec3dp_E<std::common_type_t<T, U>>",
@@ -30266,7 +30785,7 @@
             "U"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 428
+          "source_line": 446
         },
         {
           "return_type": "MVec3dp_E<T>",
@@ -30274,7 +30793,7 @@
             "const Vec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 462
+          "source_line": 480
         },
         {
           "return_type": "MVec3dp_E<T>",
@@ -30282,7 +30801,7 @@
             "const Vector3d<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 472
+          "source_line": 490
         },
         {
           "return_type": "MVec3dp_E<std::common_type_t<T, U, V>>",
@@ -30292,7 +30811,7 @@
             "V"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 485
+          "source_line": 503
         }
       ]
     },
@@ -30325,7 +30844,7 @@
             "const BiVec2dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 314
+          "source_line": 329
         },
         {
           "return_type": "MVec3dp_E<std::common_type_t<T, U>>",
@@ -30334,7 +30853,7 @@
             "const BiVec3dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 555
+          "source_line": 573
         }
       ]
     },
@@ -30373,7 +30892,7 @@
             "const TriVec3dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 513
+          "source_line": 531
         }
       ]
     },
@@ -30783,7 +31302,7 @@
             "const Vec2dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 715
+          "source_line": 730
         },
         {
           "return_type": "BiVec2dp<std::common_type_t<T, U>>",
@@ -30792,7 +31311,7 @@
             "const Vec2dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 727
+          "source_line": 742
         },
         {
           "return_type": "Vec3dp<std::common_type_t<T, U>>",
@@ -30801,7 +31320,7 @@
             "const Vec3dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1299
+          "source_line": 1317
         },
         {
           "return_type": "BiVec3dp<std::common_type_t<T, U>>",
@@ -30810,7 +31329,7 @@
             "const Vec3dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1311
+          "source_line": 1329
         },
         {
           "return_type": "TriVec3dp<std::common_type_t<T, U>>",
@@ -30819,7 +31338,7 @@
             "const Vec3dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1323
+          "source_line": 1341
         }
       ]
     },
@@ -30835,7 +31354,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 1057
+          "source_line": 1072
         },
         {
           "return_type": "bool",
@@ -30845,7 +31364,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 1064
+          "source_line": 1079
         },
         {
           "return_type": "bool",
@@ -30855,7 +31374,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 1072
+          "source_line": 1087
         },
         {
           "return_type": "bool",
@@ -30865,7 +31384,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 1080
+          "source_line": 1095
         },
         {
           "return_type": "bool",
@@ -30875,7 +31394,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 1087
+          "source_line": 1102
         },
         {
           "return_type": "bool",
@@ -30885,7 +31404,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 1097
+          "source_line": 1112
         },
         {
           "return_type": "bool",
@@ -30895,7 +31414,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 1107
+          "source_line": 1122
         },
         {
           "return_type": "bool",
@@ -30905,7 +31424,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 1119
+          "source_line": 1134
         },
         {
           "return_type": "bool",
@@ -30915,7 +31434,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1766
+          "source_line": 1784
         },
         {
           "return_type": "bool",
@@ -30925,7 +31444,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1773
+          "source_line": 1791
         },
         {
           "return_type": "bool",
@@ -30935,7 +31454,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1782
+          "source_line": 1800
         },
         {
           "return_type": "bool",
@@ -30945,7 +31464,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1793
+          "source_line": 1811
         },
         {
           "return_type": "bool",
@@ -30955,7 +31474,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1803
+          "source_line": 1821
         },
         {
           "return_type": "bool",
@@ -30965,7 +31484,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1810
+          "source_line": 1828
         },
         {
           "return_type": "bool",
@@ -30975,7 +31494,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1823
+          "source_line": 1841
         },
         {
           "return_type": "bool",
@@ -30985,7 +31504,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1836
+          "source_line": 1854
         },
         {
           "return_type": "bool",
@@ -30995,7 +31514,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1852
+          "source_line": 1870
         }
       ]
     },
@@ -31011,7 +31530,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 990
+          "source_line": 1005
         },
         {
           "return_type": "bool",
@@ -31021,7 +31540,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 1007
+          "source_line": 1022
         },
         {
           "return_type": "bool",
@@ -31031,7 +31550,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 1018
+          "source_line": 1033
         },
         {
           "return_type": "bool",
@@ -31041,7 +31560,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 1029
+          "source_line": 1044
         },
         {
           "return_type": "bool",
@@ -31051,7 +31570,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1686
+          "source_line": 1704
         },
         {
           "return_type": "bool",
@@ -31061,7 +31580,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1703
+          "source_line": 1721
         },
         {
           "return_type": "bool",
@@ -31071,7 +31590,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1714
+          "source_line": 1732
         },
         {
           "return_type": "bool",
@@ -31081,7 +31600,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1727
+          "source_line": 1745
         },
         {
           "return_type": "bool",
@@ -31091,7 +31610,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1738
+          "source_line": 1756
         }
       ]
     },
@@ -31122,7 +31641,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 1152
+          "source_line": 1167
         },
         {
           "return_type": "bool",
@@ -31132,7 +31651,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1885
+          "source_line": 1903
         }
       ]
     },
@@ -31147,7 +31666,7 @@
             "T"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1005
+          "source_line": 1023
         }
       ]
     },
@@ -31169,7 +31688,7 @@
             "const joint_range3dp &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-          "source_line": 1358
+          "source_line": 1375
         }
       ]
     },
@@ -31652,7 +32171,7 @@
             "const linearize_options3dp &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-          "source_line": 3661
+          "source_line": 3678
         }
       ]
     },
@@ -31698,7 +32217,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-          "source_line": 1203
+          "source_line": 1220
         }
       ]
     },
@@ -31715,7 +32234,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-          "source_line": 1174
+          "source_line": 1191
         }
       ]
     },
@@ -31740,7 +32259,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-          "source_line": 1184
+          "source_line": 1201
         }
       ]
     },
@@ -31804,7 +32323,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-          "source_line": 1238
+          "source_line": 1255
         }
       ]
     },
@@ -31906,7 +32425,7 @@
             "const linearize_options3dp &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-          "source_line": 3806
+          "source_line": 3823
         }
       ]
     },
@@ -31945,7 +32464,7 @@
             "const MVec2dp_U<T> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 212
+          "source_line": 225
         },
         {
           "return_type": "BiVec3dp<T>",
@@ -31954,7 +32473,7 @@
             "const MVec3dp_E<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 351
+          "source_line": 367
         }
       ]
     },
@@ -31969,7 +32488,7 @@
             "const MVec2dp_U<T> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 219
+          "source_line": 232
         },
         {
           "return_type": "BiVec3dp<T>",
@@ -31978,7 +32497,7 @@
             "const MVec3dp_E<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 358
+          "source_line": 374
         }
       ]
     },
@@ -32043,7 +32562,7 @@
             "const MVec2dp_U<U> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 353
+          "source_line": 368
         },
         {
           "return_type": "BiVec2dp<std::common_type_t<T, U>>",
@@ -32052,7 +32571,7 @@
             "const MVec2dp_U<U> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 365
+          "source_line": 380
         },
         {
           "return_type": "MVec2dp_U<std::common_type_t<T, U>>",
@@ -32061,7 +32580,7 @@
             "const MVec2dp_U<U> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 378
+          "source_line": 393
         },
         {
           "return_type": "MVec2dp<std::common_type_t<T, U>>",
@@ -32070,7 +32589,7 @@
             "const MVec2dp_U<U> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 392
+          "source_line": 407
         },
         {
           "return_type": "std::vector<Vec2dp<std::common_type_t<T, U>>>",
@@ -32079,7 +32598,7 @@
             "const MVec2dp_U<U> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 435
+          "source_line": 450
         },
         {
           "return_type": "std::vector<BiVec2dp<std::common_type_t<T, U>>>",
@@ -32088,7 +32607,7 @@
             "const MVec2dp_U<U> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 498
+          "source_line": 513
         }
       ]
     },
@@ -32103,7 +32622,7 @@
             "const MVec2dp_U<U> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 405
+          "source_line": 420
         },
         {
           "return_type": "BiVec2dp<std::common_type_t<T, U>>",
@@ -32112,7 +32631,7 @@
             "const MVec2dp_U<U> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 469
+          "source_line": 484
         }
       ]
     },
@@ -32127,7 +32646,7 @@
             "const MVec3dp_E<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 603
+          "source_line": 621
         },
         {
           "return_type": "BiVec3dp<std::common_type_t<T, U>>",
@@ -32136,7 +32655,7 @@
             "const MVec3dp_E<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 615
+          "source_line": 633
         },
         {
           "return_type": "TriVec3dp<std::common_type_t<T, U>>",
@@ -32145,7 +32664,7 @@
             "const MVec3dp_E<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 627
+          "source_line": 645
         },
         {
           "return_type": "MVec3dp_E<std::common_type_t<T, U>>",
@@ -32154,7 +32673,7 @@
             "const MVec3dp_E<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 640
+          "source_line": 658
         },
         {
           "return_type": "MVec3dp<std::common_type_t<T, U>>",
@@ -32163,7 +32682,7 @@
             "const MVec3dp_E<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 654
+          "source_line": 672
         },
         {
           "return_type": "std::vector<Vec3dp<std::common_type_t<T, U>>>",
@@ -32172,7 +32691,7 @@
             "const MVec3dp_E<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 709
+          "source_line": 727
         },
         {
           "return_type": "std::vector<BiVec3dp<std::common_type_t<T, U>>>",
@@ -32181,7 +32700,7 @@
             "const MVec3dp_E<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 825
+          "source_line": 843
         },
         {
           "return_type": "std::vector<TriVec3dp<std::common_type_t<T, U>>>",
@@ -32190,7 +32709,7 @@
             "const MVec3dp_E<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 941
+          "source_line": 959
         }
       ]
     },
@@ -32205,7 +32724,7 @@
             "const MVec3dp_E<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 666
+          "source_line": 684
         },
         {
           "return_type": "BiVec3dp<std::common_type_t<T, U>>",
@@ -32214,7 +32733,7 @@
             "const MVec3dp_E<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 757
+          "source_line": 775
         },
         {
           "return_type": "TriVec3dp<std::common_type_t<T, U>>",
@@ -32223,7 +32742,7 @@
             "const MVec3dp_E<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 898
+          "source_line": 916
         }
       ]
     },
@@ -32238,7 +32757,7 @@
             "arg2 &&"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 586
+          "source_line": 601
         }
       ]
     },
@@ -32253,7 +32772,7 @@
             "arg2 &&"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1080
+          "source_line": 1098
         }
       ]
     },
@@ -32268,7 +32787,7 @@
             "arg2 &&"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 557
+          "source_line": 572
         }
       ]
     },
@@ -32283,7 +32802,7 @@
             "arg2 &&"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1041
+          "source_line": 1059
         }
       ]
     },
@@ -32398,7 +32917,7 @@
             "const Vec2dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 614
+          "source_line": 629
         },
         {
           "return_type": "Vec2dp<std::common_type_t<T, U>>",
@@ -32407,7 +32926,7 @@
             "const BiVec2dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 645
+          "source_line": 660
         },
         {
           "return_type": "Vec3dp<std::common_type_t<T, U>>",
@@ -32416,7 +32935,7 @@
             "const Vec3dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1108
+          "source_line": 1126
         },
         {
           "return_type": "Vec3dp<std::common_type_t<T, U>>",
@@ -32425,7 +32944,7 @@
             "const BiVec3dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1140
+          "source_line": 1158
         },
         {
           "return_type": "Vec3dp<std::common_type_t<T, U>>",
@@ -32434,7 +32953,7 @@
             "const TriVec3dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1162
+          "source_line": 1180
         },
         {
           "return_type": "BiVec3dp<std::common_type_t<T, U>>",
@@ -32443,7 +32962,7 @@
             "const TriVec3dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1183
+          "source_line": 1201
         }
       ]
     },
@@ -33322,7 +33841,7 @@
             "const BiVec2dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 684
+          "source_line": 699
         },
         {
           "return_type": "BiVec2dp<std::common_type_t<T, U>>",
@@ -33331,7 +33850,7 @@
             "const BiVec2dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 696
+          "source_line": 711
         },
         {
           "return_type": "Vec3dp<std::common_type_t<T, U>>",
@@ -33340,7 +33859,7 @@
             "const TriVec3dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1257
+          "source_line": 1275
         },
         {
           "return_type": "BiVec3dp<std::common_type_t<T, U>>",
@@ -33349,7 +33868,7 @@
             "const TriVec3dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1269
+          "source_line": 1287
         },
         {
           "return_type": "TriVec3dp<std::common_type_t<T, U>>",
@@ -33358,7 +33877,7 @@
             "const TriVec3dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1281
+          "source_line": 1299
         }
       ]
     },
@@ -33373,7 +33892,7 @@
             "const Vec2dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 631
+          "source_line": 646
         },
         {
           "return_type": "Vec2dp<std::common_type_t<T, U>>",
@@ -33382,7 +33901,7 @@
             "const BiVec2dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 655
+          "source_line": 670
         },
         {
           "return_type": "Vec3dp<std::common_type_t<T, U>>",
@@ -33391,7 +33910,7 @@
             "const Vec3dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1126
+          "source_line": 1144
         },
         {
           "return_type": "Vec3dp<std::common_type_t<T, U>>",
@@ -33400,7 +33919,7 @@
             "const BiVec3dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1151
+          "source_line": 1169
         },
         {
           "return_type": "Vec3dp<std::common_type_t<T, U>>",
@@ -33409,7 +33928,7 @@
             "const TriVec3dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1173
+          "source_line": 1191
         },
         {
           "return_type": "BiVec3dp<std::common_type_t<T, U>>",
@@ -33418,7 +33937,7 @@
             "const TriVec3dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1209
+          "source_line": 1227
         }
       ]
     },
@@ -34737,7 +35256,7 @@
             "const MVec3dp_E<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 275
+          "source_line": 277
         }
       ]
     },
@@ -34752,7 +35271,7 @@
             "const Vec2dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 226
+          "source_line": 239
         },
         {
           "return_type": "BiVec3dp<T>",
@@ -34761,7 +35280,7 @@
             "const BiVec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 365
+          "source_line": 381
         }
       ]
     },
@@ -34775,7 +35294,7 @@
             "const MVec2dp_U<T> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 205
+          "source_line": 218
         },
         {
           "return_type": "BiVec3dp<T>",
@@ -34783,7 +35302,7 @@
             "const MVec3dp_E<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 344
+          "source_line": 360
         }
       ]
     },
@@ -36183,7 +36702,7 @@
             "const Vec2dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 894
+          "source_line": 909
         },
         {
           "return_type": "T",
@@ -36194,7 +36713,7 @@
             "const Vec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1551
+          "source_line": 1569
         }
       ]
     },
@@ -36208,7 +36727,7 @@
             "const BiVec2dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 742
+          "source_line": 757
         },
         {
           "return_type": "Vec3dp<T>",
@@ -36216,7 +36735,7 @@
             "const BiVec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1338
+          "source_line": 1356
         },
         {
           "return_type": "Vec3dp<T>",
@@ -36224,7 +36743,7 @@
             "const TriVec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1354
+          "source_line": 1372
         }
       ]
     },
@@ -36238,7 +36757,7 @@
             "const BiVec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1481
+          "source_line": 1499
         }
       ]
     },
@@ -36267,7 +36786,7 @@
             "const BiVec2dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 841
+          "source_line": 856
         }
       ]
     },
@@ -36281,7 +36800,7 @@
             "const TriVec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1495
+          "source_line": 1513
         }
       ]
     },
@@ -36295,7 +36814,7 @@
             "const Vec2dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 823
+          "source_line": 838
         },
         {
           "return_type": "Vec2d<T>",
@@ -36303,7 +36822,7 @@
             "const BiVec2dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 834
+          "source_line": 849
         }
       ]
     },
@@ -36317,7 +36836,7 @@
             "const Vec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1463
+          "source_line": 1481
         },
         {
           "return_type": "Vec3d<T>",
@@ -36325,7 +36844,7 @@
             "const BiVec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1474
+          "source_line": 1492
         },
         {
           "return_type": "Vec3d<T>",
@@ -36333,7 +36852,7 @@
             "const TriVec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1488
+          "source_line": 1506
         }
       ]
     },
@@ -36444,7 +36963,7 @@
             "const Vec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1666
+          "source_line": 1684
         }
       ]
     },
@@ -38359,7 +38878,7 @@
             "const Vec4ds<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 603
+          "source_line": 616
         }
       ]
     },
@@ -38373,7 +38892,7 @@
             "const BiVec4ds<T> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 935
+          "source_line": 948
         }
       ]
     },
@@ -38872,7 +39391,7 @@
             "const BiVec4ds<T> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 306
+          "source_line": 319
         },
         {
           "return_type": "MVec4ds_E<T>",
@@ -38880,7 +39399,7 @@
             "PScalar4ds<T>"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 348
+          "source_line": 361
         }
       ]
     },
@@ -38895,7 +39414,7 @@
             "U"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 535
+          "source_line": 548
         }
       ]
     },
@@ -38910,7 +39429,7 @@
             "U"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 513
+          "source_line": 526
         }
       ]
     },
@@ -39066,7 +39585,7 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1282
+          "source_line": 1295
         },
         {
           "return_type": "bool",
@@ -39076,7 +39595,7 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1289
+          "source_line": 1302
         },
         {
           "return_type": "bool",
@@ -39086,7 +39605,7 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1298
+          "source_line": 1311
         },
         {
           "return_type": "bool",
@@ -39096,7 +39615,7 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1309
+          "source_line": 1322
         },
         {
           "return_type": "bool",
@@ -39106,7 +39625,7 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1319
+          "source_line": 1332
         },
         {
           "return_type": "bool",
@@ -39116,7 +39635,7 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1326
+          "source_line": 1339
         },
         {
           "return_type": "bool",
@@ -39126,7 +39645,7 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1339
+          "source_line": 1352
         },
         {
           "return_type": "bool",
@@ -39136,7 +39655,7 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1352
+          "source_line": 1365
         }
       ]
     },
@@ -39152,7 +39671,7 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1201
+          "source_line": 1214
         },
         {
           "return_type": "bool",
@@ -39162,7 +39681,7 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1218
+          "source_line": 1231
         },
         {
           "return_type": "bool",
@@ -39172,7 +39691,7 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1229
+          "source_line": 1242
         },
         {
           "return_type": "bool",
@@ -39182,7 +39701,7 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1242
+          "source_line": 1255
         },
         {
           "return_type": "bool",
@@ -39192,7 +39711,7 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1253
+          "source_line": 1266
         }
       ]
     },
@@ -39241,7 +39760,7 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1392
+          "source_line": 1405
         }
       ]
     },
@@ -39256,7 +39775,7 @@
             "T"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 925
+          "source_line": 938
         }
       ]
     },
@@ -39561,7 +40080,7 @@
             "const MVec4ds_E<T> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 401
+          "source_line": 414
         }
       ]
     },
@@ -39575,7 +40094,7 @@
             "const MVec4ds_E<T> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 572
+          "source_line": 585
         }
       ]
     },
@@ -39827,7 +40346,7 @@
             "arg2 &&"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 962
+          "source_line": 975
         }
       ]
     },
@@ -39842,7 +40361,7 @@
             "const Vec4ds<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1023
+          "source_line": 1036
         },
         {
           "return_type": "Vec4ds<std::common_type_t<T, U>>",
@@ -39851,7 +40370,7 @@
             "const BiVec4ds<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1047
+          "source_line": 1060
         },
         {
           "return_type": "Vec4ds<std::common_type_t<T, U>>",
@@ -39860,7 +40379,7 @@
             "const TriVec4ds<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1069
+          "source_line": 1082
         },
         {
           "return_type": "BiVec4ds<std::common_type_t<T, U>>",
@@ -39869,7 +40388,7 @@
             "const TriVec4ds<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1090
+          "source_line": 1103
         }
       ]
     },
@@ -40109,7 +40628,7 @@
             "const Vec4ds<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 627
+          "source_line": 640
         }
       ]
     },
@@ -40126,7 +40645,7 @@
             "const Vec4ds<T> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1440
+          "source_line": 1453
         }
       ]
     },
@@ -40141,7 +40660,7 @@
             "const Vec4ds<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1136
+          "source_line": 1149
         },
         {
           "return_type": "Vec4ds<std::common_type_t<T, U>>",
@@ -40150,7 +40669,7 @@
             "const TriVec4ds<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1149
+          "source_line": 1162
         },
         {
           "return_type": "Vec4ds<std::common_type_t<T, U>>",
@@ -40159,7 +40678,7 @@
             "const BiVec4ds<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1160
+          "source_line": 1173
         },
         {
           "return_type": "BiVec4ds<std::common_type_t<T, U>>",
@@ -40168,7 +40687,7 @@
             "const BiVec4ds<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1173
+          "source_line": 1186
         }
       ]
     },
@@ -40183,7 +40702,7 @@
             "const Vec4ds<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1186
+          "source_line": 1199
         }
       ]
     },
@@ -40198,7 +40717,7 @@
             "const Vec4ds<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1036
+          "source_line": 1049
         },
         {
           "return_type": "Vec4ds<std::common_type_t<T, U>>",
@@ -40207,7 +40726,7 @@
             "const BiVec4ds<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1057
+          "source_line": 1070
         },
         {
           "return_type": "Vec4ds<std::common_type_t<T, U>>",
@@ -40216,7 +40735,7 @@
             "const TriVec4ds<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1079
+          "source_line": 1092
         },
         {
           "return_type": "BiVec4ds<std::common_type_t<T, U>>",
@@ -40225,7 +40744,7 @@
             "const TriVec4ds<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1100
+          "source_line": 1113
         }
       ]
     },
@@ -40240,7 +40759,7 @@
             "const Vec4ds<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 879
+          "source_line": 892
         }
       ]
     },
@@ -40255,7 +40774,7 @@
             "const Vec4ds<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 870
+          "source_line": 883
         }
       ]
     },
@@ -40339,7 +40858,7 @@
             "const BiVec4ds<T> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 943
+          "source_line": 956
         }
       ]
     },
@@ -41102,7 +41621,7 @@
             "const Vec4ds<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 847
+          "source_line": 860
         }
       ]
     },
@@ -41116,7 +41635,7 @@
             "const MVec4ds_E<T> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 562
+          "source_line": 575
         }
       ]
     },
@@ -41143,7 +41662,7 @@
             "const Vec4ds<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 839
+          "source_line": 852
         }
       ]
     },
@@ -41158,7 +41677,7 @@
             "const MVec4ds_E<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 658
+          "source_line": 671
         },
         {
           "return_type": "BiVec4ds<std::common_type_t<T, U>>",
@@ -41167,7 +41686,7 @@
             "const MVec4ds_E<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 667
+          "source_line": 680
         },
         {
           "return_type": "TriVec4ds<std::common_type_t<T, U>>",
@@ -41176,7 +41695,7 @@
             "const MVec4ds_E<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 676
+          "source_line": 689
         },
         {
           "return_type": "MVec4ds<std::common_type_t<T, U>>",
@@ -41185,7 +41704,7 @@
             "const MVec4ds_E<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 685
+          "source_line": 698
         }
       ]
     },
@@ -41200,7 +41719,7 @@
             "const MVec4ds_E<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 708
+          "source_line": 721
         },
         {
           "return_type": "TriVec4ds<std::common_type_t<T, U>>",
@@ -41209,7 +41728,7 @@
             "const MVec4ds_E<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 721
+          "source_line": 734
         },
         {
           "return_type": "BiVec4ds<std::common_type_t<T, U>>",
@@ -41218,7 +41737,7 @@
             "const MVec4ds_E<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 735
+          "source_line": 748
         },
         {
           "return_type": "std::vector<Vec4ds<std::common_type_t<T, U>>>",
@@ -41227,7 +41746,7 @@
             "const MVec4ds_E<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 763
+          "source_line": 776
         },
         {
           "return_type": "std::vector<TriVec4ds<std::common_type_t<T, U>>>",
@@ -41236,7 +41755,7 @@
             "const MVec4ds_E<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 782
+          "source_line": 795
         },
         {
           "return_type": "std::vector<BiVec4ds<std::common_type_t<T, U>>>",
@@ -41245,7 +41764,7 @@
             "const MVec4ds_E<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 801
+          "source_line": 814
         }
       ]
     },
@@ -58266,7 +58785,7 @@
             "const joint_range3dp &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-          "source_line": 1347
+          "source_line": 1364
         },
         {
           "return_type": "bool",
@@ -58275,7 +58794,7 @@
             "const joint_drive3dp &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-          "source_line": 1399
+          "source_line": 1416
         }
       ]
     },
@@ -60420,6 +60939,27 @@
     }
   ],
   "constants": [
+    {
+      "namespace": "hd::ga",
+      "name": "earth_gm",
+      "type": "const value_t",
+      "source_file": "ga/ga_usr_orbits.hpp",
+      "source_line": 55
+    },
+    {
+      "namespace": "hd::ga",
+      "name": "earth_j2",
+      "type": "const value_t",
+      "source_file": "ga/ga_usr_orbits.hpp",
+      "source_line": 57
+    },
+    {
+      "namespace": "hd::ga",
+      "name": "earth_omega",
+      "type": "const value_t",
+      "source_file": "ga/ga_usr_orbits.hpp",
+      "source_line": 56
+    },
     {
       "namespace": "hd::ga",
       "name": "eps",
@@ -62858,7 +63398,7 @@
       ],
       "scoped": true,
       "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-      "source_line": 1284
+      "source_line": 1301
     }
   ]
 }

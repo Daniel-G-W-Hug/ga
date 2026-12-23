@@ -32,6 +32,9 @@ using namespace hd::ga::sta;
 
 void register_constants_top(nb::module_& m)
 {
+    m.attr("earth_gm") = nb::cast(hd::ga::earth_gm);
+    m.attr("earth_j2") = nb::cast(hd::ga::earth_j2);
+    m.attr("earth_omega") = nb::cast(hd::ga::earth_omega);
     m.attr("eps") = nb::cast(hd::ga::eps);
     m.attr("eps_congruent") = nb::cast(hd::ga::eps_congruent);
     m.attr("grs80") = nb::cast(hd::ga::grs80);

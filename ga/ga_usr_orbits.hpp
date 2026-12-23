@@ -483,3 +483,7 @@ class ks_propagator {
 };
 
 } // namespace hd::ga
+
+// Printing support for the types above -- at the very end, as in ga_usr_geodesics.hpp:
+// ga_fmt_orbits.hpp includes this header back, and its specialisations need the types.
+#include "detail/fmt/ga_fmt_orbits.hpp"

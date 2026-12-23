@@ -32,12 +32,15 @@ set(GA_PY_GENERATED_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/generated/bindings_joint_range3dp.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/generated/bindings_joint_state2dp.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/generated/bindings_joint_state3dp.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/generated/bindings_kepler_elements.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/generated/bindings_kin_state2dp.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/generated/bindings_kin_state3dp.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/generated/bindings_ks_state.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/generated/bindings_lambert_azimuthal.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/generated/bindings_line2d.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/generated/bindings_line3d.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/generated/bindings_line_current.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/generated/bindings_look_angle.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/generated/bindings_loop_constraint2dp.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/generated/bindings_loop_constraint3dp.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/generated/bindings_magnetised_box.cpp
@@ -61,6 +64,7 @@ set(GA_PY_GENERATED_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/generated/bindings_mvec4ds.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/generated/bindings_mvec4ds_e.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/generated/bindings_mvec4ds_u.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/generated/bindings_orbit_state.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/generated/bindings_plane3d.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/generated/bindings_point2d.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/generated/bindings_point2dp.cpp

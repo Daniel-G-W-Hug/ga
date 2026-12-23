@@ -88,8 +88,12 @@ void register_functions_top(nb::module_& m)
           [](std::string const& a0, geo_angle const& a1) { return dms2deg(a0, a1); });
     m.def("dms2rad",
           [](std::string const& a0, geo_angle const& a1) { return dms2rad(a0, a1); });
+    m.def("earth_rotation_angle", [](double a0) { return earth_rotation_angle(a0); });
+    m.def("ecef_rotor", [](double a0, double a1) { return ecef_rotor(a0, a1); });
     m.def("electric_field",
           [](bivec4ds const& a0, double a1) { return electric_field(a0, a1); });
+    m.def("elements_from_state",
+          [](orbit_state const& a0, double a1) { return elements_from_state(a0, a1); });
     m.def("etrs89_laea", []() { return etrs89_laea(); });
     m.def("fact", [](int a0) { return fact(a0); });
     m.def("faraday_bivector", [](vec3d const& a0, vec3d const& a1, double a2) {
@@ -147,6 +151,12 @@ void register_functions_top(nb::module_& m)
     m.def("gr", [](trivec3dc const& a0) { return gr(a0); });
     m.def("gr", [](quadvec3dc const& a0) { return gr(a0); });
     m.def("gr", [](pscalar3dc const& a0) { return gr(a0); });
+    m.def("j2_acceleration", [](vec3d const& a0, double a1, double a2, double a3) {
+        return j2_acceleration(a0, a1, a2, a3);
+    });
+    m.def("ks_from_state",
+          [](orbit_state const& a0, double a1) { return ks_from_state(a0, a1); });
+    m.def("ks_to_state", [](ks_state const& a0) { return ks_to_state(a0); });
     m.def("laea_at", [](geo_pos const& a0) { return laea_at(a0); });
     m.def("laea_forward", [](geo_pos const& a0, lambert_azimuthal const& a1,
                              ellipsoid const& a2) { return laea_forward(a0, a1, a2); });
@@ -154,6 +164,8 @@ void register_functions_top(nb::module_& m)
                              ellipsoid const& a2) { return laea_inverse(a0, a1, a2); });
     m.def("linear_step",
           [](double a0, double a1, double a2) { return linear_step(a0, a1, a2); });
+    m.def("look_angles", [](orbit_state const& a0, geo_pos const& a1, double a2,
+                            ellipsoid const& a3) { return look_angles(a0, a1, a2, a3); });
     m.def("lorentz_force",
           [](vec2d const& a0, pscalar2d const& a1) { return lorentz_force(a0, a1); });
     m.def("lorentz_force",
@@ -227,9 +239,16 @@ void register_functions_top(nb::module_& m)
     m.def("sphere_surface", [](vec3d const& a0, double a1, int a2, int a3) {
         return sphere_surface(a0, a1, a2, a3);
     });
+    m.def("state_from_elements", [](kepler_elements const& a0, double a1, double a2) {
+        return state_from_elements(a0, a1, a2);
+    });
     m.def("stopping_accel_bound", [](double a0, double a1, double a2, double a3) {
         return stopping_accel_bound(a0, a1, a2, a3);
     });
+    m.def("subsatellite_point",
+          [](orbit_state const& a0, double a1, ellipsoid const& a2) {
+              return subsatellite_point(a0, a1, a2);
+          });
     m.def("surface_current",
           [](vec2d const& a0, vec2d const& a1) { return surface_current(a0, a1); });
     m.def("surface_current",
@@ -238,6 +257,7 @@ void register_functions_top(nb::module_& m)
                            ellipsoid const& a2) { return tm_forward(a0, a1, a2); });
     m.def("tm_inverse", [](vec2d const& a0, transverse_mercator const& a1,
                            ellipsoid const& a2) { return tm_inverse(a0, a1, a2); });
+    m.def("to_ecef", [](orbit_state const& a0, double a1) { return to_ecef(a0, a1); });
     m.def("to_geo_pos",
           [](geo_pos_dms const& a0, double a1) { return to_geo_pos(a0, a1); });
     m.def("to_geo_pos",

@@ -1285,4 +1285,6 @@
            m and 3.2 cm after 10 revolutions), the earth's rotation, the elements both
            ways and their fall-backs, a Molniya ground track and a station's look angles
            against a computation in the meridian plane; each gate seen to fail under a
-           mutant. Not bound to Python or Lua yet.
+           mutant. Python binds the free functions, the four structs and the constants
+           (ga_py/tests/test_orbits.py); ks_propagator, a stateful class, is not bound,
+           as the dynamic systems are not. Not bound to Lua.
