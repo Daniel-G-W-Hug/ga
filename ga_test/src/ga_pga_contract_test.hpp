@@ -5,8 +5,10 @@
 #include "ga_test_equivariance.hpp"
 #include "ga_test_transwedge.hpp"
 
+#include <algorithm>
 #include <array>
 #include <bit>
+#include <cmath>
 #include <type_traits>
 #include <vector>
 
@@ -1636,6 +1638,342 @@ TEST_SUITE("PGA contracts")
                                              vec3d{1.0, 0.0, 0.0}, vec3d{0.0, 1.0, 0.0},
                                              vec3d{0.0, 0.0, 1.0}),
                         std::invalid_argument);
+    }
+
+    TEST_CASE("pga3dp: a bearing as the incidence of a camera ray and a point")
+    {
+        // A camera at the point C sees a point P along the ray through C with the unit
+        // direction d, the line wdg(C, D), D = vec3dp(d, 0). "P lies on the ray" is the
+        // incidence wdg(ray, P) == 0, and the plane wdg(ray, P) is the residual: its
+        // normal is the classical d x (p - c), of length |p - c| sin(angle between the
+        // ray and the line of sight), and the plane passes through C. A motor moves the
+        // ray, the point and their residual alike, so the residual can be formed in the
+        // body frame or in the world frame. The landmark's body position
+        // Pb = move3dp(L, rrev(M)) responds to a body-frame error,
+        // M <- M (x) rexp(1/2 delta), by -rcmt(delta, Pb): the column of the measurement
+        // Jacobian for each basis twist.
+        if constexpr (!value_t_is_double) {
+            MESSAGE("skipped with value_t = float: the tolerances are placed in double's "
+                    "units");
+            return;
+        }
+        auto size_of = [](auto const& x) {
+            return std::sqrt(value_t(hd::ga::detail::coeff_sq(x)));
+        };
+        vec3dp const C{0.4, -1.2, 2.0, 1.0};
+        vec3d const d = ega::normalize(vec3d{0.3, 0.8, -0.5});
+        bivec3dp const ray = wdg(C, vec3dp{d.x, d.y, d.z, 0.0});
+        value_t worst_n = 0.0, worst_through = 0.0, flipped = 1.0;
+        for (vec3dp const& P :
+             {vec3dp{1.0, 2.0, 0.5, 1.0}, vec3dp{-3.0, 0.2, 4.0, 1.0},
+              vec3dp{0.7, 0.1, 1.5, 1.0}, vec3dp{5.0, -6.0, -2.0, 1.0}}) {
+            trivec3dp const res = wdg(ray, P);
+            vec3d const pc = to_vec3d(P) - to_vec3d(C);
+            vec3d const classical = ega::cross(d, pc);
+            worst_n = std::max(
+                worst_n, value_t(ega::nrm(to_vec3d(res) - classical) / ega::nrm(pc)));
+            // FALSIFICATION: the other order of the cross product
+            flipped = std::min(
+                flipped, value_t(ega::nrm(to_vec3d(res) + classical) / ega::nrm(pc)));
+            worst_through = std::max(
+                worst_through, std::abs(value_t(to_scalar3d(res)) +
+                                        value_t(ega::dot(to_vec3d(res), to_vec3d(C)))));
+        }
+        // a point on the ray: the residual vanishes
+        value_t const t_on = 2.5;
+        vec3dp const on_ray{C.x + t_on * d.x, C.y + t_on * d.y, C.z + t_on * d.z, 1.0};
+        // measured, with and without fused multiply-add: the normal 6.7e-17 / 1.3e-16
+        // relative, the offset 1.8e-15 / 8.9e-16, on the ray 1.1e-16; flipped 0.36
+        CHECK(worst_n < 1.0e-15);
+        CHECK(flipped > 0.1);
+        CHECK(worst_through < 1.0e-14);
+        CHECK(size_of(wdg(ray, on_ray)) < 1.0e-15);
+
+        // the residual in the body frame is the world residual moved back by the pose
+        auto const M = rgpr(get_motor(vec3dp{1.0, -0.5, 0.3, 0.0}),
+                            get_motor(unitize(wdg(vec3dp{0.2, 0.1, 0.0, 1.0},
+                                                  vec3dp{0.5, 0.9, 1.1, 1.0})),
+                                      2.2));
+        vec3dp const L{1.0, 2.0, 0.5, 1.0};             // a landmark, world frame
+        vec3dp const Pb = unitize(move3dp(L, rrev(M))); // the landmark, body frame
+        trivec3dp const res_b = wdg(ray, Pb);           // the ray is a body line
+        trivec3dp const res_w = wdg(move3dp(ray, M), L);
+        // measured, with and without fused multiply-add: 6.7e-16 / 5.2e-16
+        CHECK(size_of(res_w - move3dp(res_b, M)) < 1.0e-14);
+
+        // the Jacobian column for each basis twist, against a central difference
+        std::array<bivec3dp, 6> const E{e41_3dp, e42_3dp, e43_3dp,
+                                        e23_3dp, e31_3dp, e12_3dp};
+        auto Pb_of = [&](bivec3dp const& delta) {
+            return unitize(move3dp(L, rrev(rgpr(M, rexp(value_t(0.5) * delta)))));
+        };
+        value_t const step = 1.0e-5;
+        value_t worst_J = 0.0, wrong_sign = 1.0;
+        for (auto const& Ek : E) {
+            vec3dp const fd =
+                (Pb_of(step * Ek) - Pb_of(-step * Ek)) / (value_t(2.0) * step);
+            worst_J = std::max(worst_J, size_of(fd + rcmt(Ek, Pb)));
+            // FALSIFICATION: the other sign
+            wrong_sign = std::min(wrong_sign, size_of(fd - rcmt(Ek, Pb)));
+        }
+        // measured, with and without fused multiply-add: 7.1e-11 / 6.8e-11, the
+        // difference's truncation; the other sign 1.0
+        CHECK(worst_J < 1.0e-9);
+        CHECK(wrong_sign > 0.1);
+    }
+
+    TEST_CASE("pga3dp: a motor composed many times leaves unit size unless unitized")
+    {
+        // A pose integrated from a body twist, M <- M (x) rexp(1/2 h Omega_b), carries
+        // the rounding of every product, and its weight norm walks away from 1, linearly
+        // in the number of steps (5.3e-14 after 1e4, 5.7e-13 after 1e5, 5.6e-12 after
+        // 1e6). move3dp requires a unit motor: one of weight norm 1 + delta scales a
+        // moved direction by (1 + delta)^2, so gravity moved into the body frame with it
+        // is off by 2 delta |g|, a constant acceleration bias. unitize(M) after each
+        // composition keeps delta at rounding. The motion itself is right either way:
+        // a constant twist is integrated exactly.
+        if constexpr (!value_t_is_double) {
+            MESSAGE("skipped with value_t = float: the tolerances are placed in double's "
+                    "units");
+            return;
+        }
+        bivec3dp const Omega{0.3, -0.2, 1.1, 0.5, 0.1, -0.2}; // a body twist
+        value_t const h = 1.0e-3;                             // 1 kHz
+        auto const dM = rexp(value_t(0.5) * h * Omega);
+        auto const M0 = get_motor(
+            unitize(wdg(vec3dp{1.0, 2.0, 0.5, 1.0}, vec3dp{1.3, 1.6, 1.4, 1.0})), 0.8,
+            0.3);
+        mvec3dp_e M = M0, Mu = M0;
+        int const n = 100000; // 100 s at 1 kHz
+        for (int k = 0; k < n; ++k) {
+            M = rgpr(M, dM);
+            Mu = unitize(rgpr(Mu, dM));
+        }
+        value_t const drift = std::abs(value_t(weight_nrm(M)) - value_t(1.0));
+        value_t const drift_u = std::abs(value_t(weight_nrm(Mu)) - value_t(1.0));
+        value_t const g = 9.81;
+        vec3dp const down{0.0, 0.0, -g, 0.0};
+        value_t const bias =
+            std::abs(value_t(ega::nrm(to_vec3d(move3dp(down, rrev(M))))) - g);
+        value_t const bias_u =
+            std::abs(value_t(ega::nrm(to_vec3d(move3dp(down, rrev(Mu))))) - g);
+        auto const exact = rgpr(M0, rexp(value_t(0.5) * value_t(n) * h * Omega));
+        // measured, with and without fused multiply-add: the drift 5.70e-13 / 5.75e-13,
+        // gravity off by 1.12e-11 / 1.13e-11 m/s^2; unitized 0 and 1.8e-15 / 0
+        CHECK(drift > 1.0e-13);
+        CHECK(drift_u < 1.0e-15);
+        CHECK(std::abs(bias - value_t(2.0) * g * drift) < 1.0e-14);
+        CHECK(bias_u < 1.0e-14);
+        CHECK(is_same_motion(M, exact, 1.0e-10));
+        CHECK(is_same_motion(Mu, exact, 1.0e-10));
+    }
+
+    TEST_CASE("pga3dp: a world-frame error's covariance turns with the scene")
+    {
+        // A filter that keeps its error in the world frame, M = rexp(1/2 B_w) (x) M_hat,
+        // carries a covariance P of B_w. Turning the whole scene by a motor G turns
+        // every B_w by the sandwich, B_w -> G B_w G~ (ga_docu.pdf, "Reading an angle off
+        // a motor"), a linear map whose 6 x 6 matrix Ad_G has the columns
+        // move3dp(E_k, G) of the basis twists E_k; so the covariance becomes
+        // Ad_G P Ad_G^T. A body-frame error does not change, nor does its covariance.
+        if constexpr (!value_t_is_double) {
+            MESSAGE("skipped with value_t = float: the tolerances are placed in double's "
+                    "units");
+            return;
+        }
+        using vec6 = std::array<value_t, 6>;
+        using mat6 = std::array<std::array<value_t, 6>, 6>;
+        auto c6 = [](bivec3dp const& B) {
+            return vec6{B.vx, B.vy, B.vz, B.mx, B.my, B.mz};
+        };
+        std::array<bivec3dp, 6> const E{e41_3dp, e42_3dp, e43_3dp,
+                                        e23_3dp, e31_3dp, e12_3dp};
+        xcheck::rng rnd(71);
+        auto const M_hat = get_motor(
+            unitize(wdg(vec3dp{1.0, 2.0, 0.5, 1.0}, vec3dp{1.3, 1.6, 1.4, 1.0})), 0.8,
+            0.3);
+        std::vector<mvec3dp_e> M; // poses around the estimate, body errors of ~0.01
+        for (int i = 0; i < 40; ++i) {
+            bivec3dp const delta{value_t(0.01) * rnd(), value_t(0.01) * rnd(),
+                                 value_t(0.01) * rnd(), value_t(0.02) * rnd(),
+                                 value_t(0.02) * rnd(), value_t(0.02) * rnd()};
+            M.push_back(rgpr(M_hat, rexp(value_t(0.5) * delta)));
+        }
+        // the covariance of the errors read against M_hat, in the scene turned by G
+        auto cov = [&](mvec3dp_e const& G, bool world) {
+            mat6 P{};
+            for (auto const& Mi : M) {
+                mvec3dp_e const Mh = rgpr(G, M_hat), Mt = rgpr(G, Mi);
+                vec6 const b =
+                    c6(world ? motion_error_world(Mh, Mt) : motion_error_body(Mh, Mt));
+                for (size_t r = 0; r < 6; ++r)
+                    for (size_t c = 0; c < 6; ++c)
+                        P[r][c] += b[r] * b[c] / value_t(M.size());
+            }
+            return P;
+        };
+        auto max_diff = [](mat6 const& A, mat6 const& B) {
+            value_t m = 0.0;
+            for (size_t r = 0; r < 6; ++r)
+                for (size_t c = 0; c < 6; ++c)
+                    m = std::max(m, std::abs(A[r][c] - B[r][c]));
+            return m;
+        };
+        mvec3dp_e const identity = rexp(bivec3dp{});
+        mat6 const Pw = cov(identity, true), Pb = cov(identity, false);
+        value_t scale = 0.0;
+        for (size_t r = 0; r < 6; ++r)
+            scale = std::max(scale, Pw[r][r]);
+        value_t worst_w = 0.0, worst_b = 0.0, unmoved = 0.0;
+        for (value_t const deg : equivariance::headings_deg()) {
+            auto const G = equivariance::turn3dp(deg);
+            mat6 Ad{}; // column k: move3dp(E_k, G)
+            for (size_t k = 0; k < 6; ++k) {
+                vec6 const col = c6(move3dp(E[k], G));
+                for (size_t r = 0; r < 6; ++r)
+                    Ad[r][k] = col[r];
+            }
+            mat6 AdP{}, turned{};
+            for (size_t r = 0; r < 6; ++r)
+                for (size_t c = 0; c < 6; ++c)
+                    for (size_t k = 0; k < 6; ++k)
+                        AdP[r][c] += Ad[r][k] * Pw[k][c];
+            for (size_t r = 0; r < 6; ++r)
+                for (size_t c = 0; c < 6; ++c)
+                    for (size_t k = 0; k < 6; ++k)
+                        turned[r][c] += AdP[r][k] * Ad[c][k];
+            mat6 const Pw_G = cov(G, true);
+            worst_w = std::max(worst_w, max_diff(Pw_G, turned) / scale);
+            worst_b = std::max(worst_b, max_diff(cov(G, false), Pb) / scale);
+            // FALSIFICATION: a world-frame covariance left where it was, at a quarter
+            // turn
+            if (deg == value_t(90.0)) unmoved = max_diff(Pw_G, Pw) / scale;
+        }
+        // measured, with and without fused multiply-add, relative to the largest
+        // variance: turned 3.7e-15 / 5.6e-15, body 2.3e-15 / 3.4e-15; left unmoved 0.56
+        CHECK(worst_w < 1.0e-13);
+        CHECK(worst_b < 1.0e-13);
+        CHECK(unmoved > 0.1);
+    }
+
+    TEST_CASE("pga3dp: fit_motor and Kabsch's SVD form on noisy coplanar points")
+    {
+        // Kabsch: with the centroids removed, H = sum_i p_i q_i^T = U S V^T, and the
+        // rotation is R = V diag(1, 1, d) U^T, t = c_q - R c_p; d = det(V U^T) corrects
+        // the case V U^T = -1 (a reflection), which nearly coplanar points produce at
+        // random, since det(V U^T) is the sign of det H. fit_motor returns a motor,
+        // which cannot reflect, and corrected, Kabsch is the same estimator.
+        if constexpr (!value_t_is_double) {
+            MESSAGE("skipped with value_t = float: the tolerances are placed in double's "
+                    "units");
+            return;
+        }
+        using mat3 = std::array<std::array<value_t, 3>, 3>;
+        auto det3 = [](mat3 const& A) {
+            return A[0][0] * (A[1][1] * A[2][2] - A[1][2] * A[2][1]) -
+                   A[0][1] * (A[1][0] * A[2][2] - A[1][2] * A[2][0]) +
+                   A[0][2] * (A[1][0] * A[2][1] - A[1][1] * A[2][0]);
+        };
+        xcheck::rng rnd(73);
+        int const sets = 200;
+        int reflections = 0, fit_reflections = 0;
+        value_t worst_R = 0.0, worst_t = 0.0;
+        for (int t = 0; t < sets; ++t) {
+            auto const Mt = rgpr(get_motor(vec3dp{rnd(), rnd(), rnd(), 0.0}),
+                                 get_motor(unitize(wdg(vec3dp{0.0, 0.0, 0.0, 1.0},
+                                                       vec3dp{rnd(), rnd(), rnd(), 1.0})),
+                                           value_t(pi) * (value_t(1.0) + rnd())));
+            std::vector<vec3dp> p, q;
+            for (int i = 0; i < 4; ++i) {
+                // measured points near the plane z = 0, and their images, both with
+                // errors of 1e-3
+                vec3dp const x0{rnd(), rnd(), 0.0, 1.0};
+                p.push_back(vec3dp{x0.x + value_t(1.0e-3) * rnd(),
+                                   x0.y + value_t(1.0e-3) * rnd(),
+                                   value_t(1.0e-3) * rnd(), 1.0});
+                vec3dp const x = unitize(move3dp(x0, Mt));
+                q.push_back(vec3dp{x.x + value_t(1.0e-3) * rnd(),
+                                   x.y + value_t(1.0e-3) * rnd(),
+                                   x.z + value_t(1.0e-3) * rnd(), 1.0});
+            }
+            vec3d cp{}, cq{};
+            for (int i = 0; i < 4; ++i) {
+                cp += value_t(0.25) * to_vec3d(p[i]);
+                cq += value_t(0.25) * to_vec3d(q[i]);
+            }
+            mat3 H{};
+            for (int i = 0; i < 4; ++i) {
+                vec3d const a = to_vec3d(p[i]) - cp, b = to_vec3d(q[i]) - cq;
+                value_t const av[3] = {a.x, a.y, a.z}, bv[3] = {b.x, b.y, b.z};
+                for (size_t r = 0; r < 3; ++r)
+                    for (size_t c = 0; c < 3; ++c)
+                        H[r][c] += av[r] * bv[c];
+            }
+            // the SVD form without the correction, V U^T, has the determinant sign(det H)
+            if (det3(H) < 0.0) ++reflections;
+            // the two larger singular pairs of H from the eigenvectors of H^T H; the
+            // third singular value of nearly coplanar points is the product of two
+            // errors, ~1e-7, at rounding in H^T H, so the third pair is completed by
+            // cross products, u3 = u1 x u2, v3 = v1 x v2: Kabsch's correction
+            std::vector<value_t> HtH(9, 0.0);
+            for (size_t r = 0; r < 3; ++r)
+                for (size_t c = 0; c < 3; ++c)
+                    for (size_t k = 0; k < 3; ++k)
+                        HtH[r * 3 + c] += H[k][r] * H[k][c];
+            auto const e = hd::ga::detail::sym_eigen(HtH, 3);
+            std::array<size_t, 3> order{0, 1, 2};
+            std::sort(order.begin(), order.end(),
+                      [&e](size_t i, size_t j) { return e.values[i] > e.values[j]; });
+            std::array<vec3d, 3> u{}, v{};
+            for (size_t j = 0; j < 2; ++j) {
+                size_t const k = order[j];
+                v[j] = vec3d{e.vectors[0 * 3 + k], e.vectors[1 * 3 + k],
+                             e.vectors[2 * 3 + k]};
+                value_t const s = std::sqrt(e.values[k]);
+                u[j] =
+                    vec3d{(H[0][0] * v[j].x + H[0][1] * v[j].y + H[0][2] * v[j].z) / s,
+                          (H[1][0] * v[j].x + H[1][1] * v[j].y + H[1][2] * v[j].z) / s,
+                          (H[2][0] * v[j].x + H[2][1] * v[j].y + H[2][2] * v[j].z) / s};
+            }
+            u[2] = ega::cross(u[0], u[1]);
+            v[2] = ega::cross(v[0], v[1]);
+            mat3 R{}; // R = sum_j v_j u_j^T
+            for (size_t j = 0; j < 3; ++j) {
+                value_t const vj[3] = {v[j].x, v[j].y, v[j].z},
+                              uj[3] = {u[j].x, u[j].y, u[j].z};
+                for (size_t r = 0; r < 3; ++r)
+                    for (size_t c = 0; c < 3; ++c)
+                        R[r][c] += vj[r] * uj[c];
+            }
+            // fit_motor, compared by its action on the basis directions and the origin
+            auto const M = fit_motor(p, q);
+            mat3 F{};
+            vec3d const ex[3] = {vec3d{1.0, 0.0, 0.0}, vec3d{0.0, 1.0, 0.0},
+                                 vec3d{0.0, 0.0, 1.0}};
+            for (size_t c = 0; c < 3; ++c) {
+                vec3d const col =
+                    to_vec3d(move3dp(vec3dp{ex[c].x, ex[c].y, ex[c].z, 0.0}, M));
+                F[0][c] = col.x;
+                F[1][c] = col.y;
+                F[2][c] = col.z;
+                for (size_t r = 0; r < 3; ++r)
+                    worst_R = std::max(worst_R, std::abs(F[r][c] - R[r][c]));
+            }
+            if (det3(F) < 0.0) ++fit_reflections;
+            vec3d const Rcp{R[0][0] * cp.x + R[0][1] * cp.y + R[0][2] * cp.z,
+                            R[1][0] * cp.x + R[1][1] * cp.y + R[1][2] * cp.z,
+                            R[2][0] * cp.x + R[2][1] * cp.y + R[2][2] * cp.z};
+            worst_t = std::max(
+                worst_t,
+                value_t(ega::nrm(to_vec3d(unitize(move3dp(O_3dp, M))) - (cq - Rcp))));
+        }
+        // measured, with and without fused multiply-add: 90 of 200 sets give V U^T a
+        // reflection, fit_motor none; fit_motor and the corrected form agree to
+        // 3.0e-12 in R and 2.5e-12 / 1.9e-12 in t
+        CHECK(reflections > sets / 4);
+        CHECK(fit_reflections == 0);
+        CHECK(worst_R < 1.0e-10);
+        CHECK(worst_t < 1.0e-10);
     }
 
     TEST_CASE("pga2dp / pga3dp: a motor as a homogeneous matrix, and back")

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <type_traits>
 #include <vector>
 
@@ -344,6 +345,40 @@ TEST_SUITE("EGA contracts")
         CHECK(log(mvec3d_e(scalar3d(1.0), bivec3d{})).z == 0.0);
     }
 
+    TEST_CASE("ega2d / ega3d: the matrices are contiguous arrays of rows")
+    {
+        // rotation_matrix returns std::array<std::array<T, N>, N>: N rows of N values,
+        // the entry m[i][j] in row i and column j, the rows back to back in memory. That
+        // is the layout another library reads without a copy: a row-major view of the
+        // block at &m[0][0] (Eigen with its RowMajor flag, whose default is by columns;
+        // numpy from the nested lists of the Python binding). Pinned here, per toolchain.
+        using m2 = std::array<std::array<value_t, 2>, 2>;
+        using m3 = std::array<std::array<value_t, 3>, 3>;
+        static_assert(sizeof(m2) == 4 * sizeof(value_t));
+        static_assert(sizeof(m3) == 9 * sizeof(value_t));
+        static_assert(std::is_trivially_copyable_v<m3>);
+
+        // a quarter turn from e1 toward e2: column 0 (the image of e1) is e2, so the
+        // entry in row 1 and column 0 is 1 and the one in row 0 and column 1 is -1
+        m3 const m = rotation_matrix(get_rotor(e12_3d, value_t(0.5 * pi)));
+        value_t const* flat = &m[0][0];
+        for (size_t i = 0; i < 3; ++i) {
+            for (size_t j = 0; j < 3; ++j) {
+                CHECK(flat[3 * i + j] == m[i][j]); // row by row, contiguous
+            }
+        }
+        CHECK(std::abs(flat[3 * 1 + 0] - value_t(1.0)) < 1.0e-6);
+        CHECK(std::abs(flat[3 * 0 + 1] + value_t(1.0)) < 1.0e-6);
+
+        m2 const m_2d = rotation_matrix(get_rotor(I_2d, value_t(0.5 * pi)));
+        value_t const* flat_2d = &m_2d[0][0];
+        CHECK(std::abs(flat_2d[2 * 1 + 0] - value_t(1.0)) < 1.0e-6);
+        CHECK(std::abs(flat_2d[2 * 0 + 1] + value_t(1.0)) < 1.0e-6);
+        // FALSIFICATION: read by columns, the block is the transposed matrix -- the
+        // opposite turn, its entry at the same flat position -1 where the rows hold +1
+        CHECK(std::abs(flat[3 * 1 + 0] - m[0][1]) > 1.0);
+    }
+
     TEST_CASE("ega2d: the rotor of a rotation matrix, and back")
     {
         // get_rotor_from_matrix / rotation_matrix: the rotor carrying e1, e2 onto the
@@ -573,6 +608,279 @@ TEST_SUITE("EGA contracts")
                             rotate(e1_3d, Rh) * e1_3d + rotate(e2_3d, Rh) * e2_3d +
                             rotate(e3_3d, Rh) * e3_3d;
         CHECK(nrm(S0) < 1.0e-14);
+    }
+
+    TEST_CASE("ega3d: a rotor is a unit quaternion - the update by a body rate")
+    {
+        // Hamilton's units are planes, i, j, k = -e23, -e31, -e12 (ga_docu.pdf, glossary
+        // "Quaternion"), so the rotor s + b1 e23 + b2 e31 + b3 e12 is the quaternion
+        // (s, -b1, -b2, -b3). A rate omega in the body frame is the bivector
+        // Omega_b = dual(omega), and the step of dR/dt = -1/2 R Omega_b over h,
+        //
+        //     R <- R exp(-1/2 h dual(omega)),
+        //
+        // is the classical attitude propagation q <- q (x) qexp(h omega), qexp(phi) the
+        // quaternion of a turn by |phi| about phi. Neither is renormalized: over 2000
+        // steps at random rates they stay the same numbers.
+        if constexpr (!value_t_is_double) {
+            MESSAGE("skipped with value_t = float: the tolerances are placed in double's "
+                    "units");
+            return;
+        }
+        using quat = std::array<value_t, 4>; // (w, x, y, z)
+        auto qmul = [](quat const& a, quat const& b) {
+            return quat{a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3],
+                        a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2],
+                        a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1],
+                        a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0]};
+        };
+        auto qexp = [](vec3d const& phi) {
+            value_t const a = nrm(phi);
+            value_t const s = std::sin(value_t(0.5) * a) / a;
+            return quat{std::cos(value_t(0.5) * a), s * phi.x, s * phi.y, s * phi.z};
+        };
+        auto q_of = [](mvec3d_e const& R) { return quat{R.c0, -R.c1, -R.c2, -R.c3}; };
+        // q v q*, with u the vector part: v + 2 w (u x v) + 2 u x (u x v)
+        auto qrot = [](quat const& q, vec3d const& v) {
+            vec3d const u{q[1], q[2], q[3]};
+            vec3d const t = value_t(2.0) * cross(u, v);
+            return vec3d(v + q[0] * t + cross(u, t));
+        };
+        auto qdiff = [](quat const& a, quat const& b) {
+            return std::max({std::abs(a[0] - b[0]), std::abs(a[1] - b[1]),
+                             std::abs(a[2] - b[2]), std::abs(a[3] - b[3])});
+        };
+        xcheck::rng rnd(53);
+        value_t const h = 0.005; // 200 Hz
+        mvec3d_e R = get_rotor(bivec3d{0.3, -0.4, 0.866}, 2.5);
+        quat q = q_of(R);
+        // FALSIFICATION: the other sign in the exponent, and the step applied on the
+        // other side (a rate in the world frame)
+        mvec3d_e R_sign = R, R_side = R;
+        value_t worst_q = 0.0, worst_v = 0.0;
+        for (int k = 0; k < 2000; ++k) {
+            vec3d const omega{value_t(3.0) * rnd(), value_t(3.0) * rnd(),
+                              value_t(3.0) * rnd()}; // rad/s
+            R_sign = R_sign * exp(value_t(0.5) * h * dual(omega));
+            R_side = exp(value_t(-0.5) * h * dual(omega)) * R_side;
+            R = R * exp(value_t(-0.5) * h * dual(omega));
+            q = qmul(q, qexp(h * omega));
+            worst_q = std::max(worst_q, qdiff(q_of(R), q));
+            vec3d const v{rnd(), rnd(), rnd()};
+            worst_v = std::max(worst_v, value_t(nrm(rotate(v, R) - qrot(q, v))));
+        }
+        // measured, with and without fused multiply-add: the components 1.2e-15 /
+        // 6.1e-16, a rotated vector 9.9e-15 / 6.7e-15; the falsifiers 0.33 and 0.39
+        CHECK(worst_q < 1.0e-14);
+        CHECK(worst_v < 5.0e-14);
+        CHECK(qdiff(q_of(R_sign), q) > 0.1);
+        CHECK(qdiff(q_of(R_side), q) > 0.1);
+    }
+
+    TEST_CASE("ega3d: fit_rotor is Davenport's q-method; QUEST fails at a half turn")
+    {
+        // Wahba's problem: the rotation that maximizes sum_i w_i v_i . rotate(u_i, R).
+        // Davenport's q-method writes the gain as q^T K q for a Hamilton quaternion q,
+        // with the profile matrix B = sum_i w_i u_i v_i^T,
+        //
+        //     K = [[s, z^T], [z, S - s Id]],   s = tr B,  S = B + B^T,  z = vee(B - B^T),
+        //
+        // and takes q as K's top eigenvector. fit_rotor builds the same matrix from
+        // geometric products on {1, e23, e31, e12}; through i, j, k = -e23, -e31, -e12 it
+        // is D K D, D = diag(1, -1, -1, -1), with the same eigenvalues. QUEST (Shuster)
+        // takes the top eigenvalue by Newton's method on K's characteristic polynomial
+        // and the eigenvector from the column of adj(K - lambda Id) that belongs to the
+        // quaternion's scalar part, which vanishes at a half turn.
+        if constexpr (!value_t_is_double) {
+            MESSAGE("skipped with value_t = float: the tolerances are placed in double's "
+                    "units");
+            return;
+        }
+        using quat = std::array<value_t, 4>; // (w, x, y, z)
+        using mat3 = std::array<std::array<value_t, 3>, 3>;
+        struct profile {
+            mat3 S{};
+            value_t s = 0.0;
+            vec3d z{};
+        };
+        auto profile_of = [](std::vector<vec3d> const& u, std::vector<vec3d> const& v,
+                             std::vector<value_t> const& w) {
+            mat3 B{};
+            for (size_t i = 0; i < u.size(); ++i) {
+                value_t const a[3] = {u[i].x, u[i].y, u[i].z};
+                value_t const b[3] = {v[i].x, v[i].y, v[i].z};
+                for (size_t r = 0; r < 3; ++r)
+                    for (size_t c = 0; c < 3; ++c)
+                        B[r][c] += w[i] * a[r] * b[c];
+            }
+            profile p;
+            for (size_t r = 0; r < 3; ++r)
+                for (size_t c = 0; c < 3; ++c)
+                    p.S[r][c] = B[r][c] + B[c][r];
+            p.s = B[0][0] + B[1][1] + B[2][2];
+            p.z = vec3d{B[1][2] - B[2][1], B[2][0] - B[0][2], B[0][1] - B[1][0]};
+            return p;
+        };
+        // the q-method: K's top eigenvector, and the gap to the second eigenvalue
+        struct qfit {
+            quat q{};
+            value_t gap = 0.0;
+        };
+        auto qmethod = [](profile const& p) {
+            std::vector<value_t> K(16, 0.0);
+            value_t const z[3] = {p.z.x, p.z.y, p.z.z};
+            K[0] = p.s;
+            for (size_t r = 0; r < 3; ++r) {
+                K[0 * 4 + r + 1] = z[r];
+                K[(r + 1) * 4 + 0] = z[r];
+                for (size_t c = 0; c < 3; ++c)
+                    K[(r + 1) * 4 + c + 1] = p.S[r][c] - (r == c ? p.s : value_t(0.0));
+            }
+            auto const e = hd::ga::detail::sym_eigen(K, 4);
+            size_t k1 = 0;
+            for (size_t k = 1; k < 4; ++k)
+                if (e.values[k] > e.values[k1]) k1 = k;
+            value_t second = std::numeric_limits<value_t>::lowest();
+            for (size_t k = 0; k < 4; ++k)
+                if (k != k1) second = std::max(second, e.values[k]);
+            qfit f;
+            for (size_t r = 0; r < 4; ++r)
+                f.q[r] = e.vectors[r * 4 + k1];
+            if (f.q[0] < 0.0)
+                for (auto& c : f.q)
+                    c = -c;
+            f.gap = e.values[k1] - second;
+            return f;
+        };
+        auto quest = [](profile const& p, value_t lambda) {
+            mat3 const& S = p.S;
+            value_t const s = p.s;
+            vec3d const& z = p.z;
+            auto mul = [&S](vec3d const& x) {
+                return vec3d{S[0][0] * x.x + S[0][1] * x.y + S[0][2] * x.z,
+                             S[1][0] * x.x + S[1][1] * x.y + S[1][2] * x.z,
+                             S[2][0] * x.x + S[2][1] * x.y + S[2][2] * x.z};
+            };
+            value_t const kappa = S[1][1] * S[2][2] - S[1][2] * S[2][1] +
+                                  S[0][0] * S[2][2] - S[0][2] * S[2][0] +
+                                  S[0][0] * S[1][1] - S[0][1] * S[1][0];
+            value_t const Delta = S[0][0] * (S[1][1] * S[2][2] - S[1][2] * S[2][1]) -
+                                  S[0][1] * (S[1][0] * S[2][2] - S[1][2] * S[2][0]) +
+                                  S[0][2] * (S[1][0] * S[2][1] - S[1][1] * S[2][0]);
+            vec3d const Sz = mul(z);
+            value_t const a = s * s - kappa;
+            value_t const b = s * s + value_t(dot(z, z));
+            value_t const c = Delta + value_t(dot(z, Sz));
+            value_t const d = value_t(dot(Sz, Sz));
+            for (int it = 0; it < 30; ++it) {
+                value_t const l2 = lambda * lambda;
+                value_t const f =
+                    l2 * l2 - (a + b) * l2 - c * lambda + (a * b + c * s - d);
+                value_t const fp =
+                    value_t(4.0) * l2 * lambda - value_t(2.0) * (a + b) * lambda - c;
+                value_t const step = f / fp;
+                lambda -= step;
+                if (std::abs(step) <= value_t(1.0e-15) * lambda) break;
+            }
+            value_t const alpha = lambda * lambda - s * s + kappa;
+            value_t const beta = lambda - s;
+            value_t const gamma = (lambda + s) * alpha - Delta;
+            vec3d const x = alpha * z + beta * Sz + mul(Sz);
+            value_t const n = std::sqrt(gamma * gamma + value_t(dot(x, x)));
+            quat q{gamma / n, x.x / n, x.y / n, x.z / n};
+            if (q[0] < 0.0)
+                for (auto& co : q)
+                    co = -co;
+            return q;
+        };
+        auto rotor_of = [](quat const& q) {
+            return mvec3d_e(scalar3d(q[0]), bivec3d{-q[1], -q[2], -q[3]});
+        };
+        // the angle between the rotations of two rotors, accurate near 0 and near pi
+        auto angle_between = [](mvec3d_e const& Q, mvec3d_e const& R) {
+            mvec3d_e const E = rev(Q) * R;
+            return value_t(2.0) *
+                   std::atan2(std::sqrt(E.c1 * E.c1 + E.c2 * E.c2 + E.c3 * E.c3),
+                              std::abs(E.c0));
+        };
+        auto unit = [](vec3d const& x) { return vec3d(x / nrm(x)); };
+        xcheck::rng rnd(61);
+
+        // noisy pairs, weighted, N = 2, 3 and 10, at random angles up to a full turn:
+        // the two estimators agree, and so do their eigen-gaps; QUEST agrees away from a
+        // half turn (the known cell that shows the implementation right)
+        value_t worst_fit = 0.0, worst_gap = 0.0, worst_quest = 0.0;
+        for (int t = 0; t < 300; ++t) {
+            size_t const N = (t % 3 == 0) ? 2 : (t % 3 == 1) ? 3 : 10;
+            vec3d const axis = unit(vec3d{rnd(), rnd(), rnd()});
+            value_t const angle = value_t(pi) * (value_t(1.0) + rnd());
+            mvec3d_e const Rt = get_rotor(dual(axis), angle);
+            std::vector<vec3d> u, v;
+            std::vector<value_t> w;
+            for (size_t i = 0; i < N; ++i) {
+                u.push_back(unit(vec3d{rnd(), rnd(), rnd()}));
+                v.push_back(unit(rotate(u.back(), Rt) +
+                                 value_t(1.0e-3) * vec3d{rnd(), rnd(), rnd()}));
+                w.push_back(value_t(1.0) + value_t(0.5) * rnd());
+            }
+            mvec3d_e const R = fit_rotor(u, v, w);
+            auto const p = profile_of(u, v, w);
+            qfit const f = qmethod(p);
+            worst_fit = std::max(worst_fit, angle_between(R, rotor_of(f.q)));
+            value_t const gap = hd::ga::detail::ega3d_fit_rotor(u, v, w).gap;
+            worst_gap = std::max(worst_gap, std::abs(gap - f.gap) / f.gap);
+            value_t lambda0 = 0.0;
+            for (value_t const wi : w)
+                lambda0 += wi;
+            if (std::abs(angle - value_t(pi)) > value_t(0.1))
+                worst_quest =
+                    std::max(worst_quest, angle_between(R, rotor_of(quest(p, lambda0))));
+        }
+        // measured, with and without fused multiply-add: the rotations 2.7e-14 /
+        // 1.1e-13 rad apart, the gaps 6.9e-13 / 2.3e-13 relative, QUEST 8.4e-12 /
+        // 1.1e-12 rad
+        CHECK(worst_fit < 1.0e-12);
+        CHECK(worst_gap < 1.0e-11);
+        CHECK(worst_quest < 1.0e-9);
+
+        // exact data at a half turn, about ten axes: fit_rotor exact, QUEST not
+        value_t fit_half = 0.0, quest_half = 0.0;
+        for (int t = 0; t < 10; ++t) {
+            vec3d const axis = unit(vec3d{rnd(), rnd(), rnd()});
+            mvec3d_e const Rt = get_rotor(dual(axis), value_t(pi));
+            std::vector<vec3d> u, v;
+            std::vector<value_t> const w(3, 1.0);
+            for (size_t i = 0; i < 3; ++i) {
+                u.push_back(unit(vec3d{rnd(), rnd(), rnd()}));
+                v.push_back(rotate(u.back(), Rt));
+            }
+            fit_half = std::max(fit_half, angle_between(Rt, fit_rotor(u, v)));
+            quest_half = std::max(
+                quest_half, angle_between(Rt, rotor_of(quest(profile_of(u, v, w), 3.0))));
+        }
+        // measured, with and without fused multiply-add: fit_rotor 5.6e-15 / 8.8e-15
+        // rad, QUEST 3.08 / 3.14 rad (pi is the largest angle between two rotations)
+        CHECK(fit_half < 1.0e-13);
+        CHECK(quest_half > 1.0);
+
+        // three equal directions fix no turn about them: fit_rotor refuses; the
+        // q-method returns, without a signal, one of the rotations that carry a onto its
+        // image, while the gap it does not read is zero
+        vec3d const a = unit(vec3d{0.3, -0.5, 0.8});
+        mvec3d_e const Rt = get_rotor(bivec3d{0.6, 0.0, 0.8}, 1.2);
+        std::vector<vec3d> const ua(3, a), va(3, rotate(a, Rt));
+        std::vector<value_t> const wa(3, 1.0);
+        CHECK_THROWS_WITH_AS(
+            fit_rotor(ua, va),
+            "fit_rotor: the directions do not fix a rotation (they are all parallel)",
+            std::invalid_argument);
+        qfit const fa = qmethod(profile_of(ua, va, wa));
+        mvec3d_e const Ra = rotor_of(fa.q);
+        // measured, with and without fused multiply-add: a carried to 2.1e-16 /
+        // 1.2e-16, the rotation 1.04 / 2.10 rad from the true one, the gap 4.4e-16
+        CHECK(nrm(rotate(a, Ra) - rotate(a, Rt)) < 1.0e-14);
+        CHECK(angle_between(Ra, Rt) > 0.5);
+        CHECK(fa.gap < 1.0e-14);
     }
 
     TEST_CASE("ega2d: the polar decomposition, a stretch then a turn")
