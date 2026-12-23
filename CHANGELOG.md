@@ -1355,3 +1355,20 @@
            the plane images and the determinant from the line images (a map 26 -> 20 ns,
            a camera 30 -> 23 ns). Results change by rounding only; the gates are
            unchanged, and each new sign was seen to fail them when flipped.
+- 2026/12: the mass properties of a closed triangle mesh in ga_pga3dp_ops_mechanics.hpp:
+           get_mesh_inertia(vertices, triangles, density) returns the volume, the mass,
+           the centre as a point and the inertia map about it in the mesh's axes
+           (mesh_mass_properties3dp); make_body_from_mesh builds the body3dp. Every
+           triangle spans a signed tetrahedron with the vertex centroid, its volume the
+           wedge a ^ b ^ c / 6 of the edge vectors, its second moment in closed form;
+           the tetrahedra of triangles facing away cancel what the others cover, so a
+           non-convex body and a cavity come out right. The mesh must be closed and
+           consistently oriented: a directed edge without its reverse, or one used twice,
+           is refused with the edge named, as is a volume that is not positive. The
+           vertex centroid as reference point keeps a mesh far from the origin at the
+           rounding of its own coordinates (1e6 away: 1e-11; summed about the origin the
+           result is noise). Gated in ga_appl3dp_test (suite "PGA3DP: mass properties of
+           a closed mesh", 5 cases): polyhedra and a cavity against closed forms, the
+           tetrahedra against Routh's equimomental point masses summed as point inertia
+           maps, convergence of order two to the sphere and the cylinder, a mesh moved
+           1e3 and 1e6 away; the refusals in its preconditions suite.

@@ -4,6 +4,7 @@
 // Licensed under the terms specified in LICENSE.txt file.
 
 #include "../detail/ga_solver.hpp" // hd::ga::lu_decomp / lu_backsubs / det
+#include "../ega/ga_ega3d_ops.hpp" // ega::wdg (the volume of a tetrahedron)
 #include "../ga_usr_types.hpp"     // value_t type aliases
 #include "../ga_usr_utilities.hpp" // hd::ga::rk4_step (shared RK4 integrator)
 #include "../ga_value_t.hpp"       // for value_t used in convenience type alias
@@ -12,6 +13,7 @@
 #include <algorithm> // std::find, std::reverse
 #include <array>
 #include <cmath>      // std::abs
+#include <cstdint>    // uint32_t, uint64_t (mesh indices, edge keys)
 #include <functional> // std::function (time-varying applied wrench)
 #include <limits>     // std::numeric_limits
 #include <mdspan>
@@ -42,11 +44,13 @@
 // - Inertia3dp<T>       -> the body inertia map (6x6); get_point_inertia(),
 //                          get_cuboid_inertia(), get_disc_inertia(),
 //                          get_inertia_inverse()
+// - mesh_mass_properties3dp -> volume, mass, centre and inertia map of a closed
+//                          triangle mesh; get_mesh_inertia()
 // - pose3dp             -> a frame's pose vs. its parent
 // - kin_state3dp        -> its momentary velocity / acceleration
 // - body3dp             -> a body's inertial record; make_cuboid_body(),
 //                          make_disc_body(), make_point_body3dp(),
-//                          make_body_from_inertia()
+//                          make_body_from_inertia(), make_body_from_mesh()
 // - joint3dp / joint_state3dp -> the reduced-coordinate joint of a body vs. its parent
 // - joint_range3dp      -> where a 1-dof joint MAY GO (an interval on q plus the
 //                          one-sided STOP that realizes it; neutral value
@@ -1255,6 +1259,176 @@ inline body3dp make_body_from_inertia(value_t m, value_t Ixx, value_t Iyy, value
 inline body3dp make_point_body3dp(value_t m)
 {
     return body3dp{get_point_inertia(m, O_3dp), Inertia3dp<value_t>{}, m};
+}
+
+// The mass properties of a solid given by its surface, a closed triangle mesh: the
+// volume, the mass, the centre of mass as a point, and the inertia map ABOUT THAT CENTRE,
+// in the mesh's axes -- the map make_body_from_inertia builds from a tensor, so a body3dp
+// takes it as it is. The mesh's axes are in general not the body's principal ones: the
+// products of inertia are part of the map.
+struct mesh_mass_properties3dp {
+    value_t volume{0.0};
+    value_t mass{0.0};
+    vec3dp center{O_3dp};          // the centre of mass, a point (w = 1)
+    Inertia3dp<value_t> inertia{}; // about the centre, in the mesh's axes
+};
+
+} // namespace hd::ga::pga
+
+// in hd::ga::detail, not in a nested pga::detail: that would hide hd::ga::detail from the
+// unqualified detail:: calls of the pga code that follows
+namespace hd::ga::detail {
+
+// refuses a mesh that is not closed and consistently oriented: every directed edge (i, j)
+// of a triangle must have exactly one partner (j, i) in another. A flipped triangle uses
+// its neighbours' edges in their own direction, a hole leaves edges without a partner;
+// both would change the result without a signal (a flipped face of a tetrahedron: 50 %).
+// Sorting the directed edges makes the check O(n log n).
+inline void check_closed_mesh(std::span<std::array<uint32_t, 3> const> triangles,
+                              size_t n_vertices)
+{
+    auto const key = [](uint64_t i, uint64_t j) { return (i << 32) | j; };
+    std::vector<uint64_t> edges;
+    edges.reserve(3 * triangles.size());
+    for (auto const& t : triangles) {
+        for (uint32_t const i : t) {
+            if (i >= n_vertices) {
+                throw std::invalid_argument("get_mesh_inertia: the triangle index " +
+                                            std::to_string(i) +
+                                            " refers to no vertex of the mesh");
+            }
+        }
+        if (t[0] == t[1] || t[1] == t[2] || t[2] == t[0]) {
+            throw std::invalid_argument("get_mesh_inertia: a triangle repeats a vertex");
+        }
+        edges.push_back(key(t[0], t[1]));
+        edges.push_back(key(t[1], t[2]));
+        edges.push_back(key(t[2], t[0]));
+    }
+    std::sort(edges.begin(), edges.end());
+    auto const twice = std::adjacent_find(edges.begin(), edges.end());
+    if (twice != edges.end()) {
+        throw std::invalid_argument(
+            "get_mesh_inertia: the edge (" + std::to_string(*twice >> 32) + ", " +
+            std::to_string(*twice & 0xffffffffu) +
+            ") is used twice in one direction: a triangle is oriented the other way, or "
+            "more than two triangles meet at the edge");
+    }
+    for (uint64_t const e : edges) {
+        uint64_t const i = e >> 32, j = e & 0xffffffffu;
+        if (!std::binary_search(edges.begin(), edges.end(), key(j, i))) {
+            throw std::invalid_argument("get_mesh_inertia: the edge (" +
+                                        std::to_string(i) + ", " + std::to_string(j) +
+                                        ") has no partner (" + std::to_string(j) + ", " +
+                                        std::to_string(i) + "): the mesh is not closed");
+        }
+    }
+}
+
+} // namespace hd::ga::detail
+
+namespace hd::ga::pga {
+
+// The mass properties of a closed triangle mesh of uniform density: the vertices as
+// positions, the triangles as index triples, counter-clockwise seen from outside.
+//
+// Every triangle spans a tetrahedron with a reference point O. Its volume is a wedge of
+// the edge vectors a, b, c from O, and its second moment about O has a closed form
+// (NFCM, Ex. 7-2.18), with s = a + b + c:
+//
+//     V = (a ^ b ^ c) / 6 ,     C = V/20 (a a^T + b b^T + c c^T + s s^T)
+//
+// The tetrahedra of triangles that face away from O have negative volume and cancel what
+// the others cover beyond the surface, so the sums are the solid's, wherever O lies; a
+// cavity, an inner surface facing inward, is subtracted. O is the vertex centroid: about
+// the origin a mesh far from it loses its digits in the cancellation (1e6 away the sum is
+// noise), about its own centroid only the rounding of the vertices' coordinates is left.
+//
+// Refused: a mesh that is not closed and consistently oriented
+// (detail::check_closed_mesh), a total volume that is not positive (the triangles
+// clockwise seen from outside, or none), and a density that is not positive.
+inline mesh_mass_properties3dp
+get_mesh_inertia(std::span<vec3d const> vertices,
+                 std::span<std::array<uint32_t, 3> const> triangles,
+                 value_t density = 1.0)
+{
+    if (!(density > value_t(0.0))) {
+        throw std::invalid_argument("get_mesh_inertia: the density must be positive");
+    }
+    hd::ga::detail::check_closed_mesh(triangles, vertices.size());
+
+    vec3d sum{};
+    for (auto const& v : vertices) {
+        sum += v;
+    }
+    vec3d const O =
+        (value_t(1.0) / value_t(vertices.size())) * sum; // the vertex centroid
+
+    value_t V{};                // the volume
+    vec3d F{};                  // its first moment about O
+    std::array<value_t, 6> S{}; // its second moment about O: xx yy zz xy xz yz
+    for (auto const& t : triangles) {
+        vec3d const a = vertices[t[0]] - O;
+        vec3d const b = vertices[t[1]] - O;
+        vec3d const c = vertices[t[2]] - O;
+        value_t const vt = value_t(ega::wdg(ega::wdg(a, b), c)) / value_t(6.0);
+        vec3d const s = a + b + c;
+        V += vt;
+        F += (value_t(0.25) * vt) * s;
+        value_t const k = vt / value_t(20.0);
+        S[0] += k * (a.x * a.x + b.x * b.x + c.x * c.x + s.x * s.x);
+        S[1] += k * (a.y * a.y + b.y * b.y + c.y * c.y + s.y * s.y);
+        S[2] += k * (a.z * a.z + b.z * b.z + c.z * c.z + s.z * s.z);
+        S[3] += k * (a.x * a.y + b.x * b.y + c.x * c.y + s.x * s.y);
+        S[4] += k * (a.x * a.z + b.x * b.z + c.x * c.z + s.x * s.z);
+        S[5] += k * (a.y * a.z + b.y * b.z + c.y * c.z + s.y * s.z);
+    }
+    if (!(V > value_t(0.0))) {
+        throw std::invalid_argument(
+            "get_mesh_inertia: the volume is not positive: the triangles turn clockwise "
+            "seen from outside, or there are none");
+    }
+
+    // the centre, and the second moment moved there: S_c = S - V d d^T
+    vec3d const d = (value_t(1.0) / V) * F;
+    value_t const sxx = S[0] - V * d.x * d.x;
+    value_t const syy = S[1] - V * d.y * d.y;
+    value_t const szz = S[2] - V * d.z * d.z;
+    value_t const sxy = S[3] - V * d.x * d.y;
+    value_t const sxz = S[4] - V * d.x * d.z;
+    value_t const syz = S[5] - V * d.y * d.z;
+
+    mesh_mass_properties3dp r;
+    r.volume = V;
+    r.mass = density * V;
+    r.center = vec3dp(O + d, value_t(1.0));
+    // the tensor J = tr(S_c) Id - S_c, L = J omega, in the inertia map's angular block,
+    // as make_body_from_inertia fills it
+    auto v = r.inertia.view();
+    v[0, 3] = r.mass; // linear velocity -> linear momentum
+    v[1, 4] = r.mass;
+    v[2, 5] = r.mass;
+    v[3, 0] = density * (syy + szz);
+    v[4, 1] = density * (sxx + szz);
+    v[5, 2] = density * (sxx + syy);
+    v[3, 1] = v[4, 0] = -density * sxy;
+    v[3, 2] = v[5, 0] = -density * sxz;
+    v[4, 2] = v[5, 1] = -density * syz;
+    return r;
+}
+
+// A body3dp from a closed triangle mesh (get_mesh_inertia): its origin at the centre of
+// mass, its axes the mesh's. The frame tree places it by the translation from the mesh's
+// frame to the centre; properties_out, when given, receives the volume, the mass and that
+// centre.
+inline body3dp make_body_from_mesh(std::span<vec3d const> vertices,
+                                   std::span<std::array<uint32_t, 3> const> triangles,
+                                   value_t density = 1.0,
+                                   mesh_mass_properties3dp* properties_out = nullptr)
+{
+    auto const p = get_mesh_inertia(vertices, triangles, density);
+    if (properties_out) *properties_out = p;
+    return body3dp{p.inertia, get_inertia_inverse(p.inertia), p.mass};
 }
 
 // Joint type connecting a body to its parent (the reduced-coordinate degrees of freedom).

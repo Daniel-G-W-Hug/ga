@@ -19,6 +19,7 @@
 #include "ga_appl3dp_fmt_test.hpp"
 #include "ga_appl3dp_literature_test.hpp"
 #include "ga_appl3dp_magnetostatics_test.hpp"
+#include "ga_appl3dp_mass_properties_test.hpp"
 #include "ga_appl3dp_mechanics_test.hpp"
 #include "ga_appl3dp_orbits_test.hpp"
 #include "ga_appl3dp_preconditions_test.hpp"

@@ -77,3 +77,48 @@ TEST_SUITE("PGA3DP mechanics preconditions")
                              std::invalid_argument);
     }
 }
+
+TEST_SUITE("PGA3DP: mass properties preconditions")
+{
+    using namespace mass_props;
+
+    TEST_CASE("mass properties: the meshes refused, with the message pinned")
+    {
+        // one triangle of a closed tetrahedron the other way round: its edges run in its
+        // neighbours' directions
+        mesh flipped = tetrahedron();
+        std::swap(flipped.f[0][1], flipped.f[0][2]);
+        CHECK_THROWS_WITH_AS((void)props(flipped),
+                             doctest::Contains("is used twice in one direction"),
+                             std::invalid_argument);
+        // a box with one triangle missing: a hole
+        mesh open = box(vec3d{0, 0, 0}, 1, 1, 1);
+        open.f.pop_back();
+        CHECK_THROWS_WITH_AS((void)props(open),
+                             doctest::Contains("the mesh is not closed"),
+                             std::invalid_argument);
+        // closed and consistent, but inside out
+        CHECK_THROWS_WITH_AS((void)props(reversed(box(vec3d{0, 0, 0}, 1, 1, 1))),
+                             doctest::Contains("the volume is not positive"),
+                             std::invalid_argument);
+        CHECK_THROWS_WITH_AS((void)props(mesh{}),
+                             doctest::Contains("the volume is not positive"),
+                             std::invalid_argument);
+        mesh wrong_index = tetrahedron();
+        wrong_index.f[0][0] = 7;
+        CHECK_THROWS_WITH_AS(
+            (void)props(wrong_index),
+            doctest::Contains("the triangle index 7 refers to no vertex"),
+            std::invalid_argument);
+        mesh repeated = tetrahedron();
+        repeated.f[0][1] = repeated.f[0][0];
+        CHECK_THROWS_WITH_AS((void)props(repeated),
+                             doctest::Contains("a triangle repeats a vertex"),
+                             std::invalid_argument);
+        CHECK_THROWS_WITH_AS((void)props(tetrahedron(), 0.0),
+                             doctest::Contains("the density must be positive"),
+                             std::invalid_argument);
+        // the accepted mesh beside them: nothing refused
+        CHECK_NOTHROW((void)props(tetrahedron()));
+    }
+}
