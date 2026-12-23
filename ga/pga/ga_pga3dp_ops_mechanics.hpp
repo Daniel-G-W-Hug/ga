@@ -43,9 +43,12 @@
 //
 // - Inertia3dp<T>       -> the body inertia map (6x6); get_point_inertia(),
 //                          get_cuboid_inertia(), get_disc_inertia(),
-//                          get_inertia_inverse()
+//                          get_inertia_inverse(); move_inertia() (the map of the
+//                          body moved by a motor)
 // - mesh_mass_properties3dp -> volume, mass, centre and inertia map of a closed
 //                          triangle mesh; get_mesh_inertia()
+// - principal_axes3dp   -> the principal frame (a motor) and moments of an inertia
+//                          map; principal_axes()
 // - pose3dp             -> a frame's pose vs. its parent
 // - kin_state3dp        -> its momentary velocity / acceleration
 // - body3dp             -> a body's inertial record; make_cuboid_body(),
@@ -531,6 +534,40 @@ Inertia3dp<T> get_inertia_inverse(Inertia3dp<T> const& I)
         }
     }
     return I_inv;
+}
+
+// The inertia map of a body moved by the unit motor M, in the frame the map was given in.
+// The map takes a twist to a momentum, and both are lines, which the motion moves by the
+// same sandwich: a twist of the moved body is the moved twist of the body as given, and
+// so is its momentum,
+//
+//     I'(Omega) = move3dp( I( move3dp(Omega, rrev(M)) ), M ) ,
+//
+// i.e. L I L^-1 with L the 6 x 6 line matrix of M. For a point mass it is the point mass
+// moved, get_point_inertia(m, move3dp(X, M)); a translation by d is the whole
+// parallel-axis shift, the coupling of the linear and the angular block included -- what
+// adding get_point_inertia(m, d) and subtracting get_point_inertia(m, O_3dp) does by hand
+// for a map about its centre. Maps moved into one frame add (+=).
+template <typename T>
+    requires(std::floating_point<T>)
+Inertia3dp<T> move_inertia(Inertia3dp<T> const& I, MVec3dp_E<T> const& M)
+{
+    MVec3dp_E<T> const Mr = rrev(M);
+    Inertia3dp<T> R;
+    auto v = R.view();
+    for (size_t k = 0; k < 6; ++k) {
+        std::array<T, 6> e{};
+        e[k] = T(1);
+        BiVec3dp<T> const out =
+            move3dp(I(move3dp(BiVec3dp<T>{e[0], e[1], e[2], e[3], e[4], e[5]}, Mr)), M);
+        v[0, k] = out.vx;
+        v[1, k] = out.vy;
+        v[2, k] = out.vz;
+        v[3, k] = out.mx;
+        v[4, k] = out.my;
+        v[5, k] = out.mz;
+    }
+    return R;
 }
 
 
@@ -1429,6 +1466,69 @@ inline body3dp make_body_from_mesh(std::span<vec3d const> vertices,
     auto const p = get_mesh_inertia(vertices, triangles, density);
     if (properties_out) *properties_out = p;
     return body3dp{p.inertia, get_inertia_inverse(p.inertia), p.mass};
+}
+
+// The principal axes of an inertia map: the frame in which its tensor (the angular block,
+// about the map's origin -- the centre of mass for a body3dp and for get_mesh_inertia) is
+// diagonal, and the three moments about its axes.
+struct principal_axes3dp {
+    // the motor that turns the map's axes e1, e2, e3 into the principal axes, about the
+    // map's origin: move3dp(vec3dp(e_k, 0), motor) is the axis of moments[k]
+    mvec3dp_e motor{BiVec3dp<value_t>{}, PScalar3dp<value_t>(1.0)};
+    std::array<value_t, 3> moments{};
+};
+
+// The tensor's eigenvectors (detail::sym_eigen, cyclic Jacobi) arranged into the frame
+// that turns the map's own axes the LEAST: of their 48 orderings and signs, the one whose
+// matrix has the largest trace, 1 + 2 cos of its angle for a rotation. It is always
+// right-handed: a left-handed frame, a rotation times a reflection, has a trace of
+// -1 + 2 cos of an angle, at most 1, while the best of the 24 right-handed ones turns by
+// at most 62.8 degrees (the largest misorientation of cubic symmetry), a trace above 1.9.
+// A map that is already principal returns the identity motor. Where two moments are
+// equal, any pair of axes in their plane is principal, and this one is the solver's. Then
+// move_inertia(I, rrev(motor)) is the map in the principal frame, its tensor
+// diag(moments).
+inline principal_axes3dp principal_axes(Inertia3dp<value_t> const& I)
+{
+    auto const v = I.view();
+    std::vector<value_t> J(9);
+    for (size_t i = 0; i < 3; ++i)
+        for (size_t j = 0; j < 3; ++j)
+            J[3 * i + j] = v[3 + i, j];
+    auto const e =
+        hd::ga::detail::sym_eigen(J, 3); // column j the eigenvector of values[j]
+    std::array<vec3d, 3> const col{vec3d{e.vectors[0], e.vectors[3], e.vectors[6]},
+                                   vec3d{e.vectors[1], e.vectors[4], e.vectors[7]},
+                                   vec3d{e.vectors[2], e.vectors[5], e.vectors[8]}};
+
+    constexpr size_t perms[6][3] = {{0, 1, 2}, {0, 2, 1}, {1, 0, 2},
+                                    {1, 2, 0}, {2, 0, 1}, {2, 1, 0}};
+    std::array<vec3d, 3> f{};
+    size_t const* chosen = perms[0];
+    value_t best = -std::numeric_limits<value_t>::infinity();
+    for (auto const& pm : perms) {
+        for (unsigned signs = 0; signs < 8; ++signs) {
+            std::array<vec3d, 3> g{};
+            for (size_t k = 0; k < 3; ++k)
+                g[k] = ((signs >> k) & 1u) ? -col[pm[k]] : col[pm[k]];
+            value_t const trace = g[0].x + g[1].y + g[2].z;
+            if (trace > best) {
+                best = trace;
+                f = g;
+                chosen = pm;
+            }
+        }
+    }
+    principal_axes3dp r;
+    for (size_t k = 0; k < 3; ++k)
+        r.moments[k] = e.values[chosen[k]];
+    // the rotor of the frame, as a motor about the origin: the conversion
+    // get_motor_from_frame makes (hd::ga::detail::motor_of_rotor, ga_usr_frames.hpp)
+    auto const R = ega::get_rotor_from_frame(f[0], f[1], f[2]);
+    r.motor = mvec3dp_e(
+        BiVec3dp<value_t>(-R.c1, -R.c2, -R.c3, value_t(0.0), value_t(0.0), value_t(0.0)),
+        PScalar3dp<value_t>(R.c0));
+    return r;
 }
 
 // Joint type connecting a body to its parent (the reduced-coordinate degrees of freedom).

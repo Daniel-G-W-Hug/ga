@@ -445,4 +445,197 @@ TEST_SUITE("PGA3DP: mass properties of a closed mesh")
         auto const b2 = hd::ga::pga::make_body_from_mesh(L.v, L.f, 2.0);
         CHECK(b2.I == b.I);
     }
+
+    TEST_CASE("mass properties: an inertia map moved by a motor")
+    {
+        using hd::ga::pga::get_point_inertia;
+        using hd::ga::pga::move3dp;
+        using hd::ga::pga::move_inertia;
+        // general motors and a half turn about a line off the origin
+        std::vector<hd::ga::mvec3dp_e> const motors = {
+            hd::ga::pga::rexp(hd::ga::bivec3dp{0.3, -0.5, 0.2, 0.7, -0.1, 0.4}),
+            hd::ga::pga::rexp(hd::ga::bivec3dp{-0.9, 0.1, 0.6, -0.2, 0.8, 0.3}),
+            hd::ga::pga::get_motor(
+                hd::ga::pga::wdg(vec3dp{1, 2, 0, 1}, vec3dp{1, 2, 3, 1}),
+                std::numbers::pi_v<value_t>)};
+        vec3dp const X{0.4, -1.2, 0.7, 1};
+        value_t const m = 2.3;
+        for (size_t k = 0; k < motors.size(); ++k) {
+            CAPTURE(k);
+            auto const& M = motors[k];
+            // a point mass moved is the moved point mass
+            CHECK(map_diff(move_inertia(get_point_inertia(m, X), M),
+                           get_point_inertia(m, move3dp(X, M))) < 1.0e-14);
+            // two motions compose as the motor product, move3dp's order
+            auto const& N = motors[(k + 1) % motors.size()];
+            auto const I = props(l_bracket()).inertia;
+            CHECK(map_diff(move_inertia(move_inertia(I, M), N),
+                           move_inertia(I, hd::ga::pga::rgpr(N, M))) < 1.0e-14);
+        }
+        // a translation by d of a map about its centre is the parallel-axis shift done by
+        // hand: the point mass at d added, the same at the origin taken away
+        auto const p = props(box(vec3d{-1, -0.5, -0.25}, 2, 1, 0.5), 3.0);
+        vec3dp const d{0.6, -1.4, 2.2, 0};
+        auto by_hand = p.inertia;
+        by_hand += get_point_inertia(p.mass, vec3dp{d.x, d.y, d.z, 1});
+        by_hand -= get_point_inertia(p.mass, hd::ga::pga::O_3dp);
+        CHECK(map_diff(move_inertia(p.inertia, hd::ga::pga::get_motor(d)), by_hand) <
+              1.0e-14);
+        // the identity motor leaves a map as it is
+        hd::ga::mvec3dp_e const one{hd::ga::bivec3dp{}, hd::ga::pscalar3dp(1.0)};
+        CHECK(map_diff(move_inertia(p.inertia, one), p.inertia) < 1.0e-15);
+    }
+
+    TEST_CASE("mass properties: a mesh moved by a motor")
+    {
+        // the centre moves with the mesh, and the map about the world origin moves as
+        // move_inertia says (the map about the centre, carried to the origin by the
+        // translation from the centre)
+        using hd::ga::pga::get_motor;
+        using hd::ga::pga::move3dp;
+        using hd::ga::pga::move_inertia;
+        mesh const L = l_bracket();
+        auto const p = props(L);
+        auto about_origin = [](hd::ga::pga::mesh_mass_properties3dp const& q) {
+            return move_inertia(q.inertia,
+                                get_motor(vec3dp{q.center.x, q.center.y, q.center.z, 0}));
+        };
+        std::vector<hd::ga::mvec3dp_e> const motors = {
+            hd::ga::pga::rexp(hd::ga::bivec3dp{0.3, -0.5, 0.2, 0.7, -0.1, 0.4}),
+            hd::ga::pga::rexp(hd::ga::bivec3dp{-0.9, 0.1, 0.6, -0.2, 0.8, 0.3}),
+            get_motor(hd::ga::pga::wdg(vec3dp{1, 2, 0, 1}, vec3dp{1, 2, 3, 1}),
+                      std::numbers::pi_v<value_t>),
+            get_motor(hd::ga::pga::wdg(vec3dp{0, 0, 0, 1}, vec3dp{0, 0, 1, 1}),
+                      value_t(0.5) * std::numbers::pi_v<value_t>)};
+        for (size_t k = 0; k < motors.size(); ++k) {
+            CAPTURE(k);
+            auto const& G = motors[k];
+            mesh Lm = L;
+            for (auto& x : Lm.v)
+                x = hd::ga::pga::to_vec3d(move3dp(vec3dp{x.x, x.y, x.z, 1}, G));
+            auto const pm = props(Lm);
+            CHECK(std::abs(pm.mass - p.mass) < 1.0e-14 * p.mass);
+            CHECK(
+                is_close(pm.center, hd::ga::pga::unitize(move3dp(p.center, G)), 1.0e-14));
+            CHECK(map_diff(about_origin(pm), move_inertia(about_origin(p), G)) < 1.0e-13);
+        }
+        // falsifier: the map about the centre is not the map about the origin
+        CHECK(map_diff(about_origin(p), p.inertia) > 0.1);
+    }
+
+    TEST_CASE("mass properties: principal axes")
+    {
+        using hd::ga::pga::move3dp;
+        using hd::ga::pga::move_inertia;
+        using hd::ga::pga::principal_axes;
+        auto off_diagonal = [](Inertia3dp<value_t> const& I) {
+            auto const v = I.view();
+            value_t o = 0, s = 0;
+            for (size_t i = 0; i < 3; ++i)
+                for (size_t j = 0; j < 3; ++j) {
+                    s = std::max(s, std::abs(v[3 + i, j]));
+                    if (i != j) o = std::max(o, std::abs(v[3 + i, j]));
+                }
+            return o / s;
+        };
+        // the L-bracket: the moments 67/30, 35/6 and 217/30, the first two axes at 45
+        // degrees in the x-y plane, the third along z
+        {
+            auto const p = props(l_bracket());
+            auto const a = principal_axes(p.inertia);
+            auto const Ip = move_inertia(p.inertia, hd::ga::pga::rrev(a.motor));
+            CHECK(off_diagonal(Ip) < 1.0e-14);
+            for (size_t k = 0; k < 3; ++k) {
+                CAPTURE(k);
+                CHECK(std::abs(Ip.view()[3 + k, k] - a.moments[k]) < 1.0e-14 * 8);
+            }
+            auto m = a.moments;
+            std::sort(m.begin(), m.end());
+            CHECK(std::abs(m[0] - 67.0 / 30) < 1.0e-14 * 8);
+            CHECK(std::abs(m[1] - 35.0 / 6) < 1.0e-14 * 8);
+            CHECK(std::abs(m[2] - 217.0 / 30) < 1.0e-14 * 8);
+            vec3dp const a1 = move3dp(vec3dp{1, 0, 0, 0}, a.motor);
+            vec3dp const a3 = move3dp(vec3dp{0, 0, 1, 0}, a.motor);
+            value_t const h = 1.0 / std::sqrt(value_t(2));
+            CHECK(std::abs(std::abs(a1.x) - h) < 1.0e-14);
+            CHECK(std::abs(std::abs(a1.y) - h) < 1.0e-14);
+            CHECK(std::abs(a1.z) < 1.0e-14);
+            CHECK(std::abs(a3.z - 1) < 1.0e-14);
+            // falsifier: in the mesh's axes the tensor has the product 9/5, against its
+            // largest entry 217/30
+            CHECK(std::abs(off_diagonal(p.inertia) - (9.0 / 5) / (217.0 / 30)) < 1.0e-14);
+        }
+        // a body already principal: the identity, the moments in its axes' order
+        {
+            auto const p = props(box(vec3d{2, -1, 0.5}, 3, 2, 1), 1.5);
+            auto const a = principal_axes(p.inertia);
+            hd::ga::mvec3dp_e const one{hd::ga::bivec3dp{}, hd::ga::pscalar3dp(1.0)};
+            CHECK(hd::ga::pga::is_same_motion(a.motor, one));
+            value_t const m = 9.0;
+            CHECK(std::abs(a.moments[0] - m * (4 + 1) / 12) < 1.0e-13);
+            CHECK(std::abs(a.moments[1] - m * (9 + 1) / 12) < 1.0e-13);
+            CHECK(std::abs(a.moments[2] - m * (9 + 4) / 12) < 1.0e-13);
+        }
+        // the same box turned through 24 angles up to a full turn about its centre: the
+        // frame diagonalizes the map axis by axis, and it turns the map's axes the least
+        // of the box's 24 principal frames G S_j (S_j the signed axis permutations, j
+        // = 1..24): the largest |pseudoscalar part|, cos of half the angle
+        std::vector<hd::ga::mvec3dp_e> symmetries;
+        for (size_t i = 0; i < 3; ++i)
+            for (size_t j = 0; j < 3; ++j) {
+                if (j == i) continue;
+                for (int si : {1, -1})
+                    for (int sj : {1, -1}) {
+                        vec3d u{}, w{};
+                        (i == 0 ? u.x : i == 1 ? u.y : u.z) = value_t(si);
+                        (j == 0 ? w.x : j == 1 ? w.y : w.z) = value_t(sj);
+                        vec3d const n =
+                            hd::ga::ega::cmpl(hd::ga::ega::wdg(u, w)); // u x w
+                        symmetries.push_back(hd::ga::pga::get_motor_from_frame(
+                            hd::ga::pga::O_3dp, u, w, n));
+                    }
+            }
+        CHECK(symmetries.size() == 24);
+        uint64_t seed = 20261223;
+        auto next = [&seed] {
+            seed = seed * 6364136223846793005ULL + 1442695040888963407ULL;
+            return value_t(seed >> 11) * value_t(2.0 / 9007199254740992.0) - value_t(1);
+        };
+        value_t const m = 9.0;
+        std::array<value_t, 3> const expected{m * (4 + 1) / 12, m * (9 + 1) / 12,
+                                              m * (9 + 4) / 12};
+        for (int n = 0; n < 24; ++n) {
+            CAPTURE(n);
+            // a rotation about the origin through up to a full turn
+            value_t const half = value_t(0.5) * std::numbers::pi_v<value_t> *
+                                 (value_t(n) + value_t(0.5)) / value_t(12);
+            vec3d axis{next(), next(), next()};
+            axis = (value_t(1) / hd::ga::ega::nrm(axis)) * axis;
+            hd::ga::mvec3dp_e const G{hd::ga::bivec3dp{-std::sin(half) * axis.x,
+                                                       -std::sin(half) * axis.y,
+                                                       -std::sin(half) * axis.z, 0, 0, 0},
+                                      hd::ga::pscalar3dp(std::cos(half))};
+            mesh B = box(vec3d{-1.5, -1, -0.5}, 3, 2, 1);
+            for (auto& x : B.v)
+                x = hd::ga::pga::to_vec3d(move3dp(vec3dp{x.x, x.y, x.z, 1}, G));
+            auto const p = props(B, 1.5);
+            auto const a = principal_axes(p.inertia);
+            auto const Ip = move_inertia(p.inertia, hd::ga::pga::rrev(a.motor));
+            CHECK(off_diagonal(Ip) < 1.0e-13);
+            for (size_t k = 0; k < 3; ++k)
+                CHECK(std::abs(Ip.view()[3 + k, k] - a.moments[k]) < 1.0e-13);
+            auto mm = a.moments;
+            std::sort(mm.begin(), mm.end());
+            for (size_t k = 0; k < 3; ++k)
+                CHECK(std::abs(mm[k] - expected[k]) < 1.0e-13);
+            value_t least = 0;
+            for (auto const& S : symmetries)
+                least = std::max(least, std::abs(value_t(gr4(hd::ga::pga::rgpr(G, S)))));
+            CHECK(std::abs(value_t(gr4(a.motor))) > least - 1.0e-12);
+            // never more than 62.8 degrees (cubic symmetry's largest misorientation), the
+            // bound that keeps the chosen frame right-handed
+            CHECK(std::abs(value_t(gr4(a.motor))) >
+                  std::cos(value_t(31.4) * std::numbers::pi_v<value_t> / value_t(180)));
+        }
+    }
 }

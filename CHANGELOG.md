@@ -1372,3 +1372,19 @@
            tetrahedra against Routh's equimomental point masses summed as point inertia
            maps, convergence of order two to the sphere and the cylinder, a mesh moved
            1e3 and 1e6 away; the refusals in its preconditions suite.
+- 2026/12: move_inertia(I, M) and principal_axes(I) in ga_pga3dp_ops_mechanics.hpp.
+           move_inertia is the inertia map of a body moved by a motor, the sandwich on
+           the map's argument and on its value, both lines (L I L^-1 with L the line
+           matrix): for a point mass it is the moved point mass, a translation is the
+           whole parallel-axis shift with the coupling blocks, and maps moved into one
+           frame add. principal_axes returns the motor of the principal frame about the
+           map's origin and the three moments (principal_axes3dp): of the eigenvectors'
+           48 orderings and signs the frame that turns the map's axes the least (the
+           largest trace, always right-handed), so a principal body gets the identity;
+           move_inertia(I, rrev(motor)) is then diagonal. Gated in the mass-properties
+           suite (3 cases): a point mass and a composition of motions, the translation
+           done by hand, a mesh moved by four motors (a half turn included) with its
+           centre and its map about the origin, the L-bracket's principal axes at 45
+           degrees with the moments 67/30, 35/6 and 217/30, a box already principal, and
+           a box turned through 24 angles, each frame the least turn of the box's 24
+           principal frames and never more than 62.8 degrees.
