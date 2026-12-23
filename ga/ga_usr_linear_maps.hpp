@@ -3,9 +3,10 @@
 // Copyright 2024-2026, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include <array>   // std::array (the images, the matrices)
-#include <cmath>   // std::sqrt
-#include <cstddef> // size_t
+#include <array>     // std::array (the images, the matrices)
+#include <cmath>     // std::sqrt
+#include <cstddef>   // size_t
+#include <stdexcept> // std::invalid_argument
 
 #include "ega/ga_ega3d_ops.hpp"  // rotation_matrix, cmpl, wdg
 #include "ga_usr_frames.hpp"     // motion_matrix
@@ -28,6 +29,10 @@
 // - grade_matrix<k>(f) -> the matrix of f on grade k: the line matrix (k = 2), the
 //                         plane matrix (k = 3)
 // - line_matrix(M), plane_matrix(M) -> a motor's matrices on lines and planes
+// - Camera3dp<T>     -> a pinhole camera, a 3 x 4 map from pga3dp to the image's pga2dp
+// - project(cam, X)  -> a point's image point, a line's image line, a plane's image area
+// - center(cam)      -> the camera's center
+// - back_project(cam, Y) -> the ray of an image point, the plane of an image line
 //
 // A linear map f is given by the images of the basis vectors, f(e_j): the columns of its
 // matrix, as for motion_matrix() (an array of rows acting on column vectors). Its
@@ -72,6 +77,26 @@
 // parts cancel in a wedge, which then loses about one factor of f's condition number per
 // grade. Measured over 2000 random 4 x 4 maps, a plane's round trip through the inverse:
 // 5.0e-10 by wedges of the columns, 1.7e-13 by the formula -- as good as a point's.
+//
+// THE CAMERA. A pinhole camera is a 3 x 4 map P from pga3dp onto pga2dp, the projective
+// plane of the image: an image point (x, y, w) is the pixel (x / w, y / w), w the depth
+// along the optical axis, and its weight's sign tells a point in front of the camera
+// (w > 0) from one behind it. Image lines are pga2dp bivectors. project() is the map's
+// exomorphism: a 3D line goes to the join of its points' images, and a plane to a
+// multiple of the image's pseudoscalar, zero iff the plane contains the center. The
+// back-projections are the transpose's exomorphism between complements, ONE formula,
+//
+//     back(Y) = l_cmpl( transpose(P)( cmpl(Y) ) ),
+//
+// for the image's scalar 1 (the center, a point), an image point (its ray, a line) and an
+// image line (its plane), with no pseudo-inverse and no null-space solve. The camera
+// matrix is fixed up to a scale; its sign is chosen so that its left 3 x 3 block has a
+// positive determinant. Then a point in front has a positive image weight, the center a
+// positive weight, a ray of an image point of positive weight points from the center
+// into the scene (it is a positive multiple of wdg(center, X) for a point X in front),
+// and the plane of wdg(x1, x2) is a positive multiple of wdg(wdg(center, X1), X2).
+// Measured over 500 cameras with l_cmpl; r_cmpl reverses the center and the planes. An
+// affine camera, whose left block is singular, has an ideal center.
 //
 // line_matrix(M) and plane_matrix(M) are the matrices of a motor's map on lines (6 x 6,
 // components vx, vy, vz, mx, my, mz) and planes (4 x 4, components x, y, z, w);
@@ -674,6 +699,169 @@ inline std::array<std::array<T, 3>, 3> line_matrix(MVec2dp_U<T> const& M)
     return grade_matrix<2>(LinearMap2dp<T>(M));
 }
 
+////////////////////////////////////////////////////////////////////////////////
+// Camera3dp: a pinhole camera, the 3 x 4 map from pga3dp onto the image's pga2dp
+////////////////////////////////////////////////////////////////////////////////
+template <typename T>
+    requires(numeric_type<T>)
+class Camera3dp {
+
+  public:
+
+    // From a 3 x 4 camera matrix, an array of rows: column j is the image of e_j. Its
+    // sign is chosen so that the left 3 x 3 block has a positive determinant.
+    explicit Camera3dp(std::array<std::array<T, 4>, 3> const& P)
+    {
+        // the left block's determinant, as the volume of its columns
+        T const dm = T(ega::wdg(ega::wdg(Vec3d<T>{P[0][0], P[1][0], P[2][0]},
+                                         Vec3d<T>{P[0][1], P[1][1], P[2][1]}),
+                                Vec3d<T>{P[0][2], P[1][2], P[2][2]}));
+        T const sg = dm < T(0.0) ? T(-1.0) : T(1.0);
+        std::array<Vec3dp<T>, 3> row{};
+        for (size_t i = 0; i < 3; ++i)
+            row[i] = sg * Vec3dp<T>{P[i][0], P[i][1], P[i][2], P[i][3]};
+        for (size_t j = 0; j < 4; ++j)
+            v_[j] = sg * Vec2dp<T>{P[0][j], P[1][j], P[2][j]};
+
+        // forward: the images of the basis lines and planes
+        using hd::ga::detail::lm_bi2dp, hd::ga::detail::lm_bi3dp,
+            hd::ga::detail::lm_tri3dp;
+        for (size_t k = 0; k < 6; ++k)
+            b_[k] = wdg(v_[lm_bi3dp[k][0]], v_[lm_bi3dp[k][1]]);
+        for (size_t k = 0; k < 4; ++k)
+            t_[k] = T(
+                wdg(wdg(v_[lm_tri3dp[k][0]], v_[lm_tri3dp[k][1]]), v_[lm_tri3dp[k][2]]));
+
+        // back: back(Y) = l_cmpl(transpose(P)(cmpl(Y))), transpose(P)(e_i) = row i
+        std::array<BiVec3dp<T>, 3> rr{}; // transpose(P) of the image's basis lines
+        for (size_t k = 0; k < 3; ++k)
+            rr[k] = wdg(row[lm_bi2dp[k][0]], row[lm_bi2dp[k][1]]);
+        for (size_t i = 0; i < 3; ++i) {
+            auto const c = hd::ga::detail::lm_comps(
+                cmpl(hd::ga::detail::lm_unit<Vec2dp<T>, 3, T>(i)));
+            rays_[i] = l_cmpl(c[0] * rr[0] + c[1] * rr[1] + c[2] * rr[2]);
+        }
+        for (size_t k = 0; k < 3; ++k) {
+            auto const c = hd::ga::detail::lm_comps(
+                cmpl(hd::ga::detail::lm_unit<BiVec2dp<T>, 3, T>(k)));
+            planes_[k] = l_cmpl(c[0] * row[0] + c[1] * row[1] + c[2] * row[2]);
+        }
+        T const ps = T(cmpl(Scalar2dp<T>(1.0))); // cmpl(1), an e321 multiple
+        center_ = l_cmpl(ps * wdg(wdg(row[2], row[1]), row[0]));
+    }
+
+    // A pinhole camera at the pose M (camera frame -> world): it looks along its frame's
+    // +z axis, the image's x and y along the frame's x and y; focal lengths fx, fy > 0
+    // and the principal point (cx, cy) in pixels, skew s. P = K [I | 0]
+    // motion_matrix(rrev(M)), K = [fx s cx; 0 fy cy; 0 0 1].
+    Camera3dp(MVec3dp_E<T> const& M, T fx, T fy, T cx, T cy, T skew = T(0.0)) :
+        Camera3dp(pinhole_matrix(M, fx, fy, cx, cy, skew))
+    {
+    }
+
+    // the images of e_j, of the basis lines (e41 .. e12), of the basis planes (e423 ..
+    // e321, as e321 coefficients); the back-projections of the image's basis vectors
+    // (rays) and lines (planes); the center
+    Vec2dp<T> const& vec_image(size_t j) const { return v_[j]; }
+    BiVec2dp<T> const& bivec_image(size_t k) const { return b_[k]; }
+    T trivec_image(size_t k) const { return t_[k]; }
+    BiVec3dp<T> const& ray_image(size_t i) const { return rays_[i]; }
+    TriVec3dp<T> const& plane_image(size_t k) const { return planes_[k]; }
+    Vec3dp<T> const& center() const { return center_; }
+
+    // the camera matrix, its sign as chosen
+    std::array<std::array<T, 4>, 3> matrix() const
+    {
+        std::array<std::array<T, 4>, 3> m{};
+        for (size_t j = 0; j < 4; ++j) {
+            m[0][j] = v_[j].x;
+            m[1][j] = v_[j].y;
+            m[2][j] = v_[j].z;
+        }
+        return m;
+    }
+
+  private:
+
+    static std::array<std::array<T, 4>, 3> pinhole_matrix(MVec3dp_E<T> const& M, T fx,
+                                                          T fy, T cx, T cy, T skew)
+    {
+        if (!(fx > T(0.0)) || !(fy > T(0.0))) {
+            throw std::invalid_argument(
+                "Camera3dp: the focal lengths fx and fy must be positive");
+        }
+        std::array<std::array<T, 4>, 4> const W =
+            motion_matrix(rrev(M)); // world -> camera
+        T const K[3][3] = {{fx, skew, cx}, {T(0.0), fy, cy}, {T(0.0), T(0.0), T(1.0)}};
+        std::array<std::array<T, 4>, 3> P{};
+        for (size_t i = 0; i < 3; ++i)
+            for (size_t j = 0; j < 4; ++j)
+                for (size_t m = 0; m < 3; ++m)
+                    P[i][j] += K[i][m] * W[m][j];
+        return P;
+    }
+
+    std::array<Vec2dp<T>, 4> v_{};
+    std::array<BiVec2dp<T>, 6> b_{};
+    std::array<T, 4> t_{};
+    std::array<BiVec3dp<T>, 3> rays_{};
+    std::array<TriVec3dp<T>, 3> planes_{};
+    Vec3dp<T> center_{};
+};
+
+// a point's image point (x, y, w): the pixel (x / w, y / w), w the depth
+template <typename T>
+    requires(numeric_type<T>)
+inline Vec2dp<T> project(Camera3dp<T> const& cam, Vec3dp<T> const& X)
+{
+    return X.x * cam.vec_image(0) + X.y * cam.vec_image(1) + X.z * cam.vec_image(2) +
+           X.w * cam.vec_image(3);
+}
+
+// a line's image line
+template <typename T>
+    requires(numeric_type<T>)
+inline BiVec2dp<T> project(Camera3dp<T> const& cam, BiVec3dp<T> const& B)
+{
+    return B.vx * cam.bivec_image(0) + B.vy * cam.bivec_image(1) +
+           B.vz * cam.bivec_image(2) + B.mx * cam.bivec_image(3) +
+           B.my * cam.bivec_image(4) + B.mz * cam.bivec_image(5);
+}
+
+// a plane's image: a multiple of the image's pseudoscalar, zero iff it contains the
+// center
+template <typename T>
+    requires(numeric_type<T>)
+inline PScalar2dp<T> project(Camera3dp<T> const& cam, TriVec3dp<T> const& t)
+{
+    return PScalar2dp<T>(t.x * cam.trivec_image(0) + t.y * cam.trivec_image(1) +
+                         t.z * cam.trivec_image(2) + t.w * cam.trivec_image(3));
+}
+
+// the camera's center: the back-projection of the image's scalar 1
+template <typename T>
+    requires(numeric_type<T>)
+inline Vec3dp<T> center(Camera3dp<T> const& cam)
+{
+    return cam.center();
+}
+
+// the ray of an image point: the line through the center and every point imaged there
+template <typename T>
+    requires(numeric_type<T>)
+inline BiVec3dp<T> back_project(Camera3dp<T> const& cam, Vec2dp<T> const& x)
+{
+    return x.x * cam.ray_image(0) + x.y * cam.ray_image(1) + x.z * cam.ray_image(2);
+}
+
+// the plane of an image line: through the center and every line imaged onto it
+template <typename T>
+    requires(numeric_type<T>)
+inline TriVec3dp<T> back_project(Camera3dp<T> const& cam, BiVec2dp<T> const& l)
+{
+    return l.x * cam.plane_image(0) + l.y * cam.plane_image(1) + l.z * cam.plane_image(2);
+}
+
 } // namespace hd::ga::pga
 
 
@@ -715,5 +903,6 @@ namespace hd::ga {
 using linear_map3dp = pga::LinearMap3dp<value_t>;
 using linear_map2dp = pga::LinearMap2dp<value_t>;
 using linear_map3d = ega::LinearMap3d<value_t>;
+using camera3dp = pga::Camera3dp<value_t>;
 
 } // namespace hd::ga

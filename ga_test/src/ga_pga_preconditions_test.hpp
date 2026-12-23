@@ -129,4 +129,14 @@ TEST_SUITE("PGA preconditions")
             for (size_t j = 0; j < 4; ++j)
                 CHECK(std::abs(id[i][j] - (i == j ? 1.0 : 0.0)) < scaled_tol(1.0e-14));
     }
+
+    TEST_CASE("pga3dp: a pinhole camera needs positive focal lengths")
+    {
+        mvec3dp_e const M = rexp(bivec3dp{0.1, 0.2, 0.3, 0.5, -0.5, 1.0});
+        CHECK_THROWS_WITH_AS((void)camera3dp(M, 0.0, 800.0, 320.0, 240.0),
+                             doctest::Contains("focal lengths"), std::invalid_argument);
+        CHECK_THROWS_WITH_AS((void)camera3dp(M, 800.0, -800.0, 320.0, 240.0),
+                             doctest::Contains("focal lengths"), std::invalid_argument);
+        CHECK_NOTHROW((void)camera3dp(M, 800.0, 800.0, 320.0, 240.0));
+    }
 }

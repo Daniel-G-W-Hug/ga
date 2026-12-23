@@ -1310,3 +1310,19 @@
            singular map's adjugate onto its null space, a motor's map against move3dp /
            move2dp and a rotor's against rotate; each gate seen to fail under a mutant.
            Not yet bound to Python or Lua.
+- 2026/12: Camera3dp in ga_usr_linear_maps.hpp: a pinhole camera as the 3 x 4 map from
+           pga3dp onto the image's pga2dp, built from a camera matrix or from a pose motor
+           and the intrinsics (fx, fy, cx, cy, skew; it looks along its frame's +z). An
+           image point (x, y, w) is the pixel (x/w, y/w), w the depth. project() is the
+           map's exomorphism: points, lines (the join of their points' images) and planes
+           (an area, zero through the center). The back-projections are the transpose's
+           exomorphism between complements, one formula for the center, the ray of an image
+           point and the plane of an image line, with no pseudo-inverse. The matrix's sign
+           is normalized so that its left 3 x 3 block has a positive determinant: a point
+           in front has a positive image weight, the center a positive weight, a ray points
+           from the center into the scene, the plane of wdg(x1, x2) is oriented as
+           wdg(center, X1, X2). Gated in ga_pga_test (suite "linear maps", 3 cases, and a
+           preconditions case): pixels against the classical projection with skew, the
+           exomorphism of a general camera, the center against the cofactor null vector and
+           the camera's position, the incidences of rays and planes, the orientation and a
+           negated matrix; each gate seen to fail under a mutant.

@@ -120,6 +120,54 @@ value_t off_identity(std::array<std::array<value_t, N>, N> const& m, value_t s)
     return w;
 }
 
+// a pinhole camera with its pose and intrinsics, drawn
+struct pinhole {
+    mvec3dp_e M;
+    value_t fx, fy, cx, cy, sk;
+    camera3dp cam() const { return camera3dp(M, fx, fy, cx, cy, sk); }
+};
+inline pinhole draw_pinhole(draws& d)
+{
+    mvec3dp_e const M =
+        rexp(bivec3dp{value_t(0.5) * d.next(), value_t(0.5) * d.next(),
+                      value_t(0.5) * d.next(), d.next(), d.next(), d.next()});
+    return pinhole{M,
+                   value_t(800.0) + value_t(50.0) * d.next(),
+                   value_t(790.0) + value_t(50.0) * d.next(),
+                   value_t(320.0) + value_t(5.0) * d.next(),
+                   value_t(240.0) + value_t(5.0) * d.next(),
+                   value_t(0.2) * d.next()};
+}
+// a point in the camera frame in front of the camera (depth 1 .. 3)
+inline vec3dp front_point(draws& d)
+{
+    return vec3dp{value_t(0.3) * d.next(), value_t(0.3) * d.next(),
+                  value_t(2.0) + d.next(), value_t(1.0)};
+}
+// a camera matrix, 3 x 4, drawn
+inline std::array<std::array<value_t, 4>, 3> camera_matrix(draws& d)
+{
+    std::array<std::array<value_t, 4>, 3> P{};
+    for (auto& r : P)
+        for (auto& x : r)
+            x = d.next();
+    return P;
+}
+
+// how far a is from a POSITIVE multiple of b, relative; 2 when the multiple is negative.
+// Both are scaled to size 1 first: their sizes may differ by 1e6 (a camera's ray against
+// a join of unit points), and the dot product from the sizes of a + b and a - b would
+// cancel catastrophically.
+template <typename A> value_t positive_multiple(A const& a, A const& b)
+{
+    if (!(cn(a) > value_t(0.0)) || !(cn(b) > value_t(0.0))) return value_t(2.0);
+    A const an = a / cn(a), bn = b / cn(b);
+    value_t const cosine =
+        (cn(an + bn) * cn(an + bn) - cn(an - bn) * cn(an - bn)) / value_t(4.0);
+    if (!(cosine > value_t(0.0))) return value_t(2.0);
+    return cn(an - cosine * bn);
+}
+
 } // namespace linear_maps
 
 TEST_SUITE("linear maps")
@@ -387,5 +435,157 @@ TEST_SUITE("linear maps")
         CHECK(wp < scaled_tol(1.0e-14));
         CHECK(w2 < scaled_tol(1.0e-14));
         CHECK(w1 < scaled_tol(1.0e-14));
+    }
+
+    TEST_CASE("pga3dp: a pinhole camera projects points, lines and planes")
+    {
+        // P = K [I | 0] motion_matrix(rrev(M)): pixels against the classical projection
+        // of the camera-frame point, x = fx X/Z + s Y/Z + cx, y = fy Y/Z + cy; the image
+        // of a 3D line is the join of its points' images; a plane maps to the area of its
+        // points' images, zero for a plane through the center. A general 3 x 4 camera
+        // keeps the wedge as a linear map does.
+        using namespace linear_maps;
+        draws d{0xca3e7a};
+        value_t w_pix(0.0), w_line(0.0), w_area(0.0), w_zero(0.0);
+        for (int n = 0; n < 50; ++n) {
+            pinhole const ph = draw_pinhole(d);
+            camera3dp const cam = ph.cam();
+            vec3dp const Xc = front_point(d);
+            vec2dp const x = project(cam, move3dp(Xc, ph.M));
+            value_t const u = ph.fx * Xc.x / Xc.z + ph.sk * Xc.y / Xc.z + ph.cx;
+            value_t const v = ph.fy * Xc.y / Xc.z + ph.cy;
+            w_pix = std::max({w_pix, std::abs(x.x / x.z - u), std::abs(x.y / x.z - v)});
+
+            camera3dp const gen(camera_matrix(d));
+            vec3dp const a = d.v3dp(), b = d.v3dp(), c = d.v3dp();
+            vec2dp const pa = project(gen, a), pb = project(gen, b), pc = project(gen, c);
+            w_line = std::max(w_line, rel(project(gen, wdg(a, b)), wdg(pa, pb)));
+            w_area = std::max(w_area, rel(value_t(project(gen, wdg(wdg(a, b), c))),
+                                          value_t(wdg(wdg(pa, pb), pc))));
+            vec3dp const C = center(gen);
+            trivec3dp const through = wdg(wdg(C, a), b);
+            w_zero = std::max(w_zero, std::abs(value_t(project(gen, through))) /
+                                          (cn(through) * cn(pa) * cn(pb) * cn(pc)));
+        }
+        CHECK(w_pix < scaled_tol(1.0e-11)); // pixels, the focal length ~800
+        CHECK(w_line < scaled_tol(1.0e-14));
+        CHECK(w_area < scaled_tol(1.0e-14));
+        CHECK(w_zero < scaled_tol(1.0e-14));
+    }
+
+    TEST_CASE("pga3dp: a camera's center, a pixel's ray and an image line's plane by one "
+              "formula")
+    {
+        // back(Y) = l_cmpl(transpose(P)(cmpl(Y))): the center (Y = 1) is P's null vector
+        // by cofactors and the camera's position; the ray of an image point contains the
+        // center and every point imaged there; the plane of an image line contains the
+        // center and the 3D line imaged onto it. FALSIFICATION: the back-projections of a
+        // camera with two matrix entries swapped miss the original center.
+        using namespace linear_maps;
+        draws d{0xbac4};
+        value_t w_null(0.0), w_pos(0.0), w_ray(0.0), w_plane(0.0);
+        auto incidence_line = [](vec3dp const& Q, bivec3dp const& L) {
+            return cn(wdg(Q, L)) / (cn(Q) * cn(L));
+        };
+        auto incidence_plane = [](vec3dp const& Q, trivec3dp const& T) {
+            return std::abs(value_t(wdg(Q, T))) / (cn(Q) * cn(T));
+        };
+        for (int n = 0; n < 50; ++n) {
+            auto const P = camera_matrix(d);
+            camera3dp const cam(P);
+            vec3dp const C = center(cam);
+            // the null vector by cofactors: C_j = (-1)^j det(P without column j)
+            std::array<value_t, 4> cof{};
+            for (size_t j = 0; j < 4; ++j) {
+                std::array<std::array<value_t, 3>, 3> m{};
+                for (size_t i = 0; i < 3; ++i)
+                    for (size_t k = 0, col = 0; k < 4; ++k)
+                        if (k != j) m[i][col++] = P[i][k];
+                cof[j] =
+                    (j % 2 == 0 ? value_t(1.0) : value_t(-1.0)) * det_by_elimination(m);
+            }
+            vec3dp const nul{cof[0], cof[1], cof[2], cof[3]};
+            w_null = std::max(w_null, cn(wdg(C, nul)) / (cn(C) * cn(nul)));
+            w_null = std::max(w_null, cn(project(cam, C)) / cn(C));
+
+            vec3dp const X = d.v3dp(), X1 = d.v3dp(), X2 = d.v3dp();
+            bivec3dp const ray = back_project(cam, project(cam, X));
+            w_ray = std::max({w_ray, incidence_line(C, ray), incidence_line(X, ray)});
+            trivec3dp const pl = back_project(cam, project(cam, wdg(X1, X2)));
+            w_plane = std::max({w_plane, incidence_plane(C, pl), incidence_plane(X1, pl),
+                                incidence_plane(X2, pl)});
+
+            pinhole const ph = draw_pinhole(d);
+            vec3dp const pos = unitize(move3dp(O_3dp, ph.M));
+            w_pos = std::max(w_pos, cn(unitize(center(ph.cam())) - pos));
+        }
+        CHECK(w_null < scaled_tol(1.0e-14));
+        CHECK(w_pos < scaled_tol(1.0e-14)); // m, positions within 2 m of the origin
+        CHECK(w_ray < scaled_tol(1.0e-14));
+        CHECK(w_plane < scaled_tol(1.0e-14));
+
+        // FALSIFICATION: two entries of the matrix swapped
+        auto P = camera_matrix(d);
+        camera3dp const cam(P);
+        std::swap(P[0][0], P[0][1]);
+        camera3dp const wrong(P);
+        vec3dp const X = d.v3dp();
+        CHECK(incidence_line(center(cam), back_project(wrong, project(cam, X))) > 0.01);
+    }
+
+    TEST_CASE(
+        "pga3dp: a camera's orientation -- in front, the center, a ray into the scene")
+    {
+        // With the matrix's sign chosen so that its left 3 x 3 block has a positive
+        // determinant (a pinhole camera has fx fy), a point in front of the camera has a
+        // positive image weight and one behind a negative one; the center has a positive
+        // weight; the ray of an image point of positive weight is a positive multiple of
+        // wdg(center, X) for a point X in front, and the plane of wdg(x1, x2) of
+        // wdg(wdg(center, X1), X2). A negated matrix is the same camera. FALSIFICATION:
+        // r_cmpl in the place of l_cmpl gives the center a negative weight.
+        using namespace linear_maps;
+        draws d{0x0e1e};
+        int front = 0, behind = 0, center_pos = 0, n_cams = 0;
+        value_t w_ray(0.0), w_plane(0.0), w_neg(0.0);
+        for (int n = 0; n < 50; ++n, ++n_cams) {
+            pinhole const ph = draw_pinhole(d);
+            camera3dp const cam = ph.cam();
+            vec3dp const Xc = front_point(d), Xc2 = front_point(d);
+            vec3dp const X = move3dp(Xc, ph.M), X2 = move3dp(Xc2, ph.M);
+            vec3dp const Xb = move3dp(vec3dp{Xc.x, Xc.y, -Xc.z, value_t(1.0)}, ph.M);
+            if (project(cam, X).z > value_t(0.0)) ++front;
+            if (project(cam, Xb).z < value_t(0.0)) ++behind;
+            vec3dp const C = center(cam);
+            if (C.w > value_t(0.0)) ++center_pos;
+            vec3dp const Cu = unitize(C);
+            w_ray = std::max(
+                w_ray, positive_multiple(back_project(cam, project(cam, X)), wdg(Cu, X)));
+            bivec2dp const l = wdg(project(cam, X), project(cam, X2));
+            w_plane = std::max(
+                w_plane, positive_multiple(back_project(cam, l), wdg(wdg(Cu, X), X2)));
+            // the negated matrix: the same pixels, the same center
+            auto P = cam.matrix();
+            for (auto& r : P)
+                for (auto& e : r)
+                    e = -e;
+            camera3dp const neg(P);
+            w_neg = std::max(w_neg, rel(project(neg, X), project(cam, X)));
+            w_neg = std::max(w_neg, rel(center(neg), C));
+        }
+        CHECK(front == n_cams);
+        CHECK(behind == n_cams);
+        CHECK(center_pos == n_cams);
+        CHECK(w_ray < scaled_tol(1.0e-13));
+        CHECK(w_plane < scaled_tol(1.0e-13));
+        CHECK(w_neg == 0.0);
+
+        // FALSIFICATION: r_cmpl in the place of l_cmpl
+        camera3dp const cam = draw_pinhole(d).cam();
+        auto const P = cam.matrix();
+        std::array<vec3dp, 3> row{};
+        for (size_t i = 0; i < 3; ++i)
+            row[i] = vec3dp{P[i][0], P[i][1], P[i][2], P[i][3]};
+        CHECK(r_cmpl(wdg(wdg(row[2], row[1]), row[0])).w < 0.0);
+        CHECK(l_cmpl(wdg(wdg(row[2], row[1]), row[0])).w > 0.0);
     }
 }
