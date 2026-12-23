@@ -60,5 +60,8 @@
 // frames and fits: the motor of a frame, the motor fitted to point pairs (after both)
 #include "ga_usr_frames.hpp" // get_motor_from_frame, fit_motor
 
+// satellite orbits: elements, the earth's rotation, ground tracks, the KS propagator
+#include "ga_usr_orbits.hpp"
+
 // fmt-support is defined outside of other namespaces
 #include "detail/ga_fmt_support.hpp" // printing support (fmt library)

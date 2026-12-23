@@ -1264,3 +1264,25 @@
            error, the compensated update, the reuse after a change of the state, the
            refusals; each gate seen to fail under a mutant. Instantiated in the float
            header check; not bound to Python or Lua.
+- 2026/12: satellite orbits on the earth's frames, ga_usr_orbits.hpp (in ga_pga.hpp).
+           Kepler elements both ways: state_from_elements turns the perifocal state by
+           one rotor (raan, i, argp composed); elements_from_state reads them from the
+           angular momentum bivector L = x ^ v, the eccentricity vector (v << L)/gm - x_hat
+           and the node e3 << L, with the conventional fall-backs for circular and
+           equatorial orbits. The earth's rotation as a rotor (ecef_rotor; the ECEF
+           velocity v - cmt(x, Omega)), earth_rotation_angle from a UT1 Julian date (IERS
+           2010), subsatellite_point and look_angles from a station's ENU frame, and
+           j2_acceleration. ks_propagator integrates the Kustaanheimo-Stiefel spinor
+           (ks_from_state with the split start at -e1, ks_to_state) with Stiefel and
+           Scheifele's time element by dop853_integrator, and lands on requested times by
+           Newton's method on the last step. ECI is the epoch's ECEF turned by the rotation
+           angle: no precession, nutation or polar motion; bound orbits only. Gated in
+           ga_appl3dp_test (suite "PGA3DP: satellite orbits", 7 cases / 159 assertions):
+           the spinor and back, Kepler's motion over 100 revolutions of five orbits (1 mm
+           to 9.5 cm at rtol 1e-12, the error falling 1000x with the tolerance), J2's
+           drift of the node and the perigee within 1 % of the first-order rates and the
+           critical inclination, the propagator against Newton's equations with J2 (2.4e-5
+           m and 3.2 cm after 10 revolutions), the earth's rotation, the elements both
+           ways and their fall-backs, a Molniya ground track and a station's look angles
+           against a computation in the meridian plane; each gate seen to fail under a
+           mutant. Not bound to Python or Lua yet.
