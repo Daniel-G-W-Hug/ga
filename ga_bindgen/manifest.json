@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-23T13:40:08+00:00",
+  "generated_at": "2026-12-23T17:07:44+00:00",
   "source_files": [
     "ga/ga_ega.hpp",
     "ga/ga_pga.hpp",
@@ -4157,6 +4157,33 @@
     },
     {
       "namespace": "hd::ga",
+      "name": "camera3dp",
+      "underlying": "pga::Camera3dp<value_t>",
+      "canonical_underlying": "hd::ga::pga::Camera3dp<double>",
+      "fields": [],
+      "constructors": [
+        {
+          "param_types": [
+            "const std::array<std::array<T, 4>, 3> &"
+          ]
+        },
+        {
+          "param_types": [
+            "const MVec3dp_E<T> &",
+            "T",
+            "T",
+            "T",
+            "T",
+            "T"
+          ]
+        }
+      ],
+      "base_class": null,
+      "source_file": "ga/ga_usr_linear_maps.hpp",
+      "source_line": 906
+    },
+    {
+      "namespace": "hd::ga",
       "name": "contour_point",
       "underlying": "contour_point",
       "canonical_underlying": "hd::ga::contour_point",
@@ -4726,6 +4753,96 @@
       "base_class": null,
       "source_file": "ga/ga_usr_magnetostatics.hpp",
       "source_line": 163
+    },
+    {
+      "namespace": "hd::ga",
+      "name": "linear_map2dp",
+      "underlying": "pga::LinearMap2dp<value_t>",
+      "canonical_underlying": "hd::ga::pga::LinearMap2dp<double>",
+      "fields": [],
+      "constructors": [
+        {
+          "param_types": []
+        },
+        {
+          "param_types": [
+            "const std::array<Vec2dp<T>, 3> &"
+          ]
+        },
+        {
+          "param_types": [
+            "const std::array<std::array<T, 3>, 3> &"
+          ]
+        },
+        {
+          "param_types": [
+            "const MVec2dp_U<T> &"
+          ]
+        }
+      ],
+      "base_class": null,
+      "source_file": "ga/ga_usr_linear_maps.hpp",
+      "source_line": 904
+    },
+    {
+      "namespace": "hd::ga",
+      "name": "linear_map3d",
+      "underlying": "ega::LinearMap3d<value_t>",
+      "canonical_underlying": "hd::ga::ega::LinearMap3d<double>",
+      "fields": [],
+      "constructors": [
+        {
+          "param_types": []
+        },
+        {
+          "param_types": [
+            "const std::array<Vec3d<T>, 3> &"
+          ]
+        },
+        {
+          "param_types": [
+            "const std::array<std::array<T, 3>, 3> &"
+          ]
+        },
+        {
+          "param_types": [
+            "const MVec3d_E<T> &"
+          ]
+        }
+      ],
+      "base_class": null,
+      "source_file": "ga/ga_usr_linear_maps.hpp",
+      "source_line": 905
+    },
+    {
+      "namespace": "hd::ga",
+      "name": "linear_map3dp",
+      "underlying": "pga::LinearMap3dp<value_t>",
+      "canonical_underlying": "hd::ga::pga::LinearMap3dp<double>",
+      "fields": [],
+      "constructors": [
+        {
+          "param_types": []
+        },
+        {
+          "param_types": [
+            "const std::array<Vec3dp<T>, 4> &"
+          ]
+        },
+        {
+          "param_types": [
+            "const std::array<std::array<T, 4>, 4> &"
+          ]
+        },
+        {
+          "param_types": [
+            "const MVec3dp_E<T> &"
+          ]
+        }
+      ],
+      "base_class": null,
+      "source_file": "ga/ga_usr_linear_maps.hpp",
+      "source_line": 903
     },
     {
       "namespace": "hd::ga",
@@ -23751,6 +23868,20 @@
     },
     {
       "namespace": "hd::ga::ega",
+      "name": "adjugate",
+      "overloads": [
+        {
+          "return_type": "LinearMap3d<T>",
+          "param_types": [
+            "const LinearMap3d<T> &"
+          ],
+          "source_file": "ga/ga_usr_linear_maps.hpp",
+          "source_line": 872
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga::ega",
       "name": "angle",
       "overloads": [
         {
@@ -23811,6 +23942,57 @@
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
           "source_line": 124
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga::ega",
+      "name": "apply",
+      "overloads": [
+        {
+          "return_type": "Scalar3d<T>",
+          "param_types": [
+            "const LinearMap3d<T> &",
+            "Scalar3d<T>"
+          ],
+          "source_file": "ga/ga_usr_linear_maps.hpp",
+          "source_line": 512
+        },
+        {
+          "return_type": "Vec3d<T>",
+          "param_types": [
+            "const LinearMap3d<T> &",
+            "const Vec3d<T> &"
+          ],
+          "source_file": "ga/ga_usr_linear_maps.hpp",
+          "source_line": 519
+        },
+        {
+          "return_type": "BiVec3d<T>",
+          "param_types": [
+            "const LinearMap3d<T> &",
+            "const BiVec3d<T> &"
+          ],
+          "source_file": "ga/ga_usr_linear_maps.hpp",
+          "source_line": 526
+        },
+        {
+          "return_type": "PScalar3d<T>",
+          "param_types": [
+            "const LinearMap3d<T> &",
+            "PScalar3d<T>"
+          ],
+          "source_file": "ga/ga_usr_linear_maps.hpp",
+          "source_line": 533
+        },
+        {
+          "return_type": "MVec3d<T>",
+          "param_types": [
+            "const LinearMap3d<T> &",
+            "const MVec3d<T> &"
+          ],
+          "source_file": "ga/ga_usr_linear_maps.hpp",
+          "source_line": 540
         }
       ]
     },
@@ -24122,6 +24304,21 @@
           ],
           "source_file": "ga/ega/ga_ega3d_ops_products.hpp",
           "source_line": 2992
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga::ega",
+      "name": "compose",
+      "overloads": [
+        {
+          "return_type": "LinearMap3d<T>",
+          "param_types": [
+            "const LinearMap3d<T> &",
+            "const LinearMap3d<T> &"
+          ],
+          "source_file": "ga/ga_usr_linear_maps.hpp",
+          "source_line": 548
         }
       ]
     },
@@ -24793,6 +24990,20 @@
     },
     {
       "namespace": "hd::ga::ega",
+      "name": "grade_matrix",
+      "overloads": [
+        {
+          "return_type": "auto",
+          "param_types": [
+            "const LinearMap3d<T> &"
+          ],
+          "source_file": "ga/ga_usr_linear_maps.hpp",
+          "source_line": 892
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga::ega",
       "name": "grid_flux",
       "overloads": [
         {
@@ -25034,6 +25245,20 @@
           ],
           "source_file": "ga/ega/ga_ega3d_ops_products.hpp",
           "source_line": 3822
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga::ega",
+      "name": "inverse",
+      "overloads": [
+        {
+          "return_type": "LinearMap3d<T>",
+          "param_types": [
+            "const LinearMap3d<T> &"
+          ],
+          "source_file": "ga/ga_usr_linear_maps.hpp",
+          "source_line": 880
         }
       ]
     },
@@ -27760,6 +27985,20 @@
     },
     {
       "namespace": "hd::ga::ega",
+      "name": "transpose",
+      "overloads": [
+        {
+          "return_type": "LinearMap3d<T>",
+          "param_types": [
+            "const LinearMap3d<T> &"
+          ],
+          "source_file": "ga/ga_usr_linear_maps.hpp",
+          "source_line": 556
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga::ega",
       "name": "twdg1",
       "overloads": [
         {
@@ -28581,6 +28820,28 @@
     },
     {
       "namespace": "hd::ga::pga",
+      "name": "adjugate",
+      "overloads": [
+        {
+          "return_type": "LinearMap3dp<T>",
+          "param_types": [
+            "const LinearMap3dp<T> &"
+          ],
+          "source_file": "ga/ga_usr_linear_maps.hpp",
+          "source_line": 624
+        },
+        {
+          "return_type": "LinearMap2dp<T>",
+          "param_types": [
+            "const LinearMap2dp<T> &"
+          ],
+          "source_file": "ga/ga_usr_linear_maps.hpp",
+          "source_line": 668
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga::pga",
       "name": "angle",
       "overloads": [
         {
@@ -28645,6 +28906,111 @@
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
           "source_line": 156
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga::pga",
+      "name": "apply",
+      "overloads": [
+        {
+          "return_type": "Scalar3dp<T>",
+          "param_types": [
+            "const LinearMap3dp<T> &",
+            "Scalar3dp<T>"
+          ],
+          "source_file": "ga/ga_usr_linear_maps.hpp",
+          "source_line": 277
+        },
+        {
+          "return_type": "Vec3dp<T>",
+          "param_types": [
+            "const LinearMap3dp<T> &",
+            "const Vec3dp<T> &"
+          ],
+          "source_file": "ga/ga_usr_linear_maps.hpp",
+          "source_line": 284
+        },
+        {
+          "return_type": "BiVec3dp<T>",
+          "param_types": [
+            "const LinearMap3dp<T> &",
+            "const BiVec3dp<T> &"
+          ],
+          "source_file": "ga/ga_usr_linear_maps.hpp",
+          "source_line": 292
+        },
+        {
+          "return_type": "TriVec3dp<T>",
+          "param_types": [
+            "const LinearMap3dp<T> &",
+            "const TriVec3dp<T> &"
+          ],
+          "source_file": "ga/ga_usr_linear_maps.hpp",
+          "source_line": 300
+        },
+        {
+          "return_type": "PScalar3dp<T>",
+          "param_types": [
+            "const LinearMap3dp<T> &",
+            "PScalar3dp<T>"
+          ],
+          "source_file": "ga/ga_usr_linear_maps.hpp",
+          "source_line": 308
+        },
+        {
+          "return_type": "MVec3dp<T>",
+          "param_types": [
+            "const LinearMap3dp<T> &",
+            "const MVec3dp<T> &"
+          ],
+          "source_file": "ga/ga_usr_linear_maps.hpp",
+          "source_line": 315
+        },
+        {
+          "return_type": "Scalar2dp<T>",
+          "param_types": [
+            "const LinearMap2dp<T> &",
+            "Scalar2dp<T>"
+          ],
+          "source_file": "ga/ga_usr_linear_maps.hpp",
+          "source_line": 398
+        },
+        {
+          "return_type": "Vec2dp<T>",
+          "param_types": [
+            "const LinearMap2dp<T> &",
+            "const Vec2dp<T> &"
+          ],
+          "source_file": "ga/ga_usr_linear_maps.hpp",
+          "source_line": 405
+        },
+        {
+          "return_type": "BiVec2dp<T>",
+          "param_types": [
+            "const LinearMap2dp<T> &",
+            "const BiVec2dp<T> &"
+          ],
+          "source_file": "ga/ga_usr_linear_maps.hpp",
+          "source_line": 412
+        },
+        {
+          "return_type": "PScalar2dp<T>",
+          "param_types": [
+            "const LinearMap2dp<T> &",
+            "PScalar2dp<T>"
+          ],
+          "source_file": "ga/ga_usr_linear_maps.hpp",
+          "source_line": 419
+        },
+        {
+          "return_type": "MVec2dp<T>",
+          "param_types": [
+            "const LinearMap2dp<T> &",
+            "const MVec2dp<T> &"
+          ],
+          "source_file": "ga/ga_usr_linear_maps.hpp",
+          "source_line": 426
         }
       ]
     },
@@ -28747,6 +29113,30 @@
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
           "source_line": 1441
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga::pga",
+      "name": "back_project",
+      "overloads": [
+        {
+          "return_type": "BiVec3dp<T>",
+          "param_types": [
+            "const Camera3dp<T> &",
+            "const Vec2dp<T> &"
+          ],
+          "source_file": "ga/ga_usr_linear_maps.hpp",
+          "source_line": 852
+        },
+        {
+          "return_type": "TriVec3dp<T>",
+          "param_types": [
+            "const Camera3dp<T> &",
+            "const BiVec2dp<T> &"
+          ],
+          "source_file": "ga/ga_usr_linear_maps.hpp",
+          "source_line": 860
         }
       ]
     },
@@ -29329,6 +29719,20 @@
     },
     {
       "namespace": "hd::ga::pga",
+      "name": "center",
+      "overloads": [
+        {
+          "return_type": "Vec3dp<T>",
+          "param_types": [
+            "const Camera3dp<T> &"
+          ],
+          "source_file": "ga/ga_usr_linear_maps.hpp",
+          "source_line": 844
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga::pga",
       "name": "central_antiproj2dp",
       "overloads": [
         {
@@ -29855,6 +30259,30 @@
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_products.hpp",
           "source_line": 3788
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga::pga",
+      "name": "compose",
+      "overloads": [
+        {
+          "return_type": "LinearMap3dp<T>",
+          "param_types": [
+            "const LinearMap3dp<T> &",
+            "const LinearMap3dp<T> &"
+          ],
+          "source_file": "ga/ga_usr_linear_maps.hpp",
+          "source_line": 324
+        },
+        {
+          "return_type": "LinearMap2dp<T>",
+          "param_types": [
+            "const LinearMap2dp<T> &",
+            "const LinearMap2dp<T> &"
+          ],
+          "source_file": "ga/ga_usr_linear_maps.hpp",
+          "source_line": 434
         }
       ]
     },
@@ -30868,7 +31296,7 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_frames.hpp",
-          "source_line": 184
+          "source_line": 187
         },
         {
           "return_type": "MVec2dp_U<T>",
@@ -30877,7 +31305,7 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_frames.hpp",
-          "source_line": 219
+          "source_line": 222
         }
       ]
     },
@@ -31060,6 +31488,28 @@
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_basics.hpp",
           "source_line": 104
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga::pga",
+      "name": "grade_matrix",
+      "overloads": [
+        {
+          "return_type": "auto",
+          "param_types": [
+            "const LinearMap3dp<T> &"
+          ],
+          "source_file": "ga/ga_usr_linear_maps.hpp",
+          "source_line": 644
+        },
+        {
+          "return_type": "auto",
+          "param_types": [
+            "const LinearMap2dp<T> &"
+          ],
+          "source_file": "ga/ga_usr_linear_maps.hpp",
+          "source_line": 688
         }
       ]
     },
@@ -31288,6 +31738,28 @@
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_products.hpp",
           "source_line": 6957
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga::pga",
+      "name": "inverse",
+      "overloads": [
+        {
+          "return_type": "LinearMap3dp<T>",
+          "param_types": [
+            "const LinearMap3dp<T> &"
+          ],
+          "source_file": "ga/ga_usr_linear_maps.hpp",
+          "source_line": 632
+        },
+        {
+          "return_type": "LinearMap2dp<T>",
+          "param_types": [
+            "const LinearMap2dp<T> &"
+          ],
+          "source_file": "ga/ga_usr_linear_maps.hpp",
+          "source_line": 676
         }
       ]
     },
@@ -32153,6 +32625,28 @@
     },
     {
       "namespace": "hd::ga::pga",
+      "name": "line_matrix",
+      "overloads": [
+        {
+          "return_type": "std::array<std::array<T, 6>, 6>",
+          "param_types": [
+            "const MVec3dp_E<T> &"
+          ],
+          "source_file": "ga/ga_usr_linear_maps.hpp",
+          "source_line": 654
+        },
+        {
+          "return_type": "std::array<std::array<T, 3>, 3>",
+          "param_types": [
+            "const MVec2dp_U<T> &"
+          ],
+          "source_file": "ga/ga_usr_linear_maps.hpp",
+          "source_line": 697
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga::pga",
       "name": "linearize",
       "overloads": [
         {
@@ -32511,7 +33005,7 @@
             "const MVec3dp_E<T> &"
           ],
           "source_file": "ga/ga_usr_frames.hpp",
-          "source_line": 165
+          "source_line": 168
         },
         {
           "return_type": "std::array<std::array<T, 3>, 3>",
@@ -32519,7 +33013,7 @@
             "const MVec2dp_U<T> &"
           ],
           "source_file": "ga/ga_usr_frames.hpp",
-          "source_line": 202
+          "source_line": 205
         }
       ]
     },
@@ -32856,6 +33350,20 @@
     },
     {
       "namespace": "hd::ga::pga",
+      "name": "plane_matrix",
+      "overloads": [
+        {
+          "return_type": "std::array<std::array<T, 4>, 4>",
+          "param_types": [
+            "const MVec3dp_E<T> &"
+          ],
+          "source_file": "ga/ga_usr_linear_maps.hpp",
+          "source_line": 661
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga::pga",
       "name": "pose2dp_from_motor",
       "overloads": [
         {
@@ -32903,6 +33411,33 @@
           ],
           "source_file": "ga/ga_usr_geodesics.hpp",
           "source_line": 2158
+        },
+        {
+          "return_type": "Vec2dp<T>",
+          "param_types": [
+            "const Camera3dp<T> &",
+            "const Vec3dp<T> &"
+          ],
+          "source_file": "ga/ga_usr_linear_maps.hpp",
+          "source_line": 815
+        },
+        {
+          "return_type": "BiVec2dp<T>",
+          "param_types": [
+            "const Camera3dp<T> &",
+            "const BiVec3dp<T> &"
+          ],
+          "source_file": "ga/ga_usr_linear_maps.hpp",
+          "source_line": 824
+        },
+        {
+          "return_type": "PScalar2dp<T>",
+          "param_types": [
+            "const Camera3dp<T> &",
+            "const TriVec3dp<T> &"
+          ],
+          "source_file": "ga/ga_usr_linear_maps.hpp",
+          "source_line": 835
         }
       ]
     },
@@ -36853,6 +37388,28 @@
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
           "source_line": 1506
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga::pga",
+      "name": "transpose",
+      "overloads": [
+        {
+          "return_type": "LinearMap3dp<T>",
+          "param_types": [
+            "const LinearMap3dp<T> &"
+          ],
+          "source_file": "ga/ga_usr_linear_maps.hpp",
+          "source_line": 333
+        },
+        {
+          "return_type": "LinearMap2dp<T>",
+          "param_types": [
+            "const LinearMap2dp<T> &"
+          ],
+          "source_file": "ga/ga_usr_linear_maps.hpp",
+          "source_line": 442
         }
       ]
     },

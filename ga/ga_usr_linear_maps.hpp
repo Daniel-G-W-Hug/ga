@@ -906,3 +906,8 @@ using linear_map3d = ega::LinearMap3d<value_t>;
 using camera3dp = pga::Camera3dp<value_t>;
 
 } // namespace hd::ga
+
+// Printing support for the types above -- at the very end, as in ga_usr_orbits.hpp:
+// ga_fmt_linear_maps.hpp includes this header back, and its specializations need the
+// types.
+#include "detail/fmt/ga_fmt_linear_maps.hpp"

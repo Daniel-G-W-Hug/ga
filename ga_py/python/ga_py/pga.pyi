@@ -10,6 +10,127 @@ from numpy.typing import NDArray
 import _ga_py.ega
 
 
+class linear_map3dp:
+    """
+    A linear (affine, projective) map of pga3dp, 4 x 4, carried to every grade by its exomorphism f(a ^ b) = f(a) ^ f(b).
+    """
+
+    @overload
+    def __init__(self) -> None:
+        """the identity"""
+
+    @overload
+    def __init__(self, matrix: Sequence[Sequence[float]]) -> None:
+        """from a 4 x 4 matrix, a list of rows: column j is the image of e_j"""
+
+    @overload
+    def __init__(self, images: Sequence[vec3dp]) -> None:
+        """from the images of e1 .. e4"""
+
+    @overload
+    def __init__(self, motor: mvec3dp_e) -> None:
+        """
+        a motor's point map, motion_matrix(M): it moves every grade as move3dp does
+        """
+
+    def vec_image(self, j: int) -> vec3dp:
+        """f(e_j), j = 0 .. 3"""
+
+    def bivec_image(self, k: int) -> bivec3dp:
+        """the image of the basis bivector k (e41, e42, e43, e23, e31, e12)"""
+
+    def trivec_image(self, k: int) -> trivec3dp:
+        """the image of the basis trivector k (e423, e431, e412, e321)"""
+
+    def det(self) -> float:
+        """the determinant: f(I) = det(f) I"""
+
+    def __repr__(self) -> str: ...
+
+    def __str__(self) -> str: ...
+
+    def __format__(self, format_spec: str = "") -> str: ...
+
+class linear_map2dp:
+    """
+    A linear map of pga2dp, 3 x 3 (a homography of the plane), carried to every grade by its exomorphism.
+    """
+
+    @overload
+    def __init__(self) -> None:
+        """the identity"""
+
+    @overload
+    def __init__(self, matrix: Sequence[Sequence[float]]) -> None:
+        """from a 3 x 3 matrix, a list of rows: column j is the image of e_j"""
+
+    @overload
+    def __init__(self, images: Sequence[vec2dp]) -> None:
+        """from the images of e1 .. e3"""
+
+    @overload
+    def __init__(self, motor: mvec2dp_u) -> None:
+        """a motor's point map, motion_matrix(M): it moves lines as move2dp does"""
+
+    def vec_image(self, j: int) -> vec2dp:
+        """f(e_j), j = 0 .. 2"""
+
+    def bivec_image(self, k: int) -> bivec2dp:
+        """the image of the basis bivector k (e31, e32, e12)"""
+
+    def det(self) -> float:
+        """the determinant: f(I) = det(f) I"""
+
+    def __repr__(self) -> str: ...
+
+    def __str__(self) -> str: ...
+
+    def __format__(self, format_spec: str = "") -> str: ...
+
+class camera3dp:
+    """
+    A pinhole camera, the 3 x 4 map from pga3dp onto the image's pga2dp: an image point (x, y, w) is the pixel (x / w, y / w), w the depth.
+    """
+
+    @overload
+    def __init__(self, matrix: Sequence[Sequence[float]]) -> None:
+        """
+        from a 3 x 4 camera matrix, a list of rows; its sign is chosen so that the left 3 x 3 block has a positive determinant
+        """
+
+    @overload
+    def __init__(self, pose: mvec3dp_e, fx: float, fy: float, cx: float, cy: float, skew: float = 0.0) -> None:
+        """
+        a pinhole camera at the pose (camera frame -> world), looking along its frame's +z axis; focal lengths fx, fy > 0 and the principal point (cx, cy) in pixels
+        """
+
+    def vec_image(self, j: int) -> vec2dp:
+        """the image of e_j, j = 0 .. 3"""
+
+    def bivec_image(self, k: int) -> bivec2dp:
+        """the image of the basis line k (e41 .. e12)"""
+
+    def trivec_image(self, k: int) -> float:
+        """the image of the basis plane k (e423 .. e321), an e321 coefficient"""
+
+    def ray_image(self, i: int) -> bivec3dp:
+        """the ray of the image's basis vector i"""
+
+    def plane_image(self, k: int) -> trivec3dp:
+        """the plane of the image's basis line k (e31, e32, e12)"""
+
+    def center(self) -> vec3dp:
+        """the camera's center"""
+
+    def matrix(self) -> list[list[float]]:
+        """the camera matrix, its sign as chosen"""
+
+    def __repr__(self) -> str: ...
+
+    def __str__(self) -> str: ...
+
+    def __format__(self, format_spec: str = "") -> str: ...
+
 class azimuthal(enum.Enum):
     orthographic = 0
 
@@ -4465,6 +4586,12 @@ class vector3d(_ga_py.ega.vec3d):
     def __array__(self, dtype: object | None = None, copy: object | None = None) -> Annotated[NDArray[numpy.float64], dict(shape=(3))]: ...
 
 @overload
+def adjugate(arg: linear_map3dp, /) -> linear_map3dp: ...
+
+@overload
+def adjugate(arg: linear_map2dp, /) -> linear_map2dp: ...
+
+@overload
 def angle(arg0: vec2dp, arg1: vec2dp, /) -> float: ...
 
 @overload
@@ -4484,6 +4611,39 @@ def angle(arg0: bivec3dp, arg1: trivec3dp, /) -> float: ...
 
 @overload
 def angle(arg0: trivec3dp, arg1: trivec3dp, /) -> float: ...
+
+@overload
+def apply(arg0: linear_map3dp, arg1: scalar3dp, /) -> scalar3dp: ...
+
+@overload
+def apply(arg0: linear_map3dp, arg1: vec3dp, /) -> vec3dp: ...
+
+@overload
+def apply(arg0: linear_map3dp, arg1: bivec3dp, /) -> bivec3dp: ...
+
+@overload
+def apply(arg0: linear_map3dp, arg1: trivec3dp, /) -> trivec3dp: ...
+
+@overload
+def apply(arg0: linear_map3dp, arg1: pscalar3dp, /) -> pscalar3dp: ...
+
+@overload
+def apply(arg0: linear_map3dp, arg1: mvec3dp, /) -> mvec3dp: ...
+
+@overload
+def apply(arg0: linear_map2dp, arg1: scalar2dp, /) -> scalar2dp: ...
+
+@overload
+def apply(arg0: linear_map2dp, arg1: vec2dp, /) -> vec2dp: ...
+
+@overload
+def apply(arg0: linear_map2dp, arg1: bivec2dp, /) -> bivec2dp: ...
+
+@overload
+def apply(arg0: linear_map2dp, arg1: pscalar2dp, /) -> pscalar2dp: ...
+
+@overload
+def apply(arg0: linear_map2dp, arg1: mvec2dp, /) -> mvec2dp: ...
 
 @overload
 def att(arg: vec2dp, /) -> scalar2dp: ...
@@ -4520,6 +4680,12 @@ def att(arg: plane3d, /) -> bivec3dp: ...
 
 @overload
 def att(arg: pscalar3dp, /) -> trivec3dp: ...
+
+@overload
+def back_project(arg0: camera3dp, arg1: vec2dp, /) -> bivec3dp: ...
+
+@overload
+def back_project(arg0: camera3dp, arg1: bivec2dp, /) -> trivec3dp: ...
 
 @overload
 def box_faces(arg0: float, arg1: float, arg2: vec2dp, /) -> list[bivec2dp]: ...
@@ -4722,6 +4888,8 @@ def bulk_nrm_sq(arg: mvec3dp_u, /) -> float: ...
 @overload
 def bulk_nrm_sq(arg: mvec3dp, /) -> float: ...
 
+def center(arg: camera3dp, /) -> vec3dp: ...
+
 def clip_at(arg0: vec3dp, arg1: vec3dp, arg2: trivec3dp, /) -> vec3dp: ...
 
 @overload
@@ -4873,6 +5041,12 @@ def cmt(arg0: scalar3dp, arg1: vec3dp, /) -> scalar3dp: ...
 
 @overload
 def cmt(arg0: scalar3dp, arg1: scalar3dp, /) -> scalar3dp: ...
+
+@overload
+def compose(arg0: linear_map3dp, arg1: linear_map3dp, /) -> linear_map3dp: ...
+
+@overload
+def compose(arg0: linear_map2dp, arg1: linear_map2dp, /) -> linear_map2dp: ...
 
 @overload
 def compute_omega_dot(arg0: inertia2dp, arg1: bivec2dp, arg2: vec2dp, arg3: inertia2dp, /) -> vec2dp: ...
@@ -5312,6 +5486,12 @@ def inv(arg: mvec3dp_u, /) -> mvec3dp_u: ...
 def inv(arg: mvec3dp, /) -> mvec3dp: ...
 
 @overload
+def inverse(arg: linear_map3dp, /) -> linear_map3dp: ...
+
+@overload
+def inverse(arg: linear_map2dp, /) -> linear_map2dp: ...
+
+@overload
 def invert_on(arg0: vec2dp, arg1: vec2dp, /) -> vec2dp: ...
 
 @overload
@@ -5537,6 +5717,12 @@ def l_weight_dual(arg: mvec3dp, /) -> mvec3dp: ...
 
 def limit_outline(arg0: azimuthal_map, arg1: int, /) -> list[vec3dp]: ...
 
+@overload
+def line_matrix(arg: mvec3dp_e, /) -> list[list[float]]: ...
+
+@overload
+def line_matrix(arg: mvec2dp_u, /) -> list[list[float]]: ...
+
 def make_azimuthal_map(arg0: _ga_py.ega.geo_pos, arg1: azimuthal, arg2: _ga_py.ega.ellipsoid, arg3: azimuthal_options, /) -> azimuthal_map: ...
 
 @overload
@@ -5670,6 +5856,8 @@ def move3dp_opt(arg0: bivec3dp, arg1: mvec3dp_e, /) -> bivec3dp: ...
 @overload
 def move3dp_opt(arg0: trivec3dp, arg1: mvec3dp_e, /) -> trivec3dp: ...
 
+def plane_matrix(arg: mvec3dp_e, /) -> list[list[float]]: ...
+
 def pose2dp_from_motor(arg: mvec2dp_u, /) -> pose2dp: ...
 
 def pose3dp_from_motor(arg: mvec3dp_e, /) -> pose3dp: ...
@@ -5679,6 +5867,15 @@ def project(arg0: azimuthal_map, arg1: vec3dp, /) -> _ga_py.ega.vec2d: ...
 
 @overload
 def project(arg0: azimuthal_map, arg1: _ga_py.ega.geo_pos, /) -> _ga_py.ega.vec2d: ...
+
+@overload
+def project(arg0: camera3dp, arg1: vec3dp, /) -> vec2dp: ...
+
+@overload
+def project(arg0: camera3dp, arg1: bivec3dp, /) -> bivec2dp: ...
+
+@overload
+def project(arg0: camera3dp, arg1: trivec3dp, /) -> pscalar2dp: ...
 
 @overload
 def project_onto(arg0: vec2dp, arg1: vec2dp, /) -> vec2dp: ...
@@ -6918,6 +7115,12 @@ def to_vec3d(arg: bivec3dp, /) -> _ga_py.ega.vec3d: ...
 @overload
 def to_vec3d(arg: trivec3dp, /) -> _ga_py.ega.vec3d: ...
 
+@overload
+def transpose(arg: linear_map3dp, /) -> linear_map3dp: ...
+
+@overload
+def transpose(arg: linear_map2dp, /) -> linear_map2dp: ...
+
 def turn_about(arg0: mvec3dp_e, arg1: vec3dp, /) -> float: ...
 
 @overload
@@ -7958,6 +8161,16 @@ def unproject(m: azimuthal_map, x: _ga_py.ega.vec2d) -> _ga_py.ega.geo_pos | Non
     """
     The position on the ellipsoid that maps to the map coordinates x, or None when x lies outside the image of the ellipsoid (beyond the limb).
     """
+
+@overload
+def grade_matrix(f: linear_map3dp, k: int) -> object:
+    """
+    the matrix of f on grade k: 4 x 4 (points), 6 x 6 (lines), 4 x 4 (planes)
+    """
+
+@overload
+def grade_matrix(f: linear_map2dp, k: int) -> object:
+    """the matrix of f on grade k: 3 x 3 (points), 3 x 3 (lines)"""
 
 
 # Pure-Python forwarders injected at import time from ga_py/__init__.py

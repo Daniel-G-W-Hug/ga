@@ -17,6 +17,8 @@ void bind_mechanics(nb::module_& pga);
 void bind_projections(nb::module_& ega, nb::module_& pga, nb::module_& sta);
 void bind_geodesics_types(nb::module_& ega);
 void bind_geodesics(nb::module_& pga);
+void bind_linear_maps_types(nb::module_& ega, nb::module_& pga);
+void bind_linear_maps(nb::module_& ega, nb::module_& pga);
 
 NB_MODULE(_ga_py, m)
 {
@@ -32,9 +34,13 @@ NB_MODULE(_ga_py, m)
     // before register_all: the generated constants wgs84 / grs80 are converted at
     // import and need the ellipsoid class registered (bindings_geodesics.cpp)
     bind_geodesics_types(ega);
+    // the linear maps and the camera before register_all too: the generated functions
+    // that take them (apply, inverse, project, ...) then name the Python classes
+    bind_linear_maps_types(ega, pga);
     register_all(m, ega, pga, cga, sta);
     bind_rk4_step(m);
     bind_mechanics(pga);
     bind_projections(ega, pga, sta);
     bind_geodesics(pga);
+    bind_linear_maps(ega, pga);
 }

@@ -13,6 +13,7 @@ set(HEADERS
     detail/fmt/ga_fmt_geodesics.hpp
     detail/fmt/ga_fmt_magnetostatics.hpp
     detail/fmt/ga_fmt_mechanics.hpp
+    detail/fmt/ga_fmt_linear_maps.hpp
     detail/fmt/ga_fmt_orbits.hpp
     detail/ga_fmt_support.hpp
     #

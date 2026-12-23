@@ -32,6 +32,8 @@ using namespace hd::ga::sta;
 
 void register_functions_pga(nb::module_& m)
 {
+    m.def("adjugate", [](linear_map3dp const& a0) { return adjugate(a0); });
+    m.def("adjugate", [](linear_map2dp const& a0) { return adjugate(a0); });
     m.def("angle", [](vec2dp const& a0, vec2dp const& a1) { return angle(a0, a1); });
     m.def("angle", [](bivec2dp const& a0, bivec2dp const& a1) { return angle(a0, a1); });
     m.def("angle", [](vec3dp const& a0, vec3dp const& a1) { return angle(a0, a1); });
@@ -40,6 +42,28 @@ void register_functions_pga(nb::module_& m)
     m.def("angle", [](bivec3dp const& a0, trivec3dp const& a1) { return angle(a0, a1); });
     m.def("angle",
           [](trivec3dp const& a0, trivec3dp const& a1) { return angle(a0, a1); });
+    m.def("apply",
+          [](linear_map3dp const& a0, scalar3dp const& a1) { return apply(a0, a1); });
+    m.def("apply",
+          [](linear_map3dp const& a0, vec3dp const& a1) { return apply(a0, a1); });
+    m.def("apply",
+          [](linear_map3dp const& a0, bivec3dp const& a1) { return apply(a0, a1); });
+    m.def("apply",
+          [](linear_map3dp const& a0, trivec3dp const& a1) { return apply(a0, a1); });
+    m.def("apply",
+          [](linear_map3dp const& a0, pscalar3dp const& a1) { return apply(a0, a1); });
+    m.def("apply",
+          [](linear_map3dp const& a0, mvec3dp const& a1) { return apply(a0, a1); });
+    m.def("apply",
+          [](linear_map2dp const& a0, scalar2dp const& a1) { return apply(a0, a1); });
+    m.def("apply",
+          [](linear_map2dp const& a0, vec2dp const& a1) { return apply(a0, a1); });
+    m.def("apply",
+          [](linear_map2dp const& a0, bivec2dp const& a1) { return apply(a0, a1); });
+    m.def("apply",
+          [](linear_map2dp const& a0, pscalar2dp const& a1) { return apply(a0, a1); });
+    m.def("apply",
+          [](linear_map2dp const& a0, mvec2dp const& a1) { return apply(a0, a1); });
     m.def("att", [](vec2dp const& a0) { return att(a0); });
     m.def("att", [](point2dp const& a0) { return att(a0); });
     m.def("att", [](bivec2dp const& a0) { return att(a0); });
@@ -52,6 +76,10 @@ void register_functions_pga(nb::module_& m)
     m.def("att", [](trivec3dp const& a0) { return att(a0); });
     m.def("att", [](plane3d const& a0) { return att(a0); });
     m.def("att", [](pscalar3dp const& a0) { return att(a0); });
+    m.def("back_project",
+          [](camera3dp const& a0, vec2dp const& a1) { return back_project(a0, a1); });
+    m.def("back_project",
+          [](camera3dp const& a0, bivec2dp const& a1) { return back_project(a0, a1); });
     m.def("box_faces",
           [](double a0, double a1, vec2dp const& a2) { return box_faces(a0, a1, a2); });
     m.def("box_faces", [](double a0, double a1, double a2, vec3dp const& a3) {
@@ -122,6 +150,7 @@ void register_functions_pga(nb::module_& m)
     m.def("bulk_nrm_sq", [](mvec3dp_e const& a0) { return bulk_nrm_sq(a0); });
     m.def("bulk_nrm_sq", [](mvec3dp_u const& a0) { return bulk_nrm_sq(a0); });
     m.def("bulk_nrm_sq", [](mvec3dp const& a0) { return bulk_nrm_sq(a0); });
+    m.def("center", [](camera3dp const& a0) { return center(a0); });
     m.def("clip_at", [](vec3dp const& a0, vec3dp const& a1, trivec3dp const& a2) {
         return clip_at(a0, a1, a2);
     });
@@ -175,6 +204,12 @@ void register_functions_pga(nb::module_& m)
     m.def("cmt", [](vec3dp const& a0, scalar3dp const& a1) { return cmt(a0, a1); });
     m.def("cmt", [](scalar3dp const& a0, vec3dp const& a1) { return cmt(a0, a1); });
     m.def("cmt", [](scalar3dp const& a0, scalar3dp const& a1) { return cmt(a0, a1); });
+    m.def("compose", [](linear_map3dp const& a0, linear_map3dp const& a1) {
+        return compose(a0, a1);
+    });
+    m.def("compose", [](linear_map2dp const& a0, linear_map2dp const& a1) {
+        return compose(a0, a1);
+    });
     m.def("compute_omega_dot",
           [](inertia2dp const& a0, bivec2dp const& a1, vec2dp const& a2,
              inertia2dp const& a3) { return compute_omega_dot(a0, a1, a2, a3); });
@@ -367,6 +402,8 @@ void register_functions_pga(nb::module_& m)
     m.def("inv", [](mvec3dp_e const& a0) { return inv(a0); });
     m.def("inv", [](mvec3dp_u const& a0) { return inv(a0); });
     m.def("inv", [](mvec3dp const& a0) { return inv(a0); });
+    m.def("inverse", [](linear_map3dp const& a0) { return inverse(a0); });
+    m.def("inverse", [](linear_map2dp const& a0) { return inverse(a0); });
     m.def("invert_on",
           [](vec2dp const& a0, vec2dp const& a1) { return invert_on(a0, a1); });
     m.def("invert_on",
@@ -506,6 +543,8 @@ void register_functions_pga(nb::module_& m)
     m.def("l_weight_dual", [](mvec3dp const& a0) { return l_weight_dual(a0); });
     m.def("limit_outline",
           [](azimuthal_map const& a0, int a1) { return limit_outline(a0, a1); });
+    m.def("line_matrix", [](mvec3dp_e const& a0) { return line_matrix(a0); });
+    m.def("line_matrix", [](mvec2dp_u const& a0) { return line_matrix(a0); });
     m.def("make_azimuthal_map",
           [](geo_pos const& a0, azimuthal const& a1, ellipsoid const& a2,
              azimuthal_options const& a3) { return make_azimuthal_map(a0, a1, a2, a3); });
@@ -598,6 +637,7 @@ void register_functions_pga(nb::module_& m)
           [](bivec3dp const& a0, mvec3dp_e const& a1) { return move3dp_opt(a0, a1); });
     m.def("move3dp_opt",
           [](trivec3dp const& a0, mvec3dp_e const& a1) { return move3dp_opt(a0, a1); });
+    m.def("plane_matrix", [](mvec3dp_e const& a0) { return plane_matrix(a0); });
     m.def("pose2dp_from_motor",
           [](mvec2dp_u const& a0) { return pose2dp_from_motor(a0); });
     m.def("pose3dp_from_motor",
@@ -606,6 +646,12 @@ void register_functions_pga(nb::module_& m)
           [](azimuthal_map const& a0, vec3dp const& a1) { return project(a0, a1); });
     m.def("project",
           [](azimuthal_map const& a0, geo_pos const& a1) { return project(a0, a1); });
+    m.def("project",
+          [](camera3dp const& a0, vec3dp const& a1) { return project(a0, a1); });
+    m.def("project",
+          [](camera3dp const& a0, bivec3dp const& a1) { return project(a0, a1); });
+    m.def("project",
+          [](camera3dp const& a0, trivec3dp const& a1) { return project(a0, a1); });
     m.def("project_onto",
           [](vec2dp const& a0, vec2dp const& a1) { return project_onto(a0, a1); });
     m.def("project_onto",
@@ -1066,6 +1112,8 @@ void register_functions_pga(nb::module_& m)
     m.def("to_vec3d", [](vec3dp const& a0) { return to_vec3d(a0); });
     m.def("to_vec3d", [](bivec3dp const& a0) { return to_vec3d(a0); });
     m.def("to_vec3d", [](trivec3dp const& a0) { return to_vec3d(a0); });
+    m.def("transpose", [](linear_map3dp const& a0) { return transpose(a0); });
+    m.def("transpose", [](linear_map2dp const& a0) { return transpose(a0); });
     m.def("turn_about",
           [](mvec3dp_e const& a0, vec3dp const& a1) { return turn_about(a0, a1); });
     m.def("twdg1", [](pscalar2dp const& a0, vec2dp const& a1) { return twdg1(a0, a1); });

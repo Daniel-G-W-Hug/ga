@@ -240,10 +240,10 @@ fall.
 
 ## Status
 
-`ga_lua` is at `ga_py` parity except for deliberate skips — **1834/1864** bound
-(`lua_coverage.py --summary`, 2026-10-29; the totals count operator pairs since the
-`operators` kind was added). EGA, CGA and STA are 100%. The 30 that remain are all
-skipped by decision:
+`ga_lua` is at `ga_py` parity except for deliberate skips and six open names --
+**1880/1953** bound (`lua_coverage.py --summary`, 2026-12-23; the totals count operator
+pairs since the `operators` kind was added). CGA and STA are 100%. Of the 73 that
+remain, 67 are skipped by decision:
 
 - **PGA, 16:** the `inertia2dp/3dp` matrix type, the `body2dp/3dp` records built from
   it, and the 12 dynamics functions (`make_*_body`, `get_*_inertia`,
@@ -254,6 +254,22 @@ skipped by decision:
   rank and null-space solves and the finite-difference substrate (`matrix_rank`,
   `nullspace_project`, `tridiag_solve`, `fd_derivative`, `fact`, and the enums `fd_kind`,
   `stencil_lhs`). They operate on spans and matrices and do not map to a Lua REPL.
+- **The satellite orbits, 17** (ga_usr_orbits.hpp, 2026-12-23): the records
+  `orbit_state`, `kepler_elements`, `look_angle`, `ks_state`, the constants `earth_gm`,
+  `earth_omega`, `earth_j2` and the ten functions (`state_from_elements`,
+  `elements_from_state`, `earth_rotation_angle`, `ecef_rotor`, `to_ecef`,
+  `subsatellite_point`, `look_angles`, `j2_acceleration`, `ks_from_state`,
+  `ks_to_state`). Bound in Python; in Lua once a Lua user needs them.
+- **The linear maps and the camera, 20** (ga_usr_linear_maps.hpp, 2026-12-23): the
+  classes `linear_map3dp`, `linear_map2dp`, `linear_map3d`, `camera3dp` and the
+  functions `apply`, `compose`, `transpose`, `adjugate`, `inverse`, `grade_matrix` (in
+  EGA and PGA), `project`, `center`, `back_project`, `line_matrix`, `plane_matrix`. The
+  same: bound in Python, in Lua with a user.
+
+**Open, not decided (6):** `generalized_sym_eigen`, `make_quadrature` and the type
+`quadrature_rule`, and the grid enums `grid_boundary`, `grid_placement`, `grid_side` --
+added to the Python binding after 2026-10-29 and of the classes skipped then (a solver,
+the finite-difference substrate), but not decided as skips.
 
 **Closed on 2026-10-29**, by an audit of the whole binding surface (C++ -> Python ->
 Lua): the transwedge products and `coeff_sq` in the cga / sta tables, `ega.cos` /

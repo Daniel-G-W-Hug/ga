@@ -1222,7 +1222,7 @@ NON-generated files — each one surfaced as a test failure when missed:
 Helpers used only by the C++ ops (not public API) belong in `hd::ga::detail`, which
 `scan.py` excludes from the binding — see the STA rotor section below.
 
-**Four files are HAND-written and the generator never touches them** (`ga_py/src/`):
+**Five files are HAND-written and the generator never touches them** (`ga_py/src/`):
 `bindings_rk4_step.cpp` (templated on `VecType`), `bindings_mechanics.cpp` (the `inertia*`
 struct shapes, and `screw_axis3dp`, whose `pitch()` member makes it no pure-data struct),
 `bindings_projections.cpp` (the fully generic
@@ -1232,10 +1232,15 @@ whose faces are a `std::span` the generator cannot map), and
 `bindings_geodesics.cpp` (the `ellipsoid`, which has member functions and so is no
 pure-data struct -- without it every geodesy function, all taking an `ellipsoid const&`,
 was dropped silently -- and `unproject`, whose `bool*` miss flag becomes a `None`
-return). Adding one means a declaration + call in `module.cpp` and an entry in
-`ga_py/CMakeLists.txt`'s source list. **`bind_geodesics_types()` runs BEFORE
-`register_all`**: the generated constants `wgs84` / `grs80` are converted at import and
-need the class registered. The generated bindings carry no C++ default arguments, so
+return), and `bindings_linear_maps.cpp` (the classes `linear_map3dp`, `linear_map2dp`,
+`linear_map3d` and `camera3dp`, whose names `emit_nanobind.py` registers as hand-bound so
+that `apply`, `inverse`, `project`, `back_project`, ... are generated, and
+`grade_matrix(f, k)`, whose C++ form takes the grade as a template argument and returns
+`auto`). Adding one means a declaration + call in `module.cpp` and an entry in
+`ga_py/CMakeLists.txt`'s source list. **`bind_geodesics_types()` and
+`bind_linear_maps_types()` run BEFORE `register_all`**: the generated constants `wgs84` /
+`grs80` are converted at import and need the class registered, and the generated
+functions then name the Python classes in their signatures. The generated bindings carry no C++ default arguments, so
 Python passes the ellipsoid explicitly (`geo_to_ecef(p, ga_py.wgs84)`).
 
 **The line between a C++ binding and a Python forwarder in `__init__.py`** — both exist

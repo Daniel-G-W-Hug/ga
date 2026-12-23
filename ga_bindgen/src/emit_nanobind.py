@@ -1577,6 +1577,14 @@ def main() -> int:
         # entry the 3D screw_axis() overloads, which return it, were dropped silently
         # while the 2D ones (screw_axis2dp is pure data) were bound.
         type_map.setdefault("screw_axis3dp", "screw_axis3dp")
+        # The linear maps and the pinhole camera of ga_usr_linear_maps.hpp are HAND-bound
+        # (ga_py/src/bindings_linear_maps.cpp): classes with std::array storage and
+        # member functions. Without these entries apply, compose, transpose, adjugate,
+        # inverse, project, center and back_project would be dropped without a message.
+        for tmpl, user in (("LinearMap3dp", "linear_map3dp"),
+                           ("LinearMap2dp", "linear_map2dp"),
+                           ("LinearMap3d", "linear_map3d"), ("Camera3dp", "camera3dp")):
+            type_map.setdefault(tmpl, user)
         grade_methods_per_type = collect_grade_extractors(manifest, type_map)
         binary_ops_per_type = collect_binary_operators(manifest, type_map)
         types_by_name: dict[str, TypeAlias] = {t.name: t for t in eligible}

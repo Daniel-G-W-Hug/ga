@@ -57,4 +57,24 @@ TEST_SUITE("PGA formatting")
         fmt_check::check_value(plane3d(trivec3dp(1, -2, 0.5, 3)),
                                plane3d(trivec3dp(-0.0, -0.0, -0.0, -0.0)), "Plane3d");
     }
+
+    TEST_CASE("pga3dp / pga2dp / ega3d: formatting of the linear maps and the camera")
+    {
+        // a map prints as its matrix, a list of rows; the spec reaches every entry
+        std::array<std::array<value_t, 4>, 4> const m4{
+            {{2, 1, 0, 3}, {0, 1, 4, 1}, {1, 0, 1, 2}, {0.5, 0, 0, 1}}};
+        CHECK(fmt::format("{}", linear_map3dp(m4)) ==
+              "LinearMap3dp([[2, 1, 0, 3], [0, 1, 4, 1], [1, 0, 1, 2], [0.5, 0, 0, 1]])");
+        CHECK(fmt::format("{:.1f}", linear_map3dp{}) ==
+              "LinearMap3dp([[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], "
+              "[0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]])");
+        CHECK(fmt::format("{}", linear_map2dp{}) ==
+              "LinearMap2dp([[1, 0, 0], [0, 1, 0], [0, 0, 1]])");
+        CHECK(fmt::format("{}", linear_map3d{}) ==
+              "LinearMap3d([[1, 0, 0], [0, 1, 0], [0, 0, 1]])");
+        std::array<std::array<value_t, 4>, 3> const p{
+            {{800, 0, 320, 0}, {0, 800, 240, 0}, {0, 0, 1, 0}}};
+        CHECK(fmt::format("{}", camera3dp(p)) ==
+              "Camera3dp([[800, 0, 320, 0], [0, 800, 240, 0], [0, 0, 1, 0]])");
+    }
 }

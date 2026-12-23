@@ -1326,3 +1326,14 @@
            exomorphism of a general camera, the center against the cofactor null vector and
            the camera's position, the incidences of rays and planes, the orientation and a
            negated matrix; each gate seen to fail under a mutant.
+- 2026/12: the linear maps and the camera in Python: the classes linear_map3dp,
+           linear_map2dp, camera3dp (ga_py.pga) and linear_map3d (ga_py.ega) hand-bound in
+           ga_py/src/bindings_linear_maps.cpp (constructors, bounds-checked accessors,
+           grade_matrix(f, k)); their names registered as hand-bound in emit_nanobind.py,
+           so apply, compose, transpose, adjugate, inverse, project, center,
+           back_project, line_matrix and plane_matrix are generated. fmt formatters for
+           the four types (detail/fmt/ga_fmt_linear_maps.hpp): a map prints as its
+           matrix of rows, the spec forwarded to every entry; gated in the PGA
+           formatting suite. ga_py/tests/test_linear_maps.py (7 tests) checks the
+           surface against numpy and closed forms. Not bound to Lua (listed in the
+           ga_lua utilities README with the orbit records as decided skips).

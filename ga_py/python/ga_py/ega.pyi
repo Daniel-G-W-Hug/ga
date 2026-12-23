@@ -53,6 +53,42 @@ class ellipsoid:
 
     def __format__(self, format_spec: str = "") -> str: ...
 
+class linear_map3d:
+    """
+    A linear map of ega3d, 3 x 3, carried to every grade by its exomorphism.
+    """
+
+    @overload
+    def __init__(self) -> None:
+        """the identity"""
+
+    @overload
+    def __init__(self, matrix: Sequence[Sequence[float]]) -> None:
+        """from a 3 x 3 matrix, a list of rows: column j is the image of e_j"""
+
+    @overload
+    def __init__(self, images: Sequence[vec3d]) -> None:
+        """from the images of e1 .. e3"""
+
+    @overload
+    def __init__(self, rotor: mvec3d_e) -> None:
+        """a rotor's map, rotation_matrix(R): it moves every grade as rotate does"""
+
+    def vec_image(self, j: int) -> vec3d:
+        """f(e_j), j = 0 .. 2"""
+
+    def bivec_image(self, k: int) -> bivec3d:
+        """the image of the basis bivector k (e23, e31, e12)"""
+
+    def det(self) -> float:
+        """the determinant: f(I) = det(f) I"""
+
+    def __repr__(self) -> str: ...
+
+    def __str__(self) -> str: ...
+
+    def __format__(self, format_spec: str = "") -> str: ...
+
 class azimuthal_equidistant:
     @overload
     def __init__(self) -> None: ...
@@ -2831,6 +2867,8 @@ class vec3d:
     @overload
     def __xor__(self, arg: scalar3d, /) -> vec3d: ...
 
+def adjugate(arg: linear_map3d, /) -> linear_map3d: ...
+
 @overload
 def angle(arg0: vec2d, arg1: vec2d, /) -> float: ...
 
@@ -2847,6 +2885,21 @@ def angle(arg0: vec3d, arg1: bivec3d, /) -> float: ...
 def angle(arg0: bivec3d, arg1: vec3d, /) -> float: ...
 
 def angle_to_re(arg: mvec2d_e, /) -> float: ...
+
+@overload
+def apply(arg0: linear_map3d, arg1: scalar3d, /) -> scalar3d: ...
+
+@overload
+def apply(arg0: linear_map3d, arg1: vec3d, /) -> vec3d: ...
+
+@overload
+def apply(arg0: linear_map3d, arg1: bivec3d, /) -> bivec3d: ...
+
+@overload
+def apply(arg0: linear_map3d, arg1: pscalar3d, /) -> pscalar3d: ...
+
+@overload
+def apply(arg0: linear_map3d, arg1: mvec3d, /) -> mvec3d: ...
 
 @overload
 def cmpl(arg: scalar3d, /) -> pscalar3d: ...
@@ -2949,6 +3002,8 @@ def cmt(arg0: scalar3d, arg1: vec3d, /) -> scalar3d: ...
 
 @overload
 def cmt(arg0: scalar3d, arg1: scalar3d, /) -> scalar3d: ...
+
+def compose(arg0: linear_map3d, arg1: linear_map3d, /) -> linear_map3d: ...
 
 @overload
 def conj(arg: scalar2d, /) -> scalar2d: ...
@@ -3181,6 +3236,8 @@ def inv(arg: mvec3d_u, /) -> mvec3d_u: ...
 
 @overload
 def inv(arg: mvec3d, /) -> mvec3d: ...
+
+def inverse(arg: linear_map3d, /) -> linear_map3d: ...
 
 @overload
 def is_close(arg0: scalar2d, arg1: scalar2d, arg2: float, /) -> bool: ...
@@ -3853,6 +3910,8 @@ def sqrt(arg: mvec2d_e, /) -> mvec2d_e: ...
 @overload
 def sqrt(arg: mvec3d_e, /) -> mvec3d_e: ...
 
+def transpose(arg: linear_map3d, /) -> linear_map3d: ...
+
 @overload
 def twdg1(arg0: pscalar2d, arg1: vec2d, /) -> vec2d: ...
 
@@ -4213,3 +4272,6 @@ def ortho_proj3d(a: vec3d, b: bivec3d) -> vec3d:
     """
     Orthogonal projection of a onto the larger-grade b. The target's scale is divided out and the source's is kept, so f(a, k*b) == f(a, b) and f(k*a, b) == k*f(a, b). The result is NOT unitized -- call try_unitize() on it for a canonical representative, since a projection may legitimately land at infinity. REQUIRES gr(a) < gr(b), and a target that is a blade.
     """
+
+def grade_matrix(f: linear_map3d, k: int) -> object:
+    """the matrix of f on grade k: 3 x 3 (vectors), 3 x 3 (bivectors)"""

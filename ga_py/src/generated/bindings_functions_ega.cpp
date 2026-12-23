@@ -32,12 +32,22 @@ using namespace hd::ga::sta;
 
 void register_functions_ega(nb::module_& m)
 {
+    m.def("adjugate", [](linear_map3d const& a0) { return adjugate(a0); });
     m.def("angle", [](vec2d const& a0, vec2d const& a1) { return angle(a0, a1); });
     m.def("angle", [](vec3d const& a0, vec3d const& a1) { return angle(a0, a1); });
     m.def("angle", [](bivec3d const& a0, bivec3d const& a1) { return angle(a0, a1); });
     m.def("angle", [](vec3d const& a0, bivec3d const& a1) { return angle(a0, a1); });
     m.def("angle", [](bivec3d const& a0, vec3d const& a1) { return angle(a0, a1); });
     m.def("angle_to_re", [](mvec2d_e const& a0) { return angle_to_re(a0); });
+    m.def("apply",
+          [](linear_map3d const& a0, scalar3d const& a1) { return apply(a0, a1); });
+    m.def("apply", [](linear_map3d const& a0, vec3d const& a1) { return apply(a0, a1); });
+    m.def("apply",
+          [](linear_map3d const& a0, bivec3d const& a1) { return apply(a0, a1); });
+    m.def("apply",
+          [](linear_map3d const& a0, pscalar3d const& a1) { return apply(a0, a1); });
+    m.def("apply",
+          [](linear_map3d const& a0, mvec3d const& a1) { return apply(a0, a1); });
     m.def("cmpl", [](scalar3d const& a0) { return cmpl(a0); });
     m.def("cmpl", [](vec3d const& a0) { return cmpl(a0); });
     m.def("cmpl", [](bivec3d const& a0) { return cmpl(a0); });
@@ -72,6 +82,8 @@ void register_functions_ega(nb::module_& m)
     m.def("cmt", [](vec3d const& a0, scalar3d const& a1) { return cmt(a0, a1); });
     m.def("cmt", [](scalar3d const& a0, vec3d const& a1) { return cmt(a0, a1); });
     m.def("cmt", [](scalar3d const& a0, scalar3d const& a1) { return cmt(a0, a1); });
+    m.def("compose",
+          [](linear_map3d const& a0, linear_map3d const& a1) { return compose(a0, a1); });
     m.def("conj", [](scalar2d const& a0) { return conj(a0); });
     m.def("conj", [](vec2d const& a0) { return conj(a0); });
     m.def("conj", [](pscalar2d const& a0) { return conj(a0); });
@@ -170,6 +182,7 @@ void register_functions_ega(nb::module_& m)
     m.def("inv", [](mvec3d_e const& a0) { return inv(a0); });
     m.def("inv", [](mvec3d_u const& a0) { return inv(a0); });
     m.def("inv", [](mvec3d const& a0) { return inv(a0); });
+    m.def("inverse", [](linear_map3d const& a0) { return inverse(a0); });
     m.def("is_close", [](scalar2d const& a0, scalar2d const& a1, double a2) {
         return is_close(a0, a1, a2);
     });
@@ -471,6 +484,7 @@ void register_functions_ega(nb::module_& m)
     m.def("sin", [](mvec3d const& a0) { return sin(a0); });
     m.def("sqrt", [](mvec2d_e const& a0) { return sqrt(a0); });
     m.def("sqrt", [](mvec3d_e const& a0) { return sqrt(a0); });
+    m.def("transpose", [](linear_map3d const& a0) { return transpose(a0); });
     m.def("twdg1", [](pscalar2d const& a0, vec2d const& a1) { return twdg1(a0, a1); });
     m.def("twdg1", [](vec2d const& a0, pscalar2d const& a1) { return twdg1(a0, a1); });
     m.def("twdg1", [](vec2d const& a0, vec2d const& a1) { return twdg1(a0, a1); });
