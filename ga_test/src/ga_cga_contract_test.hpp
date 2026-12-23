@@ -623,22 +623,57 @@ TEST_SUITE("CGA contracts")
         // the identity for a displacement below machine epsilon (1.2e-7 in float). Runs
         // in the float build, which it is about.
         double const ulp = std::numeric_limits<value_t>::epsilon();
-        // got within n units of the last place of ref (a zero ref asks for an exact 0)
-        auto within_ulps = [ulp](double got, double ref, double n) {
-            return std::abs(got - ref) <= n * ulp * std::abs(ref);
+        // got within n units of the last place of ref; a component that is zero in ref
+        // is held to n units of the last place of the object's largest component, scale.
+        // An exact 0 there depends on the standard library: cga2dc rlog takes the
+        // generator's size from std::log(c + s), and for a rotation, where c + s has
+        // modulus 1 up to rounding, MSVC's library and libstdc++ return a real part from
+        // the true modulus (5.0e-19 at x = 1e-9) where libc++ returns 0. That part
+        // reaches a component that is zero in the generator: 1e-18 of the object in
+        // double, 4e-12 in float, measured with g++ 16 (2026-12-23).
+        auto within_ulps = [ulp](double got, double ref, double n, double scale) {
+            return std::abs(got - ref) <= n * ulp * (ref != 0.0 ? std::abs(ref) : scale);
+        };
+        auto largest = [](auto const&... c) {
+            double m = 0.0;
+            ((m = std::abs(double(c)) > m ? std::abs(double(c)) : m), ...);
+            return m;
         };
         auto same6 = [&](bivec2dc const& a, bivec2dc const& b) {
-            return within_ulps(a.vx, b.vx, 4.0) && within_ulps(a.vy, b.vy, 4.0) &&
-                   within_ulps(a.vz, b.vz, 4.0) && within_ulps(a.mx, b.mx, 4.0) &&
-                   within_ulps(a.my, b.my, 4.0) && within_ulps(a.mz, b.mz, 4.0);
+            double const s = largest(b.vx, b.vy, b.vz, b.mx, b.my, b.mz);
+            return within_ulps(a.vx, b.vx, 4.0, s) && within_ulps(a.vy, b.vy, 4.0, s) &&
+                   within_ulps(a.vz, b.vz, 4.0, s) && within_ulps(a.mx, b.mx, 4.0, s) &&
+                   within_ulps(a.my, b.my, 4.0, s) && within_ulps(a.mz, b.mz, 4.0, s);
         };
         auto same10 = [&](trivec3dc const& a, trivec3dc const& b) {
-            return within_ulps(a.vx, b.vx, 4.0) && within_ulps(a.vy, b.vy, 4.0) &&
-                   within_ulps(a.vz, b.vz, 4.0) && within_ulps(a.mx, b.mx, 4.0) &&
-                   within_ulps(a.my, b.my, 4.0) && within_ulps(a.mz, b.mz, 4.0) &&
-                   within_ulps(a.px, b.px, 4.0) && within_ulps(a.py, b.py, 4.0) &&
-                   within_ulps(a.pz, b.pz, 4.0) && within_ulps(a.pw, b.pw, 4.0);
+            double const s =
+                largest(b.vx, b.vy, b.vz, b.mx, b.my, b.mz, b.px, b.py, b.pz, b.pw);
+            return within_ulps(a.vx, b.vx, 4.0, s) && within_ulps(a.vy, b.vy, 4.0, s) &&
+                   within_ulps(a.vz, b.vz, 4.0, s) && within_ulps(a.mx, b.mx, 4.0, s) &&
+                   within_ulps(a.my, b.my, 4.0, s) && within_ulps(a.mz, b.mz, 4.0, s) &&
+                   within_ulps(a.px, b.px, 4.0, s) && within_ulps(a.py, b.py, 4.0, s) &&
+                   within_ulps(a.pz, b.pz, 4.0, s) && within_ulps(a.pw, b.pw, 4.0, s);
         };
+        // FALSIFICATION of the comparison itself, on a generator with a small nonzero
+        // component (mx = 1e-6 of the largest): a zero component off by 1e-3 of its
+        // floor passes, as the libraries' part does; off by 100 of its floor it fails;
+        // and the small nonzero component off by 16 of ITS OWN units of the last place
+        // fails although that is far below the floor, so the floor reaches only the
+        // components that are zero
+        {
+            value_t const u(ulp);
+            bivec2dc const g{0.0, 0.0, 0.0, 1.0e-6, -2.0, -1.0};
+            bivec2dc const tiny{0.0,    0.0,  value_t(1.0e-3) * u * value_t(2.0),
+                                1.0e-6, -2.0, -1.0};
+            bivec2dc const big{0.0,    0.0,  value_t(100.0) * u * value_t(2.0),
+                               1.0e-6, -2.0, -1.0};
+            bivec2dc const off{0.0,  0.0,
+                               0.0,  value_t(1.0e-6) * (value_t(1.0) + value_t(16.0) * u),
+                               -2.0, -1.0};
+            CHECK(same6(tiny, g));
+            CHECK(!same6(big, g));
+            CHECK(!same6(off, g));
+        }
         value_t const one(1.0), two(2.0), three(3.0), zero(0.0);
         // the generators of a half turn about (1, 2) and about the line through (1, 2, 3)
         // along e3 (unit), and of a translation by (2, 0, 0)
