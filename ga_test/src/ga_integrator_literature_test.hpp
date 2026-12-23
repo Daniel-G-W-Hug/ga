@@ -3,7 +3,9 @@
 
 /////////////////////////////////////////////////////////////////////////////////////////
 // the Kepler problem's conserved eccentricity (Laplace-Runge-Lenz) vector as a
-// gate of an integrator's phase error (Hestenes, New Foundations for Classical Mechanics)
+// gate of an integrator's phase error (Hestenes, New Foundations for Classical
+// Mechanics), and the Kepler problem in spinor (Kustaanheimo-Stiefel) form (the same,
+// section 8-4)
 /////////////////////////////////////////////////////////////////////////////////////////
 
 #include <algorithm>
@@ -202,3 +204,503 @@ TEST_SUITE("integrators: Kepler's eccentricity vector")
     }
 
 } // TEST_SUITE("integrators: Kepler's eccentricity vector")
+
+
+/////////////////////////////////////////////////////////////////////////////////////////
+// the Kepler problem in spinor form (Kustaanheimo-Stiefel; Hestenes, NFCM section 8-4),
+// written in the library's order: the position is x = U e1 rev(U), the sandwich of
+// rotate(), so U here is the REVERSE of NFCM's U (NFCM writes U^dagger sigma_1 U). With
+// Sundman's fictitious time s, dt = r ds, and ' = d/ds:
+//
+//     x = U e1 U~,   r = U U~,   U' = v U e1 / 2   (the free turn about e1 fixed)
+//     2 U'' - E U = f x U,   E' = r v . f,   t' = r                      (8-4.30),
+//     (8-4.31)
+//
+// E = v^2 / 2 - gm / r the Kepler energy per unit mass, f the perturbing force per unit
+// mass. The state is (U, U', E, t), ten numbers.
+/////////////////////////////////////////////////////////////////////////////////////////
+
+namespace ks_spinor {
+
+using hd::ga::gr0;
+using hd::ga::gr1;
+using hd::ga::gr3;
+using hd::ga::mvec3d_e;
+using hd::ga::value_t;
+using hd::ga::vec3d;
+using hd::ga::ega::dot;
+using hd::ga::ega::e12_3d;
+using hd::ga::ega::e1_3d;
+using hd::ga::ega::e23_3d;
+using hd::ga::ega::e2_3d;
+using hd::ga::ega::e3_3d;
+using hd::ga::ega::exp;
+using hd::ga::ega::normalize;
+using hd::ga::ega::nrm;
+using hd::ga::ega::nrm_sq;
+using hd::ga::ega::reject_from;
+using hd::ga::ega::rev;
+using hd::ga::ega::sqrt;
+using hd::ga::ega::operator*;
+using state = std::vector<value_t>;
+
+// the oblateness of a central body of radius re, its zonal coefficient j2, z = x . e3:
+//
+//     f = -(3/2) gm j2 re^2 / r^5 [ (1 - 5 z^2/r^2) x + 2 z e3 ]
+//
+struct oblate_body {
+    value_t gm, j2, re;
+};
+
+inline vec3d oblateness(oblate_body const& b, vec3d const& x)
+{
+    value_t const r2 = nrm_sq(x);
+    value_t const r = std::sqrt(r2);
+    value_t const k = value_t(-1.5) * b.gm * b.j2 * b.re * b.re / (r2 * r2 * r);
+    return k * ((value_t(1.0) - value_t(5.0) * x.z * x.z / r2) * x +
+                value_t(2.0) * x.z * e3_3d);
+}
+
+// the right-hand side in s; j2 == 0 is the unperturbed problem (gm then enters only
+// through the energy E of the start)
+struct ks_rhs {
+    oblate_body body{1.0, 0.0, 1.0};
+    bool swapped{false}; // FALSIFIER: x f U in the place of f x U
+
+    void operator()(value_t, state const& y, state& d) const
+    {
+        mvec3d_e const U{y[0], y[1], y[2], y[3]}, Up{y[4], y[5], y[6], y[7]};
+        value_t const r = nrm_sq(U);
+        vec3d const x = gr1(U * e1_3d * rev(U));
+        vec3d const f = (body.j2 == value_t(0.0)) ? vec3d{} : oblateness(body, x);
+        mvec3d_e const fxU = swapped ? mvec3d_e((x * f) * U) : mvec3d_e((f * x) * U);
+        mvec3d_e const Upp = value_t(0.5) * (y[8] * U + fxU);
+        vec3d const w = gr1(Up * e1_3d * rev(U)); // = r v / 2
+        d = {Up.c0,  Up.c1,  Up.c2,
+             Up.c3,  Upp.c0, Upp.c1,
+             Upp.c2, Upp.c3, value_t(2.0) * value_t(dot(w, f)),
+             r};
+    }
+};
+
+// the start, NFCM (8-4.36) reversed: U = sqrt(r) sqrt(xh e1), the size in front, since
+// sqrt() returns the unit rotor of the rotation it is given. At xh = -e1 the root is not
+// unique and sqrt(-1) == 1, which lands on +e1; for x1 < 0 the split start turns -xh
+// onto e1 and adds the half turn e12, -e1 = e12 e1 e21 (Stiefel and Scheifele split on
+// the sign of x1 too). U' = v U e1 / 2 makes U' e1 U~ = r v / 2 a vector.
+inline state ks_start(value_t gm, vec3d const& x, vec3d const& v, bool split = true)
+{
+    value_t const r = nrm(x);
+    vec3d const xh = (value_t(1.0) / r) * x;
+    mvec3d_e const U =
+        (!split || x.x >= value_t(0.0))
+            ? mvec3d_e(std::sqrt(r) * sqrt(mvec3d_e(xh * e1_3d)))
+            : mvec3d_e(std::sqrt(r) * (sqrt(mvec3d_e(-xh * e1_3d)) * e12_3d));
+    mvec3d_e const Up = value_t(0.5) * mvec3d_e(v * U * e1_3d);
+    value_t const E = value_t(0.5) * nrm_sq(v) - gm / r;
+    return {U.c0, U.c1, U.c2, U.c3, Up.c0, Up.c1, Up.c2, Up.c3, E, value_t(0.0)};
+}
+
+inline mvec3d_e spinor(state const& y) { return mvec3d_e{y[0], y[1], y[2], y[3]}; }
+inline mvec3d_e spinor_rate(state const& y) { return mvec3d_e{y[4], y[5], y[6], y[7]}; }
+
+inline vec3d ks_position(state const& y)
+{
+    mvec3d_e const U = spinor(y);
+    return gr1(U * e1_3d * rev(U));
+}
+
+inline vec3d ks_velocity(state const& y)
+{
+    mvec3d_e const U = spinor(y);
+    return (value_t(2.0) / value_t(nrm_sq(U))) * gr1(spinor_rate(y) * e1_3d * rev(U));
+}
+
+// the free turn about e1 is fixed while the trivector part of U' e1 U~ vanishes;
+// relative to |U| |U'|
+inline value_t ks_gauge(state const& y)
+{
+    mvec3d_e const U = spinor(y), Up = spinor_rate(y);
+    return std::abs(value_t(gr3(Up * e1_3d * rev(U)))) / (nrm(U) * nrm(Up));
+}
+
+// the physical acceleration the derivatives of a state describe: x' = 2 <U' e1 U~>_1,
+// r' = 2 <U' U~>_0, and with d/dt = (1/r) d/ds, xdd = x''/r^2 - r' x'/r^3
+inline vec3d ks_acceleration(ks_rhs const& K, state const& y)
+{
+    state d(10);
+    K(0.0, y, d);
+    mvec3d_e const U = spinor(y), Up = spinor_rate(y);
+    mvec3d_e const Upp{d[4], d[5], d[6], d[7]};
+    value_t const r = nrm_sq(U);
+    vec3d const xp = value_t(2.0) * gr1(Up * e1_3d * rev(U));
+    vec3d const xpp = value_t(2.0) * gr1(Upp * e1_3d * rev(U)) +
+                      value_t(2.0) * gr1(Up * e1_3d * rev(Up));
+    value_t const rp = value_t(2.0) * value_t(gr0(Up * rev(U)));
+    return (value_t(1.0) / (r * r)) * xpp - (rp / (r * r * r)) * xp;
+}
+
+// the matrix form of Stiefel and Scheifele, u in R^4, the same state layout:
+//
+//            | u1 -u2 -u3  u4 |
+//     L(u) = | u2  u1 -u4 -u3 |     x = L(u) u,   u'' = (E/2) u + (r/2) L(u)^T f,
+//            | u3  u4  u1  u2 |     E' = 2 (L(u) u') . f,   t' = r
+//            | u4 -u3  u2 -u1 |
+//
+// with f padded by a zero; the spinor of the same state is U = u1 - u4 e23 + u3 e31 -
+// u2 e12 (the reverse of NFCM's u1 + u4 e23 - u3 e31 + u2 e12)
+struct ks_matrix_rhs {
+    oblate_body body{1.0, 0.0, 1.0};
+
+    void operator()(value_t, state const& y, state& d) const
+    {
+        value_t const u1 = y[0], u2 = y[1], u3 = y[2], u4 = y[3];
+        value_t const p1 = y[4], p2 = y[5], p3 = y[6], p4 = y[7];
+        value_t const r = u1 * u1 + u2 * u2 + u3 * u3 + u4 * u4;
+        vec3d const x{u1 * u1 - u2 * u2 - u3 * u3 + u4 * u4,
+                      value_t(2.0) * (u1 * u2 - u3 * u4),
+                      value_t(2.0) * (u1 * u3 + u2 * u4)};
+        vec3d const f = (body.j2 == value_t(0.0)) ? vec3d{} : oblateness(body, x);
+        value_t const lf1 = u1 * f.x + u2 * f.y + u3 * f.z; // L(u)^T f
+        value_t const lf2 = -u2 * f.x + u1 * f.y + u4 * f.z;
+        value_t const lf3 = -u3 * f.x - u4 * f.y + u1 * f.z;
+        value_t const lf4 = u4 * f.x - u3 * f.y + u2 * f.z;
+        value_t const w1 = u1 * p1 - u2 * p2 - u3 * p3 + u4 * p4; // L(u) u'
+        value_t const w2 = u2 * p1 + u1 * p2 - u4 * p3 - u3 * p4;
+        value_t const w3 = u3 * p1 + u4 * p2 + u1 * p3 + u2 * p4;
+        value_t const hE = value_t(0.5) * y[8], hr = value_t(0.5) * r;
+        d = {p1,
+             p2,
+             p3,
+             p4,
+             hE * u1 + hr * lf1,
+             hE * u2 + hr * lf2,
+             hE * u3 + hr * lf3,
+             hE * u4 + hr * lf4,
+             value_t(2.0) * (w1 * f.x + w2 * f.y + w3 * f.z),
+             r};
+    }
+};
+
+// a spinor state in the matrix form's coordinates, u = (U.c0, -U.c3, U.c2, -U.c1) and the
+// same for U'; applied to a derivative it maps that too, since the map is linear
+inline state to_matrix_coords(state const& y)
+{
+    return {y[0], -y[3], y[2], -y[1], y[4], -y[7], y[6], -y[5], y[8], y[9]};
+}
+
+// FALSIFIER: NFCM's map u1 + u4 e23 - u3 e31 + u2 e12 taken for the library's U, without
+// the reversal
+inline state to_matrix_coords_unreversed(state const& y)
+{
+    return {y[0], y[3], -y[2], y[1], y[4], y[7], -y[6], y[5], y[8], y[9]};
+}
+
+// the position of a matrix-form state, x = L(u) u
+inline vec3d matrix_position(state const& u)
+{
+    return vec3d{u[0] * u[0] - u[1] * u[1] - u[2] * u[2] + u[3] * u[3],
+                 value_t(2.0) * (u[0] * u[1] - u[2] * u[3]),
+                 value_t(2.0) * (u[0] * u[2] + u[1] * u[3])};
+}
+
+// Newton's equation in t and in Sundman's s (dt = r ds), unperturbed
+struct newton_t {
+    value_t gm;
+
+    void operator()(value_t, state const& y, state& d) const
+    {
+        vec3d const x{y[0], y[1], y[2]};
+        value_t const r = nrm(x);
+        vec3d const a = (-gm / (r * r * r)) * x;
+        d = {y[3], y[4], y[5], a.x, a.y, a.z};
+    }
+};
+
+struct newton_s {
+    value_t gm;
+
+    void operator()(value_t, state const& y, state& d) const
+    {
+        vec3d const x{y[0], y[1], y[2]};
+        value_t const r = nrm(x);
+        vec3d const a = (-gm / (r * r)) * x; // r xdd
+        d = {r * y[3], r * y[4], r * y[5], a.x, a.y, a.z, r};
+    }
+};
+
+// n RK4 steps of ds with rk4_integrator
+template <typename RHS> state run_rk4(RHS const& f, state y, value_t ds, int n)
+{
+    hd::ga::rk4_integrator rk(y.size());
+    value_t s = 0.0;
+    for (int i = 0; i < n; ++i) {
+        s = rk.step(f, y, s, ds);
+    }
+    return y;
+}
+
+} // namespace ks_spinor
+
+TEST_SUITE("integrators: Kepler's problem in spinor form")
+{
+    TEST_CASE("Kepler orbit as a spinor: the map, its free turn and the start")
+    {
+        // NFCM (8-4.2), (8-4.17), (8-4.36) in the library's order. Measured, the largest
+        // with or without fused multiply-add contraction: the start's x and v back to
+        // 2.7e-16 and 2.4e-16 relative, the gauge 5.0e-17, r = U U~ = |x| to 4.0e-16; a
+        // turn by 0.7 rad about e1 leaves x to 3.5e-16 while U moves by 0.35 of its size,
+        // the same turn about e3 moves x by 0.69 (FALSIFICATION). At xh = -e1, and 1e-9
+        // off it, sqrt(-1) == 1 lands the plain start on +e1, a miss of 2 |x|; the split
+        // start 1.7e-16.
+        if constexpr (!std::is_same_v<hd::ga::value_t, double>) {
+            MESSAGE("skipped with value_t = float: the tolerances are placed in double's "
+                    "units");
+            return;
+        }
+        using namespace ks_spinor;
+        vec3d const v0{0.2, 0.9, 0.35};
+        for (vec3d const x0 : {vec3d{1.1, 0.4, -0.3}, vec3d{-0.8, 0.5, 0.6}}) {
+            state const y = ks_start(1.0, x0, v0);
+            CHECK(nrm(ks_position(y) - x0) / nrm(x0) < 2.0e-15);
+            CHECK(nrm(ks_velocity(y) - v0) / nrm(v0) < 2.0e-15);
+            CHECK(ks_gauge(y) < 1.0e-15);
+            CHECK(std::abs(value_t(nrm_sq(spinor(y))) - nrm(x0)) / nrm(x0) < 2.0e-15);
+            // the free turn: U S with S a rotor about e1 gives the same x
+            mvec3d_e const U = spinor(y);
+            mvec3d_e const U1 = U * exp(value_t(-0.35) * e23_3d);
+            mvec3d_e const U3 = U * exp(value_t(-0.35) * e12_3d);
+            CHECK(nrm(vec3d(gr1(U1 * e1_3d * rev(U1))) - x0) / nrm(x0) < 2.0e-15);
+            CHECK(nrm(mvec3d_e(U1 - U)) / nrm(U) > 0.3);
+            // FALSIFICATION: a turn about e3 moves x
+            CHECK(nrm(vec3d(gr1(U3 * e1_3d * rev(U3))) - x0) / nrm(x0) > 0.5);
+        }
+        // the far start
+        for (vec3d const x0 : {vec3d{-1.3, 0.0, 0.0}, vec3d{-1.3, 1.3e-9, 0.0}}) {
+            value_t const plain = nrm(ks_position(ks_start(1.0, x0, v0, false)) - x0);
+            value_t const split = nrm(ks_position(ks_start(1.0, x0, v0, true)) - x0);
+            CHECK(plain / nrm(x0) > 1.9);
+            CHECK(split / nrm(x0) < 2.0e-15);
+        }
+    }
+
+    TEST_CASE("Kepler orbit as a spinor: the equation is Newton's, with J2")
+    {
+        // NFCM (8-4.30), (8-4.31), in the library's order 2 U'' - E U = f x U, with the
+        // earth's J2 in units gm = re = 1. At 20 states along 4 units of s of an inclined
+        // orbit (|f| up to 1.1e-3 of the Kepler term), the physical acceleration the
+        // derivatives describe is Newton's -gm x / r^3 + f to 2.0e-14 relative (x f U in
+        // the place of f x U misses by 2.0 |f|: FALSIFICATION); E' is r v . f to 1.7e-16;
+        // because x x = r^2 and x U = r U e1, the J2 term closes in U,
+        //
+        //     f x U = -(3/2) gm j2 re^2 / r^4 [ (1 - 5 z^2/r^2) r U + 2 z e3 U e1 ]
+        //
+        // to 6.7e-16 (e1 U e3 misses by 2.2: FALSIFICATION); the gauge, started at zero,
+        // is 5.1e-16 at the end. All with or without fused multiply-add contraction.
+        if constexpr (!std::is_same_v<hd::ga::value_t, double>) {
+            MESSAGE("skipped with value_t = float: the tolerances are placed in double's "
+                    "units");
+            return;
+        }
+        using namespace ks_spinor;
+        oblate_body const earth{1.0, 1.08263e-3, 1.0};
+        ks_rhs const K{earth, false};
+        ks_rhs const K_swapped{earth, true};
+        state y = ks_start(1.0, vec3d{1.15, 0.2, 0.1}, vec3d{-0.1, 0.85, 0.7});
+        hd::ga::rk4_integrator rk(10);
+        value_t newton = 0.0, swapped = 0.0, energy = 0.0, closed = 0.0, mirrored = 0.0;
+        for (int i = 0; i < 400; ++i) {
+            rk.step(K, y, 0.0, 0.01);
+            if (i % 20 != 19) continue;
+            vec3d const x = ks_position(y), v = ks_velocity(y);
+            value_t const r = nrm(x);
+            vec3d const f = oblateness(earth, x);
+            vec3d const a = (value_t(-1.0) / (r * r * r)) * x + f;
+            newton = std::max(newton, nrm(ks_acceleration(K, y) - a) / nrm(a));
+            swapped = std::max(swapped, nrm(ks_acceleration(K_swapped, y) - a) / nrm(f));
+            state d(10);
+            K(0.0, y, d);
+            energy = std::max(energy, std::abs(d[8] - r * value_t(dot(v, f))) /
+                                          (r * nrm(v) * nrm(f)));
+            mvec3d_e const U = spinor(y);
+            mvec3d_e const direct = (f * x) * U;
+            value_t const c = value_t(-1.5) * earth.j2 / (r * r * r * r);
+            value_t const radial =
+                (value_t(1.0) - value_t(5.0) * x.z * x.z / (r * r)) * r;
+            mvec3d_e const closed_form =
+                c * (radial * U + value_t(2.0) * x.z * mvec3d_e(e3_3d * U * e1_3d));
+            mvec3d_e const other_order =
+                c * (radial * U + value_t(2.0) * x.z * mvec3d_e(e1_3d * U * e3_3d));
+            closed = std::max(closed, nrm(mvec3d_e(closed_form - direct)) / nrm(direct));
+            mirrored =
+                std::max(mirrored, nrm(mvec3d_e(other_order - direct)) / nrm(direct));
+        }
+        CHECK(newton < 1.0e-13);
+        CHECK(swapped > 1.0);
+        CHECK(energy < 1.0e-14);
+        CHECK(closed < 1.0e-14);
+        CHECK(mirrored > 1.0);
+        CHECK(ks_gauge(y) < 1.0e-14);
+    }
+
+    TEST_CASE("Kepler orbit as a spinor: the matrix form is the same equation")
+    {
+        // Stiefel and Scheifele's u in R^4 and the spinor U = u1 - u4 e23 + u3 e31 -
+        // u2 e12 of the same state: at the 20 states of the case above, with J2, the
+        // positions L(u) u and U e1 U~ agree to 1.8e-16 relative and the two right-hand
+        // sides to 4.4e-16 of their largest component (2.96). NFCM's map without the
+        // reversal, u1 + u4 e23 - u3 e31 + u2 e12, describes the orbit turned by a half
+        // turn about e1, (x1, -x2, -x3): its positions miss by 0.45 of |x| or more
+        // (FALSIFICATION). The same with and without fused multiply-add contraction.
+        if constexpr (!std::is_same_v<hd::ga::value_t, double>) {
+            MESSAGE("skipped with value_t = float: the tolerances are placed in double's "
+                    "units");
+            return;
+        }
+        using namespace ks_spinor;
+        oblate_body const earth{1.0, 1.08263e-3, 1.0};
+        ks_rhs const K{earth, false};
+        ks_matrix_rhs const L{earth};
+        state y = ks_start(1.0, vec3d{1.15, 0.2, 0.1}, vec3d{-0.1, 0.85, 0.7});
+        hd::ga::rk4_integrator rk(10);
+        value_t same = 0.0, scale = 0.0, position = 0.0, unreversed = 1.0;
+        for (int i = 0; i < 400; ++i) {
+            rk.step(K, y, 0.0, 0.01);
+            if (i % 20 != 19) continue;
+            state dg(10), dm(10);
+            K(0.0, y, dg);
+            L(0.0, to_matrix_coords(y), dm);
+            state const dgm = to_matrix_coords(dg);
+            for (size_t k = 0; k < 10; ++k) {
+                same = std::max(same, std::abs(dgm[k] - dm[k]));
+                scale = std::max(scale, std::abs(dm[k]));
+            }
+            vec3d const x = ks_position(y);
+            position = std::max(position,
+                                nrm(matrix_position(to_matrix_coords(y)) - x) / nrm(x));
+            unreversed = std::min(
+                unreversed,
+                nrm(matrix_position(to_matrix_coords_unreversed(y)) - x) / nrm(x));
+        }
+        CHECK(same / scale < 1.0e-14);
+        CHECK(position < 1.0e-15);
+        CHECK(unreversed > 0.3);
+    }
+
+    TEST_CASE("Kepler orbit as a spinor: without perturbation a harmonic oscillator")
+    {
+        // gm = 1, the perigee x0 = e1, e = 0.6, the orbit in the e12 plane: E = -0.2,
+        // omega = sqrt(-E/2) = sqrt(0.1), U0 = 1, U0' = -(sqrt(1.6)/2) e12, so
+        //
+        //     U(s) = cos(omega s) - 2 sin(omega s) e12
+        //
+        // an ellipse with semi-axes sqrt(r_p) = 1 and sqrt(r_a) = 2 in the plane of 1
+        // and e12; x = U e1 U~ is its square, the Kepler ellipse r_p = 1, r_a = 4 with
+        // the focus at the origin. At omega s = k pi/8 the position is (u0^2 - w^2,
+        // 2 u0 w, 0) with u0 = cos(k pi/8), w = 2 sin(k pi/8): (1, 0), (0.268, 1.414),
+        // (-1.5, 2), (-3.268, 1.414), (-4, 0) for k = 0..4 -- the angle of x is twice
+        // that of U; at omega s = pi, half the oscillator's period, U = -1 and the orbit
+        // is back at its perigee after one period T = 2 pi a^(3/2) = 24.84, a = 2.5.
+        // RK4, 1600 steps over omega s in [0, pi]: U to 7.8e-13 of the closed form, x to
+        // 1.6e-12, t to 2.4e-13 of T, with or without fused multiply-add contraction.
+        if constexpr (!std::is_same_v<hd::ga::value_t, double>) {
+            MESSAGE("skipped with value_t = float: the tolerances are placed in double's "
+                    "units");
+            return;
+        }
+        using namespace ks_spinor;
+        value_t const vp = std::sqrt(1.6);
+        state y = ks_start(1.0, e1_3d, vp * e2_3d);
+        mvec3d_e const U0 = spinor(y), Up0 = spinor_rate(y);
+        CHECK(nrm(mvec3d_e(U0 - mvec3d_e{1.0, 0.0, 0.0, 0.0})) < 1.0e-15);
+        CHECK(nrm(mvec3d_e(Up0 - mvec3d_e{0.0, 0.0, 0.0, -0.5 * vp})) < 1.0e-15);
+        CHECK(std::abs(y[8] + 0.2) < 1.0e-15);
+        value_t const omega = std::sqrt(0.1);
+        value_t const half_turn = std::numbers::pi;
+        int const n = 1600;
+        value_t const ds = half_turn / (omega * n);
+        ks_rhs const K{};
+        value_t spin = 0.0, pos = 0.0;
+        for (int k = 1; k <= 8; ++k) {
+            y = run_rk4(K, y, ds, n / 8);
+            value_t const th = k * half_turn / 8.0;
+            mvec3d_e const Uc = std::cos(th) * U0 + (std::sin(th) / omega) * Up0;
+            value_t const u0 = std::cos(th), w = 2.0 * std::sin(th);
+            vec3d const xc{u0 * u0 - w * w, 2.0 * u0 * w, 0.0};
+            spin = std::max(spin, nrm(mvec3d_e(spinor(y) - Uc)));
+            pos = std::max(pos, nrm(ks_position(y) - xc));
+        }
+        CHECK(spin < 1.0e-11);
+        CHECK(pos < 1.0e-11);
+        // after half the oscillator's period: U = -U0, x at the perigee, t = T
+        CHECK(nrm(mvec3d_e(spinor(y) + U0)) < 1.0e-11);
+        CHECK(nrm(ks_position(y) - e1_3d) < 1.0e-11);
+        value_t const T = 2.0 * half_turn * std::pow(2.5, 1.5);
+        CHECK(std::abs(y[9] - T) / T < 1.0e-12);
+    }
+
+    TEST_CASE("Kepler orbit as a spinor: one orbit at e = 0.95 with fixed RK4 steps")
+    {
+        // NFCM (p. 586, after Stiefel and Scheifele): the regularization makes orbits
+        // that pass close to the center accurate to integrate. gm = 1, e = 0.95, perigee
+        // distance 0.7, a = 14, T = 329.1; one orbit with 1600 RK4 steps
+        // (rk4_integrator), measured (with / without fused multiply-add contraction):
+        //
+        //     spinor, 1600 equal steps of s over one revolution     |x - x0| 3.40e-12
+        //     Newton in Sundman's time, the same steps of s                  2.91e-6
+        //     Newton in t, 1600 equal steps of t                             4.99
+        //
+        // a factor of about 1e6 between the first two, from fixed steps through a
+        // perigee; |t - T| of the spinor 6.3e-11, its gauge below 8.0e-16, its error
+        // 8.7e-10 / 5.4e-11 / 3.4e-12 at 400 / 800 / 1600 steps (16.0 per halving). The
+        // same with and without fused multiply-add contraction.
+        if constexpr (!std::is_same_v<hd::ga::value_t, double>) {
+            MESSAGE("skipped with value_t = float: the tolerances are placed in double's "
+                    "units");
+            return;
+        }
+        using namespace ks_spinor;
+        value_t const gm = 1.0, ecc = 0.95;
+        vec3d const x0{0.6, 0.3, 0.2};
+        value_t const r0 = nrm(x0);
+        vec3d const t_dir = normalize(reject_from(vec3d{0.1, 0.2, 1.0}, x0));
+        vec3d const v0 = std::sqrt(gm * (1.0 + ecc) / r0) * t_dir;
+        value_t const E0 = 0.5 * nrm_sq(v0) - gm / r0;
+        value_t const a = -gm / (2.0 * E0);
+        value_t const half_turn = std::numbers::pi;
+        value_t const T = 2.0 * half_turn * std::sqrt(a * a * a / gm);
+        value_t const s_rev =
+            half_turn / std::sqrt(-E0 / 2.0); // half the oscillator's period
+        ks_rhs const K{};
+        auto ks_error = [&](int steps) {
+            state const y = run_rk4(K, ks_start(gm, x0, v0), s_rev / steps, steps);
+            return nrm(ks_position(y) - x0);
+        };
+        int const n = 1600;
+        state y = ks_start(gm, x0, v0);
+        hd::ga::rk4_integrator rk(10);
+        value_t gauge = 0.0;
+        for (int i = 0; i < n; ++i) {
+            rk.step(K, y, 0.0, s_rev / n);
+            gauge = std::max(gauge, ks_gauge(y));
+        }
+        value_t const e_spinor = nrm(ks_position(y) - x0);
+        state const ys = run_rk4(
+            newton_s{gm}, state{x0.x, x0.y, x0.z, v0.x, v0.y, v0.z, 0.0}, s_rev / n, n);
+        value_t const e_sundman = nrm(vec3d{ys[0], ys[1], ys[2]} - x0);
+        state const yt =
+            run_rk4(newton_t{gm}, state{x0.x, x0.y, x0.z, v0.x, v0.y, v0.z}, T / n, n);
+        value_t const e_newton = nrm(vec3d{yt[0], yt[1], yt[2]} - x0);
+        CHECK(e_spinor < 1.0e-11);
+        CHECK(std::abs(y[9] - T) < 1.0e-9);
+        CHECK(gauge < 1.0e-14);
+        CHECK(e_sundman > 1.0e-6);
+        CHECK(e_sundman < 1.0e-5);
+        CHECK(e_newton > 1.0);
+        // the spinor's error falls at RK4's order
+        value_t const q = ks_error(800) / e_spinor;
+        CHECK(q > 15.0);
+        CHECK(q < 17.0);
+    }
+
+} // TEST_SUITE("integrators: Kepler's problem in spinor form")
