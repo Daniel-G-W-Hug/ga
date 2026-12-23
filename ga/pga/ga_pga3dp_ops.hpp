@@ -257,9 +257,11 @@ constexpr MVec3dp_E<T> rsqrt(MVec3dp_E<T> const& M_in)
 // atan2(sin(phi), cos(phi)), the axis direction = weight(gr2 M)/sin(phi), the pitch
 // dist = -gr0(M)/sin(phi), and the axis moment follows from the bulk of gr2(M).
 //
-// Degenerate inputs: phi ~ 0 is a pure translation (zero weight) -- return the bulk of
-// gr2(M) directly. (phi ~ pi shares the usual axis-angle ill-conditioning of any rotation
-// logarithm; the screw axis direction is then ambiguous.)
+// Degenerate inputs: a rotation below detail::rotation_floor (1.1e-15 rad in every
+// precision) is none, a pure translation (zero weight) -- return the bulk of gr2(M)
+// directly; a small one above it is read by its series (see the branch). (phi ~ pi shares
+// the usual axis-angle ill-conditioning of any rotation logarithm; the screw axis
+// direction is then ambiguous.)
 //
 // CONDITIONING NEAR THE FAR ROOT. Between the far root's band (below) and about 1e-2 rad
 // from a full turn, the logarithm on the far sheet reads the pitch through 1 / sin(phi)
@@ -289,10 +291,24 @@ constexpr BiVec3dp<T> rlog(MVec3dp_E<T> const& M_in)
 
     T const sin_phi = std::sqrt(Bm.vx * Bm.vx + Bm.vy * Bm.vy + Bm.vz * Bm.vz);
     if (sin_phi < eps) {
-        // phi ~ 0 (c7 ~ +1): identity or pure translation -- the bulk of gr2(M) IS the
-        // translation generator. (The other root, phi ~ pi -- a full turn on the far
-        // sheet -- was taken to the near sheet above.)
-        return BiVec3dp<T>(T(0.0), T(0.0), T(0.0), Bm.mx, Bm.my, Bm.mz);
+        // phi ~ 0 (c7 ~ +1): the identity, a pure translation or a small rotation. (The
+        // other root, phi ~ pi -- a full turn on the far sheet -- was taken to the near
+        // sheet above.)
+        //
+        // Below detail::rotation_floor (1.1e-15 rad in every precision) a rotation is
+        // none: the bulk of gr2(M) IS the translation generator.
+        if (sin_phi < T(hd::ga::detail::rotation_floor)) {
+            return BiVec3dp<T>(T(0.0), T(0.0), T(0.0), Bm.mx, Bm.my, Bm.mz);
+        }
+        // Above it -- only in float, where eps is 6.0e-7; in double the two coincide --
+        // a small rotation, and gr2(M) IS the generator. The weight is (phi / sin(phi))
+        // gr2(M)'s weight, and phi / sin(phi) = 1 + phi^2/6 + ...: its first omitted term
+        // beyond the constant, below eps^2 / 6, is far below a unit of the last place.
+        // The bulk differs from gr2(M)'s by the pitch's share, a term phi^2 / 3 of the
+        // pitch, as far below it. Until 2026-12-23 the weight was set to 0 for every
+        // sin_phi < eps, which lost a rotation below 6.0e-7 rad in float: rexp() kept
+        // it, its logarithm did not.
+        return Bm;
     }
 
     T const phi = std::atan2(sin_phi, c7); // rotation angle in [0, pi]
@@ -374,7 +390,9 @@ constexpr BiVec3dp<T> rlog_continued(MVec3dp_E<T> const& M, BiVec3dp<T> const& L
         // continue along L_prev's axis -- rexp of the result is +-M when M's translation
         // runs along that axis or vanishes (a turntable, a screw); a translation ACROSS
         // the axis cannot share one generator with whole turns, and then the turns are
-        // kept and the result generates M only up to that translation
+        // kept and the result generates M only up to that translation. A rotation below
+        // detail::rotation_floor has no axis: rlog() reads it as none, an exact 0, so it
+        // lands here; one above it has an axis, read through 1 / phi.
         T const pp = std::sqrt(L_prev.vx * L_prev.vx + L_prev.vy * L_prev.vy +
                                L_prev.vz * L_prev.vz);
         if (pp == T(0.0)) return L0;

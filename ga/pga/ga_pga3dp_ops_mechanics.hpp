@@ -725,6 +725,23 @@ inline pose3dp pose3dp_from_motor(mvec3dp_e const& M)
         value_t const s = angle / wn; // angle / sin(angle/2): scales weight -> axis*angle
         rot = vec3dp{s * w.vx, s * w.vy, s * w.vz, 0.0};
     }
+    else if (wn > value_t(hd::ga::detail::rotation_floor)) {
+        // Only in float, where eps is 6.0e-7; in double the two coincide. A small
+        // rotation: angle / wn = 2 atan(x) / (x c) with x = wn / c, and the series
+        // atan(x) / x = 1 - x^2/3 + ... cut after its constant gives 2 / c; the first
+        // omitted term, x^2/3, stays below a quarter unit of the last place while
+        // x^2 < 3 eps_m / 4 (eps_m the machine epsilon) -- for a unit motor, where c ~ 1,
+        // everywhere below eps. Elsewhere -- the far sheet, c < 0, or a motor of tiny
+        // norm whose angle is not small -- the closed form above serves, as it does in
+        // double for the same wn. At or below detail::rotation_floor (1.1e-15 rad in
+        // every precision) a rotation reads as none; until 2026-12-23 every one up to eps
+        // did, which lost a rotation below 6.0e-7 rad in float.
+        value_t const s =
+            (c > 0.0 && wn * wn <= 0.75 * std::numeric_limits<value_t>::epsilon() * c * c)
+                ? 2.0 / c
+                : 2.0 * std::atan2(wn, c) / wn;
+        rot = vec3dp{s * w.vx, s * w.vy, s * w.vz, 0.0};
+    }
     return pose3dp{vec3dp{o.x, o.y, o.z, 1.0}, rot};
 }
 

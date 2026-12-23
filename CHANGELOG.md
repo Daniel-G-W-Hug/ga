@@ -1224,3 +1224,23 @@
            1e-20, to 4 units of the last place, in the double, float and no-FMA builds,
            both directions (log(exp(B)) == B and exp(log(R)) == R for a versor built by
            get_rotor, get_rotation or get_translation); each falsified by the old code.
+           The PGA logarithms had the same defect -- pga2dp and pga3dp rlog() and
+           pose3dp_from_motor() read every rotation below 5 machine epsilons as none, so a
+           float build lost a rotation below 6.0e-7 rad on the way back -- and keep it now
+           down to an ABSOLUTE threshold, detail::rotation_floor = 5 machine epsilons of
+           double (1.1e-15 rad), in every precision. Below it a rotation is
+           indistinguishable from the rounding of a double-precision motor and reads as
+           none, as it always did in double: keeping it would hand a closed loop the
+           rounding noise a composed motor carries (about 1e-17 rad), and the loop
+           amplifies the last bit. Since the old switch in double was this same number,
+           no double result changes. In float, from the threshold up to 6.0e-7, rlog()
+           returns gr2(M) as the generator (pga3dp; pga2dp keeps the angle and the
+           vector part as they stand), the series of phi / sin(phi) cut after its
+           constant, and pose3dp_from_motor() scales the weight by 2 / c, the series of
+           atan(x) / x; rlog_continued() gives a rotation below the threshold no pivot,
+           as before. Gated in "pga2dp / pga3dp: rlog keeps a small rotation in float
+           and double": both round trips at 1e-3 down to 2e-15 to 4 units of the last
+           place for rotations, translations and screws built by get_motor() and for
+           generators through rexp(), none below the threshold (5e-16 to 1e-20), and a
+           translation kept at any size; it runs in the float build and fails there with
+           the old logarithms.

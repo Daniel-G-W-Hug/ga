@@ -1305,6 +1305,143 @@ TEST_SUITE("PGA contracts")
         }
     }
 
+    TEST_CASE("pga2dp / pga3dp: rlog keeps a small rotation in float and double")
+    {
+        // A small rotation is a small number, not no rotation: rlog() of a motor near the
+        // identity returns its generator to a few units of the last place, in the build's
+        // own value_t, and rexp() of it gives the motor back -- for rotations,
+        // translations and screws built by get_motor(), and for generators through
+        // rexp() -- down to 5 machine epsilons of DOUBLE, 1.1e-15 rad, in every
+        // precision. Below that threshold a rotation reads as none, as it always did in
+        // double: so small a rotation is indistinguishable from the rounding of a
+        // double-precision motor, and reading it as none keeps double results bit for
+        // bit. A translation of any size is kept. Until 2026-12-23 a float build read
+        // every rotation below 5 machine epsilons of FLOAT, 6.0e-7, as none, so a
+        // rotation rexp() had kept was lost on the way back; pose3dp_from_motor() did the
+        // same. Runs in the float build, which it is about: there 1e-7 .. 2e-15 below is
+        // the fix.
+        //
+        // The screw's scalar part, -dist sin(phi), is second order in the motion. rexp()
+        // computes it only where the generator's two parts have a product above eps, so
+        // below that the round trip leaves it out: at most eps, and the point moved is
+        // the same to rounding (it is not checked component-wise below).
+        double const ulp = std::numeric_limits<value_t>::epsilon();
+        // got within n units of the last place of ref (a zero ref asks for an exact 0)
+        auto within_ulps = [ulp](double got, double ref, double n) {
+            return std::abs(got - ref) <= n * ulp * std::abs(ref);
+        };
+        auto same6 = [&](bivec3dp const& a, bivec3dp const& b) {
+            return within_ulps(a.vx, b.vx, 4.0) && within_ulps(a.vy, b.vy, 4.0) &&
+                   within_ulps(a.vz, b.vz, 4.0) && within_ulps(a.mx, b.mx, 4.0) &&
+                   within_ulps(a.my, b.my, 4.0) && within_ulps(a.mz, b.mz, 4.0);
+        };
+        // the threshold is absolute: the same number in a float and in a double build
+        CHECK(hd::ga::detail::rotation_floor ==
+              5.0 * std::numeric_limits<double>::epsilon());
+        // the line through (1, 2, 3) along e3, and the point (1, 2)
+        bivec3dp const L =
+            unitize(wdg(vec3dp{1.0, 2.0, 3.0, 1.0}, vec3dp{1.0, 2.0, 4.0, 1.0}));
+        vec2dp const P{1.0, 2.0, 1.0};
+
+        // AT AND ABOVE THE THRESHOLD every rotation is kept, in float as in double
+        for (double const xd : {1e-3, 1e-5, 6e-7, 1e-7, 1e-9, 1e-12, 1e-14, 2e-15}) {
+            CAPTURE(xd);
+            value_t const x = value_t(xd);
+            double const xx = x; // the argument as the build represents it
+
+            // pga2dp: a rotation by 2x about P
+            auto const G2 = get_motor(P, value_t(2.0) * x);
+            auto const L2 = rlog(G2);
+            CHECK(within_ulps(L2.x, xx, 4.0));
+            CHECK(within_ulps(L2.y, 2.0 * xx, 4.0));
+            CHECK(within_ulps(L2.z, xx, 4.0));
+            auto const GG2 = rexp(L2);
+            CHECK(within_ulps(GG2.c0, G2.c0, 4.0));
+            CHECK(within_ulps(GG2.c1, G2.c1, 4.0));
+            CHECK(within_ulps(GG2.c2, G2.c2, 4.0));
+            CHECK(std::abs(GG2.c3 - G2.c3) <= ulp);
+            vec2dp const A2{x, value_t(2.0) * x, x};
+            auto const AA2 = rlog(rexp(A2));
+            CHECK(within_ulps(AA2.x, A2.x, 4.0));
+            CHECK(within_ulps(AA2.y, A2.y, 4.0));
+            CHECK(within_ulps(AA2.z, A2.z, 4.0));
+            auto const T2 = rlog(get_motor(vec2dp{value_t(2.0) * x, 0.0, 0.0}));
+            CHECK(within_ulps(T2.y, xx, 4.0));
+
+            // pga3dp: a rotation by 2x about L, a translation by 2x, a screw (both)
+            auto const G3 = get_motor(L, value_t(2.0) * x);
+            CHECK(same6(rlog(G3), x * L));
+            CHECK(same6(rlog(rexp(x * L)), x * L));
+            auto const GG3 = rexp(rlog(G3));
+            CHECK(same6(gr2(GG3), gr2(G3)));
+            CHECK(std::abs(value_t(gr4(GG3)) - value_t(gr4(G3))) <= ulp);
+            CHECK(value_t(gr0(GG3)) == 0.0);
+            auto const T3 = get_motor(vec3dp{value_t(2.0) * x, 0.0, 0.0, 0.0});
+            CHECK(same6(rlog(T3), bivec3dp{0.0, 0.0, 0.0, x, 0.0, 0.0}));
+            auto const S3 = get_motor(L, value_t(2.0) * x, value_t(2.0) * x);
+            bivec3dp const BS = x * L + x * bivec3dp{0.0, 0.0, 0.0, L.vx, L.vy, L.vz};
+            CHECK(same6(rlog(S3), BS));
+            auto const SS3 = rexp(rlog(S3));
+            CHECK(same6(gr2(SS3), gr2(S3)));
+            CHECK(std::abs(value_t(gr0(SS3)) - value_t(gr0(S3))) <= 5.0 * ulp);
+
+            // pose3dp_from_motor reads the rotation too (the full angle, 2x about e3)
+            auto const pose = pose3dp_from_motor(G3);
+            CHECK(within_ulps(pose.rot.z, 2.0 * xx * L.vz, 4.0));
+        }
+
+        // BELOW THE THRESHOLD a rotation reads as none, in float as in double: the
+        // generator is the motor's translation part as it stands, exactly; a translation
+        // is kept at any size
+        for (double const xd : {5e-16, 1e-16, 1e-20}) {
+            CAPTURE(xd);
+            value_t const x = value_t(xd);
+            double const xx = x;
+
+            auto const G2 = get_motor(P, value_t(2.0) * x);
+            auto const L2 = rlog(G2);
+            CHECK(L2.z == 0.0);
+            CHECK(L2.x == G2.c0);
+            CHECK(L2.y == G2.c1);
+            auto const T2 = rlog(get_motor(vec2dp{value_t(2.0) * x, 0.0, 0.0}));
+            CHECK(within_ulps(T2.y, xx, 4.0));
+
+            auto const G3 = get_motor(L, value_t(2.0) * x);
+            auto const R3 = rlog(G3);
+            CHECK((R3.vx == 0.0 && R3.vy == 0.0 && R3.vz == 0.0));
+            CHECK((R3.mx == gr2(G3).mx && R3.my == gr2(G3).my && R3.mz == gr2(G3).mz));
+            auto const T3 = get_motor(vec3dp{value_t(2.0) * x, 0.0, 0.0, 0.0});
+            CHECK(same6(rlog(T3), bivec3dp{0.0, 0.0, 0.0, x, 0.0, 0.0}));
+            auto const S3 = get_motor(L, value_t(2.0) * x, value_t(2.0) * x);
+            auto const RS = rlog(S3);
+            CHECK((RS.vx == 0.0 && RS.vy == 0.0 && RS.vz == 0.0));
+            CHECK((RS.mx == gr2(S3).mx && RS.my == gr2(S3).my && RS.mz == gr2(S3).mz));
+
+            auto const pose = pose3dp_from_motor(G3);
+            CHECK((pose.rot.x == 0.0 && pose.rot.y == 0.0 && pose.rot.z == 0.0));
+        }
+
+        // whole turns follow a rotation below the threshold without amplifying it:
+        // rlog() reads it as none, so rlog_continued() continues the turns about
+        // L_prev's axis (else the pivot, the moment / phi, runs off to infinity)
+        for (double const xd : {5e-16, 1e-20}) {
+            CAPTURE(xd);
+            auto const Tr =
+                rgpr(get_motor(vec3dp{0.4, -1.1, 0.3, 0.0}), get_motor(L, value_t(xd)));
+            auto const Lc = rlog_continued(Tr, value_t(pi) * L);
+            bivec3dp const d3 = Lc - (rlog(Tr) + value_t(pi) * L);
+            CHECK(std::max({std::abs(d3.vx), std::abs(d3.vy), std::abs(d3.vz),
+                            std::abs(d3.mx), std::abs(d3.my), std::abs(d3.mz)}) <
+                  scaled_tol(1.0e-12));
+            auto const Tr2 =
+                rgpr(get_motor(vec2dp{0.4, -1.1, 0.0}), get_motor(P, value_t(xd)));
+            auto const Lc2 = rlog_continued(Tr2, value_t(pi) * P);
+            vec2dp const d2 = Lc2 - (rlog(Tr2) + value_t(pi) * P);
+            CHECK(std::max({std::abs(d2.x), std::abs(d2.y), std::abs(d2.z)}) <
+                  scaled_tol(1.0e-12));
+        }
+    }
+
     TEST_CASE(
         "pga3dp: the meet as a product with the pseudoscalar vanishes; rwdg gives the "
         "line")

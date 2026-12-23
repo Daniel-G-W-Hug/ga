@@ -172,9 +172,22 @@ constexpr Vec2dp<T> rlog(MVec2dp_U<T> const& M_in)
     T const phi = std::atan2(vz, ps); // rotation angle
     T const s = std::sin(phi);
     if (std::abs(s) < eps) {
-        // phi ~ 0: pure translation (or identity); rexp(arg) with arg.z = 0 gives (arg,
-        // 1). (The other root, phi ~ pi, was taken to the near sheet above.)
-        return Vec2dp<T>(M.c0, M.c1, T(0.0));
+        // phi ~ 0: a pure translation, the identity or a small rotation. (The other
+        // root, phi ~ pi, was taken to the near sheet above.)
+        //
+        // Below detail::rotation_floor (1.1e-15 rad in every precision) a rotation is
+        // none: rexp(arg) with arg.z = 0 gives (arg, 1), so the vector part is arg.
+        if (std::abs(s) < T(hd::ga::detail::rotation_floor)) {
+            return Vec2dp<T>(M.c0, M.c1, T(0.0));
+        }
+        // Above it -- only in float, where eps is 6.0e-7; in double the two coincide --
+        // a small rotation: phi / sin(phi) = 1 + phi^2/6 + ..., and the first omitted
+        // term of the series cut after its constant, phi^2/6 < eps^2 / 6, is far below a
+        // unit of the last place, so the vector part is the generator's as it stands;
+        // phi itself is kept. Until 2026-12-23 phi was set to 0 for every |s| < eps,
+        // which lost a rotation below 6.0e-7 rad in float: rexp() kept it, its logarithm
+        // did not.
+        return Vec2dp<T>(M.c0, M.c1, phi);
     }
     T const scale = phi / s; // inverse of rexp()'s sin(phi)/phi
     return Vec2dp<T>(M.c0 * scale, M.c1 * scale, phi);
@@ -230,7 +243,9 @@ constexpr Vec2dp<T> rlog_continued(MVec2dp_U<T> const& M, Vec2dp<T> const& L_pre
     if (phi == T(0.0)) {
         // no rotation of its own: a translation, or a whole number of turns -- the turns
         // L_prev carries continue about L_prev's pivot (exact for a rotation; a
-        // translation cannot share one generator with whole turns: see the pga3dp twin)
+        // translation cannot share one generator with whole turns: see the pga3dp twin).
+        // A rotation below detail::rotation_floor has no pivot: rlog() reads it as none,
+        // an exact 0, so it lands here; one above it has a pivot, L0 / phi.
         if (L_prev.z == T(0.0)) return L0;
         return L0 + (std::round(L_prev.z / std::numbers::pi_v<T>) *
                      std::numbers::pi_v<T> / L_prev.z) *

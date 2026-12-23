@@ -59,6 +59,21 @@ constexpr value_t eps_congruent = 4.5e3 * std::numeric_limits<value_t>::epsilon(
 
 namespace detail {
 
+// The smallest rotation the PGA logarithms read (pga2dp and pga3dp rlog(),
+// pose3dp_from_motor()): a motor whose rotation part -- the sine of its half angle --
+// lies below it reads as a pure translation, and from it upwards the rotation is kept.
+// 5 machine epsilons of DOUBLE, about 1.1e-15 rad, in EVERY precision.
+//
+// It is absolute on purpose. Below it a rotation is indistinguishable from the rounding
+// of a double-precision motor: a motor that comes out of a chain of products carries
+// rotations of about 1e-17 that are rounding, not motion, and a closed loop fed with
+// them amplifies the last bit. The logarithms switched at 5 machine epsilons of value_t,
+// which in double is this same number, so treating a rotation below it as none keeps a
+// double consumer's results bit for bit. In float that switch lay at 6.0e-7 rad, and
+// every rotation below it was lost on the way back through the logarithm although rexp()
+// had kept it; from this threshold up to there the logarithms now read it by its series.
+constexpr double rotation_floor = 5.0 * std::numeric_limits<double>::epsilon();
+
 // Congruence of two coefficient lists: true iff a == k*b for some non-zero scale k (the
 // same direction, up to sign and magnitude), within the RELATIVE tolerance rel_tol. Zero
 // lists are handled component-wise -- both zero -> congruent, exactly one zero -> not --
