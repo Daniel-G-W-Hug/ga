@@ -1337,3 +1337,11 @@
            formatting suite. ga_py/tests/test_linear_maps.py (7 tests) checks the
            surface against numpy and closed forms. Not bound to Lua (listed in the
            ga_lua utilities README with the orbit records as decided skips).
+- 2026/12: ga_test/utilities/bench_linear_maps.cpp (target ga_bench_linear_maps, on
+           demand): what the linear maps and the camera cost against hand-written matrix
+           code given the same precomputed matrices -- per point, line and plane for a
+           general map; for a rigid motion against R p + t w, the structured line and
+           plane forms and move3dp; the camera's projections and back-projections; and
+           the setup of a map, its inverse (written plainly and by the compound
+           identities) and a camera. Every pair's results agree before anything is
+           timed, and a null control repeats the classical kernel.

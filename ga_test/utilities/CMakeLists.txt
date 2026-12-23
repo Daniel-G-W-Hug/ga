@@ -53,6 +53,21 @@ else()
     target_compile_options(${BENCH_MAXWELL} PRIVATE -O3)
 endif()
 
+# linear maps carried to every grade and the camera, against hand-written matrix code
+set(BENCH_LINMAPS ga_bench_linear_maps)
+add_executable(${BENCH_LINMAPS} bench_linear_maps.cpp)
+target_link_libraries(${BENCH_LINMAPS} PRIVATE ga)
+link_fmt_to_target(${BENCH_LINMAPS})
+set_target_properties(${BENCH_LINMAPS} PROPERTIES
+    EXCLUDE_FROM_ALL TRUE
+    RUNTIME_OUTPUT_DIRECTORY "${_BENCH_OUTPUT_DIR}")
+target_compile_definitions(${BENCH_LINMAPS} PRIVATE NDEBUG)
+if(MSVC)
+    target_compile_options(${BENCH_LINMAPS} PRIVATE /O2)
+else()
+    target_compile_options(${BENCH_LINMAPS} PRIVATE -O3)
+endif()
+
 # Poisson's equation on a grid: the library's solver against a hand-written classical CG
 set(BENCH_POISSON ga_bench_poisson_grid)
 add_executable(${BENCH_POISSON} bench_poisson_grid.cpp)

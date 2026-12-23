@@ -45,6 +45,7 @@ When in doubt, leave the working tree for review and say it is ready.
 │   ├── ga_stencil_test_no_fma                      #   the same without FMA contraction (not on MSVC)
 │   ├── ga_export_python_cases                      #   emits cross-check JSON for ga_py tests (python_utilities/)
 │   ├── ga_sta_bench_transform                      #   STA transform_opt micro-benchmark
+│   ├── ga_bench_linear_maps                        #   linear maps and the camera vs matrix code
 │   ├── ga_bench_maxwell_grid                       #   Maxwell on a grid: the GA forms vs classical code (--scan)
 │   └── ga_bench_poisson_grid                       #   Poisson on a grid: the solver vs a classical CG
 ├── ga_prdxpr/                                      # Code generator + its own tests/tools
