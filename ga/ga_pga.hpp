@@ -60,6 +60,9 @@
 // frames and fits: the motor of a frame, the motor fitted to point pairs (after both)
 #include "ga_usr_frames.hpp" // get_motor_from_frame, fit_motor
 
+// linear maps carried to every grade: projective maps, homographies, their inverses
+#include "ga_usr_linear_maps.hpp"
+
 // satellite orbits: elements, the earth's rotation, ground tracks, the KS propagator
 #include "ga_usr_orbits.hpp"
 

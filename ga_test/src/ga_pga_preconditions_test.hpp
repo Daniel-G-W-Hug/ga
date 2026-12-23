@@ -74,4 +74,59 @@ TEST_SUITE("PGA preconditions")
         CHECK(angle(pl, 2.0 * pl) == doctest::Approx(0.0));
         CHECK(angle(l3, 4.0 * l3) == doctest::Approx(0.0));
     }
+
+    TEST_CASE(
+        "pga3dp / pga2dp / ega3d: inverse refuses a singular linear map, not a small "
+        "one")
+    {
+        // inverse(f) divides the adjugate by det(f) and refuses when |det(f)| is
+        // negligible against Hadamard's bound, the product of the columns' sizes; the
+        // adjugate exists for every map. A regular map scaled by 1e-9 is small, not
+        // singular.
+        std::array<std::array<value_t, 4>, 4> const m4{{{2.0, 1.0, 0.0, 3.0},
+                                                        {0.0, 1.0, 4.0, 1.0},
+                                                        {1.0, 0.0, 1.0, 1.0},
+                                                        {0.5, 0.0, 0.0, 0.5}}};
+        std::array<std::array<value_t, 3>, 3> const m3{
+            {{2.0, 1.0, 3.0}, {0.0, 1.0, 1.0}, {1.0, 0.0, 1.0}}};
+        // column 4 of m4 is the sum of columns 1 and 2, column 3 of m3 likewise: det == 0
+        linear_map3dp const s4(m4);
+        linear_map2dp const s2(m3);
+        linear_map3d const s3(m3);
+        CHECK(s4.det() == 0.0);
+        CHECK(s2.det() == 0.0);
+        CHECK(s3.det() == 0.0);
+#if defined(_HD_GA_EXTENDED_TEST_DIV_BY_ZERO)
+        CHECK_THROWS_WITH_AS((void)inverse(s4),
+                             doctest::Contains("linear map is degenerate"),
+                             std::runtime_error);
+        CHECK_THROWS_WITH_AS((void)inverse(s2),
+                             doctest::Contains("linear map is degenerate"),
+                             std::runtime_error);
+        CHECK_THROWS_WITH_AS((void)inverse(s3),
+                             doctest::Contains("linear map is degenerate"),
+                             std::runtime_error);
+#endif
+        CHECK_NOTHROW((void)adjugate(s4));
+        // a singular map's adjugate has rank 1: its images above grade 1 vanish exactly
+        linear_map3dp const a4 = adjugate(s4);
+        for (size_t k = 0; k < 6; ++k)
+            CHECK(a4.bivec_image(k) == bivec3dp{});
+        for (size_t k = 0; k < 4; ++k)
+            CHECK(a4.trivec_image(k) == trivec3dp{});
+        CHECK(a4.det() == 0.0);
+
+        // small, not singular: 1e-9 times a regular map (det 1e-36 times its own)
+        std::array<std::array<value_t, 4>, 4> tiny{};
+        for (size_t i = 0; i < 4; ++i)
+            for (size_t j = 0; j < 4; ++j)
+                tiny[i][j] = value_t(1.0e-9) * value_t(i == j             ? 2.0
+                                                       : (i + j) % 3 == 0 ? 0.5
+                                                                          : 0.0);
+        linear_map3dp const t(tiny);
+        auto const id = grade_matrix<1>(compose(t, inverse(t)));
+        for (size_t i = 0; i < 4; ++i)
+            for (size_t j = 0; j < 4; ++j)
+                CHECK(std::abs(id[i][j] - (i == j ? 1.0 : 0.0)) < scaled_tol(1.0e-14));
+    }
 }

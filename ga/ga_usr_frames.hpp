@@ -141,8 +141,9 @@ inline MVec3dp_E<T> fit_motor(std::vector<Vec3dp<T>> const& p,
 //     motion_matrix(rgpr(M2, M1)) == motion_matrix(M2) * motion_matrix(M1).
 //
 // The matrix moves POINTS. A plane's components (x, y, z, w) are the coefficients of its
-// equation, x X + y Y + z Z + w W = 0, and move with the inverse transpose T^-T; a
-// line's six components need the 6 x 6 adjoint, which is not provided.
+// equation, x X + y Y + z Z + w W = 0, and move with the inverse transpose T^-T, which is
+// plane_matrix(M); a line's six components move with the 6 x 6 line_matrix(M) (both in
+// ga_usr_linear_maps.hpp, the point matrix carried to every grade).
 //
 // get_motor_from_matrix(m) is the inverse: the motor M with motion_matrix(M) == m, its
 // weight scalar (the e1234 component) not negative, as get_motor_from_frame() returns
@@ -153,7 +154,9 @@ inline MVec3dp_E<T> fit_motor(std::vector<Vec3dp<T>> const& p,
 //
 // pga2dp alike: 3 x 3 matrices on (x, y, w) and the motor MVec2dp_U, its e321 component
 // not negative; a line's equation coefficients (a, b, c), a x + b y + c w = 0, move with
-// T^-T. The half angle of the turn, (cos(theta/2), sin(theta/2)), is the direction of
+// T^-T, and its bivector components (e31, e32, e12) with line_matrix(M).
+//
+// The half angle of the turn, (cos(theta/2), sin(theta/2)), is the direction of
 // (2 + m00 + m11, m10 - m01), or, where m00 + m11 < 0, of (m10 - m01, 2 - m00 - m11):
 // the 2D frame form 2 + f1 e1 + f2 e2 = 4 c0 R and its companion for the half turn,
 // which never vanish together (detail::ega2d_turn_rotor, which ega2d's

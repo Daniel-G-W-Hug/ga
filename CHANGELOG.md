@@ -1288,3 +1288,25 @@
            mutant. Python binds the free functions, the four structs and the constants
            (ga_py/tests/test_orbits.py); ks_propagator, a stateful class, is not bound,
            as the dynamic systems are not. Not bound to Lua.
+- 2026/12: ga_usr_linear_maps.hpp (in ga_pga.hpp): linear maps of a vector space carried
+           to every grade, LinearMap3dp (4 x 4, projective and affine maps of points,
+           lines and planes), LinearMap2dp (3 x 3, the plane's homographies) and
+           LinearMap3d (ega3d), each built from a matrix, the images of the basis vectors
+           or a motor / rotor. The images of the basis blades are wedges of the images of
+           the basis vectors, prepared once (the exomorphism, f(a ^ b) = f(a) ^ f(b));
+           apply(f, X) at every grade, compose, transpose, adjugate and inverse. The
+           inverse is the transpose's exomorphism between complements, f^-1(X) =
+           l_cmpl(f^T(r_cmpl X)) / det f, so it exists in PGA's degenerate metric, and its
+           numerator for a singular map (the adjugate); both build every grade by that
+           formula, since wedging the inverse's columns loses about one factor of the
+           condition number per grade (a plane's round trip over 2000 random 4 x 4 maps:
+           5.0e-10 by wedges, 1.7e-13 by the formula). inverse refuses a singular map
+           against Hadamard's bound, not a small one. grade_matrix<k>(f), and a motor's
+           line_matrix(M) (6 x 6) and plane_matrix(M) (4 x 4, the inverse transpose)
+           beside motion_matrix. Gated in ga_pga_test (suite "linear maps", 4 cases, and
+           one preconditions case): the extension law at every grade pair, the
+           determinant against elimination, composition, the adjugate and the inverse, an
+           ill-conditioned map's plane round trip against the wedged construction, a
+           singular map's adjugate onto its null space, a motor's map against move3dp /
+           move2dp and a rotor's against rotate; each gate seen to fail under a mutant.
+           Not yet bound to Python or Lua.
