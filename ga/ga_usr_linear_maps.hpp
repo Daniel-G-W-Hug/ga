@@ -7,6 +7,7 @@
 #include <cmath>     // std::sqrt
 #include <cstddef>   // size_t
 #include <stdexcept> // std::invalid_argument
+#include <tuple>     // std::tuple_size_v
 
 #include "ega/ga_ega3d_ops.hpp"  // rotation_matrix, cmpl, wdg
 #include "ga_usr_frames.hpp"     // motion_matrix
@@ -52,7 +53,10 @@
 // A map is prepared once: the constructor computes the images of all basis blades, and
 // applying it is a sum over the object's components -- the compound matrix product, each
 // of whose 2 x 2 minors is a component of one wedge. A point costs the matrix-vector
-// product, a pga3dp line 36 multiply-adds, as its 6 x 6 matrix does.
+// product, a pga3dp line 36 multiply-adds, as its 6 x 6 matrix does: measured level with
+// hand-written matrix code given the same matrices (ga_bench_linear_maps). The transpose
+// is the images transposed, since the compound matrices of A^T are those of A
+// transposed, so the adjugate and the inverse form no new product.
 //
 // THE TRANSPOSE AND THE INVERSE. H&S's adjoint is the metric one, dot(f(a), b) ==
 // dot(a, fbar(b)); it needs an invertible metric and has no meaning in PGA. transpose(f)
@@ -142,14 +146,54 @@ template <typename T> constexpr std::array<T, 3> lm_comps(BiVec3d<T> const& B)
     return {B.x, B.y, B.z};
 }
 
+// a type with N components from its components
+template <typename Img, typename T, size_t N>
+constexpr Img lm_from(std::array<T, N> const& c)
+{
+    if constexpr (N == 3) return Img{c[0], c[1], c[2]};
+    else if constexpr (N == 4) return Img{c[0], c[1], c[2], c[3]};
+    else return Img{c[0], c[1], c[2], c[3], c[4], c[5]};
+}
+
 // the basis blade k of a type with N components
 template <typename Img, size_t N, typename T> constexpr Img lm_unit(size_t k)
 {
     std::array<T, N> c{};
     c[k] = T(1.0);
-    if constexpr (N == 3) return Img{c[0], c[1], c[2]};
-    else if constexpr (N == 4) return Img{c[0], c[1], c[2], c[3]};
-    else return Img{c[0], c[1], c[2], c[3], c[4], c[5]};
+    return lm_from<Img>(c);
+}
+
+// sum_k x_k img_k, each component ONE chain of multiply-adds, so that a compiler fusing
+// a * b + c within an expression fuses here: written with the types' operators, the
+// sum goes through inlined calls, which clang's default does not fuse across -- a
+// prepared map then cost 1.55 times the matrix product it is
+template <typename Img, typename T, size_t N>
+constexpr Img lm_combine(std::array<T, N> const& x, std::array<Img, N> const& img)
+{
+    using C = decltype(lm_comps(img[0]));
+    constexpr size_t M = std::tuple_size_v<C>;
+    std::array<C, N> c{};
+    for (size_t k = 0; k < N; ++k)
+        c[k] = lm_comps(img[k]);
+    std::array<T, M> r{};
+    for (size_t i = 0; i < M; ++i) {
+        T s = x[0] * c[0][i];
+        for (size_t k = 1; k < N; ++k)
+            s += x[k] * c[k][i];
+        r[i] = s;
+    }
+    return lm_from<Img>(r);
+}
+
+// s times the image of a basis blade given up to its sign, as a complement of a unit
+// blade is: its one non-zero component picks the image, nothing is multiplied by zero
+template <typename Img, size_t N, typename X, typename T>
+constexpr Img lm_pick(std::array<Img, N> const& img, X const& x, T s)
+{
+    auto const c = lm_comps(x);
+    for (size_t k = 0; k < N; ++k)
+        if (c[k] != T(0.0)) return (s * c[k]) * img[k];
+    return Img{};
 }
 
 // the matrix whose column k holds the components of image k
@@ -165,17 +209,22 @@ constexpr std::array<std::array<T, N>, N> lm_matrix(std::array<Img, N> const& im
     return m;
 }
 
-// the images of the transposed matrix: image i holds component i of every image
+// the images of the transposed matrix: image i holds component i of every image. On the
+// images of grade k it gives the transpose's images of grade k, since the compound
+// matrices of A^T are those of A transposed (every entry a minor, read the other way)
 template <typename Img, size_t N>
 constexpr std::array<Img, N> lm_transposed(std::array<Img, N> const& img)
 {
+    using C = decltype(lm_comps(img[0]));
+    std::array<C, N> m{};
+    for (size_t j = 0; j < N; ++j)
+        m[j] = lm_comps(img[j]);
     std::array<Img, N> r{};
     for (size_t i = 0; i < N; ++i) {
-        std::array<decltype(img[0].x), N> c{};
+        C c{};
         for (size_t j = 0; j < N; ++j)
-            c[j] = lm_comps(img[j])[i];
-        if constexpr (N == 4) r[i] = Img{c[0], c[1], c[2], c[3]};
-        else r[i] = Img{c[0], c[1], c[2]};
+            c[j] = m[j][i];
+        r[i] = lm_from<Img>(c);
     }
     return r;
 }
@@ -224,13 +273,18 @@ class LinearMap3dp {
     // from the images of e1 .. e4
     explicit LinearMap3dp(std::array<Vec3dp<T>, 4> const& images) : v_(images)
     {
-        using hd::ga::detail::lm_bi3dp, hd::ga::detail::lm_tri3dp;
+        using hd::ga::detail::lm_bi3dp;
         for (size_t k = 0; k < 6; ++k)
             b_[k] = wdg(v_[lm_bi3dp[k][0]], v_[lm_bi3dp[k][1]]);
-        for (size_t k = 0; k < 4; ++k)
-            t_[k] =
-                wdg(wdg(v_[lm_tri3dp[k][0]], v_[lm_tri3dp[k][1]]), v_[lm_tri3dp[k][2]]);
-        det_ = T(wdg(wdg(wdg(v_[0], v_[1]), v_[2]), v_[3])); // f(e1234) = det e1234
+        // the planes' images (lm_tri3dp) from the lines' (lm_bi3dp): e4 ^ e2 ^ e3 is
+        // e42 ^ e3, e4 ^ e3 ^ e1 is e43 ^ e1, e4 ^ e1 ^ e2 is e41 ^ e2, and e3 ^ e2 ^ e1
+        // is -e23 ^ e1
+        t_[0] = wdg(b_[1], v_[2]);
+        t_[1] = wdg(b_[2], v_[0]);
+        t_[2] = wdg(b_[0], v_[1]);
+        t_[3] = -wdg(b_[3], v_[0]);
+        // f(e1234) = det e1234, with e1 ^ e2 ^ e3 = -e321
+        det_ = -T(wdg(t_[3], v_[3]));
     }
 
     // from a 4 x 4 matrix, an array of rows: column j is the image of e_j
@@ -283,24 +337,21 @@ template <typename T>
     requires(numeric_type<T>)
 inline Vec3dp<T> apply(LinearMap3dp<T> const& f, Vec3dp<T> const& X)
 {
-    return X.x * f.vec_image(0) + X.y * f.vec_image(1) + X.z * f.vec_image(2) +
-           X.w * f.vec_image(3);
+    return hd::ga::detail::lm_combine(hd::ga::detail::lm_comps(X), f.vec_images());
 }
 
 template <typename T>
     requires(numeric_type<T>)
 inline BiVec3dp<T> apply(LinearMap3dp<T> const& f, BiVec3dp<T> const& B)
 {
-    return B.vx * f.bivec_image(0) + B.vy * f.bivec_image(1) + B.vz * f.bivec_image(2) +
-           B.mx * f.bivec_image(3) + B.my * f.bivec_image(4) + B.mz * f.bivec_image(5);
+    return hd::ga::detail::lm_combine(hd::ga::detail::lm_comps(B), f.bivec_images());
 }
 
 template <typename T>
     requires(numeric_type<T>)
 inline TriVec3dp<T> apply(LinearMap3dp<T> const& f, TriVec3dp<T> const& t)
 {
-    return t.x * f.trivec_image(0) + t.y * f.trivec_image(1) + t.z * f.trivec_image(2) +
-           t.w * f.trivec_image(3);
+    return hd::ga::detail::lm_combine(hd::ga::detail::lm_comps(t), f.trivec_images());
 }
 
 template <typename T>
@@ -332,7 +383,10 @@ template <typename T>
     requires(numeric_type<T>)
 inline LinearMap3dp<T> transpose(LinearMap3dp<T> const& f)
 {
-    return LinearMap3dp<T>(hd::ga::detail::lm_transposed(f.vec_images()));
+    using hd::ga::detail::lm_transposed;
+    return hd::ga::detail::lm_access::make<LinearMap3dp<T>>(
+        lm_transposed(f.vec_images()), lm_transposed(f.bivec_images()),
+        lm_transposed(f.trivec_images()), f.det());
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -357,7 +411,7 @@ class LinearMap2dp {
         using hd::ga::detail::lm_bi2dp;
         for (size_t k = 0; k < 3; ++k)
             b_[k] = wdg(v_[lm_bi2dp[k][0]], v_[lm_bi2dp[k][1]]);
-        det_ = T(wdg(wdg(v_[2], v_[1]), v_[0])); // f(e321) = det e321
+        det_ = T(wdg(b_[1], v_[0])); // f(e321) = det e321, e321 = e32 ^ e1
     }
 
     // from a 3 x 3 matrix, an array of rows: column j is the image of e_j
@@ -404,14 +458,14 @@ template <typename T>
     requires(numeric_type<T>)
 inline Vec2dp<T> apply(LinearMap2dp<T> const& f, Vec2dp<T> const& X)
 {
-    return X.x * f.vec_image(0) + X.y * f.vec_image(1) + X.z * f.vec_image(2);
+    return hd::ga::detail::lm_combine(hd::ga::detail::lm_comps(X), f.vec_images());
 }
 
 template <typename T>
     requires(numeric_type<T>)
 inline BiVec2dp<T> apply(LinearMap2dp<T> const& f, BiVec2dp<T> const& B)
 {
-    return B.x * f.bivec_image(0) + B.y * f.bivec_image(1) + B.z * f.bivec_image(2);
+    return hd::ga::detail::lm_combine(hd::ga::detail::lm_comps(B), f.bivec_images());
 }
 
 template <typename T>
@@ -441,7 +495,9 @@ template <typename T>
     requires(numeric_type<T>)
 inline LinearMap2dp<T> transpose(LinearMap2dp<T> const& f)
 {
-    return LinearMap2dp<T>(hd::ga::detail::lm_transposed(f.vec_images()));
+    using hd::ga::detail::lm_transposed;
+    return hd::ga::detail::lm_access::make<LinearMap2dp<T>>(
+        lm_transposed(f.vec_images()), lm_transposed(f.bivec_images()), f.det());
 }
 
 } // namespace hd::ga::pga
@@ -471,7 +527,7 @@ class LinearMap3d {
         using hd::ga::detail::lm_bi3d;
         for (size_t k = 0; k < 3; ++k)
             b_[k] = wdg(v_[lm_bi3d[k][0]], v_[lm_bi3d[k][1]]);
-        det_ = T(wdg(wdg(v_[0], v_[1]), v_[2])); // f(e123) = det e123
+        det_ = T(wdg(b_[2], v_[2])); // f(e123) = det e123, e123 = e12 ^ e3
     }
 
     // from a 3 x 3 matrix, an array of rows: column j is the image of e_j
@@ -518,14 +574,14 @@ template <typename T>
     requires(numeric_type<T>)
 inline Vec3d<T> apply(LinearMap3d<T> const& f, Vec3d<T> const& X)
 {
-    return X.x * f.vec_image(0) + X.y * f.vec_image(1) + X.z * f.vec_image(2);
+    return hd::ga::detail::lm_combine(hd::ga::detail::lm_comps(X), f.vec_images());
 }
 
 template <typename T>
     requires(numeric_type<T>)
 inline BiVec3d<T> apply(LinearMap3d<T> const& f, BiVec3d<T> const& B)
 {
-    return B.x * f.bivec_image(0) + B.y * f.bivec_image(1) + B.z * f.bivec_image(2);
+    return hd::ga::detail::lm_combine(hd::ga::detail::lm_comps(B), f.bivec_images());
 }
 
 template <typename T>
@@ -555,7 +611,9 @@ template <typename T>
     requires(numeric_type<T>)
 inline LinearMap3d<T> transpose(LinearMap3d<T> const& f)
 {
-    return LinearMap3d<T>(hd::ga::detail::lm_transposed(f.vec_images()));
+    using hd::ga::detail::lm_transposed;
+    return hd::ga::detail::lm_access::make<LinearMap3d<T>>(
+        lm_transposed(f.vec_images()), lm_transposed(f.bivec_images()), f.det());
 }
 
 } // namespace hd::ga::ega
@@ -565,22 +623,26 @@ namespace hd::ga::detail {
 
 // det(f) f^-1 at every grade, through the transpose between complements; the images of
 // grade k are scaled by s_k, the pseudoscalar's image is sdet (adjugate: s_k =
-// det^(k-1); inverse: s_k = 1 / det)
+// det^(k-1); inverse: s_k = 1 / det). The transpose's images are f's transposed, and the
+// complement of a basis blade is a basis blade up to its sign, so each image is one of
+// f's, moved, signed and scaled: no product is formed
 template <typename T>
 inline pga::LinearMap3dp<T> lm_by_complements(pga::LinearMap3dp<T> const& f, T s1, T s2,
                                               T s3, T sdet)
 {
     using namespace hd::ga::pga;
-    LinearMap3dp<T> const ft = transpose(f);
+    auto const tv = lm_transposed(f.vec_images());
+    auto const tb = lm_transposed(f.bivec_images());
+    auto const tt = lm_transposed(f.trivec_images());
     std::array<Vec3dp<T>, 4> vi{};
     std::array<BiVec3dp<T>, 6> bi{};
     std::array<TriVec3dp<T>, 4> ti{};
     for (size_t j = 0; j < 4; ++j)
-        vi[j] = s1 * l_cmpl(apply(ft, r_cmpl(lm_unit<Vec3dp<T>, 4, T>(j))));
+        vi[j] = l_cmpl(lm_pick(tt, r_cmpl(lm_unit<Vec3dp<T>, 4, T>(j)), s1));
     for (size_t k = 0; k < 6; ++k)
-        bi[k] = s2 * l_cmpl(apply(ft, r_cmpl(lm_unit<BiVec3dp<T>, 6, T>(k))));
+        bi[k] = l_cmpl(lm_pick(tb, r_cmpl(lm_unit<BiVec3dp<T>, 6, T>(k)), s2));
     for (size_t k = 0; k < 4; ++k)
-        ti[k] = s3 * l_cmpl(apply(ft, r_cmpl(lm_unit<TriVec3dp<T>, 4, T>(k))));
+        ti[k] = l_cmpl(lm_pick(tv, r_cmpl(lm_unit<TriVec3dp<T>, 4, T>(k)), s3));
     return lm_access::make<LinearMap3dp<T>>(vi, bi, ti, sdet);
 }
 
@@ -589,13 +651,14 @@ inline pga::LinearMap2dp<T> lm_by_complements(pga::LinearMap2dp<T> const& f, T s
                                               T sdet)
 {
     using namespace hd::ga::pga;
-    LinearMap2dp<T> const ft = transpose(f);
+    auto const tv = lm_transposed(f.vec_images());
+    auto const tb = lm_transposed(f.bivec_images());
     std::array<Vec2dp<T>, 3> vi{};
     std::array<BiVec2dp<T>, 3> bi{};
     for (size_t j = 0; j < 3; ++j)
-        vi[j] = s1 * cmpl(apply(ft, cmpl(lm_unit<Vec2dp<T>, 3, T>(j))));
+        vi[j] = cmpl(lm_pick(tb, cmpl(lm_unit<Vec2dp<T>, 3, T>(j)), s1));
     for (size_t k = 0; k < 3; ++k)
-        bi[k] = s2 * cmpl(apply(ft, cmpl(lm_unit<BiVec2dp<T>, 3, T>(k))));
+        bi[k] = cmpl(lm_pick(tv, cmpl(lm_unit<BiVec2dp<T>, 3, T>(k)), s2));
     return lm_access::make<LinearMap2dp<T>>(vi, bi, sdet);
 }
 
@@ -604,13 +667,14 @@ inline ega::LinearMap3d<T> lm_by_complements(ega::LinearMap3d<T> const& f, T s1,
                                              T sdet)
 {
     using namespace hd::ga::ega;
-    LinearMap3d<T> const ft = transpose(f);
+    auto const tv = lm_transposed(f.vec_images());
+    auto const tb = lm_transposed(f.bivec_images());
     std::array<Vec3d<T>, 3> vi{};
     std::array<BiVec3d<T>, 3> bi{};
     for (size_t j = 0; j < 3; ++j)
-        vi[j] = s1 * cmpl(apply(ft, cmpl(lm_unit<Vec3d<T>, 3, T>(j))));
+        vi[j] = cmpl(lm_pick(tb, cmpl(lm_unit<Vec3d<T>, 3, T>(j)), s1));
     for (size_t k = 0; k < 3; ++k)
-        bi[k] = s2 * cmpl(apply(ft, cmpl(lm_unit<BiVec3d<T>, 3, T>(k))));
+        bi[k] = cmpl(lm_pick(tv, cmpl(lm_unit<BiVec3d<T>, 3, T>(k)), s2));
     return lm_access::make<LinearMap3d<T>>(vi, bi, sdet);
 }
 
@@ -724,30 +788,27 @@ class Camera3dp {
             v_[j] = sg * Vec2dp<T>{P[0][j], P[1][j], P[2][j]};
 
         // forward: the images of the basis lines and planes
-        using hd::ga::detail::lm_bi2dp, hd::ga::detail::lm_bi3dp,
-            hd::ga::detail::lm_tri3dp;
+        using hd::ga::detail::lm_bi2dp, hd::ga::detail::lm_bi3dp;
         for (size_t k = 0; k < 6; ++k)
             b_[k] = wdg(v_[lm_bi3dp[k][0]], v_[lm_bi3dp[k][1]]);
-        for (size_t k = 0; k < 4; ++k)
-            t_[k] = T(
-                wdg(wdg(v_[lm_tri3dp[k][0]], v_[lm_tri3dp[k][1]]), v_[lm_tri3dp[k][2]]));
+        // the planes' images from the lines', as in LinearMap3dp
+        t_[0] = T(wdg(b_[1], v_[2]));
+        t_[1] = T(wdg(b_[2], v_[0]));
+        t_[2] = T(wdg(b_[0], v_[1]));
+        t_[3] = -T(wdg(b_[3], v_[0]));
 
         // back: back(Y) = l_cmpl(transpose(P)(cmpl(Y))), transpose(P)(e_i) = row i
         std::array<BiVec3dp<T>, 3> rr{}; // transpose(P) of the image's basis lines
         for (size_t k = 0; k < 3; ++k)
             rr[k] = wdg(row[lm_bi2dp[k][0]], row[lm_bi2dp[k][1]]);
-        for (size_t i = 0; i < 3; ++i) {
-            auto const c = hd::ga::detail::lm_comps(
-                cmpl(hd::ga::detail::lm_unit<Vec2dp<T>, 3, T>(i)));
-            rays_[i] = l_cmpl(c[0] * rr[0] + c[1] * rr[1] + c[2] * rr[2]);
-        }
-        for (size_t k = 0; k < 3; ++k) {
-            auto const c = hd::ga::detail::lm_comps(
-                cmpl(hd::ga::detail::lm_unit<BiVec2dp<T>, 3, T>(k)));
-            planes_[k] = l_cmpl(c[0] * row[0] + c[1] * row[1] + c[2] * row[2]);
-        }
-        T const ps = T(cmpl(Scalar2dp<T>(1.0))); // cmpl(1), an e321 multiple
-        center_ = l_cmpl(ps * wdg(wdg(row[2], row[1]), row[0]));
+        using hd::ga::detail::lm_pick, hd::ga::detail::lm_unit;
+        for (size_t i = 0; i < 3; ++i)
+            rays_[i] = l_cmpl(lm_pick(rr, cmpl(lm_unit<Vec2dp<T>, 3, T>(i)), T(1.0)));
+        for (size_t k = 0; k < 3; ++k)
+            planes_[k] =
+                l_cmpl(lm_pick(row, cmpl(lm_unit<BiVec2dp<T>, 3, T>(k)), T(1.0)));
+        T const ps = T(cmpl(Scalar2dp<T>(1.0)));   // cmpl(1), an e321 multiple
+        center_ = l_cmpl(ps * wdg(rr[1], row[0])); // rr[1] = row[2] ^ row[1]
     }
 
     // A pinhole camera at the pose M (camera frame -> world): it looks along its frame's
@@ -814,8 +875,10 @@ template <typename T>
     requires(numeric_type<T>)
 inline Vec2dp<T> project(Camera3dp<T> const& cam, Vec3dp<T> const& X)
 {
-    return X.x * cam.vec_image(0) + X.y * cam.vec_image(1) + X.z * cam.vec_image(2) +
-           X.w * cam.vec_image(3);
+    return hd::ga::detail::lm_combine(
+        hd::ga::detail::lm_comps(X),
+        std::array<Vec2dp<T>, 4>{cam.vec_image(0), cam.vec_image(1), cam.vec_image(2),
+                                 cam.vec_image(3)});
 }
 
 // a line's image line
@@ -823,9 +886,11 @@ template <typename T>
     requires(numeric_type<T>)
 inline BiVec2dp<T> project(Camera3dp<T> const& cam, BiVec3dp<T> const& B)
 {
-    return B.vx * cam.bivec_image(0) + B.vy * cam.bivec_image(1) +
-           B.vz * cam.bivec_image(2) + B.mx * cam.bivec_image(3) +
-           B.my * cam.bivec_image(4) + B.mz * cam.bivec_image(5);
+    return hd::ga::detail::lm_combine(
+        hd::ga::detail::lm_comps(B),
+        std::array<BiVec2dp<T>, 6>{cam.bivec_image(0), cam.bivec_image(1),
+                                   cam.bivec_image(2), cam.bivec_image(3),
+                                   cam.bivec_image(4), cam.bivec_image(5)});
 }
 
 // a plane's image: a multiple of the image's pseudoscalar, zero iff it contains the
@@ -851,7 +916,9 @@ template <typename T>
     requires(numeric_type<T>)
 inline BiVec3dp<T> back_project(Camera3dp<T> const& cam, Vec2dp<T> const& x)
 {
-    return x.x * cam.ray_image(0) + x.y * cam.ray_image(1) + x.z * cam.ray_image(2);
+    return hd::ga::detail::lm_combine(
+        hd::ga::detail::lm_comps(x),
+        std::array<BiVec3dp<T>, 3>{cam.ray_image(0), cam.ray_image(1), cam.ray_image(2)});
 }
 
 // the plane of an image line: through the center and every line imaged onto it
@@ -859,7 +926,10 @@ template <typename T>
     requires(numeric_type<T>)
 inline TriVec3dp<T> back_project(Camera3dp<T> const& cam, BiVec2dp<T> const& l)
 {
-    return l.x * cam.plane_image(0) + l.y * cam.plane_image(1) + l.z * cam.plane_image(2);
+    return hd::ga::detail::lm_combine(hd::ga::detail::lm_comps(l),
+                                      std::array<TriVec3dp<T>, 3>{cam.plane_image(0),
+                                                                  cam.plane_image(1),
+                                                                  cam.plane_image(2)});
 }
 
 } // namespace hd::ga::pga

@@ -1345,3 +1345,13 @@
            the setup of a map, its inverse (written plainly and by the compound
            identities) and a camera. Every pair's results agree before anything is
            timed, and a null control repeats the classical kernel.
+- 2026/12: the linear maps at the cost of matrix code, as measured by that bench (Apple
+           M5, clang): apply, project and back_project sum each component in ONE
+           expression (written with the types' operators, the sum went through inlined
+           calls, which clang's default does not fuse into multiply-adds: 1.55 times the
+           matrix product, now level); transpose transposes the images of every grade
+           (the compound matrices of A^T are those of A transposed), so adjugate and
+           inverse form no new product (the inverse 62 -> 17 ns); the constructors build
+           the plane images and the determinant from the line images (a map 26 -> 20 ns,
+           a camera 30 -> 23 ns). Results change by rounding only; the gates are
+           unchanged, and each new sign was seen to fail them when flipped.
