@@ -655,14 +655,17 @@ TEST_SUITE("EGA literature: spherical trigonometry")
         // A small triangle, legs 1e-3 and 5e-4 about a right angle, turned into a general
         // position: angle() takes the arc cosine of a . b, whose rounding it divides by
         // the sine of the side, and misses the leg 5e-4 by 6.2e-10 relative; both parts
-        // of the rotor, atan2(|a ^ b|, a . b), read it to 1.2e-13. The area 2.5e-7 is a
+        // of the rotor, atan2(|a ^ b|, a . b), read it to 2.6e-14. The area 2.5e-7 is a
         // small difference of the vertices' coordinates, and every reading loses digits
         // against the exact tan(E / 2) = tan(1e-3 / 2) tan(5e-4 / 2): Girard's sum,
-        // which also cancels against pi, by 1.1e-7 relative, the solid angle by 5.6e-11,
-        // the rotors by 2.1e-10. A side 1e-6 short of a half turn: angle() misses by
-        // 6.7e-11 to 1.8e-10, both parts by 0. 1e-8 short, both parts still read it,
-        // while nrm(log(a * b)), which reads a side outside that band to the
-        // rounding, returns the remainder 1e-8: the rotor lies within 64 eps of -1.
+        // which also cancels against pi, by 1.1e-7 relative, the solid angle by 4.6e-11,
+        // the rotors by 1.5e-10. Measured with multiply-add fused, the default on arm64;
+        // without it (-ffp-contract=off, x86-64's default) 1.7e-10, 1.2e-13, Girard
+        // 1.1e-10, 5.6e-11 and 2.1e-10 -- the bounds below hold both. A side 1e-6 short
+        // of a half turn: angle() misses by 6.7e-11 to 1.8e-10, both parts by 0. 1e-8
+        // short, both parts still read it, while nrm(log(a * b)), which reads a side
+        // outside that band to the rounding, returns the remainder 1e-8: the rotor lies
+        // within 64 eps of -1.
         //
         // On a sphere the triangle of the north pole n and two places p1, p2 has the
         // great-circle distance as the side between the places, the difference of
