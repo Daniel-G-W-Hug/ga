@@ -13,6 +13,7 @@
 #include <algorithm> // std::find, std::reverse
 #include <array>
 #include <cmath>      // std::abs
+#include <cstddef>    // std::ptrdiff_t
 #include <cstdint>    // uint32_t, uint64_t (mesh indices, edge keys)
 #include <functional> // std::function (time-varying applied wrench)
 #include <limits>     // std::numeric_limits
@@ -1320,13 +1321,13 @@ namespace hd::ga::detail {
 // of a triangle must have exactly one partner (j, i) in another. A flipped triangle uses
 // its neighbours' edges in their own direction, a hole leaves edges without a partner;
 // both would change the result without a signal (a flipped face of a tetrahedron: 50 %).
-// Sorting the directed edges makes the check O(n log n).
+// The edges are bucketed by their lower vertex (a counting pass, linear), each bucket --
+// a vertex's few edges -- sorted by the higher vertex and the direction, and one pass
+// requires every pair exactly twice, once each way. A general sort of all edges, or a
+// binary search for each edge's partner, made the check cost up to 20 times the sum.
 inline void check_closed_mesh(std::span<std::array<uint32_t, 3> const> triangles,
                               size_t n_vertices)
 {
-    auto const key = [](uint64_t i, uint64_t j) { return (i << 32) | j; };
-    std::vector<uint64_t> edges;
-    edges.reserve(3 * triangles.size());
     for (auto const& t : triangles) {
         for (uint32_t const i : t) {
             if (i >= n_vertices) {
@@ -1338,26 +1339,55 @@ inline void check_closed_mesh(std::span<std::array<uint32_t, 3> const> triangles
         if (t[0] == t[1] || t[1] == t[2] || t[2] == t[0]) {
             throw std::invalid_argument("get_mesh_inertia: a triangle repeats a vertex");
         }
-        edges.push_back(key(t[0], t[1]));
-        edges.push_back(key(t[1], t[2]));
-        edges.push_back(key(t[2], t[0]));
     }
-    std::sort(edges.begin(), edges.end());
-    auto const twice = std::adjacent_find(edges.begin(), edges.end());
-    if (twice != edges.end()) {
-        throw std::invalid_argument(
-            "get_mesh_inertia: the edge (" + std::to_string(*twice >> 32) + ", " +
-            std::to_string(*twice & 0xffffffffu) +
-            ") is used twice in one direction: a triangle is oriented the other way, or "
-            "more than two triangles meet at the edge");
-    }
-    for (uint64_t const e : edges) {
-        uint64_t const i = e >> 32, j = e & 0xffffffffu;
-        if (!std::binary_search(edges.begin(), edges.end(), key(j, i))) {
-            throw std::invalid_argument("get_mesh_inertia: the edge (" +
-                                        std::to_string(i) + ", " + std::to_string(j) +
-                                        ") has no partner (" + std::to_string(j) + ", " +
-                                        std::to_string(i) + "): the mesh is not closed");
+    // bucket k holds the edges whose lower vertex is k, as (higher << 1 | 1 if the
+    // triangle runs from the lower to the higher index)
+    std::vector<size_t> start(n_vertices + 1, 0);
+    for (auto const& t : triangles)
+        for (size_t k = 0; k < 3; ++k)
+            ++start[std::min(t[k], t[(k + 1) % 3]) + 1];
+    for (size_t v = 0; v < n_vertices; ++v)
+        start[v + 1] += start[v];
+    std::vector<size_t> fill(start.begin(), start.end() - 1);
+    std::vector<uint64_t> slot(3 * triangles.size());
+    for (auto const& t : triangles)
+        for (size_t k = 0; k < 3; ++k) {
+            uint32_t const i = t[k], j = t[(k + 1) % 3];
+            slot[fill[std::min(i, j)]++] =
+                (uint64_t(std::max(i, j)) << 1) | (i < j ? 1u : 0u);
+        }
+    for (size_t lo = 0; lo < n_vertices; ++lo) {
+        auto const b = slot.begin() + std::ptrdiff_t(start[lo]);
+        auto const e = slot.begin() + std::ptrdiff_t(start[lo + 1]);
+        std::sort(b, e);
+        for (auto k = b; k != e;) {
+            auto m = k + 1;
+            while (m != e && (*m >> 1) == (*k >> 1))
+                ++m;
+            if (m - k == 2 && *k != *(k + 1)) {
+                k = m;
+                continue;
+            }
+            uint64_t const hi = *k >> 1;
+            if (m - k == 1) {
+                bool const up = (*k & 1u) != 0;
+                uint64_t const i = up ? lo : hi, j = up ? hi : lo;
+                throw std::invalid_argument(
+                    "get_mesh_inertia: the edge (" + std::to_string(i) + ", " +
+                    std::to_string(j) + ") has no partner (" + std::to_string(j) + ", " +
+                    std::to_string(i) + "): the mesh is not closed");
+            }
+            // two or more of one pair, some direction among them twice (sorted: adjacent)
+            auto r = k;
+            while (r + 1 != m && *r != *(r + 1))
+                ++r;
+            bool const up = (*r & 1u) != 0;
+            uint64_t const i = up ? lo : hi, j = up ? hi : lo;
+            throw std::invalid_argument(
+                "get_mesh_inertia: the edge (" + std::to_string(i) + ", " +
+                std::to_string(j) +
+                ") is used twice in one direction: a triangle is oriented the other way, "
+                "or more than two triangles meet at the edge");
         }
     }
 }

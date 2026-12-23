@@ -68,6 +68,21 @@ else()
     target_compile_options(${BENCH_LINMAPS} PRIVATE -O3)
 endif()
 
+# the mass properties of a closed triangle mesh against Eberly's classical formula
+set(BENCH_MESHMP ga_bench_mesh_mass_properties)
+add_executable(${BENCH_MESHMP} bench_mesh_mass_properties.cpp)
+target_link_libraries(${BENCH_MESHMP} PRIVATE ga)
+link_fmt_to_target(${BENCH_MESHMP})
+set_target_properties(${BENCH_MESHMP} PROPERTIES
+    EXCLUDE_FROM_ALL TRUE
+    RUNTIME_OUTPUT_DIRECTORY "${_BENCH_OUTPUT_DIR}")
+target_compile_definitions(${BENCH_MESHMP} PRIVATE NDEBUG)
+if(MSVC)
+    target_compile_options(${BENCH_MESHMP} PRIVATE /O2)
+else()
+    target_compile_options(${BENCH_MESHMP} PRIVATE -O3)
+endif()
+
 # Poisson's equation on a grid: the library's solver against a hand-written classical CG
 set(BENCH_POISSON ga_bench_poisson_grid)
 add_executable(${BENCH_POISSON} bench_poisson_grid.cpp)

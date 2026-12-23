@@ -1388,3 +1388,14 @@
            degrees with the moments 67/30, 35/6 and 217/30, a box already principal, and
            a box turned through 24 angles, each frame the least turn of the box's 24
            principal frames and never more than 62.8 degrees.
+- 2026/12: ga_test/utilities/bench_mesh_mass_properties.cpp (target
+           ga_bench_mesh_mass_properties, on demand): get_mesh_inertia against Eberly's
+           divergence-theorem formula on icospheres of 320 to 81920 triangles, the
+           baseline with the mesh moved to its vertex centroid as the library does,
+           every arm's result agreeing before it is timed. Measured (Apple M5, clang):
+           the sum over the signed tetrahedra 0.84 of the baseline's time, the library's
+           whole call 2.25, of which the mesh check is 1.45 -- linear in the mesh. The
+           first form of the check (all edges sorted, a binary search for every edge's
+           partner) cost up to 20 times the baseline and grew with the mesh; it now
+           buckets the edges by their lower vertex and pairs them within the bucket,
+           with the same refusals and messages.
