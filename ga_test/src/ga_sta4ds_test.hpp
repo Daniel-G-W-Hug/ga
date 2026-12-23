@@ -1325,17 +1325,18 @@ TEST_SUITE("STA 3D Tests")
 
         // ---- 3. collocated, central order 4 + RK4: grid-evolving the boosted data gives
         // the boost of the evolved wave, at the order ----------------------------------
-        auto collocated_error = [&](std::size_t N) {
+        // (`init` is the field the grid starts from; the error is always measured
+        // against the boost of the exactly evolved wave)
+        auto collocated_error = [&](std::size_t N, auto const& init) {
             value_t const h = value_t(1.0) / value_t(N);
             int const steps = int(N); // dt = T / N
             value_t const dt = T / value_t(steps);
             grid_field<vec3d, 3> E({N, 6, 6},
                                    {h, value_t(1.0 / 6.0), value_t(1.0 / 6.0)});
-            E.sample(
-                [&](vec3d const& r) { return electric_field(boosted(r.x, 0.0), c); });
+            E.sample([&](vec3d const& r) { return electric_field(init(r.x, 0.0), c); });
             auto B = grid_like<bivec3d>(E);
             B.sample([&](vec3d const& r) {
-                return ega::dual(magnetic_field(boosted(r.x, 0.0)));
+                return ega::dual(magnetic_field(init(r.x, 0.0)));
             });
             ega::maxwell_workspace3d work;
             for (int n = 0; n < steps; ++n)
@@ -1349,12 +1350,24 @@ TEST_SUITE("STA 3D Tests")
             }
             return worst;
         };
-        CHECK(collocated_error(32) <
+        CHECK(collocated_error(32, boosted) <
               per_precision(1.0e-2, 1.0e-2)); // measured 3.5e-3, of 0.5
         if constexpr (value_t_is_double) {
-            CHECK(std::abs(std::log2(collocated_error(32) / collocated_error(64)) - 4.0) <
-                  0.1); // measured 3.98
+            CHECK(std::abs(std::log2(collocated_error(32, boosted) /
+                                     collocated_error(64, boosted)) -
+                           4.0) < 0.1); // measured 3.98
         }
+
+        // THE FALSIFIER: the boost applied to the field VALUES but not to the points
+        // (x, t) at which they are sampled. That scales the amplitude and keeps the wave
+        // number, which the boost halves, so the grid evolves another wave and the error
+        // does not fall with the grid: measured 1.41 at 32 and at 64 nodes, twice the
+        // crest of the boosted wave (|f| = 0.707)
+        auto values_only = [&](value_t x, value_t t) {
+            return transform(F0 * std::cos(value_t(k) * (x - c * t)), R);
+        };
+        CHECK(collocated_error(32, values_only) > value_t(1.0));
+        CHECK(collocated_error(64, values_only) > value_t(1.0));
 
         // ---- 4. staggered, the leapfrog and Yoshida: each component sampled at its own
         // position, from the same boosted field
