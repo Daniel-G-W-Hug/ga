@@ -4052,6 +4052,46 @@ TEST_SUITE("quadrature from the stencil generator")
 
 TEST_SUITE("grid field")
 {
+    TEST_CASE("central differences whose order the compiler knows")
+    {
+        // detail::central_diff has central_scheme()'s weights in closed form and
+        // fd_step()'s constant as a root found at compile time: the same numbers as the
+        // stencil generator's, at every order the operators are likely to be asked for
+        fmt::println("central differences whose order the compiler knows");
+        auto const check = []<int Deriv, int Order>(std::integral_constant<int, Deriv>,
+                                                    std::integral_constant<int, Order>) {
+            using diff = hd::ga::detail::central_diff<Deriv, Order>;
+            hd::ga::fd_scheme const sc = hd::ga::central_scheme(Deriv, Order);
+            CAPTURE(Deriv);
+            CAPTURE(Order);
+            REQUIRE(sc.nodes.size() == std::size_t(Order + 1));
+            for (std::size_t q = 0; q < sc.nodes.size(); ++q) {
+                int const k = int(sc.nodes[q]);
+                double const pair = (k == 0) ? 0.0 : diff::weight(std::abs(k));
+                double const want =
+                    (Deriv == 1) ? ((k < 0) ? -pair : pair)
+                                 : ((k == 0) ? diff::center * diff::weight(1) : pair);
+                CHECK(std::abs(sc.weights[q] - want) < 1.0e-13);
+            }
+            CHECK(hd::ga::detail::is_central_scheme<Deriv, Order>(sc));
+            hd::ga::fd_scheme changed = sc;
+            changed.weights.back() *= 1.0 + 1.0e-9;
+            CHECK(!hd::ga::detail::is_central_scheme<Deriv, Order>(changed));
+            for (double const scale : {0.0, 0.5, -3.0, 1.0e6}) {
+                double const want = hd::ga::fd_step(sc, scale);
+                CHECK(std::abs(diff::step(scale) - want) < 1.0e-12 * want);
+            }
+        };
+        [&]<int... K>(std::integer_sequence<int, K...>) {
+            (check(std::integral_constant<int, 1>{},
+                   std::integral_constant<int, 2 * K + 2>{}),
+             ...);
+            (check(std::integral_constant<int, 2>{},
+                   std::integral_constant<int, 2 * K + 2>{}),
+             ...);
+        }(std::make_integer_sequence<int, 4>{});
+    }
+
     TEST_CASE("grid_field: layout, wrap-around, refusal and sampling")
     {
         // a non-cubic grid, so a swapped axis order cannot coincide with the right one

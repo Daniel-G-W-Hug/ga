@@ -53,6 +53,22 @@ else()
     target_compile_options(${BENCH_MAXWELL} PRIVATE -O3)
 endif()
 
+# the differential operators on a field given as a function, against the classical
+# expressions written out by hand
+set(BENCH_FIELDOPS ga_bench_field_operators)
+add_executable(${BENCH_FIELDOPS} bench_field_operators.cpp)
+target_link_libraries(${BENCH_FIELDOPS} PRIVATE ga)
+link_fmt_to_target(${BENCH_FIELDOPS})
+set_target_properties(${BENCH_FIELDOPS} PROPERTIES
+    EXCLUDE_FROM_ALL TRUE
+    RUNTIME_OUTPUT_DIRECTORY "${_BENCH_OUTPUT_DIR}")
+target_compile_definitions(${BENCH_FIELDOPS} PRIVATE NDEBUG)
+if(MSVC)
+    target_compile_options(${BENCH_FIELDOPS} PRIVATE /O2)
+else()
+    target_compile_options(${BENCH_FIELDOPS} PRIVATE -O3)
+endif()
+
 # linear maps carried to every grade and the camera, against hand-written matrix code
 set(BENCH_LINMAPS ga_bench_linear_maps)
 add_executable(${BENCH_LINMAPS} bench_linear_maps.cpp)

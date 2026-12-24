@@ -3158,6 +3158,116 @@ TEST_SUITE("STA 3D Tests")
         fmt::println("");
     }
 
+    TEST_CASE("sta4ds calculus: a field of one grade, by its components")
+    {
+        // the STA twin of the ega3d case: scalar, vector and bivector fields against the
+        // general form. The reciprocal basis puts the metric's signs into the components,
+        // and this is what holds them: the general form takes them from the products
+        auto const check = [](auto const& f, auto low, auto high) {
+            using T = std::remove_cvref_t<decltype(f(vec4ds{}))>;
+            auto const as_mv = [&](vec4ds const& r) { return mvec4ds(f(r)); };
+            static_assert(std::is_same_v<decltype(nabla(f, vec4ds{})), mvec4ds>);
+            static_assert(
+                std::is_same_v<decltype(nabla_dot(f, vec4ds{})), decltype(low)>);
+            static_assert(
+                std::is_same_v<decltype(nabla_wdg(f, vec4ds{})), decltype(high)>);
+            // rounding of the samples over the step, the only difference there may be
+            auto const near_by = [](auto const& x, auto const& y, double step, int d) {
+                double const tol = 40.0 * double(eps) / std::pow(step, d);
+                return std::sqrt(double(detail::coeff_sq(mvec4ds(x) - mvec4ds(y)))) < tol;
+            };
+            for (int i = 0; i < 20; ++i) {
+                double const t = 0.31 * i;
+                vec4ds const r{value_t(std::cos(t)), value_t(0.7 * std::sin(2.0 * t)),
+                               value_t(0.2 * t - 1.0), value_t(1.1 - 0.15 * t)};
+                CAPTURE(i);
+                for (value_t const h : {value_t(0.01), value_t(0.3)}) {
+                    CHECK(near_by(nabla(f, r, h), nabla(as_mv, r, h), h, 1));
+                    CHECK(near_by(nabla_dot(f, r, h) + mvec4ds(nabla_wdg(f, r, h)),
+                                  nabla(as_mv, r, h), h, 1));
+                    for (auto const& sc : {central_scheme(1, 2), central_scheme(1, 4),
+                                           staggered_scheme(1, 4)}) {
+                        CHECK(near_by(nabla(f, r, sc, h), nabla(as_mv, r, sc, h), h, 1));
+                    }
+                    CHECK(
+                        near_by(dalembertian(f, r, h), dalembertian(as_mv, r, h), h, 2));
+                    CHECK(near_by(dalembertian(f, r, central_scheme(2, 4), h),
+                                  dalembertian(as_mv, r, central_scheme(2, 4), h), h, 2));
+                }
+                // the order as a template argument, and a scheme whose weights are not a
+                // central one's any more: it is applied as it is, not recognized
+                value_t const hc = value_t(0.2);
+                fd_scheme changed = central_scheme(1, 4), changed2 = central_scheme(2, 2);
+                changed.weights[0] *= 1.25;
+                changed2.weights[1] *= 1.25;
+                CHECK(near_by(nabla<4>(f, r, hc),
+                              nabla(as_mv, r, central_scheme(1, 4), hc), hc, 1));
+                CHECK(near_by(nabla<6>(f, r, hc),
+                              nabla(as_mv, r, central_scheme(1, 6), hc), hc, 1));
+                CHECK(near_by(nabla_dot<4>(f, r, hc) + mvec4ds(nabla_wdg<4>(f, r, hc)),
+                              nabla<4>(as_mv, r, hc), hc, 1));
+                CHECK(near_by(dalembertian<4>(f, r, hc),
+                              dalembertian(as_mv, r, central_scheme(2, 4), hc), hc, 2));
+                CHECK(near_by(nabla(f, r, changed, hc), nabla(as_mv, r, changed, hc), hc,
+                              1));
+                CHECK(near_by(dalembertian(f, r, changed2, hc),
+                              dalembertian(as_mv, r, changed2, hc), hc, 2));
+                // the default step, chosen by the operator: the same one
+                double const h1 = fd_step(central_scheme(1, 2),
+                                          std::sqrt(detail::coeff_sq(r))),
+                             h2 = fd_step(central_scheme(2, 2),
+                                          std::sqrt(detail::coeff_sq(r)));
+                CHECK(near_by(nabla(f, r), nabla(as_mv, r), h1, 1));
+                CHECK(near_by(nabla(f, r), nabla(f, r, value_t(h1)), h1, 1));
+                CHECK(near_by(dalembertian(f, r), dalembertian(as_mv, r), h2, 2));
+            }
+            // two samples per axis, and for the second derivative the point itself once,
+            // at the step the operator chose
+            vec4ds const r0{value_t(1.5), value_t(-0.7), value_t(2.0), value_t(0.4)};
+            int calls = 0;
+            double reach = 0.0;
+            auto const watched = [&](vec4ds const& r) -> T {
+                ++calls;
+                reach = std::max(reach, std::sqrt(double(detail::coeff_sq(r - r0))));
+                return f(r);
+            };
+            (void)nabla(watched, r0);
+            CHECK(calls == 8);
+            CHECK(std::abs(reach / fd_step(central_scheme(1, 2),
+                                           std::sqrt(detail::coeff_sq(r0))) -
+                           1.0) < 1e-3);
+            calls = 0;
+            reach = 0.0;
+            (void)dalembertian(watched, r0);
+            CHECK(calls == 9);
+            CHECK(std::abs(reach / fd_step(central_scheme(2, 2),
+                                           std::sqrt(detail::coeff_sq(r0))) -
+                           1.0) < 1e-3);
+        };
+        // every component depends on every coordinate, or a wrong sign in a term whose
+        // derivative vanishes would pass
+        auto const g = [](vec4ds const& r, int k) {
+            return value_t(std::sin(
+                (0.7 + 0.1 * k) * double(r.x) - (0.4 + 0.2 * k) * double(r.y) +
+                (0.9 - 0.13 * k) * double(r.z) - (0.5 + 0.17 * k) * double(r.w) + k));
+        };
+        check([&](vec4ds const& r) { return scalar4ds(g(r, 0)); }, scalar4ds{}, vec4ds{});
+        check([&](vec4ds const& r) { return vec4ds(g(r, 0), g(r, 1), g(r, 2), g(r, 3)); },
+              scalar4ds{}, bivec4ds{});
+        check(
+            [&](vec4ds const& r) {
+                return bivec4ds(g(r, 0), g(r, 1), g(r, 2), g(r, 3), g(r, 4), g(r, 5));
+            },
+            vec4ds{}, trivec4ds{});
+        check(
+            [&](vec4ds const& r) {
+                return trivec4ds(g(r, 0), g(r, 1), g(r, 2), g(r, 3));
+            },
+            bivec4ds{}, pscalar4ds{});
+        check([&](vec4ds const& r) { return pscalar4ds(g(r, 0)); }, trivec4ds{},
+              pscalar4ds{});
+    }
+
     TEST_CASE("sta4ds calculus: a known nabla f gives the better d'Alembertian")
     {
         // nabla (nabla f) = dalembertian f, the ega3d case's identity with the reciprocal

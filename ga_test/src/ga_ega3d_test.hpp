@@ -4036,6 +4036,116 @@ TEST_SUITE("EGA 3D Tests")
         CHECK_NOTHROW((void)d_dt(wave, r0, value_t(0.2), central_scheme(1, 2)));
     }
 
+    TEST_CASE("ega3d calculus: a field of one grade, by its components")
+    {
+        // nabla of a scalar, vector, bivector or trivector field is written out in its
+        // components (detail::ega3d_partials); a field handed over as a full multivector
+        // takes the general form, products with e_i of full multivectors. Both are the
+        // same sums of the same samples, here at every grade, scheme and step
+        fmt::println("ega3d calculus: a field of one grade, by its components");
+        auto const check = [](auto const& f, auto low, auto high) {
+            using T = std::remove_cvref_t<decltype(f(vec3d{}))>;
+            auto const as_mv = [&](vec3d const& r) { return mvec3d(f(r)); };
+            static_assert(std::is_same_v<decltype(nabla(f, vec3d{})), mvec3d>);
+            static_assert(std::is_same_v<decltype(nabla_dot(f, vec3d{})), decltype(low)>);
+            static_assert(
+                std::is_same_v<decltype(nabla_wdg(f, vec3d{})), decltype(high)>);
+            // rounding of the samples over the step, the only difference there may be
+            auto const near_by = [](auto const& x, auto const& y, double step, int d) {
+                double const tol = 40.0 * double(eps) / std::pow(step, d);
+                return std::sqrt(double(detail::coeff_sq(mvec3d(x) - mvec3d(y)))) < tol;
+            };
+            for (int i = 0; i < 20; ++i) {
+                double const t = 0.31 * i;
+                vec3d const r{value_t(std::cos(t)), value_t(0.7 * std::sin(2.0 * t)),
+                              value_t(0.2 * t - 1.0)};
+                CAPTURE(i);
+                for (value_t const h : {value_t(0.01), value_t(0.3)}) {
+                    CHECK(near_by(nabla(f, r, h), nabla(as_mv, r, h), h, 1));
+                    CHECK(near_by(nabla_dot(f, r, h) + mvec3d(nabla_wdg(f, r, h)),
+                                  nabla(as_mv, r, h), h, 1));
+                    for (auto const& sc : {central_scheme(1, 2), central_scheme(1, 4),
+                                           staggered_scheme(1, 4)}) {
+                        CHECK(near_by(nabla(f, r, sc, h), nabla(as_mv, r, sc, h), h, 1));
+                    }
+                    CHECK(near_by(laplacian(f, r, h), laplacian(as_mv, r, h), h, 2));
+                    CHECK(near_by(laplacian(f, r, central_scheme(2, 4), h),
+                                  laplacian(as_mv, r, central_scheme(2, 4), h), h, 2));
+                }
+                // the order as a template argument, and a scheme whose weights are not a
+                // central one's any more: it is applied as it is, not recognized
+                value_t const hc = value_t(0.2);
+                fd_scheme changed = central_scheme(1, 4), changed2 = central_scheme(2, 2);
+                changed.weights[0] *= 1.25;
+                changed2.weights[1] *= 1.25;
+                CHECK(near_by(nabla<4>(f, r, hc),
+                              nabla(as_mv, r, central_scheme(1, 4), hc), hc, 1));
+                CHECK(near_by(nabla<6>(f, r, hc),
+                              nabla(as_mv, r, central_scheme(1, 6), hc), hc, 1));
+                CHECK(near_by(nabla_dot<4>(f, r, hc) + mvec3d(nabla_wdg<4>(f, r, hc)),
+                              nabla<4>(as_mv, r, hc), hc, 1));
+                CHECK(near_by(laplacian<4>(f, r, hc),
+                              laplacian(as_mv, r, central_scheme(2, 4), hc), hc, 2));
+                CHECK(near_by(nabla(f, r, changed, hc), nabla(as_mv, r, changed, hc), hc,
+                              1));
+                CHECK(near_by(laplacian(f, r, changed2, hc),
+                              laplacian(as_mv, r, changed2, hc), hc, 2));
+                // the time derivative of a field moving through the point
+                vec3d const u{value_t(0.3), value_t(-0.8), value_t(0.5)};
+                auto const moving = [&](vec3d const& q, value_t s) {
+                    return f(q + s * u);
+                };
+                auto const moving_mv = [&](vec3d const& q, value_t s) {
+                    return mvec3d(f(q + s * u));
+                };
+                value_t const ht = value_t(0.1), t0 = value_t(0.4);
+                CHECK(
+                    near_by(d_dt(moving, r, t0, ht), d_dt(moving_mv, r, t0, ht), ht, 1));
+                CHECK(near_by(d_dt<4>(moving, r, t0, ht),
+                              d_dt(moving_mv, r, t0, central_scheme(1, 4), ht), ht, 1));
+                CHECK(near_by(d_dt(moving, r, t0, central_scheme(2, 2), ht),
+                              d_dt(moving_mv, r, t0, central_scheme(2, 2), ht), ht, 2));
+                // the default step, chosen by the operator: the same one
+                double const h1 = fd_step(central_scheme(1, 2), nrm(r)),
+                             h2 = fd_step(central_scheme(2, 2), nrm(r));
+                CHECK(near_by(nabla(f, r), nabla(as_mv, r), h1, 1));
+                CHECK(near_by(nabla(f, r), nabla(f, r, value_t(h1)), h1, 1));
+                CHECK(near_by(laplacian(f, r), laplacian(as_mv, r), h2, 2));
+            }
+            // two samples per axis, and for the second derivative the point itself once,
+            // at the step the operator chose
+            vec3d const r0{value_t(1.5), value_t(-0.7), value_t(2.0)};
+            int calls = 0;
+            double reach = 0.0;
+            auto const watched = [&](vec3d const& r) -> T {
+                ++calls;
+                reach = std::max(reach, std::sqrt(double(detail::coeff_sq(r - r0))));
+                return f(r);
+            };
+            (void)nabla(watched, r0);
+            CHECK(calls == 6);
+            CHECK(std::abs(reach / fd_step(central_scheme(1, 2), nrm(r0)) - 1.0) < 1e-3);
+            calls = 0;
+            reach = 0.0;
+            (void)laplacian(watched, r0);
+            CHECK(calls == 7);
+            CHECK(std::abs(reach / fd_step(central_scheme(2, 2), nrm(r0)) - 1.0) < 1e-3);
+        };
+        // every component depends on every coordinate, or a wrong sign in a term whose
+        // derivative vanishes would pass
+        auto const g = [](vec3d const& r, int k) {
+            return value_t(std::sin((0.7 + 0.1 * k) * double(r.x) -
+                                    (0.4 + 0.2 * k) * double(r.y) +
+                                    (0.9 - 0.13 * k) * double(r.z) + k));
+        };
+        check([&](vec3d const& r) { return scalar3d(g(r, 0)); }, scalar3d{}, vec3d{});
+        check([&](vec3d const& r) { return vec3d(g(r, 0), g(r, 1), g(r, 2)); },
+              scalar3d{}, bivec3d{});
+        check([&](vec3d const& r) { return bivec3d(g(r, 0), g(r, 1), g(r, 2)); }, vec3d{},
+              pscalar3d{});
+        check([&](vec3d const& r) { return pscalar3d(g(r, 0)); }, bivec3d{}, pscalar3d{});
+    }
+
     TEST_CASE("ega3d calculus: a known gradient gives the better laplacian")
     {
         // nabla (nabla f) = laplacian f for a field of any grade: where G = nabla f is a
@@ -4357,7 +4467,8 @@ TEST_SUITE("EGA 3D Tests")
         vec3d const r{0.3, -0.4, 0.55};
 
         auto pd = [](auto&& f, vec3d const& p, int i, value_t h) {
-            return detail::ega3d_axis_deriv(f, p, i, detail::ega3d_default_scheme(1), h);
+            return detail::ega3d_axis_deriv(f, p, i,
+                                            detail::cached_central_scheme<1, 2>(), h);
         };
         auto cmp = [](vec3d const& v, int i) {
             return (i == 0) ? v.x : ((i == 1) ? v.y : v.z);
@@ -4732,7 +4843,7 @@ TEST_SUITE("EGA 3D Tests")
         auto const L = laplacian(gL, 4);
         value_t lap = 0.0;
         for (std::size_t lin = 0; lin < gL.size(); ++lin) {
-            mvec3d const want = (-kn * kn) * gL.values()[lin];
+            auto const want = (-kn * kn) * gL.values()[lin];
             lap = std::max(lap, std::sqrt(value_t(nrm_sq(L.values()[lin] - want))));
         }
         CHECK(lap < per_precision(1.0e-3, 1.0e-2) * kn * kn);
@@ -4755,6 +4866,103 @@ TEST_SUITE("EGA 3D Tests")
             quad = std::max(quad, std::sqrt(value_t(nrm_sq(Dq.values()[lin] - want))));
         }
         CHECK(quad < scaled_tol(1.0e-12));
+    }
+
+    TEST_CASE("ega3d calculus: the grid operators are the sum over the axes")
+    {
+        // on a grid field of one grade the operators run in one pass and in the field's
+        // components (detail::node_part, node_nabla, node_laplacian). The reference is
+        // what they stand for: the products of e_i with each axis's grid_derivative(), as
+        // full multivectors. Random values, every kind of end, data at the neumann ones
+        fmt::println("ega3d calculus: the grid operators are the sum over the axes");
+        using B = grid_boundary;
+        std::mt19937 rng(20261224u);
+        std::uniform_real_distribution<double> dist(-1.0, 1.0);
+        auto const u = [&] { return value_t(dist(rng)); };
+        std::array<vec3d, 3> const e{e1_3d, e2_3d, e3_3d};
+        auto const check = [&](auto const& make, auto low, auto high, auto const& lower,
+                               auto const& higher,
+                               std::array<axis_boundary, 3> const& kinds, int order) {
+            using T = std::remove_cvref_t<decltype(make())>;
+            grid_field<T, 3> g({9, 11, 10}, {value_t(0.5), value_t(0.25), value_t(0.4)},
+                               {}, kinds);
+            for (auto& v : g.values())
+                v = make();
+            grid_boundary_data<T, 3> data;
+            for (std::size_t a = 0; a < 3; ++a) {
+                for (grid_side const side : {grid_side::lo, grid_side::hi}) {
+                    if (kinds[a].at(side) != B::neumann) continue;
+                    T const p = make(), q = make();
+                    data.set(a, side, [p, q](vec3d const& r) {
+                        return T(p + value_t(nrm(r)) * q);
+                    });
+                }
+            }
+            auto const N = nabla(g, data, order);
+            auto const lo = nabla_dot(g, data, order);
+            auto const hi = nabla_wdg(g, data, order);
+            auto const L = laplacian(g, data, order);
+            static_assert(std::is_same_v<decltype(N), grid_field<mvec3d, 3> const>);
+            static_assert(
+                std::is_same_v<decltype(lo), grid_field<decltype(low), 3> const>);
+            static_assert(
+                std::is_same_v<decltype(hi), grid_field<decltype(high), 3> const>);
+            static_assert(std::is_same_v<decltype(L), grid_field<T, 3> const>);
+            std::vector<mvec3d> want(g.size());
+            std::vector<T> want_l(g.size());
+            for (std::size_t a = 0; a < 3; ++a) {
+                auto const d = grid_derivative(g, a, 1, order, data);
+                auto const dd = grid_derivative(g, a, 2, order, data);
+                for (std::size_t i = 0; i < g.size(); ++i) {
+                    want[i] = want[i] + mvec3d(e[a]) * mvec3d(d.values()[i]);
+                    want_l[i] = want_l[i] + dd.values()[i];
+                }
+                CHECK(N.boundary(a) == d.boundary(a));
+                CHECK(lo.boundary(a) == d.boundary(a));
+                CHECK(hi.boundary(a) == d.boundary(a));
+                CHECK(L.boundary(a) == g.boundary(a));
+            }
+            double off = 0.0, off_l = 0.0;
+            auto const size = [](auto const& x) {
+                return std::sqrt(double(detail::coeff_sq(mvec3d(x))));
+            };
+            for (std::size_t i = 0; i < g.size(); ++i) {
+                off = std::max({off, size(N.values()[i] - want[i]),
+                                size(lo.values()[i] - decltype(low)(lower(want[i]))),
+                                size(hi.values()[i] - decltype(high)(higher(want[i])))});
+                off_l = std::max(off_l, size(L.values()[i] - want_l[i]));
+            }
+            // values of size 1 over the smallest spacing; the closures' weights reach 15
+            CHECK(off < 400.0 * double(eps) / 0.25);
+            CHECK(off_l < 400.0 * double(eps) / 0.0625);
+        };
+        std::array<axis_boundary, 6> const ends{{{B::periodic, B::periodic},
+                                                 {B::conducting, B::conducting},
+                                                 {B::bounded, B::bounded},
+                                                 {B::dirichlet, B::neumann},
+                                                 {B::neumann, B::neumann},
+                                                 {B::neumann, B::bounded}}};
+        for (int k = 0; k < 24; ++k) {
+            // the first six the same kind on every axis, then mixed ones
+            std::array<axis_boundary, 3> kinds{};
+            for (std::size_t a = 0; a < 3; ++a)
+                kinds[a] = ends[(k < 6) ? std::size_t(k) : std::size_t(rng() % 6u)];
+            int const order = 2 + 2 * (k % 3);
+            CAPTURE(k);
+            CAPTURE(order);
+            check([&] { return scalar3d(u()); }, scalar3d{}, vec3d{},
+                  [](mvec3d const&) { return scalar3d{}; },
+                  [](mvec3d const& m) { return gr1(m); }, kinds, order);
+            check([&] { return vec3d(u(), u(), u()); }, scalar3d{}, bivec3d{},
+                  [](mvec3d const& m) { return gr0(m); },
+                  [](mvec3d const& m) { return gr2(m); }, kinds, order);
+            check([&] { return bivec3d(u(), u(), u()); }, vec3d{}, pscalar3d{},
+                  [](mvec3d const& m) { return gr1(m); },
+                  [](mvec3d const& m) { return gr3(m); }, kinds, order);
+            check([&] { return pscalar3d(u()); }, bivec3d{}, pscalar3d{},
+                  [](mvec3d const& m) { return gr2(m); },
+                  [](mvec3d const&) { return pscalar3d{}; }, kinds, order);
+        }
     }
 
     TEST_CASE("ega3d calculus: nabla_wdg and nabla_dot on a staggered field -- Yee's "

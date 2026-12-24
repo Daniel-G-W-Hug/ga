@@ -911,6 +911,63 @@ inline axis_rows node_axis_rows(std::size_t n, axis_boundary b, int deriv, int o
     return r;
 }
 
+// what a derivative along an axis of n nodes needs, refused otherwise
+inline void require_derivative_axis(std::size_t n, axis_boundary kind, std::size_t axis,
+                                    int deriv, int order)
+{
+    if (deriv != 1 && deriv != 2) {
+        throw std::invalid_argument("grid_derivative: deriv must be 1 or 2");
+    }
+    if (order < 2 || order % 2 != 0) {
+        throw std::invalid_argument("grid_derivative: the order must be even and >= 2");
+    }
+    // the centered stencil's width across a period (a conducting axis's doubled one); a
+    // one-sided closure's at an end
+    std::size_t const needed =
+        (kind == grid_boundary::periodic)
+            ? std::size_t(order) + 1
+            : ((kind == grid_boundary::conducting) ? std::size_t(order / 2 + 2)
+                                                   : std::size_t(order + deriv));
+    if (n < needed) {
+        throw std::invalid_argument("grid_derivative: axis " + std::to_string(axis) +
+                                    " has " + std::to_string(n) + " nodes, order " +
+                                    std::to_string(order) + " needs " +
+                                    std::to_string(needed));
+    }
+}
+
+// The prescribed normal derivative of an axis's neumann ends, in the rows near them:
+// add(at, wq, q) for every entry `at` whose row takes the datum q with the weight wq.
+template <typename T, std::size_t D, typename Add>
+inline void for_neumann_data(grid_field<T, D> const& g, std::size_t axis, int deriv,
+                             int order, grid_boundary_data<T, D> const& data, Add&& add)
+{
+    std::size_t const n = g.extent(axis);
+    axis_boundary const kind = g.boundary(axis);
+    std::size_t stride = 1;
+    for (std::size_t a = 0; a < axis; ++a)
+        stride *= g.extent(a);
+    std::size_t const lines = g.size() / n;
+    for (grid_side const side : {grid_side::lo, grid_side::hi}) {
+        if (kind.at(side) != grid_boundary::neumann || !data.has(axis, side)) continue;
+        std::ptrdiff_t const inward =
+            ((side == grid_side::lo) ? 1 : -1) * std::ptrdiff_t(stride);
+        std::size_t const wall = (side == grid_side::lo) ? 0 : n - 1;
+        std::vector<value_t> wq(std::size_t(order / 2));
+        for (std::size_t i = 0; i < wq.size(); ++i)
+            wq[i] = value_t(neumann_near_row(i, deriv, order, g.spacing(axis), side).wq);
+        for (std::size_t line = 0; line < lines; ++line) {
+            std::size_t const at =
+                (line / stride) * stride * n + line % stride + wall * stride;
+            T const q = data(axis, side, g.point(g.index_of(at)));
+            for (std::size_t i = 0; i < wq.size(); ++i) {
+                add(std::size_t(std::ptrdiff_t(at) + std::ptrdiff_t(i) * inward), wq[i],
+                    q);
+            }
+        }
+    }
+}
+
 } // namespace detail
 
 // the deriv-th derivative (1 or 2) of the field along one axis, by explicit difference
@@ -944,27 +1001,9 @@ inline grid_field<T, D> grid_derivative(grid_field<T, D> const& g, std::size_t a
         throw std::invalid_argument("grid_derivative: axis " + std::to_string(axis) +
                                     " of a grid with " + std::to_string(D) + " axes");
     }
-    if (deriv != 1 && deriv != 2) {
-        throw std::invalid_argument("grid_derivative: deriv must be 1 or 2");
-    }
-    if (order < 2 || order % 2 != 0) {
-        throw std::invalid_argument("grid_derivative: the order must be even and >= 2");
-    }
     std::size_t const n = g.extent(axis);
     axis_boundary const kind = g.boundary(axis);
-    // the centered stencil's width across a period (a conducting axis's doubled one); a
-    // one-sided closure's at an end
-    std::size_t const needed =
-        (kind == grid_boundary::periodic)
-            ? std::size_t(order) + 1
-            : ((kind == grid_boundary::conducting) ? std::size_t(order / 2 + 2)
-                                                   : std::size_t(order + deriv));
-    if (n < needed) {
-        throw std::invalid_argument("grid_derivative: axis " + std::to_string(axis) +
-                                    " has " + std::to_string(n) + " nodes, order " +
-                                    std::to_string(order) + " needs " +
-                                    std::to_string(needed));
-    }
+    detail::require_derivative_axis(n, kind, axis, deriv, order);
     // along lines of the axis, entry (.., i, ..) = base + i stride
     std::size_t stride = 1;
     for (std::size_t a = 0; a < axis; ++a)
@@ -1022,26 +1061,9 @@ inline grid_field<T, D> grid_derivative(grid_field<T, D> const& g, std::size_t a
             res[at] = acc;
         }
     }
-    // the prescribed normal derivative of a neumann end, in the rows near it
-    for (grid_side const side : {grid_side::lo, grid_side::hi}) {
-        if (kind.at(side) != grid_boundary::neumann || !data.has(axis, side)) continue;
-        std::ptrdiff_t const inward =
-            ((side == grid_side::lo) ? 1 : -1) * std::ptrdiff_t(stride);
-        std::size_t const wall = (side == grid_side::lo) ? 0 : n - 1;
-        std::vector<value_t> wq(std::size_t(order / 2));
-        for (std::size_t i = 0; i < wq.size(); ++i)
-            wq[i] = value_t(
-                detail::neumann_near_row(i, deriv, order, g.spacing(axis), side).wq);
-        for (std::size_t line = 0; line < lines; ++line) {
-            std::size_t const at =
-                (line / stride) * stride * n + line % stride + wall * stride;
-            T const q = data(axis, side, g.point(g.index_of(at)));
-            for (std::size_t i = 0; i < wq.size(); ++i) {
-                T& r = res[std::ptrdiff_t(at) + std::ptrdiff_t(i) * inward];
-                r = r + wq[i] * q;
-            }
-        }
-    }
+    detail::for_neumann_data(
+        g, axis, deriv, order, data,
+        [&](std::size_t at, value_t wq, T const& q) { res[at] = res[at] + wq * q; });
     return out;
 }
 
@@ -1341,9 +1363,9 @@ HD_GA_GRID_FORCE_INLINE void add_basis_product(R& acc, T const& d)
 }
 
 // Per sweep, the axes' common row forms: their length M if every axis has the same one
-// and it is one the sweeps unroll (2, 4, 6, 8: the first derivatives of order 2 - 8),
-// else 0; and each axis's common weights, copied where the compiler keeps them in
-// registers.
+// and it is one the sweeps unroll (2, 4, 6, 8: the first derivatives of order 2 - 8; 3,
+// 5, 7: the second ones of order 2 - 6), else 0; and each axis's common weights, copied
+// where the compiler keeps them in registers.
 template <std::size_t D>
 inline std::size_t common_row_length(std::array<axis_rows, D> const& rows)
 {
@@ -1351,7 +1373,15 @@ inline std::size_t common_row_length(std::array<axis_rows, D> const& rows)
     for (std::size_t a = 1; a < D; ++a) {
         if (rows[a].um != m) return 0;
     }
-    return (m == 2 || m == 4 || m == 6 || m == 8) ? m : 0;
+    if (m < 2 || m > 8) return 0;
+    if (m % 2 == 1) { // the laplacian adds the samples up and down before their weight
+        for (axis_rows const& r : rows) {
+            for (std::size_t q = 0; q < m / 2; ++q) {
+                if (r.uw[q] != r.uw[m - 1 - q]) return 0;
+            }
+        }
+    }
+    return m;
 }
 
 template <std::size_t M, std::size_t D>
@@ -1796,14 +1826,235 @@ inline std::array<axis_rows, D> stagger_rows_all(staggered_field<T, D> const& f,
     return rows;
 }
 
-// a sweep's finish that stores each entry's sum
-template <typename R> struct store_sum {
-    R* res;
+// a sweep's finish that stores each entry's sum, as M
+template <typename R, typename M = R> struct store_sum {
+    M* res;
     HD_GA_GRID_FORCE_INLINE void operator()(std::size_t i, R const& acc) const
     {
-        res[i] = acc;
+        res[i] = M(acc);
     }
 };
+
+// THE OPERATORS AT THE NODES. nabla, its two parts and the laplacian of a collocated
+// field of one grade run on the same sweeps: one pass, no derivative grid stored, no
+// component formed that the result does not have. Until 2026-12-24 they stored one
+// derivative grid per axis and multiplied full multivectors at every node, 3 - 20 times
+// the cost of the classical loop. A field of mixed grades still takes that form.
+
+// the derivative's rows along every axis; parity as for node_axis_rows
+template <typename T, std::size_t D>
+inline std::array<axis_rows, D> node_rows_all(grid_field<T, D> const& f, int deriv,
+                                              int order, int parity)
+{
+    std::array<axis_rows, D> rows;
+    std::size_t stride = 1;
+    for (std::size_t a = 0; a < D; ++a) {
+        require_derivative_axis(f.extent(a), f.boundary(a), a, deriv, order);
+        rows[a] = node_axis_rows(f.extent(a), f.boundary(a), deriv, order, f.spacing(a),
+                                 stride, parity);
+        stride *= f.extent(a);
+    }
+    return rows;
+}
+
+template <typename T, std::size_t D>
+inline bool has_conducting_axis(grid_field<T, D> const& f)
+{
+    for (std::size_t a = 0; a < D; ++a) {
+        if (f.boundary(a) == grid_boundary::conducting) return true;
+    }
+    return false;
+}
+
+// add(axis A as a constant, at, wq, q) for the data of every axis's neumann ends
+template <typename T, std::size_t D, typename Add, std::size_t... A>
+inline void for_all_neumann_data(grid_field<T, D> const& f, int deriv, int order,
+                                 grid_boundary_data<T, D> const& data, Add&& add,
+                                 std::index_sequence<A...>)
+{
+    (for_neumann_data(f, A, deriv, order, data,
+                      [&](std::size_t at, value_t wq, T const& q) {
+                          add(std::integral_constant<std::size_t, A>{}, at, wq, q);
+                      }),
+     ...);
+}
+
+// one part of nabla: the sum over the axes of Op(e_i, d_i f), stored as M
+template <typename M, typename R, bool WithAxis, typename Op, typename T, std::size_t D>
+inline grid_field<M, D> node_part(grid_field<T, D> const& f,
+                                  grid_boundary_data<T, D> const& data, int order)
+{
+    auto const rows = node_rows_all(f, 1, order, WithAxis ? 1 : -1);
+    grid_field<M, D> out = grid_like_derivative<M>(f);
+    M* const res = out.values().data();
+    axis_sweep<WithAxis, R, Op>(f, rows, store_sum<R, M>{res});
+    for_all_neumann_data(
+        f, 1, order, data,
+        [&](auto axis, std::size_t at, value_t wq, T const& q) {
+            res[at] = res[at] + M(R(wq * Op{}(axis, q)));
+        },
+        std::make_index_sequence<D>{});
+    return out;
+}
+
+// a paired sweep's finish that stores join(a, b)
+template <typename M, typename Join> struct store_joined {
+    M* res;
+    template <typename A, typename B>
+    HD_GA_GRID_FORCE_INLINE void operator()(std::size_t i, A const& a, B const& b) const
+    {
+        res[i] = Join{}(a, b);
+    }
+};
+
+// both parts of nabla in one pass, put together by Join (lower, higher) -> M
+template <typename M, typename Join, typename RL, typename OpL, typename RH, typename OpH,
+          typename T, std::size_t D>
+inline grid_field<M, D> node_nabla(grid_field<T, D> const& f,
+                                   grid_boundary_data<T, D> const& data, int order)
+{
+    if (has_conducting_axis(f)) { // the parts read images of opposite sign
+        auto out = node_part<M, RL, true, OpL>(f, data, order);
+        auto const high = node_part<M, RH, false, OpH>(f, data, order);
+        for (std::size_t i = 0; i < f.size(); ++i)
+            out.values()[i] = out.values()[i] + high.values()[i];
+        return out;
+    }
+    auto const rows = node_rows_all(f, 1, order, 1);
+    grid_field<M, D> out = grid_like_derivative<M>(f);
+    M* const res = out.values().data();
+    auto const in = field_source(f.values().data());
+    axis_sweep_pair<true, RL, OpL, false, RH, OpH>(f, in, in, rows,
+                                                   store_joined<M, Join>{res});
+    for_all_neumann_data(
+        f, 1, order, data,
+        [&](auto axis, std::size_t at, value_t wq, T const& q) {
+            res[at] = res[at] + Join{}(RL(wq * OpL{}(axis, q)), RH(wq * OpH{}(axis, q)));
+        },
+        std::make_index_sequence<D>{});
+    return out;
+}
+
+// the "product" of the laplacian's sum: every component of d_i d_i f where it is
+struct same_component {
+    template <std::size_t A, typename T>
+    constexpr T operator()(std::integral_constant<std::size_t, A>, T const& d) const
+    {
+        return d;
+    }
+};
+
+// one entry of the laplacian: every component alike, the middle value once for all axes
+template <typename T, std::size_t L, std::size_t D> struct laplacian_node {
+    static constexpr std::size_t NC = grid_blades<T>::axes.size();
+    T const* in;
+    T* res;
+    std::array<double const*, D> w;
+    std::array<std::ptrdiff_t const*, D> off;
+    std::array<std::array<double, L>, D> wu;
+    double middle;
+
+    template <std::size_t... C>
+    HD_GA_GRID_FORCE_INLINE static void add(std::array<double, NC>& s, double wq,
+                                            T const& v, std::index_sequence<C...>)
+    {
+        ((s[C] += wq * double(grid_blades<T>::get(v, C))), ...);
+    }
+    template <std::size_t... C>
+    HD_GA_GRID_FORCE_INLINE static void add(std::array<double, NC>& s, double wq,
+                                            T const& u, T const& v,
+                                            std::index_sequence<C...>)
+    {
+        using B = grid_blades<T>;
+        ((s[C] += wq * (double(B::get(u, C)) + double(B::get(v, C)))), ...);
+    }
+    template <std::size_t... C>
+    HD_GA_GRID_FORCE_INLINE static T value(std::array<double, NC> const& s,
+                                           std::index_sequence<C...>)
+    {
+        T v{};
+        (grid_blades<T>::set(v, C, value_t(s[C])), ...);
+        return v;
+    }
+
+    template <bool Fast>
+    HD_GA_GRID_FORCE_INLINE void entry(std::ptrdiff_t lin, sweep_line<L, D> const& ln,
+                                       unsigned)
+    {
+        constexpr auto all = std::make_index_sequence<NC>{};
+        T const* const at = in + lin;
+        std::array<double, NC> s{};
+        if constexpr (L > 0 && Fast) {
+            add(s, middle, *at, all);
+            for (std::size_t a = 0; a < D; ++a) {
+                for (std::size_t q = L / 2 + 1; q < L; ++q)
+                    add(s, wu[a][q], at[ln.oc[a][q]], at[ln.oc[a][L - 1 - q]], all);
+            }
+        }
+        else {
+            for (std::size_t a = 0; a < D; ++a) {
+                for (std::size_t q = ln.qs[a]; q < ln.qe[a]; ++q)
+                    add(s, w[a][q], at[off[a][q]], all);
+            }
+        }
+        res[lin] = value(s, all);
+    }
+};
+
+template <std::size_t L, typename T, std::size_t D>
+inline void laplacian_sweep(grid_field<T, D> const& f,
+                            std::array<axis_rows, D> const& rows, T* res)
+{
+    laplacian_node<T, L, D> node{f.values().data(),       res, {}, {},
+                                 common_weights<L>(rows), 0.0};
+    for (std::size_t a = 0; a < D; ++a) {
+        node.w[a] = rows[a].w.data();
+        node.off[a] = rows[a].off.data();
+        if constexpr (L > 0) node.middle += rows[a].uw[L / 2];
+    }
+    sweep_entries<L>(f, rows, node);
+}
+
+// the sum over the axes of the second derivatives, of the grade of f
+template <typename T, std::size_t D>
+inline grid_field<T, D> node_laplacian(grid_field<T, D> const& f,
+                                       grid_boundary_data<T, D> const& data, int order)
+{
+    using S = same_component;
+    auto const rows = node_rows_all(f, 2, order, 1);
+    grid_field<T, D> out = grid_like<T>(f);
+    T* const res = out.values().data();
+    if (has_conducting_axis(f)) { // the image's sign differs between the components
+        auto const odd = node_rows_all(f, 2, order, -1);
+        std::vector<T> across(f.size());
+        axis_sweep<false, T, S>(f, odd, store_sum<T>{across.data()});
+        axis_sweep<true, T, S>(f, rows, store_sum<T>{res});
+        for (std::size_t i = 0; i < f.size(); ++i)
+            res[i] = res[i] + across[i];
+    }
+    else {
+        switch (common_row_length(rows)) {
+            case 3:
+                laplacian_sweep<3>(f, rows, res);
+                break;
+            case 5:
+                laplacian_sweep<5>(f, rows, res);
+                break;
+            case 7:
+                laplacian_sweep<7>(f, rows, res);
+                break;
+            default:
+                laplacian_sweep<0>(f, rows, res);
+        }
+    }
+    for_all_neumann_data(
+        f, 2, order, data,
+        [&](auto, std::size_t at, value_t wq, T const& q) {
+            res[at] = res[at] + T(wq * q);
+        },
+        std::make_index_sequence<D>{});
+    return out;
+}
 
 // The staggered field of the sum over the axes of Op(e_i, D_i f) (see axis_sweep):
 // nabla_wdg (WithAxis false, Op the outer product) and nabla_dot (WithAxis true, Op the

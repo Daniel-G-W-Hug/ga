@@ -27,13 +27,14 @@
 /////////////////////////////////////////////////////////////////////////////////////////
 
 #include <algorithm>   // std::min, std::max
+#include <array>       // std::array (the central differences' weights)
 #include <cmath>       // std::pow, std::abs
 #include <cstddef>     // std::size_t
 #include <limits>      // std::numeric_limits
 #include <stdexcept>   // std::invalid_argument
 #include <string>      // std::string, std::to_string (the refusal messages)
 #include <type_traits> // std::remove_cvref_t (the integrand's value type)
-#include <utility>     // std::move
+#include <utility>     // std::move, std::integer_sequence
 #include <vector>      // std::vector
 
 #include "detail/ga_stencil.hpp" // stencil_t (finite-difference weight generator)
@@ -345,10 +346,8 @@ inline void require_deriv(fd_scheme const& sc, int deriv, char const* op)
     }
 }
 
-} // namespace detail
-
-template <typename T, typename F>
-inline T apply_scheme(fd_scheme const& sc, F&& sample, double h)
+// a scheme that a field given as a function can be differentiated with, at one point
+inline void require_point_scheme(fd_scheme const& sc, double h)
 {
     if (sc.is_compact()) {
         throw std::invalid_argument(
@@ -368,6 +367,14 @@ inline T apply_scheme(fd_scheme const& sc, F&& sample, double h)
             "is tied to the grid it was built from");
     }
     if (h <= 0.0) throw std::invalid_argument("apply_scheme: step must be positive");
+}
+
+} // namespace detail
+
+template <typename T, typename F>
+inline T apply_scheme(fd_scheme const& sc, F&& sample, double h)
+{
+    detail::require_point_scheme(sc, h);
 
     T acc{};
     for (std::size_t k = 0; k < sc.nodes.size(); ++k) {
@@ -515,6 +522,180 @@ inline double fd_step(fd_scheme const& sc, double scale)
 
     return h0 * std::max(1.0, std::abs(scale));
 }
+
+namespace detail {
+
+// THE FIELD OPERATORS' CENTRAL DIFFERENCES, of an even order known at compile time:
+//
+//     f'  = w / h   * sum_k r_k (f(x + k h) - f(x - k h)),             k = 1 .. m
+//
+//     f'' = w / h^2 * sum_k r_k (f(x + k h) + f(x - k h) - 2 f(x)),    r_1 = 1
+//
+// central_scheme()'s weights in closed form. An operator adds up the axes' sums and
+// applies the factor once, to the finished sum, as one does by hand. The order, the
+// weights and the constant of fd_step() are known to the compiler, so nothing else is
+// left at run time and a loop over many points is vectorized: a constant computed at its
+// first use was enough to prevent that, at 2.5 times the cost.
+template <int Deriv, int Order> struct central_diff {
+    static_assert(Deriv == 1 || Deriv == 2);
+    static_assert(Order >= 2 && Order <= 16 && Order % 2 == 0,
+                  "the order of a central difference is even, 2 .. 16");
+    static constexpr int m = Order / 2;
+
+    static constexpr double factorial(int n)
+    {
+        double p = 1.0;
+        for (int i = 2; i <= n; ++i)
+            p *= i;
+        return p;
+    }
+    // of the pair at +-k h, without the power of h
+    static constexpr double weight(int k)
+    {
+        double const a = ((k % 2 == 1) ? 1.0 : -1.0) * factorial(m) * factorial(m) /
+                         (k * factorial(m - k) * factorial(m + k));
+        return (Deriv == 1) ? a : 2.0 * a / k;
+    }
+    static constexpr std::array<double, std::size_t(m)> ratio = [] {
+        std::array<double, std::size_t(m)> r{};
+        for (int k = 1; k <= m; ++k)
+            r[std::size_t(k - 1)] = weight(k) / weight(1);
+        return r;
+    }();
+    // what f(x) itself counts in the sum, per axis (Deriv 2)
+    static constexpr double center = [] {
+        double c = 0.0;
+        for (double r : ratio)
+            c -= 2.0 * r;
+        return c;
+    }();
+
+    // in value_t, or a float field's result would become a double one
+    static constexpr value_t factor(double h)
+    {
+        return value_t(weight(1) * ((Deriv == 1) ? (1.0 / h) : (1.0 / (h * h))));
+    }
+
+    // fd_step()'s h0 for this scheme, the root of (d W eps) / (p C): W the sum of the
+    // weights' magnitudes, C the coefficient of the leading error term
+    static constexpr double h0 = [] {
+        double pairs = 0.0;
+        for (int k = 1; k <= m; ++k)
+            pairs += 2.0 * ((weight(k) < 0.0) ? -weight(k) : weight(k));
+        double const middle = (Deriv == 1) ? 0.0 : -center * weight(1);
+        double const c = Deriv * factorial(m) * factorial(m) / factorial(2 * m + Deriv);
+        double const a = Deriv * (pairs + middle) *
+                         double(std::numeric_limits<value_t>::epsilon()) / (Order * c);
+        int const n = Order + Deriv;
+        double x = 1.0; // above the root, so Newton's iteration falls to it
+        for (int it = 0; it < 1000; ++it) {
+            double q = a;
+            for (int i = 1; i < n; ++i)
+                q /= x;
+            double const next = ((n - 1) * x + q) / n;
+            if (!(next < x)) break;
+            x = next;
+        }
+        return x;
+    }();
+    static constexpr double step(double scale)
+    {
+        double const s = (scale < 0.0) ? -scale : scale;
+        return h0 * ((s > 1.0) ? s : 1.0);
+    }
+
+    // the sum over the pairs, sample(off) the field moved by off; for Deriv 2 without
+    // the middle value, which is the same for every axis
+    template <typename T, typename F> static T sum(F&& sample, double h)
+    {
+        auto const pair = [&](int k) {
+            T const below = T(sample(value_t(-k * h)));
+            if constexpr (Deriv == 1) return T(T(sample(value_t(k * h))) - below);
+            else return T(T(sample(value_t(k * h))) + below);
+        };
+        T acc = pair(1);
+        [&]<int... K>(std::integer_sequence<int, K...>) {
+            ((acc = acc + ratio[std::size_t(K + 1)] * pair(K + 2)), ...);
+        }(std::make_integer_sequence<int, m - 1>{});
+        return acc;
+    }
+    // ... along each of D axes, at(i, off) the field at the point moved by off along
+    // axis i
+    template <typename T, std::size_t D, typename At>
+    static std::array<T, D> sums(At&& at, double h)
+    {
+        return [&]<std::size_t... I>(std::index_sequence<I...>) {
+            return std::array<T, D>{
+                sum<T>([&](value_t off) { return at(int(I), off); }, h)...};
+        }(std::make_index_sequence<D>{});
+    }
+};
+
+// central_scheme(Deriv, Order), built once
+template <int Deriv, int Order> inline fd_scheme const& cached_central_scheme()
+{
+    static fd_scheme const sc = central_scheme(Deriv, Order);
+    return sc;
+}
+
+// A SCHEME PASSED AT RUN TIME, along D axes: build(sums, factor) gets each axis's
+// weighted sum and the power of h. Its nodes and weights are data, and a sum over them
+// keeps the compiler from sharing the work of neighbouring samples (up to 8 times the
+// cost of the compiled form). So central_scheme()'s of order 2, 4 and 6 are recognized --
+// by comparing them, not by a mark a changed weight would leave behind -- and
+// computed by central_diff; every other scheme is summed from its lists. An order known
+// when the program is written is better given as a template argument, nabla<4>(f, r),
+// which saves the comparison too.
+template <int Deriv, int Order> inline bool is_central_scheme(fd_scheme const& sc)
+{
+    using diff = central_diff<Deriv, Order>;
+    double const *const x = sc.nodes.data(), *const w = sc.weights.data();
+    // the node k and its weight, to the rounding of the generator's solve
+    auto const same = [&](int k, double weight) {
+        double const off = w[k + diff::m] - weight;
+        return x[k + diff::m] == double(k) && off < 1.0e-12 && off > -1.0e-12;
+    };
+    return [&]<int... K>(std::integer_sequence<int, K...>) {
+        return same(0, (Deriv == 1) ? 0.0 : diff::center * diff::weight(1)) &&
+               ((same(K + 1, diff::weight(K + 1)) &&
+                 same(-(K + 1),
+                      (Deriv == 1) ? -diff::weight(K + 1) : diff::weight(K + 1))) &&
+                ...);
+    }(std::make_integer_sequence<int, diff::m>{});
+}
+
+template <int Deriv, typename T, std::size_t D, typename At, typename Build>
+inline auto scheme_sums(fd_scheme const& sc, At&& at, double h, Build&& build)
+{
+    require_point_scheme(sc, h);
+    auto const central = [&]<int Order>(std::integral_constant<int, Order>) {
+        using diff = central_diff<Deriv, Order>;
+        std::array<T, D> d = diff::template sums<T, D>(at, h);
+        if constexpr (Deriv == 2) {
+            T const middle = diff::center * T(at(0, value_t(0.0)));
+            for (T& along : d)
+                along = middle + along;
+        }
+        return build(d, diff::factor(h));
+    };
+    std::size_t const n = sc.nodes.size();
+    if (n == 3 && is_central_scheme<Deriv, 2>(sc))
+        return central(std::integral_constant<int, 2>{});
+    if (n == 5 && is_central_scheme<Deriv, 4>(sc))
+        return central(std::integral_constant<int, 4>{});
+    if (n == 7 && is_central_scheme<Deriv, 6>(sc))
+        return central(std::integral_constant<int, 6>{});
+    std::array<T, D> d{};
+    for (std::size_t i = 0; i < D; ++i) {
+        for (std::size_t k = 0; k < n; ++k) {
+            if (sc.weights[k] == 0.0) continue;
+            d[i] = d[i] + sc.weights[k] * T(at(int(i), value_t(sc.nodes[k] * h)));
+        }
+    }
+    return build(d, (Deriv == 1) ? (1.0 / h) : (1.0 / (h * h)));
+}
+
+} // namespace detail
 
 ////////////////////////////////////////////////////////////////////////////////
 // quadrature rules from the same generator

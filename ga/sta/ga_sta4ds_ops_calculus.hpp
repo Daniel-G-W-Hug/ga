@@ -7,8 +7,9 @@
 #include "../ga_usr_fd.hpp"     // fd_scheme, central/compact schemes, fd_derivative
 #include "ga_sta4ds_ops.hpp"    // sta4ds ops (products, basics, exp/log, transform)
 
+#include <array>       // std::array (the partial derivatives)
 #include <cmath>       // std::sqrt
-#include <type_traits> // std::invoke_result_t, std::is_same_v
+#include <type_traits> // std::invoke_result_t, std::is_same_v, std::remove_cvref_t
 #include <utility>     // std::forward
 
 /////////////////////////////////////////////////////////////////////////////////////////
@@ -21,7 +22,8 @@
 //
 // A FIELD is any callable f(x) of a spacetime position, returning a multivector type.
 // Nothing is stored: the operators sample the callable, so analytic and tabulated
-// fields are treated alike.
+// fields are treated alike. Each takes the step h as its last argument, or chooses it,
+// and an even order as a template argument: nabla<4>(f, x). The default is order 2.
 /////////////////////////////////////////////////////////////////////////////////////////
 
 namespace hd::ga::detail {
@@ -64,6 +66,110 @@ inline MVec4ds<value_t> sta4ds_axis_deriv(F&& f, Vec4ds<value_t> const& x, int m
     Vec4ds<value_t> const e = sta4ds_basis<value_t>(mu);
     return apply_scheme<MVec4ds<value_t>>(
         sc, [&](value_t off) { return f(x + off * e); }, h);
+}
+
+// A FIELD OF ONE GRADE. Its partial derivatives are kept in its own type, and the two
+// parts of nabla are written out in their components (below) -- a scalar, a vector (a
+// potential) or a bivector (the Faraday bivector); the reason is in
+// ga_ega3d_ops_calculus.hpp. Here the full products are of 16 components with 16, and the
+// general form cost some 20 times the 24 partial derivatives of a bivector field. Fields
+// of the other grades and of mixed ones take the general form, the tests' reference.
+template <typename F>
+using sta4ds_field_t =
+    std::remove_cvref_t<std::invoke_result_t<F, Vec4ds<value_t> const&>>;
+
+template <typename T>
+concept sta4ds_one_grade =
+    std::is_same_v<T, Scalar4ds<value_t>> || std::is_same_v<T, Vec4ds<value_t>> ||
+    std::is_same_v<T, BiVec4ds<value_t>> || std::is_same_v<T, TriVec4ds<value_t>> ||
+    std::is_same_v<T, PScalar4ds<value_t>>;
+
+// x moved by `off` along axis i: that component alone changes
+inline Vec4ds<value_t> sta4ds_moved(Vec4ds<value_t> x, int i, value_t off)
+{
+    if (i == 0) x.x += off;
+    else if (i == 1) x.y += off;
+    else if (i == 2) x.z += off;
+    else x.w += off;
+    return x;
+}
+
+// f at the point x moved by off along axis i, the sampler of detail::central_diff
+template <typename T, typename F> inline auto sta4ds_at(F& f, Vec4ds<value_t> const& x)
+{
+    return [&f, &x](int i, value_t off) -> T { return f(sta4ds_moved(x, i, off)); };
+}
+
+// The parts are sums over the RECIPROCAL basis, -g1, -g2, -g3, +g4: d[mu] is the partial
+// derivative along coordinate mu, the metric's signs are in the components below.
+
+// the grade-lowering part of nabla f
+inline Scalar4ds<value_t> sta4ds_lower(std::array<Vec4ds<value_t>, 4> const& d)
+{
+    return Scalar4ds<value_t>(d[0].x + d[1].y + d[2].z + d[3].w);
+}
+inline Vec4ds<value_t> sta4ds_lower(std::array<BiVec4ds<value_t>, 4> const& d)
+{
+    // for the Faraday bivector the source term J of nabla F = J
+    return Vec4ds<value_t>(d[2].my - d[1].mz - d[3].vx, d[0].mz - d[2].mx - d[3].vy,
+                           d[1].mx - d[0].my - d[3].vz, d[0].vx + d[1].vy + d[2].vz);
+}
+inline BiVec4ds<value_t> sta4ds_lower(std::array<TriVec4ds<value_t>, 4> const& d)
+{
+    return BiVec4ds<value_t>(d[2].y - d[1].z, d[0].z - d[2].x, d[1].x - d[0].y,
+                             d[0].w + d[3].x, d[1].w + d[3].y, d[2].w + d[3].z);
+}
+inline TriVec4ds<value_t> sta4ds_lower(std::array<PScalar4ds<value_t>, 4> const& d)
+{
+    return TriVec4ds<value_t>(value_t(d[0]), value_t(d[1]), value_t(d[2]),
+                              -value_t(d[3]));
+}
+
+// ... and the grade-raising part
+inline Vec4ds<value_t> sta4ds_raise(std::array<Scalar4ds<value_t>, 4> const& d)
+{
+    return Vec4ds<value_t>(-value_t(d[0]), -value_t(d[1]), -value_t(d[2]), value_t(d[3]));
+}
+inline BiVec4ds<value_t> sta4ds_raise(std::array<Vec4ds<value_t>, 4> const& d)
+{
+    // for a potential A the field bivector F = nabla ^ A
+    return BiVec4ds<value_t>(-d[0].w - d[3].x, -d[1].w - d[3].y, -d[2].w - d[3].z,
+                             d[2].y - d[1].z, d[0].z - d[2].x, d[1].x - d[0].y);
+}
+inline TriVec4ds<value_t> sta4ds_raise(std::array<BiVec4ds<value_t>, 4> const& d)
+{
+    // for the Faraday bivector zero: no magnetic monopoles, and Faraday's law
+    return TriVec4ds<value_t>(d[2].vy - d[1].vz + d[3].mx, d[0].vz - d[2].vx + d[3].my,
+                              d[1].vx - d[0].vy + d[3].mz, -d[0].mx - d[1].my - d[2].mz);
+}
+
+inline PScalar4ds<value_t> sta4ds_raise(std::array<TriVec4ds<value_t>, 4> const& d)
+{
+    return PScalar4ds<value_t>(-d[0].x - d[1].y - d[2].z - d[3].w);
+}
+
+// nabla f = its lowering part + its raising part, each times the factor k: the full
+// multivector is put together from the finished grades, last
+template <typename T>
+inline MVec4ds<value_t> sta4ds_nabla(std::array<T, 4> const& d, double k)
+{
+    if constexpr (std::is_same_v<T, Scalar4ds<value_t>>) {
+        return MVec4ds<value_t>(sta4ds_raise(d) * k);
+    }
+    else if constexpr (std::is_same_v<T, PScalar4ds<value_t>>) {
+        return MVec4ds<value_t>(sta4ds_lower(d) * k);
+    }
+    else if constexpr (std::is_same_v<T, Vec4ds<value_t>>) {
+        return MVec4ds<value_t>(sta4ds_lower(d) * k, sta4ds_raise(d) * k,
+                                PScalar4ds<value_t>{});
+    }
+    else if constexpr (std::is_same_v<T, TriVec4ds<value_t>>) {
+        return MVec4ds<value_t>(Scalar4ds<value_t>{}, sta4ds_lower(d) * k,
+                                sta4ds_raise(d) * k);
+    }
+    else {
+        return MVec4ds<value_t>(sta4ds_lower(d) * k, sta4ds_raise(d) * k);
+    }
 }
 
 } // namespace hd::ga::detail
@@ -160,66 +266,84 @@ inline auto nabla(F&& f, Vec4ds<value_t> const& x, fd_scheme const& sc,
     return acc;
 }
 
+// ... of a scalar, vector or bivector field, by its components (the same result, see
+// detail::sta4ds_nabla)
 template <typename F>
+    requires detail::sta4ds_one_grade<detail::sta4ds_field_t<F>>
+inline auto nabla(F&& f, Vec4ds<value_t> const& x, fd_scheme const& sc,
+                  value_t h = value_t(0.0))
+{
+    detail::require_deriv(sc, 1, "nabla");
+    if (h <= value_t(0.0)) h = fd_step(sc, std::sqrt(detail::coeff_sq(x)));
+    using ret_t = detail::sta4ds_field_t<F>;
+    return detail::scheme_sums<1, ret_t, 4>(
+        sc, detail::sta4ds_at<ret_t>(f, x), h,
+        [](auto const& d, double k) { return detail::sta4ds_nabla(d, k); });
+}
+
+template <int Order = 2, typename F>
 inline auto nabla(F&& f, Vec4ds<value_t> const& x, value_t h = value_t(0.0))
 {
-    static fd_scheme const d1 = central_scheme(1, 2);
-    return nabla(std::forward<F>(f), x, d1, h);
+    return nabla(std::forward<F>(f), x, detail::cached_central_scheme<1, Order>(), h);
+}
+
+template <int Order = 2, typename F>
+    requires detail::sta4ds_one_grade<detail::sta4ds_field_t<F>>
+inline auto nabla(F&& f, Vec4ds<value_t> const& x, value_t h = value_t(0.0))
+{
+    using ret_t = detail::sta4ds_field_t<F>;
+    using diff = detail::central_diff<1, Order>;
+    if (h <= value_t(0.0)) h = value_t(diff::step(std::sqrt(detail::coeff_sq(x))));
+    return detail::sta4ds_nabla(
+        diff::template sums<ret_t, 4>(detail::sta4ds_at<ret_t>(f, x), h),
+        diff::factor(h));
 }
 
 // The inner and outer derivatives are the two grade projections of nabla f, deduced
 // from the callable's return type. The extreme cases are identically zero: a scalar
 // field has no inner derivative, a pseudoscalar field no outer one.
 
-template <typename F>
+// inner derivative: nabla . f  (grade lowering)
+template <int Order = 2, typename F>
 inline auto nabla_dot(F&& f, Vec4ds<value_t> const& x, value_t h = value_t(0.0))
 {
-    using ret_t = std::invoke_result_t<F, Vec4ds<value_t> const&>;
-    auto const N = nabla(std::forward<F>(f), x, h);
+    using ret_t = detail::sta4ds_field_t<F>;
 
     if constexpr (std::is_same_v<ret_t, Scalar4ds<value_t>>) {
-        return Scalar4ds<value_t>(0.0);
+        return Scalar4ds<value_t>(0.0); // a scalar field has no inner derivative
     }
-    else if constexpr (std::is_same_v<ret_t, Vec4ds<value_t>>) {
-        return gr0(N);
-    }
-    else if constexpr (std::is_same_v<ret_t, BiVec4ds<value_t>>) {
-        return gr1(N); // for the Faraday bivector: the source term of nabla F = J
-    }
-    else if constexpr (std::is_same_v<ret_t, TriVec4ds<value_t>>) {
-        return gr2(N);
-    }
-    else if constexpr (std::is_same_v<ret_t, PScalar4ds<value_t>>) {
-        return gr3(N);
+    else if constexpr (detail::sta4ds_one_grade<ret_t>) {
+        // that grade alone is computed
+        using diff = detail::central_diff<1, Order>;
+        if (h <= value_t(0.0)) h = value_t(diff::step(std::sqrt(detail::coeff_sq(x))));
+        return detail::sta4ds_lower(
+                   diff::template sums<ret_t, 4>(detail::sta4ds_at<ret_t>(f, x), h)) *
+               diff::factor(h);
     }
     else {
-        return N; // mixed-grade field: the caller projects
+        return nabla<Order>(std::forward<F>(f), x, h); // the caller projects
     }
 }
 
-template <typename F>
+// outer derivative: nabla ^ f  (grade raising)
+template <int Order = 2, typename F>
 inline auto nabla_wdg(F&& f, Vec4ds<value_t> const& x, value_t h = value_t(0.0))
 {
-    using ret_t = std::invoke_result_t<F, Vec4ds<value_t> const&>;
-    auto const N = nabla(std::forward<F>(f), x, h);
+    using ret_t = detail::sta4ds_field_t<F>;
 
-    if constexpr (std::is_same_v<ret_t, Scalar4ds<value_t>>) {
-        return gr1(N);
+    if constexpr (std::is_same_v<ret_t, PScalar4ds<value_t>>) {
+        return PScalar4ds<value_t>(0.0); // no grade above the pseudoscalar
     }
-    else if constexpr (std::is_same_v<ret_t, Vec4ds<value_t>>) {
-        return gr2(N);
-    }
-    else if constexpr (std::is_same_v<ret_t, BiVec4ds<value_t>>) {
-        return gr3(N); // for the Faraday bivector: vanishes (no magnetic monopoles)
-    }
-    else if constexpr (std::is_same_v<ret_t, TriVec4ds<value_t>>) {
-        return gr4(N);
-    }
-    else if constexpr (std::is_same_v<ret_t, PScalar4ds<value_t>>) {
-        return PScalar4ds<value_t>(0.0); // no grade 5 in 4d
+    else if constexpr (detail::sta4ds_one_grade<ret_t>) {
+        // that grade alone is computed
+        using diff = detail::central_diff<1, Order>;
+        if (h <= value_t(0.0)) h = value_t(diff::step(std::sqrt(detail::coeff_sq(x))));
+        return detail::sta4ds_raise(
+                   diff::template sums<ret_t, 4>(detail::sta4ds_at<ret_t>(f, x), h)) *
+               diff::factor(h);
     }
     else {
-        return N;
+        return nabla<Order>(std::forward<F>(f), x, h); // the caller projects
     }
 }
 
@@ -245,11 +369,40 @@ inline auto dalembertian(F&& f, Vec4ds<value_t> const& x, fd_scheme const& sc,
     return acc;
 }
 
+// ... of a field of one grade: summed in the field's own type, the field at x itself
+// sampled once by the default scheme
 template <typename F>
+    requires detail::sta4ds_one_grade<detail::sta4ds_field_t<F>>
+inline auto dalembertian(F&& f, Vec4ds<value_t> const& x, fd_scheme const& sc,
+                         value_t h = value_t(0.0))
+{
+    using ret_t = detail::sta4ds_field_t<F>;
+    detail::require_deriv(sc, 2, "dalembertian");
+    if (h <= value_t(0.0)) h = fd_step(sc, std::sqrt(detail::coeff_sq(x)));
+    return detail::scheme_sums<2, ret_t, 4>(
+        sc, detail::sta4ds_at<ret_t>(f, x), h, [](auto const& d, double k) {
+            return MVec4ds<value_t>((d[3] - d[0] - d[1] - d[2]) * k);
+        });
+}
+
+template <int Order = 2, typename F>
 inline auto dalembertian(F&& f, Vec4ds<value_t> const& x, value_t h = value_t(0.0))
 {
-    static fd_scheme const d2 = central_scheme(2, 2);
-    return dalembertian(std::forward<F>(f), x, d2, h);
+    return dalembertian(std::forward<F>(f), x, detail::cached_central_scheme<2, Order>(),
+                        h);
+}
+
+template <int Order = 2, typename F>
+    requires detail::sta4ds_one_grade<detail::sta4ds_field_t<F>>
+inline auto dalembertian(F&& f, Vec4ds<value_t> const& x, value_t h = value_t(0.0))
+{
+    using ret_t = detail::sta4ds_field_t<F>;
+    using diff = detail::central_diff<2, Order>;
+    if (h <= value_t(0.0)) h = value_t(diff::step(std::sqrt(detail::coeff_sq(x))));
+    // the middle value counts in every axis's sum, with the metric's signs
+    ret_t const middle = ((1.0 - 3.0) * diff::center) * ret_t(f(x));
+    auto const d = diff::template sums<ret_t, 4>(detail::sta4ds_at<ret_t>(f, x), h);
+    return MVec4ds<value_t>((middle + d[3] - d[0] - d[1] - d[2]) * diff::factor(h));
 }
 
 } // namespace hd::ga::sta

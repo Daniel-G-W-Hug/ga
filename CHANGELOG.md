@@ -1615,3 +1615,17 @@
            such a scheme on a function: at its best step it is no better than the plain
            scheme of its order. Gated in ega2d, ega3d (a scalar and a vector field) and
            sta4ds.
+- 2026/12: nabla, nabla_dot, nabla_wdg, laplacian, dalembertian and d_dt cost what the
+           classical operators written out by hand cost. On a field of one grade given as
+           a function: within 3 %, with a given step or their own, where they took up to
+           17 times as long in 3D and 40 times in STA. The differences stay in the field's
+           own type, the products with the basis vectors are the signs and places they
+           are, and the full multivector is put together last. The order may be given as a
+           template argument, nabla<4>(f, r); a scheme object works as before. On a grid:
+           0.7 - 1.9 times a loop written by hand, where they took 3 - 20 times as long,
+           now in one pass and without stored derivative grids. Fields of mixed grades
+           take the former general form, which is also the reference in the tests.
+           CHANGED: laplacian of a grid field returns the field's own type (it was a full
+           multivector per node), so it can be handed to grid_poisson_solve as it is;
+           code that read a grade off it, gr0(L(i, j)), reads L(i, j). New bench:
+           ga_bench_field_operators.

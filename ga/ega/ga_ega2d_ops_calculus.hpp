@@ -12,7 +12,7 @@
 #include <cmath>       // std::sqrt
 #include <stdexcept>   // std::invalid_argument (grid_flux)
 #include <string>      // std::to_string
-#include <type_traits> // std::invoke_result_t, std::is_same_v
+#include <type_traits> // std::invoke_result_t, std::is_same_v, std::remove_cvref_t
 #include <utility>     // std::forward
 
 /////////////////////////////////////////////////////////////////////////////////////////
@@ -71,9 +71,13 @@
 // The 2d curl is a pseudoscalar rather than a bivector-valued object, which is the
 // usual "curl is a scalar in the plane" statement read off the grade structure.
 //
+// Each takes the step h as its last argument, or chooses it, and an even order as a
+// template argument: nabla<4>(f, r). The default is order 2. A field of one grade costs
+// what the classical expressions written out by hand cost.
+//
 // nabla, nabla_dot, nabla_wdg and laplacian also take a GRID field, grid_field<T, 2>
 // of ga_usr_grid.hpp, and an even scheme order, and return a grid of the same
-// geometry: the same sums at every node, the partials from grid_derivative().
+// geometry: the same sums at every node, the differences grid_derivative()'s.
 //
 // nabla_wdg and nabla_dot also take a STAGGERED field, staggered_field<T, 2>, each
 // component at the center of its blade's cell -- Yee's lattice, E on the edges, B = B_z
@@ -145,6 +149,79 @@ inline MVec2d<value_t> ega2d_axis_deriv(F&& f, Vec2d<value_t> const& r, int i,
         sc, [&](value_t off) { return f(r + off * e); }, h);
 }
 
+// A FIELD OF ONE GRADE. Its partial derivatives are kept in its own type, and the two
+// parts of nabla are written out in their components (below), as in ega3d, whose header
+// says why: up to 17 times less work there for the same numbers.
+template <typename F>
+using ega2d_field_t = std::remove_cvref_t<std::invoke_result_t<F, Vec2d<value_t> const&>>;
+
+template <typename T>
+concept ega2d_one_grade =
+    std::is_same_v<T, Scalar2d<value_t>> || std::is_same_v<T, Vec2d<value_t>> ||
+    std::is_same_v<T, PScalar2d<value_t>>;
+
+// r moved by `off` along axis i: that component alone changes
+inline Vec2d<value_t> ega2d_moved(Vec2d<value_t> r, int i, value_t off)
+{
+    (i == 0 ? r.x : r.y) += off;
+    return r;
+}
+
+// f at the point r moved by off along axis i, the sampler of detail::central_diff
+template <typename T, typename F> inline auto ega2d_at(F& f, Vec2d<value_t> const& r)
+{
+    return [&f, &r](int i, value_t off) -> T { return f(ega2d_moved(r, i, off)); };
+}
+
+// the grade-lowering part of nabla f, d[i] the partial derivative along e_i
+inline Scalar2d<value_t> ega2d_lower(std::array<Vec2d<value_t>, 2> const& d)
+{
+    return Scalar2d<value_t>(d[0].x + d[1].y); // div
+}
+inline Vec2d<value_t> ega2d_lower(std::array<PScalar2d<value_t>, 2> const& d)
+{
+    return Vec2d<value_t>(-value_t(d[1]), value_t(d[0])); // e1 e12 = e2, e2 e12 = -e1
+}
+
+// ... and the grade-raising part
+inline Vec2d<value_t> ega2d_raise(std::array<Scalar2d<value_t>, 2> const& d)
+{
+    return Vec2d<value_t>(value_t(d[0]), value_t(d[1])); // grad
+}
+inline PScalar2d<value_t> ega2d_raise(std::array<Vec2d<value_t>, 2> const& d)
+{
+    return PScalar2d<value_t>(d[0].y - d[1].x); // the scalar curl
+}
+
+// nabla f = its lowering part + its raising part, each times the factor k: the full
+// multivector is put together from the finished grades, last
+template <typename T>
+inline MVec2d<value_t> ega2d_nabla(std::array<T, 2> const& d, double k)
+{
+    if constexpr (std::is_same_v<T, Scalar2d<value_t>>) {
+        return MVec2d<value_t>(ega2d_raise(d) * k);
+    }
+    else if constexpr (std::is_same_v<T, PScalar2d<value_t>>) {
+        return MVec2d<value_t>(ega2d_lower(d) * k);
+    }
+    else {
+        return MVec2d<value_t>(ega2d_lower(d) * k, Vec2d<value_t>{}, ega2d_raise(d) * k);
+    }
+}
+
+// nabla's two parts on a grid field of the type T (detail::node_part, node_nabla)
+template <typename T>
+using ega2d_low_t = std::remove_cvref_t<decltype(ega2d_lower(std::array<T, 2>{}))>;
+template <typename T>
+using ega2d_high_t = std::remove_cvref_t<decltype(ega2d_raise(std::array<T, 2>{}))>;
+
+struct ega2d_join {
+    MVec2d<value_t> operator()(Scalar2d<value_t> const& low,
+                               PScalar2d<value_t> const& high) const
+    {
+        return MVec2d<value_t>(low, Vec2d<value_t>{}, high);
+    }
+};
 
 } // namespace hd::ga::detail
 
@@ -187,17 +264,42 @@ inline auto nabla(F&& f, Vec2d<value_t> const& r, fd_scheme const& sc,
     return acc;
 }
 
+// ... of a field of one grade, by its components (the same result, see
+// detail::ega2d_nabla)
 template <typename F>
-inline auto nabla(F&& f, Vec2d<value_t> const& r, value_t h = value_t(0.0))
+    requires detail::ega2d_one_grade<detail::ega2d_field_t<F>>
+inline auto nabla(F&& f, Vec2d<value_t> const& r, fd_scheme const& sc,
+                  value_t h = value_t(0.0))
 {
-    static fd_scheme const d1 = central_scheme(1, 2);
-    return nabla(std::forward<F>(f), r, d1, h);
+    detail::require_deriv(sc, 1, "nabla");
+    if (h <= value_t(0.0)) h = fd_step(sc, nrm(r));
+    using ret_t = detail::ega2d_field_t<F>;
+    return detail::scheme_sums<1, ret_t, 2>(
+        sc, detail::ega2d_at<ret_t>(f, r), h,
+        [](auto const& d, double k) { return detail::ega2d_nabla(d, k); });
 }
 
-template <typename F>
+template <int Order = 2, typename F>
+inline auto nabla(F&& f, Vec2d<value_t> const& r, value_t h = value_t(0.0))
+{
+    return nabla(std::forward<F>(f), r, detail::cached_central_scheme<1, Order>(), h);
+}
+
+template <int Order = 2, typename F>
+    requires detail::ega2d_one_grade<detail::ega2d_field_t<F>>
+inline auto nabla(F&& f, Vec2d<value_t> const& r, value_t h = value_t(0.0))
+{
+    using ret_t = detail::ega2d_field_t<F>;
+    using diff = detail::central_diff<1, Order>;
+    if (h <= value_t(0.0)) h = value_t(diff::step(nrm(r)));
+    return detail::ega2d_nabla(
+        diff::template sums<ret_t, 2>(detail::ega2d_at<ret_t>(f, r), h), diff::factor(h));
+}
+
+template <int Order = 2, typename F>
 inline auto nabla(F&& f, Vec2d<value_t> const& r, value_t t, value_t h)
 {
-    return nabla([&](Vec2d<value_t> const& q) { return f(q, t); }, r, h);
+    return nabla<Order>([&](Vec2d<value_t> const& q) { return f(q, t); }, r, h);
 }
 
 // The inner and outer derivatives are the two grade projections of nabla f, deduced
@@ -205,44 +307,46 @@ inline auto nabla(F&& f, Vec2d<value_t> const& r, value_t t, value_t h)
 // field has no inner derivative, a pseudoscalar field no outer one in 2d).
 
 // inner derivative: nabla . f  (grade lowering)
-template <typename F>
+template <int Order = 2, typename F>
 inline auto nabla_dot(F&& f, Vec2d<value_t> const& r, value_t h = value_t(0.0))
 {
-    using ret_t = std::invoke_result_t<F, Vec2d<value_t> const&>;
-    auto const N = nabla(std::forward<F>(f), r, h);
+    using ret_t = detail::ega2d_field_t<F>;
 
     if constexpr (std::is_same_v<ret_t, Scalar2d<value_t>>) {
-        return Scalar2d<value_t>(0.0);
+        return Scalar2d<value_t>(0.0); // a scalar field has no inner derivative
     }
-    else if constexpr (std::is_same_v<ret_t, Vec2d<value_t>>) {
-        return gr0(N); // div
-    }
-    else if constexpr (std::is_same_v<ret_t, PScalar2d<value_t>>) {
-        return gr1(N);
+    else if constexpr (detail::ega2d_one_grade<ret_t>) {
+        // that grade alone is computed
+        using diff = detail::central_diff<1, Order>;
+        if (h <= value_t(0.0)) h = value_t(diff::step(nrm(r)));
+        return detail::ega2d_lower(
+                   diff::template sums<ret_t, 2>(detail::ega2d_at<ret_t>(f, r), h)) *
+               diff::factor(h);
     }
     else {
-        return N; // mixed-grade field: the caller projects
+        return nabla<Order>(std::forward<F>(f), r, h); // the caller projects
     }
 }
 
 // outer derivative: nabla ^ f  (grade raising)
-template <typename F>
+template <int Order = 2, typename F>
 inline auto nabla_wdg(F&& f, Vec2d<value_t> const& r, value_t h = value_t(0.0))
 {
-    using ret_t = std::invoke_result_t<F, Vec2d<value_t> const&>;
-    auto const N = nabla(std::forward<F>(f), r, h);
+    using ret_t = detail::ega2d_field_t<F>;
 
-    if constexpr (std::is_same_v<ret_t, Scalar2d<value_t>>) {
-        return gr1(N); // grad
+    if constexpr (std::is_same_v<ret_t, PScalar2d<value_t>>) {
+        return PScalar2d<value_t>(0.0); // no grade above the pseudoscalar
     }
-    else if constexpr (std::is_same_v<ret_t, Vec2d<value_t>>) {
-        return gr2(N); // the scalar curl, as a pseudoscalar
-    }
-    else if constexpr (std::is_same_v<ret_t, PScalar2d<value_t>>) {
-        return PScalar2d<value_t>(0.0); // no grade 3 in 2d
+    else if constexpr (detail::ega2d_one_grade<ret_t>) {
+        // that grade alone is computed
+        using diff = detail::central_diff<1, Order>;
+        if (h <= value_t(0.0)) h = value_t(diff::step(nrm(r)));
+        return detail::ega2d_raise(
+                   diff::template sums<ret_t, 2>(detail::ega2d_at<ret_t>(f, r), h)) *
+               diff::factor(h);
     }
     else {
-        return N;
+        return nabla<Order>(std::forward<F>(f), r, h); // the caller projects
     }
 }
 
@@ -267,11 +371,38 @@ inline auto laplacian(F&& f, Vec2d<value_t> const& r, fd_scheme const& sc,
     return acc;
 }
 
+// ... of a field of one grade: summed in the field's own type, the field at r itself
+// sampled once by the default scheme
 template <typename F>
+    requires detail::ega2d_one_grade<detail::ega2d_field_t<F>>
+inline auto laplacian(F&& f, Vec2d<value_t> const& r, fd_scheme const& sc,
+                      value_t h = value_t(0.0))
+{
+    using ret_t = detail::ega2d_field_t<F>;
+    detail::require_deriv(sc, 2, "laplacian");
+    if (h <= value_t(0.0)) h = fd_step(sc, nrm(r));
+    return detail::scheme_sums<2, ret_t, 2>(
+        sc, detail::ega2d_at<ret_t>(f, r), h,
+        [](auto const& d, double k) { return MVec2d<value_t>((d[0] + d[1]) * k); });
+}
+
+template <int Order = 2, typename F>
 inline auto laplacian(F&& f, Vec2d<value_t> const& r, value_t h = value_t(0.0))
 {
-    static fd_scheme const d2 = central_scheme(2, 2);
-    return laplacian(std::forward<F>(f), r, d2, h);
+    return laplacian(std::forward<F>(f), r, detail::cached_central_scheme<2, Order>(), h);
+}
+
+template <int Order = 2, typename F>
+    requires detail::ega2d_one_grade<detail::ega2d_field_t<F>>
+inline auto laplacian(F&& f, Vec2d<value_t> const& r, value_t h = value_t(0.0))
+{
+    using ret_t = detail::ega2d_field_t<F>;
+    using diff = detail::central_diff<2, Order>;
+    if (h <= value_t(0.0)) h = value_t(diff::step(nrm(r)));
+    // the middle value counts in every axis's sum
+    ret_t const middle = (2.0 * diff::center) * ret_t(f(r));
+    auto const d = diff::template sums<ret_t, 2>(detail::ega2d_at<ret_t>(f, r), h);
+    return MVec2d<value_t>((middle + d[0] + d[1]) * diff::factor(h));
 }
 
 // d f / dt of a time-dependent field; the scheme chooses the derivative, so a scheme
@@ -282,15 +413,32 @@ inline auto d_dt(F&& f, Vec2d<value_t> const& r, value_t t, fd_scheme const& sc,
 {
     if (h <= value_t(0.0)) h = fd_step(sc, t);
 
-    return apply_scheme<MVec2d<value_t>>(
-        sc, [&](value_t off) { return f(r, t + off); }, h);
+    using ret_t = std::remove_cvref_t<decltype(f(r, t))>;
+    if constexpr (detail::ega2d_one_grade<ret_t>) { // summed in the field's own type
+        return MVec2d<value_t>(
+            apply_scheme<ret_t>(sc, [&](value_t off) { return f(r, t + off); }, h));
+    }
+    else {
+        return apply_scheme<MVec2d<value_t>>(
+            sc, [&](value_t off) { return f(r, t + off); }, h);
+    }
 }
 
-template <typename F>
+template <int Order = 2, typename F>
 inline auto d_dt(F&& f, Vec2d<value_t> const& r, value_t t, value_t h = value_t(0.0))
 {
-    static fd_scheme const d1 = central_scheme(1, 2);
-    return d_dt(std::forward<F>(f), r, t, d1, h);
+    using ret_t = std::remove_cvref_t<decltype(f(r, t))>;
+    if constexpr (detail::ega2d_one_grade<ret_t>) {
+        using diff = detail::central_diff<1, Order>;
+        if (h <= value_t(0.0)) h = value_t(diff::step(t));
+        return MVec2d<value_t>(
+            diff::template sum<ret_t>([&](value_t off) { return f(r, t + off); }, h) *
+            diff::factor(h));
+    }
+    else {
+        return d_dt(std::forward<F>(f), r, t, detail::cached_central_scheme<1, Order>(),
+                    h);
+    }
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -303,24 +451,47 @@ inline auto d_dt(F&& f, Vec2d<value_t> const& r, value_t t, value_t h = value_t(
 // ends of a bounded one. The grades are projected as for a callable field. Each takes
 // the data of the grid's neumann ends (grid_boundary_data) as an optional second
 // argument; without them a neumann end is homogeneous.
+//
+// A field of one grade is differentiated in one pass over the nodes, in its own
+// components (detail::node_part and its neighbours). nabla returns a full multivector per
+// node; where one part is wanted, nabla_dot and nabla_wdg return it in its own type, and
+// compute and store nothing else. laplacian keeps the field's grade and its type, so its
+// result can be a solve's right-hand side (grid_poisson_solve).
 
 template <typename T>
 inline grid_field<MVec2d<value_t>, 2>
 nabla(grid_field<T, 2> const& f, grid_boundary_data<T, 2> const& data, int order = 2)
 {
-    std::array<grid_field<T, 2>, 2> const d{grid_derivative(f, 0, 1, order, data),
-                                            grid_derivative(f, 1, 1, order, data)};
-    // a neumann end of f is a bounded one of its derivative (ga_usr_grid.hpp)
-    grid_field<MVec2d<value_t>, 2> out = detail::grid_like_derivative<MVec2d<value_t>>(f);
-    for (std::size_t lin = 0; lin < f.size(); ++lin) {
-        MVec2d<value_t> acc{};
-        for (std::size_t i = 0; i < 2; ++i) {
-            acc = acc + MVec2d<value_t>(detail::ega2d_basis<value_t>(int(i))) *
-                            MVec2d<value_t>(d[i].values()[lin]);
-        }
-        out.values()[lin] = acc;
+    using M = MVec2d<value_t>;
+    if constexpr (std::is_same_v<T, Scalar2d<value_t>>) {
+        return detail::node_part<M, Vec2d<value_t>, false, detail::ega2d_basis_wdg>(
+            f, data, order);
     }
-    return out;
+    else if constexpr (std::is_same_v<T, PScalar2d<value_t>>) {
+        return detail::node_part<M, detail::ega2d_low_t<T>, true,
+                                 detail::ega2d_basis_lower>(f, data, order);
+    }
+    else if constexpr (std::is_same_v<T, Vec2d<value_t>>) {
+        return detail::node_nabla<M, detail::ega2d_join, detail::ega2d_low_t<T>,
+                                  detail::ega2d_basis_lower, detail::ega2d_high_t<T>,
+                                  detail::ega2d_basis_wdg>(f, data, order);
+    }
+    else { // mixed grades: full multivectors
+        std::array<grid_field<T, 2>, 2> const d{grid_derivative(f, 0, 1, order, data),
+                                                grid_derivative(f, 1, 1, order, data)};
+        // a neumann end of f is a bounded one of its derivative (ga_usr_grid.hpp)
+        grid_field<MVec2d<value_t>, 2> out =
+            detail::grid_like_derivative<MVec2d<value_t>>(f);
+        for (std::size_t lin = 0; lin < f.size(); ++lin) {
+            MVec2d<value_t> acc{};
+            for (std::size_t i = 0; i < 2; ++i) {
+                acc = acc + MVec2d<value_t>(detail::ega2d_basis<value_t>(int(i))) *
+                                MVec2d<value_t>(d[i].values()[lin]);
+            }
+            out.values()[lin] = acc;
+        }
+        return out;
+    }
 }
 
 template <typename T>
@@ -333,19 +504,18 @@ template <typename T>
 inline auto nabla_dot(grid_field<T, 2> const& f, grid_boundary_data<T, 2> const& data,
                       int order = 2)
 {
-    auto const N = nabla(f, data, order);
-    using M = MVec2d<value_t>;
     if constexpr (std::is_same_v<T, Scalar2d<value_t>>) {
-        return grid_map(N, [](M const&) { return Scalar2d<value_t>(0.0); });
+        // nothing below the scalar; the refusals are the derivative's
+        for (std::size_t a = 0; a < 2; ++a)
+            detail::require_derivative_axis(f.extent(a), f.boundary(a), a, 1, order);
+        return detail::grid_like_derivative<Scalar2d<value_t>>(f);
     }
-    else if constexpr (std::is_same_v<T, Vec2d<value_t>>) {
-        return grid_map(N, [](M const& m) { return gr0(m); }); // div
-    }
-    else if constexpr (std::is_same_v<T, PScalar2d<value_t>>) {
-        return grid_map(N, [](M const& m) { return gr1(m); });
+    else if constexpr (detail::ega2d_one_grade<T>) {
+        using R = detail::ega2d_low_t<T>;
+        return detail::node_part<R, R, true, detail::ega2d_basis_lower>(f, data, order);
     }
     else {
-        return N; // mixed-grade field: the caller projects
+        return nabla(f, data, order); // mixed-grade field: the caller projects
     }
 }
 
@@ -358,19 +528,18 @@ template <typename T>
 inline auto nabla_wdg(grid_field<T, 2> const& f, grid_boundary_data<T, 2> const& data,
                       int order = 2)
 {
-    auto const N = nabla(f, data, order);
-    using M = MVec2d<value_t>;
-    if constexpr (std::is_same_v<T, Scalar2d<value_t>>) {
-        return grid_map(N, [](M const& m) { return gr1(m); }); // grad
+    if constexpr (std::is_same_v<T, PScalar2d<value_t>>) {
+        // nothing above the pseudoscalar; the refusals are the derivative's
+        for (std::size_t a = 0; a < 2; ++a)
+            detail::require_derivative_axis(f.extent(a), f.boundary(a), a, 1, order);
+        return detail::grid_like_derivative<PScalar2d<value_t>>(f);
     }
-    else if constexpr (std::is_same_v<T, Vec2d<value_t>>) {
-        return grid_map(N, [](M const& m) { return gr2(m); }); // the scalar curl
-    }
-    else if constexpr (std::is_same_v<T, PScalar2d<value_t>>) {
-        return grid_map(N, [](M const&) { return PScalar2d<value_t>(0.0); });
+    else if constexpr (detail::ega2d_one_grade<T>) {
+        using R = detail::ega2d_high_t<T>;
+        return detail::node_part<R, R, false, detail::ega2d_basis_wdg>(f, data, order);
     }
     else {
-        return N; // mixed-grade field: the caller projects
+        return nabla(f, data, order); // mixed-grade field: the caller projects
     }
 }
 
@@ -380,20 +549,24 @@ template <typename T> inline auto nabla_wdg(grid_field<T, 2> const& f, int order
 }
 
 template <typename T>
-inline grid_field<MVec2d<value_t>, 2>
-laplacian(grid_field<T, 2> const& f, grid_boundary_data<T, 2> const& data, int order = 2)
+inline auto laplacian(grid_field<T, 2> const& f, grid_boundary_data<T, 2> const& data,
+                      int order = 2)
 {
-    std::array<grid_field<T, 2>, 2> const d{grid_derivative(f, 0, 2, order, data),
-                                            grid_derivative(f, 1, 2, order, data)};
-    grid_field<MVec2d<value_t>, 2> out = grid_like<MVec2d<value_t>>(f);
-    for (std::size_t lin = 0; lin < f.size(); ++lin)
-        out.values()[lin] =
-            MVec2d<value_t>(d[0].values()[lin]) + MVec2d<value_t>(d[1].values()[lin]);
-    return out;
+    if constexpr (detail::ega2d_one_grade<T>) {
+        return detail::node_laplacian(f, data, order);
+    }
+    else { // mixed grades: full multivectors
+        std::array<grid_field<T, 2>, 2> const d{grid_derivative(f, 0, 2, order, data),
+                                                grid_derivative(f, 1, 2, order, data)};
+        grid_field<MVec2d<value_t>, 2> out = grid_like<MVec2d<value_t>>(f);
+        for (std::size_t lin = 0; lin < f.size(); ++lin)
+            out.values()[lin] =
+                MVec2d<value_t>(d[0].values()[lin]) + MVec2d<value_t>(d[1].values()[lin]);
+        return out;
+    }
 }
 
-template <typename T>
-inline grid_field<MVec2d<value_t>, 2> laplacian(grid_field<T, 2> const& f, int order = 2)
+template <typename T> inline auto laplacian(grid_field<T, 2> const& f, int order = 2)
 {
     return laplacian(f, grid_boundary_data<T, 2>{}, order);
 }
