@@ -271,101 +271,111 @@ TEST_SUITE("PGA2DP / PGA3DP: contacts that leave the ground together")
         // pushes, and none of the others sinks. Which division of the ground's force that
         // is does not follow from the box's motion, so what is checked is that there is
         // one -- bvls_solve() finds pushes with the sum and the moments the motion needs.
+        // The same boxes a kilometre from the origin, where contacts on a line are off it
+        // by rounding: until 2026-12-25 some of those threw.
         fmt::println("ground contact - the contacts a resting box keeps");
-        draws u(7);
         value_t const g = grav, dt = 1e-4, W = m * g;
         size_t const boxes = 300;
-        size_t stand = 0, several = 0;
-        value_t off = 0.0;
-        for (size_t k = 0; k < boxes; ++k) {
-            CAPTURE(k);
-            value_t const hx = u(0.1, 0.5), hy = u(0.1, 0.5), hz = u(0.05, 0.6);
-            std::vector<vec3dp> pts(2 + u.gen() % 6);
-            for (auto& p : pts) {
-                value_t const x = u(-hx, hx), y = u(-hy, hy);
-                p = vec3dp{x, (k % 3 == 0) ? 0.3 * x : y, -hz, 1.0}; // (some on a line)
-            }
-            value_t const F = u(0.0, 1.5) * W;
-            value_t const dx = u(-1.0, 1.0), dy = u(-1.0, 1.0), dz = u(-1.0, 1.0);
-            value_t const d = std::sqrt(dx * dx + dy * dy + dz * dz);
-            vec3dp const f{F * dx / d, F * dy / d, F * dz / d, 0.0};
-            value_t const px = u(-hx, hx), py = u(-hy, hy), pz = u(-hz, hz);
-            closed_loop_system3dp cl;
-            auto& sys = cl.system();
-            sys.set_gravity(vec3dp{0.0, 0.0, -g, 0.0});
-            cl.add_frame(static_frame3dp("W"));
-            cl.add_body(static_frame3dp("b", vec3dp{0.0, 0.0, hz, 1.0}),
-                        make_cuboid_body(m, 2.0 * hx, 2.0 * hy, 2.0 * hz), kin_state3dp{},
-                        0);
-            sys.set_applied_wrench(1, [&](dynamic_system3dp const& q, value_t) {
-                vec3dp const P =
-                    unitize(move3dp(vec3dp{px, py, pz, 1.0}, q.get_pos_trafo(1, 0)));
-                return bivec3dp(wdg(P, f));
-            });
-            ground_contact3dp gc(
-                cl, ground_contact3dp::ground_plane(O_3dp, vec3dp{1.0, 0.0, 0.0, 1.0},
-                                                    vec3dp{0.0, 1.0, 0.0, 1.0}));
-            gc.set_release_threshold(1e-6);
-            std::vector<size_t> all;
-            for (auto const& p : pts)
-                all.push_back(gc.add({.frame = 1, .point_b = p, .mu = 0.0}));
-            gc.engage(all);
-            // the vertical speed as a field over the box: at its centre and along x and y
-            auto speed = [&](value_t x, value_t y) {
-                vec3dp const P = move3dp(vec3dp{x, y, 0.0, 1.0}, sys.get_pos_trafo(1, 0));
-                return sys.point_velocity(P, 1).z;
-            };
-            auto field = [&] {
-                value_t const v = speed(0.0, 0.0);
-                return std::array<value_t, 3>{v, speed(1.0, 0.0) - v,
-                                              speed(0.0, 1.0) - v};
-            };
-            for (int i = 0; i < 6; ++i)
+        for (value_t const away : {0.0, 1000.0}) {
+            CAPTURE(away);
+            draws u(7);
+            size_t stand = 0, several = 0;
+            value_t off = 0.0;
+            for (size_t k = 0; k < boxes; ++k) {
+                CAPTURE(k);
+                value_t const hx = u(0.1, 0.5), hy = u(0.1, 0.5), hz = u(0.05, 0.6);
+                std::vector<vec3dp> pts(2 + u.gen() % 6);
+                for (auto& p : pts) {
+                    value_t const x = u(-hx, hx), y = u(-hy, hy);
+                    p = vec3dp{x, (k % 3 == 0) ? 0.3 * x : y, -hz,
+                               1.0}; // (some on a line)
+                }
+                value_t const F = u(0.0, 1.5) * W;
+                value_t const dx = u(-1.0, 1.0), dy = u(-1.0, 1.0), dz = u(-1.0, 1.0);
+                value_t const d = std::sqrt(dx * dx + dy * dy + dz * dz);
+                vec3dp const f{F * dx / d, F * dy / d, F * dz / d, 0.0};
+                value_t const px = u(-hx, hx), py = u(-hy, hy), pz = u(-hz, hz);
+                closed_loop_system3dp cl;
+                auto& sys = cl.system();
+                sys.set_gravity(vec3dp{0.0, 0.0, -g, 0.0});
+                cl.add_frame(static_frame3dp("W"));
+                cl.add_body(static_frame3dp("b", vec3dp{away, away, hz, 1.0}),
+                            make_cuboid_body(m, 2.0 * hx, 2.0 * hy, 2.0 * hz),
+                            kin_state3dp{}, 0);
+                sys.set_applied_wrench(1, [&](dynamic_system3dp const& q, value_t) {
+                    vec3dp const P =
+                        unitize(move3dp(vec3dp{px, py, pz, 1.0}, q.get_pos_trafo(1, 0)));
+                    return bivec3dp(wdg(P, f));
+                });
+                ground_contact3dp gc(
+                    cl, ground_contact3dp::ground_plane(O_3dp, vec3dp{1.0, 0.0, 0.0, 1.0},
+                                                        vec3dp{0.0, 1.0, 0.0, 1.0}));
+                gc.set_release_threshold(1e-6);
+                std::vector<size_t> all;
+                for (auto const& p : pts)
+                    all.push_back(gc.add({.frame = 1, .point_b = p, .mu = 0.0}));
+                gc.engage(all);
+                // the vertical speed as a field over the box: at its centre and along x
+                // and y
+                auto speed = [&](value_t x, value_t y) {
+                    vec3dp const P =
+                        move3dp(vec3dp{x, y, 0.0, 1.0}, sys.get_pos_trafo(1, 0));
+                    return sys.point_velocity(P, 1).z;
+                };
+                auto field = [&] {
+                    value_t const v = speed(0.0, 0.0);
+                    return std::array<value_t, 3>{v, speed(1.0, 0.0) - v,
+                                                  speed(0.0, 1.0) - v};
+                };
+                for (int i = 0; i < 6; ++i)
+                    gc.step(dt);
+                auto const v0 = field();
                 gc.step(dt);
-            auto const v0 = field();
-            gc.step(dt);
-            auto acc = field();
-            for (size_t i = 0; i < 3; ++i)
-                acc[i] = (acc[i] - v0[i]) / dt;
-            // what the ground exerts: its sum, and its moments about the centre
-            value_t const Jx = m / 3.0 * (hy * hy + hz * hz),
-                          Jy = m / 3.0 * (hx * hx + hz * hz);
-            std::vector<value_t> const needed{m * (acc[0] + g) - f.z,
-                                              Jx * acc[2] - (py * f.z - pz * f.y),
-                                              Jy * acc[1] + (pz * f.x - px * f.z)};
-            std::vector<value_t> A;
-            std::vector<size_t> down;
-            for (size_t const c : all) {
-                value_t const rise = acc[0] + acc[1] * pts[c].x + acc[2] * pts[c].y;
-                CHECK(rise > -1e-3 * g);
-                if (!gc.active(c)) continue;
-                CHECK(rise < 1e-3 * g);
-                down.push_back(c);
+                auto acc = field();
+                for (size_t i = 0; i < 3; ++i)
+                    acc[i] = (acc[i] - v0[i]) / dt;
+                // what the ground exerts: its sum, and its moments about the centre
+                value_t const Jx = m / 3.0 * (hy * hy + hz * hz),
+                              Jy = m / 3.0 * (hx * hx + hz * hz);
+                std::vector<value_t> const needed{m * (acc[0] + g) - f.z,
+                                                  Jx * acc[2] - (py * f.z - pz * f.y),
+                                                  Jy * acc[1] + (pz * f.x - px * f.z)};
+                std::vector<value_t> A;
+                std::vector<size_t> down;
+                for (size_t const c : all) {
+                    value_t const rise = acc[0] + acc[1] * pts[c].x + acc[2] * pts[c].y;
+                    CHECK(rise > -1e-3 * g);
+                    if (!gc.active(c)) continue;
+                    CHECK(rise < 1e-3 * g);
+                    down.push_back(c);
+                }
+                for (size_t row = 0; row < 3; ++row)
+                    for (size_t const c : down)
+                        A.push_back(row == 0   ? value_t(1.0)
+                                    : row == 1 ? pts[c].y
+                                               : pts[c].x);
+                std::vector<value_t> N;
+                if (!down.empty())
+                    N = bvls_solve(A, needed, down.size(),
+                                   std::vector<value_t>(down.size(), 0.0),
+                                   std::vector<value_t>(down.size(), 1e9));
+                for (size_t row = 0; row < 3; ++row) {
+                    value_t r = needed[row];
+                    for (size_t i = 0; i < down.size(); ++i)
+                        r -= A[row * down.size() + i] * N[i];
+                    off = std::max(off, std::abs(r) / W);
+                }
+                stand += (down.size() == pts.size()) ? 1 : 0;
+                several += (pts.size() > down.size() + 1) ? 1 : 0;
             }
-            for (size_t row = 0; row < 3; ++row)
-                for (size_t const c : down)
-                    A.push_back(row == 0 ? value_t(1.0) : row == 1 ? pts[c].y : pts[c].x);
-            std::vector<value_t> N;
-            if (!down.empty())
-                N = bvls_solve(A, needed, down.size(),
-                               std::vector<value_t>(down.size(), 0.0),
-                               std::vector<value_t>(down.size(), 1e9));
-            for (size_t row = 0; row < 3; ++row) {
-                value_t r = needed[row];
-                for (size_t i = 0; i < down.size(); ++i)
-                    r -= A[row * down.size() + i] * N[i];
-                off = std::max(off, std::abs(r) / W);
-            }
-            stand += (down.size() == pts.size()) ? 1 : 0;
-            several += (pts.size() > down.size() + 1) ? 1 : 0;
+            CHECK(off < 1e-3);
+            CHECK(stand > 40);
+            CHECK(several > 80);
+            fmt::println("  {} boxes at {:.0f} m, {} keep all their contacts, {} lose "
+                         "several; the "
+                         "ground pushes in all of them, to {:.1e} of the weight",
+                         boxes, away, stand, several, off);
         }
-        CHECK(off < 1e-3);
-        CHECK(stand > 40);
-        CHECK(several > 80);
-        fmt::println(
-            "  {} boxes, {} keep all their contacts, {} lose several; the ground "
-            "pushes in all of them, to {:.1e} of the weight",
-            boxes, stand, several, off);
         fmt::println("");
     }
 

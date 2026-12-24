@@ -1749,3 +1749,17 @@
            was wrong. reset() is needed where the right-hand side changes at the same state
            and time (a force switched on): the integrator notices a changed state or time
            by itself, not a changed function.
+- 2026/12: bvls_solve no longer throws "no convergence within max_iter" on columns that
+           depend on each other up to rounding. A box without friction on several
+           contacts produced such a system: its contacts lie on one line, and 10 m or
+           more from the origin the rounding of the coordinates takes them off it by
+           1e-14 and more. The gradient saw that much, the inner least squares dropped
+           it, and the variable released came straight back, for ever: of 1000 boxes
+           pulled from rest 4 threw at 10 m, 29 at 1 km. A set of held variables that
+           comes back now ends the iteration, at the optimum: without rounding every
+           release lowers the residual, so no set can return. On 15000 random systems
+           540 threw before and none does now, and every other answer is the same bit
+           for bit. All 1000 boxes are right up to 1 km from the origin, and none makes
+           the solver throw up to 1000 km. A contact without friction also counts as one
+           direction of force instead of four equal ones. Gated in ga_stencil_test.cpp
+           and, at 0 and 1000 m, in ga_appl3dp_lift_off_test.hpp.

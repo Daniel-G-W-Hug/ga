@@ -958,12 +958,13 @@ std::vector<T> lstsq_solve(std::vector<T> const& A, std::vector<T> const& b, siz
 // count is all that was needed); if a free variable lands outside its box, walk along
 // the segment to the first bound it crosses and hold it there; when every free variable
 // is inside, read the gradient g = A^T (A x - b) and RELEASE any held variable whose
-// gradient says the residual would fall if it came off its bound. Each step either
-// holds or releases one variable and strictly decreases the residual, so it terminates;
-// `max_iter` is a guard against a pathological cycle, not part of the method,
-// `iters_out` reports what it actually took, and EXHAUSTING it throws: a point the
-// iteration did not settle on is not an answer, and returned silently it reads as one
-// (2026-09-24: seven levels of a consumer's stack ran to the cap unnoticed).
+// gradient says the residual would fall if it came off its bound. Each release strictly
+// decreases the residual, so it terminates -- in exact arithmetic. In rounding the same
+// held set can come back, and there it ends: at the optimum, see the release below.
+// `max_iter` is a guard, not part of the method, `iters_out` reports what it actually
+// took, and EXHAUSTING it throws: a point the iteration did not settle on is not an
+// answer, and returned silently it reads as one (2026-09-24: seven levels of a consumer's
+// stack ran to the cap unnoticed).
 //
 // WHAT IT DOES NOT DO, so the boundary is known in advance: the box is on the VARIABLES.
 // A constraint that couples them -- a friction cone, a centre-of-pressure polygon, a
@@ -1019,6 +1020,7 @@ std::vector<T> bvls_solve(std::vector<T> const& A, std::vector<T> const& b, size
         return r;
     };
 
+    std::vector<std::vector<state>> seen; // the held sets a variable was released from
     size_t used = 0;
     for (; used < max_iter; ++used) {
         // the free columns, and what the held ones leave of b
@@ -1087,13 +1089,10 @@ std::vector<T> bvls_solve(std::vector<T> const& A, std::vector<T> const& b, size
         //
         // The other repair -- PINNING a variable that is released and comes straight
         // back at a zero-length step, the way qp_ls_solve pins a row -- was tried and
-        // REJECTED here. It stops the cycle, but it inherits that sibling's known
-        // trade-off: a stop with something pinned can be off the optimum, and this
+        // REJECTED here: a stop with something pinned can be off the optimum, and this
         // solver is the one the other's KKT certificate is computed with. Measured:
         // 2 of the 200 seeded degenerate vertices then failed their certificate, with
-        // a KKT residual of 9.1e-01. Correcting the floor removes the CAUSE -- the
-        // spurious release -- so nothing has to be pinned, and exhausting `max_iter`
-        // stays what it was: a throw, not a quietly non-optimal answer.
+        // a KKT residual of 9.1e-01.
         T scale = T(0);
         for (size_t i = 0; i < m; ++i) {
             T ax = T(0);
@@ -1127,6 +1126,16 @@ std::vector<T> bvls_solve(std::vector<T> const& A, std::vector<T> const& b, size
             }
         }
         if (best == ncols) break; // optimal: no held variable wants to move
+        // The floor cannot cover columns that depend on each other up to some 1e-12 of
+        // their size (contacts on one line, far from the origin): the gradient sees the
+        // little that sets them apart, times a target out of reach, while minnorm_solve
+        // drops it as rounding, so the variable released comes back, for ever. Here x is
+        // a function of the held set alone, so a held set seen before IS that cycle, and
+        // as a true release lowers the residual, all of its releases were rounding: x is
+        // the optimum as far as minnorm_solve tells columns apart. (2026-12-25; until
+        // then such systems ran to `max_iter` and threw. No other answer is touched.)
+        if (std::find(seen.begin(), seen.end(), st) != seen.end()) break;
+        seen.push_back(st);
         st[best] = state::free_var;
     }
     if (iters_out) *iters_out = used;

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-24T23:01:11+00:00",
+  "generated_at": "2026-12-24T23:13:59+00:00",
   "source_files": [
     "ga/ga_ega.hpp",
     "ga/ga_pga.hpp",
@@ -10256,7 +10256,7 @@
             "size_t"
           ],
           "source_file": "ga/detail/ga_solver.hpp",
-          "source_line": 978,
+          "source_line": 979,
           "param_names": [
             "A",
             "b",
@@ -10430,7 +10430,7 @@
             "std::mdspan<T, Extents, LayoutPolicy, AccessorPolicy>"
           ],
           "source_file": "ga/detail/ga_solver.hpp",
-          "source_line": 1983
+          "source_line": 1992
         }
       ]
     },
@@ -10852,7 +10852,7 @@
             "int"
           ],
           "source_file": "ga/detail/ga_solver.hpp",
-          "source_line": 2184,
+          "source_line": 2193,
           "param_names": [
             "K",
             "M",
@@ -12133,7 +12133,7 @@
             "bool"
           ],
           "source_file": "ga/detail/ga_solver.hpp",
-          "source_line": 1885,
+          "source_line": 1894,
           "param_names": [
             "M",
             "G",
@@ -12168,7 +12168,7 @@
             "size_t *"
           ],
           "source_file": "ga/detail/ga_solver.hpp",
-          "source_line": 1949,
+          "source_line": 1958,
           "param_names": [
             "M",
             "G",
@@ -12755,7 +12755,7 @@
             "double"
           ],
           "source_file": "ga/detail/ga_solver.hpp",
-          "source_line": 1770,
+          "source_line": 1779,
           "param_names": [
             "A",
             "v",
@@ -12832,7 +12832,7 @@
             "bool *"
           ],
           "source_file": "ga/detail/ga_solver.hpp",
-          "source_line": 1230,
+          "source_line": 1239,
           "param_names": [
             "A",
             "b",

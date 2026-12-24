@@ -2197,6 +2197,72 @@ TEST_SUITE("dense solver: lstsq_solve / nullspace_project")
         fmt::println("");
     }
 
+    TEST_CASE("bvls_solve: columns that depend on each other up to rounding")
+    {
+        // Pushes >= 0 on a line that are to add up to a force and a moment, the moment
+        // partly about the line itself, which they cannot give. Seen from far away the
+        // points leave their line by the rounding of their coordinates: the gradient
+        // sees that, the solve drops it, and until 2026-12-25 a variable went on and off
+        // its bound for ever (28 of these 1000 systems ran to max_iter and threw). The
+        // reference: on the line itself two pushes always suffice, so it tries every
+        // pair.
+        fmt::println("bvls_solve: columns that depend on each other up to rounding");
+        std::mt19937 rng(20261225u);
+        std::uniform_real_distribution<value_t> u(-1.0, 1.0);
+        value_t const inf = std::numeric_limits<value_t>::infinity();
+        size_t const trials = 1000;
+        value_t off = 0.0;
+        for (size_t t = 0; t < trials; ++t) {
+            CAPTURE(t);
+            size_t const n = 3 + t % 6;
+            value_t const away = std::pow(10.0, 2.0 + 2.0 * std::abs(u(rng))),
+                          a = 3.0 * u(rng);
+            std::vector<value_t> x(n), A(3 * n);
+            for (size_t j = 0; j < n; ++j) {
+                x[j] = 0.5 * u(rng);
+                A[j] = (away + x[j]) - away;
+                A[n + j] = (away + a * x[j]) - away;
+                A[2 * n + j] = 1.0;
+            }
+            std::vector<value_t> const b{20.0 * u(rng), 20.0 * u(rng), 20.0 * u(rng)};
+            auto const y = bvls_solve(A, b, n, std::vector<value_t>(n, 0.0),
+                                      std::vector<value_t>(n, inf));
+            auto left = [&](std::vector<value_t> const& N) { // |b - A N|, on the line
+                std::array<value_t, 3> r{b[0], b[1], b[2]};
+                for (size_t j = 0; j < n; ++j) {
+                    r[0] -= x[j] * N[j];
+                    r[1] -= a * x[j] * N[j];
+                    r[2] -= N[j];
+                }
+                return std::sqrt(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]);
+            };
+            // along the line (1, a), of length s: columns (s x_j, 1), target (c, b_2)
+            value_t const s = std::sqrt(1.0 + a * a), c = (b[0] + a * b[1]) / s;
+            value_t best = left(std::vector<value_t>(n, 0.0));
+            for (size_t i = 0; i < n; ++i)
+                for (size_t j = i; j < n; ++j) {
+                    std::vector<value_t> N(n, 0.0);
+                    if (i == j) {
+                        N[i] = (s * x[i] * c + b[2]) / (s * s * x[i] * x[i] + 1.0);
+                    }
+                    else {
+                        N[i] = (c / s - x[j] * b[2]) / (x[i] - x[j]);
+                        N[j] = b[2] - N[i];
+                    }
+                    if (N[i] >= 0.0 && N[j] >= 0.0) best = std::min(best, left(N));
+                }
+            for (value_t const v : y)
+                CHECK(v >= 0.0);
+            off = std::max(off, std::abs(left(y) - best));
+        }
+        CHECK(off < 1e-9);
+        fmt::println(
+            "  {} systems, 3 to 8 pushes 100 m to 10 km away: the best of every pair "
+            "to {:.1e}",
+            trials, off);
+        fmt::println("");
+    }
+
     TEST_CASE("qp_ls_solve: an active row dependent on the equalities does not cost a "
               "direction")
     {

@@ -555,6 +555,10 @@ bool cones_admit(std::vector<T> const& Q, std::vector<std::vector<T>> const& fre
     };
     bool round = false;
     for (size_t c = 0; c < cones.size(); ++c) {
+        if (!(cones[c].mu > T(0.0))) { // no friction: the cone is its normal
+            add_edge(c, T(0.0), T(0.0));
+            continue;
+        }
         add_edge(c, T(1.0), T(0.0));
         add_edge(c, T(-1.0), T(0.0));
         if (cones[c].tangents.size() < 2) continue;
@@ -611,6 +615,7 @@ bool cones_admit(std::vector<T> const& Q, std::vector<std::vector<T>> const& fre
             }
             T const g = std::sqrt(g1 * g1 + g2 * g2), f = std::sqrt(f1 * f1 + f2 * f2);
             gain = std::max(gain, gn + cones[c].mu * g);
+            if (!(cones[c].mu > T(0.0))) continue;
             if (g > T(0.0)) next.push_back({c, g1 / g, g2 / g});
             if (f > T(0.0)) next.push_back({c, f1 / f, f2 / f});
         }
