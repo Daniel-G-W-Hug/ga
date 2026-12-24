@@ -1532,3 +1532,18 @@
            (0.7071, 0.7071, 0) is refused too: bulk_normalize() it.
 - 2026/12: grid_poisson_solve's message about a solve that did not converge is written
            with fmt; it followed the program's locale (1,2e-03 under a German one).
+- 2026/12: ground_contact3dp::step solves the contact forces fewer times per step with
+           friction, with identical results: the start of an interval solves only when
+           a sticking contact's cone test needs it, sharing that solve with a sliding
+           contact's held-direction test; the end solves only for a sticking contact, and
+           the lift-off rule reads that solve's multipliers when the state and the
+           friction configuration are unchanged (no slip held in the interval, no search
+           re-stepped). The start of a step still solves anew: a caller may change a
+           force between two steps without moving the state. Proven by a consumer's
+           whole test output and by every friction path through the layer compared bit
+           for bit, the stored accelerations included. Measured with
+           ga_bench_contact_friction against the previous library, interleaved (Apple
+           M5, clang): sticking with friction 12.6-13.2 -> 11.0-11.1 us per step,
+           rolling with friction 13.7-14.4 -> 12.1, sliding 19.1-19.8 -> 15.0-15.1 (a
+           wheel 20.1-21.0 -> 15.7-15.9); against a pin contact, sliding 1.65 instead
+           of 2.14, sticking with friction 1.22 instead of 1.43.

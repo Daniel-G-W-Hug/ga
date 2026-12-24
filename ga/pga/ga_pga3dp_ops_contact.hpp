@@ -246,6 +246,12 @@ class ground_contact3dp {
         // reaching it THROWS: a step the layer did not finish is not a step.
         size_t constexpr max_events = 4096;
         size_t guard = 0;
+        // the multipliers of the last interval's end, when its friction test solved at
+        // that state and configuration: the lift-off rule below reads them instead of
+        // solving again. Not kept for the next step: the caller may change a force
+        // between two steps without moving the state, so each step's start solves anew
+        std::vector<value_t> lam_end;
+        bool end_current = false;
         while (remaining > 0.0) {
             if (++guard > max_events)
                 throw std::runtime_error(
@@ -256,9 +262,10 @@ class ground_contact3dp {
             // each sliding one's direction at the interval's start
             bool const friction = has_friction_;
             std::vector<vec3dp> s0;
+            bool held = false;
             if (friction) {
-                settle_all();
-                s0 = hold_ending_slips(remaining);
+                bool const synced = settle_all();
+                s0 = hold_ending_slips(remaining, synced, held);
             }
             closed_loop_system3dp const before = *cl_;
             std::vector<value_t> h0(contacts_.size());
@@ -273,7 +280,7 @@ class ground_contact3dp {
             // and the friction changes at the end: a sliding contact whose slip turned
             // back (1), a sticking one the cone no longer holds (2)
             std::vector<int> fric;
-            if (friction) fric = friction_changes(s0);
+            if (friction) fric = friction_changes(s0, lam_end);
             // the first contact that crossed the ground downward in this interval
             size_t hit = contacts_.size();
             value_t tau = remaining;
@@ -348,6 +355,11 @@ class ground_contact3dp {
                     *cl_ = before;
                     cl_->step(remaining);
                 }
+                // the friction test's solve is the lift-off rule's: the same state, and
+                // the same configuration once no slip was held in this interval (a
+                // re-step after a search leaves the step's own accelerations, so it
+                // solves again)
+                end_current = friction && !held && !searched && !lam_end.empty();
                 break;
             }
             // every contact crossing within the simultaneity window of the first lands
@@ -363,7 +375,8 @@ class ground_contact3dp {
         }
         if (has_friction_) release_held_slips();
         // lift-off: an active contact whose normal reaction pulls is released
-        read_reactions();
+        if (end_current) read_reactions(lam_end);
+        else read_reactions();
         for (size_t c = 0; c < contacts_.size(); ++c)
             if (contacts_[c].active && contacts_[c].spec.unilateral &&
                 contacts_[c].normal_force <= -release_threshold_ && would_separate(c))
@@ -713,7 +726,9 @@ class ground_contact3dp {
     // the sliding directions at an interval's start; a slip that may END within the
     // interval -- its rate along that direction, extrapolated, turns it back -- is held
     // at that direction for the interval, so that it crosses zero rather than chatters
-    std::vector<vec3dp> hold_ending_slips(value_t dt)
+    // (synced: settle_all's solve left the accelerations of this state and configuration
+    // in the tree; held: set when a slip is held)
+    std::vector<vec3dp> hold_ending_slips(value_t dt, bool synced, bool& held)
     {
         std::vector<vec3dp> d(contacts_.size());
         bool any = false;
@@ -723,7 +738,7 @@ class ground_contact3dp {
                 any = true;
             }
         if (!any) return d;
-        cl_->sync_accelerations();
+        if (!synced) cl_->sync_accelerations();
         for (size_t i = 0; i < contacts_.size(); ++i) {
             contact& c = contacts_[i];
             if (!c.active || !c.sliding) continue;
@@ -732,6 +747,7 @@ class ground_contact3dp {
             value_t const v0 = v.x * d[i].x + v.y * d[i].y + v.z * d[i].z;
             value_t const a0 = a.x * d[i].x + a.y * d[i].y + a.z * d[i].z;
             bool const ends = v0 + a0 * dt <= 0.0;
+            held = held || ends;
             cl_->set_loop_friction(c.slide, c.spec.mu, ends ? d[i] : c.slip_hint, ends);
         }
         return d;
@@ -746,10 +762,21 @@ class ground_contact3dp {
 
     // at the end of an interval: a sliding contact whose slip has turned back against
     // its direction at the start (1), a sticking one the cone no longer holds (2)
-    std::vector<int> friction_changes(std::vector<vec3dp> const& s0)
+    //
+    // Only a sticking contact's cone test needs the reactions; their multipliers are
+    // handed out (lam, empty when nothing sticks) for the lift-off rule at the same state
+    std::vector<int> friction_changes(std::vector<vec3dp> const& s0,
+                                      std::vector<value_t>& lam)
     {
         std::vector<int> f(contacts_.size(), 0);
-        read_reactions();
+        lam.clear();
+        bool stick = false;
+        for (auto const& c : contacts_)
+            stick = stick || (c.active && c.slide != npos && !c.sliding);
+        if (stick) {
+            cl_->joint_accelerations(&lam);
+            read_reactions(lam);
+        }
         for (size_t i = 0; i < contacts_.size(); ++i) {
             contact const& c = contacts_[i];
             if (!c.active || c.slide == npos) continue;
@@ -780,14 +807,33 @@ class ground_contact3dp {
         if (c.active && c.slide != npos && !c.sliding && cone_margin(c) > 0.0)
             start_slip(idx);
     }
-    void settle_all()
+    //
+    // At most ONE solve at an interval's start: only a sticking contact needs the
+    // reactions, and when a sliding one is present too the solve also writes the
+    // accelerations its held direction is tested with. Returns whether those are still
+    // current -- no slip started, so the configuration solved is the one the test sees.
+    bool settle_all()
     {
-        read_reactions();
+        bool stick = false, slide = false;
+        for (auto const& c : contacts_) {
+            if (!c.active || c.slide == npos) continue;
+            if (c.sliding) slide = true;
+            else stick = true;
+        }
+        if (!stick) return false;
+        std::vector<value_t> lam;
+        if (slide) cl_->sync_accelerations(&lam);
+        else cl_->joint_accelerations(&lam);
+        read_reactions(lam);
+        bool started = false;
         for (size_t i = 0; i < contacts_.size(); ++i) {
             contact const& c = contacts_[i];
-            if (c.active && c.slide != npos && !c.sliding && cone_margin(c) > 0.0)
+            if (c.active && c.slide != npos && !c.sliding && cone_margin(c) > 0.0) {
                 start_slip(i);
+                started = true;
+            }
         }
+        return slide && !started;
     }
 
     // a sticking contact starts to slide: its point moves against the tangential
