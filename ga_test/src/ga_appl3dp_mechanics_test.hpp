@@ -3427,7 +3427,12 @@ TEST_SUITE("PGA3DP: dynamic_system3dp (M3)")
             CAPTURE(is_wheel);
             value_t const ts = is_wheel ? v0 / (3.0 * mu * g) : 2.0 * v0 / (7.0 * mu * g);
             value_t const vr = is_wheel ? 2.0 / 3.0 * v0 : 5.0 / 7.0 * v0;
-            value_t err[2], t_stick = 0.0;
+            // the distance slid, v0 t_s - mu g t_s^2 / 2 (12 v0^2 / (49 mu g) for the
+            // ball), and the share of the kinetic energy kept, 5/7 (the ball) or 2/3 (the
+            // wheel)
+            value_t const ds = v0 * ts - 0.5 * mu * g * ts * ts;
+            value_t const kept = is_wheel ? 2.0 / 3.0 : 5.0 / 7.0;
+            value_t err[2], err_x[2], err_e[2], t_stick = 0.0;
             for (int k = 0; k < 2; ++k) {
                 value_t const dt = (k == 0) ? 1e-3 : 5e-4;
                 int const half = int(std::lround(1.0 / dt));
@@ -3441,6 +3446,7 @@ TEST_SUITE("PGA3DP: dynamic_system3dp (M3)")
                         .radius = a});
                 gc.engage(0);
                 CHECK(gc.sliding(0));
+                value_t const E0 = cl.system().total_energy();
                 for (int i = 0; i < half; ++i)
                     gc.step(dt);
                 value_t const E1 = cl.system().total_energy();
@@ -3451,6 +3457,8 @@ TEST_SUITE("PGA3DP: dynamic_system3dp (M3)")
                 vec3dp const vC = cl.system().point_velocity(gc.contact_point(0), 1);
                 t_stick = first(gc, contact_event3dp::stick);
                 err[k] = vP.x - vr;
+                err_x[k] = P.x - (ds + vr * (cl.system().time() - ts));
+                err_e[k] = (E1 - E0) / (0.5 * m * v0 * v0) + (1.0 - kept);
                 CHECK(!gc.sliding(0));
                 CHECK(std::abs(t_stick - ts) < 1e-9);
                 CHECK(std::hypot(vC.x, vC.y, vC.z) < 1e-12);
@@ -3460,6 +3468,14 @@ TEST_SUITE("PGA3DP: dynamic_system3dp (M3)")
             }
             CHECK(std::abs(err[0]) < 1e-9);
             CHECK(std::abs(err[0] / err[1]) > 14.0);
+            CHECK(std::abs(err_x[0]) < 1e-8); // 2.0e-9 (ball), 1.4e-9 (wheel)
+            CHECK(std::abs(err_x[0] / err_x[1]) > 14.0);
+            CHECK(std::abs(err_e[0]) < 1e-9);  // 6.2e-11, 5.2e-11
+            CHECK(std::abs(err_e[1]) < 1e-10); // 6.2e-12, 3.9e-12
+            fmt::println(
+                "  {}: distance off by {:.2e} / {:.2e} m, energy kept off by {:.2e} "
+                "/ {:.2e}",
+                is_wheel ? "wheel" : "ball", err_x[0], err_x[1], err_e[0], err_e[1]);
             fmt::println("  {}: rolls from {:.9f} s (exact {:.9f}), its speed off "
                          "{:.0f}/{:.0f} v0 by {:.2e} / {:.2e} m/s",
                          is_wheel ? "wheel" : "ball", t_stick, ts, is_wheel ? 2.0 : 5.0,

@@ -1555,3 +1555,7 @@
            Without such a locale every string and every parsed value is unchanged (a
            million angles compared to the bit). A decimal comma is refused everywhere;
            a hexadecimal number ("0x10"), which strtod read, is refused too.
+- 2026/12: the gate of a ball and a wheel sliding into rolling also checks the distance
+           slid (12 v0^2 / (49 mu g) for the ball, 5 v0^2 / (18 mu g) for the wheel; to
+           RK4's order, 2.0e-9 m at dt 1 ms) and the share of kinetic energy kept (5/7,
+           2/3; to 6e-11), both seen failing with the wrong closed forms.
