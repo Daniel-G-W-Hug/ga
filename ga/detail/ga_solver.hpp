@@ -1201,8 +1201,10 @@ std::vector<T> bvls_solve(std::vector<T> const& A, std::vector<T> const& b, size
 // instance creep for 93000 iterations and left about one solve in 80000 of a consumer's
 // runs at a stop it could not prove, some of them far short of the optimum. The price is
 // a row violated by a few `tol` of the size of x -- up to 5 of them measured, where the
-// test of a start allows 100, so an answer is a feasible start for the next solve. A
-// caller whose data is more exact than that says so with a smaller `tol`.
+// test of a start allows 100, so an answer is a feasible start for the next solve; a row
+// the start itself violates within that keeps its offset, and the equalities are kept to
+// rounding whatever the start (2026-12-24). A caller whose data is more exact than that
+// says so with a smaller `tol`.
 //
 // `certified_out` (optional) REPORTS WHETHER THE STOP IS PROVEN TO BE AN OPTIMUM. True
 // where the objective is met, where no inequality is active, and where every active
@@ -1681,6 +1683,7 @@ qp_ls_solve(std::vector<T> const& A, std::vector<T> const& b, size_t ncols,
         // the ratio test over the inactive inequalities
         T alpha = T(1);
         size_t block = ni;
+        bool from_inside = true; // the blocking row was met before the step
         for (size_t i = 0; i < ni; ++i) {
             if (active[i]) continue;
             T const ap = dotx(in[i].a, step);
@@ -1699,11 +1702,12 @@ qp_ls_solve(std::vector<T> const& A, std::vector<T> const& b, size_t ncols,
             for (size_t j = 0; j < n; ++j)
                 terms += std::abs(in[i].a[j] * step[j]);
             if (ap >= -T(tol) * std::max(T(1), terms)) continue; // not approaching
-            T const room = dotx(in[i].a, x) - in[i].rhs;         // >= 0 by feasibility
+            T const room = dotx(in[i].a, x) - in[i].rhs; // >= 0, or the start's offset
             T const a_i = std::max(T(0), room) / (-ap);
             if (a_i < alpha) {
                 alpha = a_i;
                 block = i;
+                from_inside = room >= T(0);
             }
         }
         if (alpha * pn > T(tol) * scale()) { // x moves: every pin is released
@@ -1717,9 +1721,16 @@ qp_ls_solve(std::vector<T> const& A, std::vector<T> const& b, size_t ncols,
             x[j] += alpha * step[j];
         if (block < ni) {
             active[block] = true;
-            // land exactly on the face, so the working-set solves see it as tight
+            // land exactly on the face the step reached: what is left is the rounding of
+            // x. A row the START violated -- by up to 100 tol, which its test allows --
+            // keeps that offset, at which the working set then holds it. Moving x onto
+            // its face goes along the row's normal, off the equalities and the other
+            // active rows, by the offset over |a|: measured on a consumer's instance
+            // (an offset of 6 tol, |a| = 0.05, |x| = 1e4), 1.1e-4, which left the
+            // equalities off by 4e-5 and another row by 334 tol, a point the next solve
+            // refused as its start (until 2026-12-24)
             T const viol = dotx(in[block].a, x) - in[block].rhs;
-            if (std::abs(viol) > T(0)) {
+            if (from_inside && std::abs(viol) > T(0)) {
                 T aa = T(0);
                 for (size_t j = 0; j < n; ++j)
                     aa += in[block].a[j] * in[block].a[j];

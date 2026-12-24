@@ -1559,3 +1559,13 @@
            slid (12 v0^2 / (49 mu g) for the ball, 5 v0^2 / (18 mu g) for the wheel; to
            RK4's order, 2.0e-9 m at dt 1 ms) and the share of kinetic energy kept (5/7,
            2/3; to 6e-11), both seen failing with the wrong closed forms.
+- 2026/12: qp_ls_solve keeps the equalities to rounding whatever its start. The start may
+           violate a row by up to 100 `tol`, since one solve's answer is the next one's
+           start. Where such a row blocked a step, x was moved onto its face along the
+           row's normal, by the offset over the row's length: off the equalities and the
+           other active rows, the farther the shorter the row. On a consumer's instance
+           an offset of 6 tol became 334 tol on another row, and the next solve refused
+           that point as its start. The row keeps its offset now; a face the step itself
+           reaches is landed on as before. Gated in ga_stencil_test: of 400 seeded starts
+           50 tol off three rows the solver before this left 280 answers that it would
+           itself refuse, now none.

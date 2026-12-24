@@ -2956,6 +2956,128 @@ TEST_SUITE("dense solver: lstsq_solve / nullspace_project")
         fmt::println("");
     }
 
+    TEST_CASE("qp_ls_solve: a start a little off a row's face keeps the equalities")
+    {
+        // The test of a start lets a row be violated by 100 tol, since the answer of one
+        // solve is the start of the next. Where such a row blocked the first step, x was
+        // moved onto its face along the row's normal, by the offset over |a|: off the
+        // equalities and the other active rows, and the shorter the row the farther --
+        // until the next solve refused the point (2026-12-24, a consumer's instance).
+        // The row keeps its offset now. By hand first: least (x + 10)^2 on x + y = 1
+        // under 0.05 x >= 0, from x = -1e-7, which violates the row by 5e-9 (50 tol)
+        {
+            std::vector<value_t> const A{1.0, 0.0}, b{-10.0}, E{1.0, 1.0}, e{1.0},
+                C{0.05, 0.0}, d{0.0}, open{-1.0e30, -1.0e30}, up{1.0e30, 1.0e30};
+            std::vector<value_t> x{-1.0e-7, 1.0 + 1.0e-7};
+            qp_ls_solve(A, b, 2, E, e, C, d, open, up, x);
+            CHECK(std::abs(x[0] + x[1] - 1.0) <= 1.0e-15); // was 1e-7
+            CHECK(x[0] == -1.0e-7);
+            CHECK_NOTHROW(qp_ls_solve(A, b, 2, E, e, C, d, open, up, x)); // threw
+        }
+        // Then 400 seeded programs: 5 to 8 variables, 1 to 3 equalities, 12 rows whose
+        // lengths range over three decades, of which three are violated by 50 tol at the
+        // start. THE ORACLE is the program with those three rows moved to where the start
+        // meets them: its answer, solved and certified, is this one's
+        std::mt19937 rng(20261225u);
+        std::uniform_real_distribution<double> u(-2.0, 2.0), dec(-3.0, 0.0);
+        value_t const inf = std::numeric_limits<value_t>::infinity();
+        size_t threw = 0, off_equality = 0, off_row = 0, refused = 0, other_optimum = 0,
+               unproven = 0;
+        value_t worst_eq = 0.0, worst_row = 0.0, worst_obj = 0.0;
+        for (size_t s = 0; s < 400; ++s) {
+            size_t const n = 5 + s % 4, q = 1 + (s / 4) % 3, p = 1 + (s / 12) % 3, r = 12;
+            qp_gate::problem P;
+            P.n = n;
+            P.A.resize(p * n);
+            P.b.resize(p);
+            P.E.resize(q * n);
+            P.e.assign(q, 0.0);
+            P.C.resize(r * n);
+            P.d.assign(r, 0.0);
+            P.lo.assign(n, -inf);
+            P.hi.assign(n, inf);
+            for (auto* m : {&P.A, &P.E, &P.C})
+                for (auto& v : *m)
+                    v = value_t(u(rng));
+            for (auto& v : P.b)
+                v = value_t(5.0 * u(rng));
+            std::vector<value_t> x0(n);
+            value_t scale = 1.0;
+            for (auto& v : x0) {
+                v = value_t(u(rng));
+                scale = std::max(scale, std::abs(v));
+            }
+            for (size_t i = 0; i < q; ++i)
+                for (size_t j = 0; j < n; ++j)
+                    P.e[i] += P.E[i * n + j] * x0[j];
+            value_t const offset = 50.0 * 1.0e-10 * scale;
+            for (size_t i = 0; i < r; ++i) {
+                value_t const len = value_t(std::pow(10.0, dec(rng)));
+                for (size_t j = 0; j < n; ++j) {
+                    P.C[i * n + j] *= len;
+                    P.d[i] += P.C[i * n + j] * x0[j];
+                }
+                if (i >= 3) P.d[i] -= len * value_t(0.05 + std::abs(u(rng)));
+            }
+            auto Q = P; // the program solved: rows 0 - 2 violated at x0
+            for (size_t i = 0; i < 3; ++i)
+                Q.d[i] += offset;
+            auto x = x0, y = x0;
+            bool certified = false;
+            try {
+                qp_ls_solve(Q.A, Q.b, n, Q.E, Q.e, Q.C, Q.d, Q.lo, Q.hi, x, nullptr, 0,
+                            1.0e-10, nullptr, &certified);
+                qp_ls_solve(P.A, P.b, n, P.E, P.e, P.C, P.d, P.lo, P.hi, y);
+            }
+            catch (Solver_error const&) {
+                ++threw;
+                continue;
+            }
+            unproven += !certified;
+            for (auto v : x)
+                scale = std::max(scale, std::abs(v));
+            value_t eq = 0.0, row = 0.0;
+            for (size_t i = 0; i < q; ++i) {
+                value_t t = -Q.e[i];
+                for (size_t j = 0; j < n; ++j)
+                    t += Q.E[i * n + j] * x[j];
+                eq = std::max(eq, std::abs(t) / scale);
+            }
+            for (size_t i = 0; i < r; ++i) {
+                value_t t = Q.d[i];
+                for (size_t j = 0; j < n; ++j)
+                    t -= Q.C[i * n + j] * x[j];
+                row = std::max(row, t / scale);
+            }
+            worst_eq = std::max(worst_eq, eq);
+            worst_row = std::max(worst_row, row);
+            off_equality += eq > 1.0e-13;
+            off_row += row > 51.0e-10; // the start's offset, no more
+            value_t const rx = std::sqrt(qp_gate::resid2(Q, x)),
+                          ry = std::sqrt(qp_gate::resid2(P, y));
+            worst_obj = std::max(worst_obj, std::abs(rx - ry) / (1.0 + ry));
+            // (50 tol on a row of length 1e-3 is a shift of 5e-6 in x)
+            other_optimum += std::abs(rx - ry) > 1.0e-5 * (1.0 + ry);
+            try {
+                qp_ls_solve(Q.A, Q.b, n, Q.E, Q.e, Q.C, Q.d, Q.lo, Q.hi, x);
+            }
+            catch (Solver_error const&) {
+                ++refused;
+            }
+        }
+        fmt::println(
+            "qp_ls_solve: 400 starts off three rows by 50 tol: the equalities to "
+            "{:.1e}, the rows to {:.1f} tol, the optimum to {:.1e}; threw {}, "
+            "not certified {}, refused as the next start {}",
+            worst_eq, worst_row / 1.0e-10, worst_obj, threw, unproven, refused);
+        CHECK(threw == 0);
+        CHECK(off_equality == 0);
+        CHECK(off_row == 0);
+        CHECK(other_optimum == 0);
+        CHECK(unproven == 0);
+        CHECK(refused == 0);
+    }
+
     TEST_CASE("qp_ls_solve: two instances that looped at a zero residual")
     {
         fmt::println("qp_ls_solve: two instances from a lexicographic consumer that "
