@@ -5490,12 +5490,12 @@ TEST_SUITE("PGA2DP: physics tests implementation")
         auto const rod = make_plate_body(m, L, t);
         value_t const I_pin = m * (L * L + t * t) / 12.0 + m * L * L / 4.0;
         value_t const w_ref = -m * v * (L / 2.0) / I_pin; // clockwise: the pin is at -x
-        auto build = [&](value_t vy) {
+        auto build = [&](value_t vy, value_t vx = 0.0) {
             closed_loop_system2dp cl;
             cl.system().set_gravity(vec2dp{});
             cl.add_frame(static_frame2dp("W"));
             cl.add_body(static_frame2dp("rod", vec2dp{0.0, 0.0, 1.0}, 0.0), rod,
-                        kin_state2dp{.vel = vec2dp{0.0, vy, 0.0}, .omega = 0.0});
+                        kin_state2dp{.vel = vec2dp{vx, vy, 0.0}, .omega = 0.0});
             size_t const c = cl.add_loop_constraint(loop_constraint2dp{
                 cl.index_of("rod"), vec2dp{-0.5, 0.0, 1.0}, cl.index_of("W"),
                 vec2dp{-0.5, 0.0, 1.0}, constraint2dp::coincidence});
@@ -5562,6 +5562,40 @@ TEST_SUITE("PGA2DP: physics tests implementation")
             auto const after = cl.system().joint_rates(cl.index_of("rod"));
             for (size_t k = 0; k < before.size(); ++k)
                 CHECK(after[k] == before[k]);
+        }
+        { // a restitution per row: equal entries are impact(e), to the bit
+            auto [cl1, c1] = build(-v, 0.3);
+            auto [cl2, c2] = build(-v, 0.3);
+            cl1.set_loop_active(c1, true);
+            cl2.set_loop_active(c2, true);
+            std::vector<value_t> const L1 = cl1.impact(0.5);
+            std::vector<value_t> const L2 = cl2.impact(std::vector<value_t>(2, 0.5));
+            REQUIRE(L1.size() == L2.size());
+            for (size_t i = 0; i < L1.size(); ++i)
+                CHECK(L1[i] == L2[i]);
+            auto const r1 = cl1.system().joint_rates(cl1.index_of("rod"));
+            auto const r2 = cl2.system().joint_rates(cl2.index_of("rod"));
+            for (size_t k = 0; k < r1.size(); ++k)
+                CHECK(r1[k] == r2[k]);
+        }
+        { // onto prescribed row velocities: the sliding end rebounds along y at half its
+          // closing speed and sticks along x -- the contact layer's restitution; the row
+          // velocities are the end's velocity
+            auto [cl, c] = build(-v, 0.3);
+            cl.set_loop_active(c, true);
+            vec2dp const before = end_velocity(cl);
+            std::vector<value_t> const Gv = cl.constraint_rates();
+            REQUIRE(Gv.size() == 2);
+            CHECK(Gv[0] == doctest::Approx(before.x).epsilon(1e-12));
+            CHECK(Gv[1] == doctest::Approx(before.y).epsilon(1e-12));
+            value_t const T0 = cl.system().total_energy();
+            cl.impact_to({0.0, -0.5 * Gv[1]});
+            vec2dp const ve = end_velocity(cl);
+            CHECK(std::abs(ve.x) < 1e-12);
+            CHECK(ve.y == doctest::Approx(0.5 * v).epsilon(1e-12));
+            CHECK(cl.system().total_energy() < T0);
+            // FALSIFICATION: impact(0.5) sends the end back along x at -0.5 * 0.3
+            CHECK(std::abs(ve.x - (-0.5 * before.x)) > 0.1);
         }
         { // mass weighting: a heavy hub carrying a light link whose tip hits a pin. The
           // link swings, the hub barely notices -- the Euclidean projection of the drift
@@ -5782,6 +5816,101 @@ TEST_SUITE("PGA2DP: physics tests implementation")
             for (int i = 0; i < 100; ++i)
                 gc.step(1.0e-3);
             CHECK(std::abs(cl.system().joint_rates(cl.index_of("rod"))[2]) > 0.1);
+        }
+        fmt::println("");
+    }
+
+    TEST_CASE("pga2dp: ground_contact2dp - a disc bounces with a restitution")
+    {
+        fmt::println("pga2dp: ground_contact2dp - a disc bounces with a restitution");
+
+        // A disc (mass m, radius a, J = 1/2 m a^2) lands without spin on its lowest
+        // point, a point contact of restitution e, at the velocity (v_t, -v_n) in the
+        // ground's frame. The impulse acts at the contact point, so the angular momentum
+        // about that point is kept, and the contact point sticks along the ground:
+        //
+        //     m a v_t = J w + m a v_t',     v_t' = a w     =>     v_t' = 2/3 v_t ;
+        //
+        // the normal velocity comes back as e v_n, and the disc leaves the ground at
+        // once. On a floor and on a slope of 30 degrees (the scene turned), no gravity.
+        value_t const m = 0.17, a = 0.05, e = 0.6, vt = 0.8, vn = 1.2;
+        auto const disc = make_disc_body(m, a);
+        auto turn = [](value_t ph, vec2d const& v) {
+            return vec2d{v.x * std::cos(ph) - v.y * std::sin(ph),
+                         v.x * std::sin(ph) + v.y * std::cos(ph)};
+        };
+        struct outcome {
+            vec2d v_center, v_contact; // after the impact, in the ground's frame
+            size_t touchdowns, liftoffs;
+            bool active;
+        };
+        auto land = [&](value_t ph, value_t vt_in, value_t vn_in, value_t g = 0.0,
+                        value_t height = 0.01, value_t t_end = -1.0) {
+            closed_loop_system2dp cl;
+            vec2d const gv = turn(ph, vec2d{0.0, -g});
+            cl.system().set_gravity(vec2dp{gv.x, gv.y, 0.0});
+            cl.add_frame(static_frame2dp("W"));
+            vec2d const c0 = turn(ph, vec2d{0.0, a + height});
+            cl.add_body(static_frame2dp("disc", vec2dp{c0.x, c0.y, 1.0}, ph), disc,
+                        kin_state2dp{.vel = vec2dp{vt_in, -vn_in, 0.0}, .omega = 0.0});
+            vec2d const t1 = turn(ph, vec2d{1.0, 0.0});
+            ground_contact2dp gc(cl, ground_contact2dp::ground_line(
+                                         vec2dp{0.0, 0.0, 1.0}, vec2dp{t1.x, t1.y, 1.0}));
+            size_t const id = cl.index_of("disc");
+            gc.add({.frame = id, .point_b = vec2dp{0.0, -a, 1.0}, .restitution = e});
+            if (t_end < 0.0)
+                while (gc.events().empty())
+                    gc.step(1.0e-3);
+            else
+                while (cl.system().time() < t_end)
+                    gc.step(1.0e-3);
+            vec2dp const P = unitize(move2dp(O_2dp, cl.system().get_pos_trafo(id, 0)));
+            vec2d const n = turn(ph, vec2d{0.0, 1.0});
+            vec2dp const C{P.x - a * n.x, P.y - a * n.y, 1.0};
+            vec2dp const vP = cl.system().point_velocity(P, id);
+            vec2dp const vC = cl.system().point_velocity(C, id);
+            outcome r{turn(-ph, vec2d{vP.x, vP.y}), turn(-ph, vec2d{vC.x, vC.y}), 0, 0,
+                      gc.active(0)};
+            for (auto const& ev : gc.events())
+                (ev.touchdown ? r.touchdowns : r.liftoffs) += 1;
+            return std::pair{r, gc.events()};
+        };
+        for (value_t const ph : {value_t(0.0), value_t(pi / 6.0)}) {
+            CAPTURE(ph);
+            auto const [r, ev] = land(ph, vt, vn);
+            CHECK(r.v_center.x == doctest::Approx(2.0 / 3.0 * vt).epsilon(1e-12));
+            CHECK(r.v_center.y == doctest::Approx(e * vn).epsilon(1e-12));
+            CHECK(std::abs(r.v_contact.x) < 1e-12); // sticks
+            CHECK(r.v_contact.y == doctest::Approx(e * vn).epsilon(1e-12));
+            REQUIRE(ev.size() == 2);
+            CHECK(ev[0].touchdown);
+            CHECK(!ev[1].touchdown);
+            CHECK(ev[1].t == ev[0].t);
+            CHECK(!r.active);
+            // FALSIFICATION: the tangential velocity kept, the spin ignored, is 1/3 v_t
+            // off; today's impact(e) on the pin sends the contact point back at -e v_t
+            CHECK(std::abs(r.v_center.x - vt) > 0.2);
+            CHECK(std::abs(r.v_contact.x - (-e * vt)) > 0.4);
+        }
+        { // a rebound below bounce_threshold() (1 cm/s): plastic, the contact stays
+            auto const [r, ev] = land(0.0, 0.0, 0.01);
+            CHECK(ev.size() == 1);
+            CHECK(r.active);
+            CHECK(std::abs(r.v_contact.x) + std::abs(r.v_contact.y) < 1e-12);
+        }
+        { // dropped under gravity from 0.2 m: the touchdown impulses fall by e; ten
+          // rebounds leave, the eleventh landing stays, at rest
+            value_t const g = 9.81;
+            auto const [r, ev] = land(0.0, 0.0, 0.0, g, 0.2, 1.5);
+            CHECK(r.touchdowns == 11);
+            CHECK(r.liftoffs == 10);
+            CHECK(r.active);
+            std::vector<value_t> Jn;
+            for (auto const& x : ev)
+                if (x.touchdown) Jn.push_back(x.impulse[1]);
+            REQUIRE(Jn.size() == 11);
+            for (size_t i = 1; i + 1 < Jn.size(); ++i)
+                CHECK(Jn[i] / Jn[i - 1] == doctest::Approx(e).epsilon(1e-6));
         }
         fmt::println("");
     }

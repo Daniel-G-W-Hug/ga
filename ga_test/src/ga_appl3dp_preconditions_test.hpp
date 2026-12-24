@@ -76,6 +76,45 @@ TEST_SUITE("PGA3DP mechanics preconditions")
                              doctest::Contains("one entry per dof coordinate (6), got 7"),
                              std::invalid_argument);
     }
+
+    TEST_CASE("pga3dp: an impact needs one value per active row; a restitution lies in "
+              "[0, 1]")
+    {
+        closed_loop_system3dp cl;
+        cl.system().set_gravity(vec3dp{});
+        cl.add_frame(static_frame3dp("W"));
+        cl.add_body(static_frame3dp("B", vec3dp{0.0, 0.0, 0.05, 1.0}),
+                    make_cuboid_body(1.0, 0.1, 0.1, 0.1));
+        size_t const b = cl.index_of("B");
+        size_t const c = cl.add_loop_constraint(
+            loop_constraint3dp{b, vec3dp{0.0, 0.0, -0.05, 1.0}, cl.index_of("W"),
+                               vec3dp{0.0, 0.0, 0.0, 1.0}, constraint3dp::coincidence});
+        cl.set_loop_active(c, true);
+        REQUIRE(cl.constraint_rows() == 3);
+        CHECK_NOTHROW((void)cl.impact(std::vector<value_t>(3, 0.5)));
+        CHECK_THROWS_WITH_AS((void)cl.impact(std::vector<value_t>(2, 0.5)),
+                             "closed_loop_system3dp::impact: 2 values for 3 active rows",
+                             std::invalid_argument);
+        CHECK_THROWS_WITH_AS(
+            (void)cl.impact_to(std::vector<value_t>(4, 0.0)),
+            "closed_loop_system3dp::impact_to: 4 values for 3 active rows",
+            std::invalid_argument);
+        cl.set_loop_active(c, false);
+        ground_contact3dp gc(cl,
+                             ground_contact3dp::ground_plane(vec3dp{0.0, 0.0, 0.0, 1.0},
+                                                             vec3dp{1.0, 0.0, 0.0, 1.0},
+                                                             vec3dp{0.0, 1.0, 0.0, 1.0}));
+        for (value_t const e : {value_t(-0.1), value_t(1.5)})
+            CHECK_THROWS_WITH_AS((void)gc.add({.frame = b,
+                                               .point_b = vec3dp{0.0, 0.0, -0.05, 1.0},
+                                               .restitution = e}),
+                                 "ground_contact3dp::add: the restitution must lie in "
+                                 "[0, 1], 0 plastic, 1 "
+                                 "elastic",
+                                 std::invalid_argument);
+        CHECK_NOTHROW((void)gc.add(
+            {.frame = b, .point_b = vec3dp{0.0, 0.0, -0.05, 1.0}, .restitution = 1.0}));
+    }
 }
 
 TEST_SUITE("PGA3DP: mass properties preconditions")

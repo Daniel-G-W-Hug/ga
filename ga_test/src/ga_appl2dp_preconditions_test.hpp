@@ -76,6 +76,43 @@ TEST_SUITE("PGA2DP mechanics preconditions")
                              std::invalid_argument);
     }
 
+    TEST_CASE("pga2dp: an impact needs one value per active row; a restitution lies in "
+              "[0, 1]")
+    {
+        closed_loop_system2dp cl;
+        cl.system().set_gravity(vec2dp{});
+        cl.add_frame(static_frame2dp("W"));
+        cl.add_body(static_frame2dp("B", vec2dp{0.0, 0.05, 1.0}, 0.0),
+                    make_disc_body(1.0, 0.05));
+        size_t const b = cl.index_of("B");
+        size_t const c = cl.add_loop_constraint(
+            loop_constraint2dp{b, vec2dp{0.0, -0.05, 1.0}, cl.index_of("W"),
+                               vec2dp{0.0, 0.0, 1.0}, constraint2dp::coincidence});
+        cl.set_loop_active(c, true);
+        REQUIRE(cl.constraint_rows() == 2);
+        CHECK_NOTHROW((void)cl.impact(std::vector<value_t>(2, 0.5)));
+        CHECK_THROWS_WITH_AS((void)cl.impact(std::vector<value_t>(3, 0.5)),
+                             "closed_loop_system2dp::impact: 3 values for 2 active rows",
+                             std::invalid_argument);
+        CHECK_THROWS_WITH_AS(
+            (void)cl.impact_to(std::vector<value_t>(1, 0.0)),
+            "closed_loop_system2dp::impact_to: 1 values for 2 active rows",
+            std::invalid_argument);
+        cl.set_loop_active(c, false);
+        ground_contact2dp gc(cl, ground_contact2dp::ground_line(vec2dp{0.0, 0.0, 1.0},
+                                                                vec2dp{1.0, 0.0, 1.0}));
+        for (value_t const e : {value_t(-0.1), value_t(1.5)})
+            CHECK_THROWS_WITH_AS(
+                (void)gc.add(
+                    {.frame = b, .point_b = vec2dp{0.0, -0.05, 1.0}, .restitution = e}),
+                "ground_contact2dp::add: the restitution must lie in [0, 1], 0 plastic, "
+                "1 "
+                "elastic",
+                std::invalid_argument);
+        CHECK_NOTHROW((void)gc.add(
+            {.frame = b, .point_b = vec2dp{0.0, -0.05, 1.0}, .restitution = 1.0}));
+    }
+
     TEST_CASE("geodesics: dms2deg and deg2dms refuse what they cannot read or write")
     {
         // a lone decimal point is not a number

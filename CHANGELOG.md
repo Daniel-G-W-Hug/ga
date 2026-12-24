@@ -1411,3 +1411,20 @@
            dtype conversion, the body, the principal axes, a moved point mass, the
            refusals. Not bound to Lua (listed with the dynamics skips in the ga_lua
            utilities README).
+- 2026/12: a restitution of the normal velocity alone. closed_loop_system{2,3}dp gains
+           impact(e_rows), a restitution per active row (equal entries are impact(e), to
+           the bit), impact_to(target), the impact onto prescribed row velocities
+           (G q-dot+ = target), and constraint_rates(), the rows' velocities G q-dot.
+           ground_contact{2,3}dp: a contact's spec::restitution (0 to 1, refused outside):
+           at touchdown its point returns e times its normal velocity and sticks along
+           the ground (impact_to with -e (n . v) n on its rows), and it leaves the ground
+           at once, recorded as a lift-off at the touchdown's time; a rebound not above
+           bounce_threshold() (1 cm/s, set_bounce_threshold) is plastic and stays, so a
+           ball's bounces end instead of becoming infinitely many in a finite time.
+           Without a restitution a touchdown is impact(0) as before (a consumer's whole
+           test output compared byte for byte). Gated: a ball (2/5 m a^2) and a disc
+           (1/2 m a^2) land obliquely on a floor and on a 30 degree slope and leave at
+           5/7 and 2/3 of their tangential speed, e times their normal speed, their
+           contact point at rest along the ground; a slow landing stays; a ball dropped
+           under gravity lands eleven times, its impulses falling by e; the refusals with
+           their messages.

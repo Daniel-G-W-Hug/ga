@@ -2541,7 +2541,7 @@ TEST_SUITE("PGA3DP: dynamic_system3dp (M3)")
         }
         { // e acts on EVERY row: a point contact's rows include the tangential ones, so
           // a sliding end comes back with -e times its sliding velocity too (the
-          // impact() doc block; a normal-only restitution is not provided)
+          // impact() doc block; a normal-only restitution is impact_to, below)
             auto [cl, c] = build(-v, 0.3);
             vec3dp const before = vel_at(cl, end_b);
             cl.activate_loop_with_impact(c, 0.5);
@@ -2560,6 +2560,41 @@ TEST_SUITE("PGA3DP: dynamic_system3dp (M3)")
             auto const after = cl.system().joint_rates(cl.index_of("rod"));
             for (size_t k = 0; k < before.size(); ++k)
                 CHECK(after[k] == before[k]);
+        }
+        { // a restitution per row: equal entries are impact(e), to the bit
+            auto [cl1, c1] = build(-v, 0.3);
+            auto [cl2, c2] = build(-v, 0.3);
+            cl1.set_loop_active(c1, true);
+            cl2.set_loop_active(c2, true);
+            std::vector<value_t> const L1 = cl1.impact(0.5);
+            std::vector<value_t> const L2 = cl2.impact(std::vector<value_t>(3, 0.5));
+            REQUIRE(L1.size() == L2.size());
+            for (size_t i = 0; i < L1.size(); ++i)
+                CHECK(L1[i] == L2[i]);
+            auto const r1 = cl1.system().joint_rates(cl1.index_of("rod"));
+            auto const r2 = cl2.system().joint_rates(cl2.index_of("rod"));
+            for (size_t k = 0; k < r1.size(); ++k)
+                CHECK(r1[k] == r2[k]);
+        }
+        { // onto prescribed row velocities: the sliding end rebounds along y at half its
+          // closing speed and sticks along x and z -- the contact layer's restitution;
+          // the row velocities are the end's velocity
+            auto [cl, c] = build(-v, 0.3);
+            cl.set_loop_active(c, true);
+            vec3dp const before = vel_at(cl, end_b);
+            std::vector<value_t> const Gv = cl.constraint_rates();
+            REQUIRE(Gv.size() == 3);
+            CHECK(Gv[0] == doctest::Approx(before.x).epsilon(1e-12));
+            CHECK(Gv[1] == doctest::Approx(before.y).epsilon(1e-12));
+            CHECK(std::abs(Gv[2]) < 1e-12);
+            value_t const T0 = cl.system().total_energy();
+            cl.impact_to({0.0, -0.5 * Gv[1], 0.0});
+            vec3dp const ve = vel_at(cl, end_b);
+            CHECK(std::abs(ve.x) + std::abs(ve.z) < 1e-12);
+            CHECK(ve.y == doctest::Approx(0.5 * v).epsilon(1e-12));
+            CHECK(cl.system().total_energy() < T0);
+            // FALSIFICATION: impact(0.5) sends the end back along x at -0.5 * 0.3
+            CHECK(std::abs(ve.x - (-0.5 * before.x)) > 0.1);
         }
         fmt::println("");
     }
@@ -2709,6 +2744,127 @@ TEST_SUITE("PGA3DP: dynamic_system3dp (M3)")
             for (auto r : rates)
                 rot = std::max(rot, std::abs(r));
             CHECK(rot > 0.1);
+        }
+        fmt::println("");
+    }
+
+    TEST_CASE("pga3dp: ground_contact3dp - a ball bounces with a restitution")
+    {
+        fmt::println("pga3dp: ground_contact3dp - a ball bounces with a restitution");
+
+        // A ball (mass m, radius a, I = 2/5 m a^2) lands without spin on its lowest
+        // point, a point contact of restitution e, at the velocity (v_t, 0, -v_n) in the
+        // ground's frame. The impulse acts at the contact point, so the angular momentum
+        // about that point is kept, and the contact point sticks along the ground:
+        //
+        //     m a v_t = I w + m a v_t',     v_t' = a w     =>     v_t' = 5/7 v_t ;
+        //
+        // the normal velocity comes back as e v_n, and the ball leaves the ground at
+        // once, a lift-off at the touchdown's time. On a floor and on a slope of 30
+        // degrees (the whole scene turned about y), no gravity.
+        value_t const m = 0.17, a = 0.05, e = 0.6, vt = 0.8, vn = 1.2, k = 0.4;
+        auto const ball =
+            make_body_from_inertia(m, k * m * a * a, k * m * a * a, k * m * a * a);
+        // a turn about +y by th maps (x, y, z) to (x cos th + z sin th, y, -x sin th +
+        // z cos th)
+        auto turn = [](value_t th, vec3d const& v) {
+            return vec3d{v.x * std::cos(th) + v.z * std::sin(th), v.y,
+                         -v.x * std::sin(th) + v.z * std::cos(th)};
+        };
+        struct outcome {
+            vec3d v_center, v_contact; // after the impact, in the ground's frame
+            value_t w;                 // the spin's magnitude
+            size_t touchdowns, liftoffs;
+            bool active;
+        };
+        auto land = [&](value_t th, value_t vt_in, value_t vn_in, value_t g = 0.0,
+                        value_t height = 0.01, value_t t_end = -1.0) {
+            closed_loop_system3dp cl;
+            vec3d const gv = turn(th, vec3d{0.0, 0.0, -g});
+            cl.system().set_gravity(vec3dp{gv.x, gv.y, gv.z, 0.0});
+            cl.add_frame(static_frame3dp("W"));
+            vec3d const c0 = turn(th, vec3d{0.0, 0.0, a + height});
+            cl.add_body(static_frame3dp("ball", vec3dp{c0.x, c0.y, c0.z, 1.0},
+                                        vec3dp{0.0, th, 0.0, 0.0}),
+                        ball, kin_state3dp{.vel = vec3dp{vt_in, 0.0, -vn_in, 0.0}});
+            vec3d const t1 = turn(th, vec3d{1.0, 0.0, 0.0});
+            ground_contact3dp gc(
+                cl, ground_contact3dp::ground_plane(vec3dp{0.0, 0.0, 0.0, 1.0},
+                                                    vec3dp{t1.x, t1.y, t1.z, 1.0},
+                                                    vec3dp{0.0, 1.0, 0.0, 1.0}));
+            size_t const ib = cl.index_of("ball");
+            gc.add({.frame = ib, .point_b = vec3dp{0.0, 0.0, -a, 1.0}, .restitution = e});
+            if (t_end < 0.0)
+                while (gc.events().empty())
+                    gc.step(1.0e-3);
+            else
+                while (cl.system().time() < t_end)
+                    gc.step(1.0e-3);
+            vec3dp const P = unitize(move3dp(O_3dp, cl.system().get_pos_trafo(ib, 0)));
+            vec3d const n = turn(th, vec3d{0.0, 0.0, 1.0});
+            vec3dp const C{P.x - a * n.x, P.y - a * n.y, P.z - a * n.z, 1.0};
+            vec3dp const vP = cl.system().point_velocity(P, ib);
+            vec3dp const vC = cl.system().point_velocity(C, ib);
+            twist3dp const T = cl.system().twist_world(ib);
+            outcome r{turn(-th, vec3d{vP.x, vP.y, vP.z}),
+                      turn(-th, vec3d{vC.x, vC.y, vC.z}),
+                      std::sqrt(T.vx * T.vx + T.vy * T.vy + T.vz * T.vz),
+                      0,
+                      0,
+                      gc.active(0)};
+            for (auto const& ev : gc.events())
+                (ev.touchdown ? r.touchdowns : r.liftoffs) += 1;
+            return std::pair{r, gc.events()};
+        };
+        for (value_t const th : {value_t(0.0), value_t(pi / 6.0)}) {
+            CAPTURE(th);
+            auto const [r, ev] = land(th, vt, vn);
+            CHECK(r.v_center.x == doctest::Approx(5.0 / 7.0 * vt).epsilon(1e-12));
+            CHECK(std::abs(r.v_center.y) < 1e-12);
+            CHECK(r.v_center.z == doctest::Approx(e * vn).epsilon(1e-12));
+            CHECK(std::abs(r.v_contact.x) + std::abs(r.v_contact.y) < 1e-12); // sticks
+            CHECK(r.v_contact.z == doctest::Approx(e * vn).epsilon(1e-12));
+            CHECK(r.w == doctest::Approx(5.0 / 7.0 * vt / a).epsilon(1e-12));
+            // a touchdown and, at its time, a lift-off: the ball has left
+            REQUIRE(ev.size() == 2);
+            CHECK(ev[0].touchdown);
+            CHECK(!ev[1].touchdown);
+            CHECK(ev[1].t == ev[0].t);
+            CHECK(!r.active);
+            // FALSIFICATION: the tangential velocity kept, the spin ignored, is 2/7 v_t
+            // off; today's impact(e) on the pin sends the contact point back along the
+            // ground at -e v_t
+            CHECK(std::abs(r.v_center.x - vt) > 0.2);
+            CHECK(std::abs(r.v_contact.x - (-e * vt)) > 0.4);
+        }
+        { // a rebound below bounce_threshold() (1 cm/s): plastic, the contact stays
+            auto const [r, ev] = land(0.0, 0.0, 0.01);
+            CHECK(ev.size() == 1);
+            CHECK(r.active);
+            CHECK(std::abs(r.v_contact.x) + std::abs(r.v_contact.y) +
+                      std::abs(r.v_contact.z) <
+                  1e-12);
+        }
+        { // dropped under gravity from 0.2 m: each rebound e times the last, so the
+          // touchdown impulses fall by e; the rebounds above 1 cm/s leave (ten of them,
+          // 0.6^10 v_0 = 1.2 cm/s), the eleventh landing (0.7 cm/s) stays, at rest
+            value_t const g = 9.81;
+            auto const [r, ev] = land(0.0, 0.0, 0.0, g, 0.2, 1.5);
+            CHECK(r.touchdowns == 11);
+            CHECK(r.liftoffs == 10);
+            CHECK(r.active);
+            std::vector<value_t> Jn;
+            for (auto const& x : ev)
+                if (x.touchdown) Jn.push_back(x.impulse[2]);
+            REQUIRE(Jn.size() == 11);
+            for (size_t i = 1; i + 1 < Jn.size(); ++i)
+                CHECK(Jn[i] / Jn[i - 1] == doctest::Approx(e).epsilon(1e-6));
+            CHECK(
+                Jn[0] ==
+                doctest::Approx(-m * (1.0 + e) * std::sqrt(2.0 * g * 0.2)).epsilon(1e-6));
+            fmt::println("  dropped from 0.2 m, e = {}: {} touchdowns, {} lift-offs, the "
+                         "first impulse {:.6f} N s",
+                         e, r.touchdowns, r.liftoffs, Jn[0]);
         }
         fmt::println("");
     }

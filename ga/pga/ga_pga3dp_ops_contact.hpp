@@ -15,7 +15,11 @@
 //     for each trial, so a law registered on it reads the state being stepped), the
 //     loop constraint is anchored at the crossing point
 //     projected onto the ground and switched on WITH THE IMPACT MAP
-//     (activate_loop_with_impact): the closing velocity is absorbed, plastically;
+//     (activate_loop_with_impact): the closing velocity is absorbed, plastically -- or,
+//     for a contact with a restitution e, returned along the normal times e while the
+//     velocity along the ground sticks (zero); a rebound faster than bounce_threshold()
+//     leaves the ground at once, a slower one stays (a ball's bounces would otherwise
+//     never end: infinitely many of them in a finite time);
 //
 //   - lift-off: an active contact whose normal reaction turns to a pull of more than
 //     release_threshold (0.5 N: a foot at zero load neither pulls nor pushes, and
@@ -88,6 +92,9 @@ class ground_contact3dp {
                                   // foot, or a held-torso statics whose pins pull by
                                   // construction) -- it lands and can be released by
                                   // hand, but the lift-off rule leaves it alone
+        value_t restitution{0.0}; // the normal velocity returned at touchdown, 0 <= e
+                                  // <= 1: 0 plastic, 1 elastic; the velocity along
+                                  // the ground sticks either way
     };
 
     struct event {
@@ -147,6 +154,10 @@ class ground_contact3dp {
     // returns the contact index
     size_t add(spec const& sp)
     {
+        if (!(sp.restitution >= 0.0 && sp.restitution <= 1.0))
+            throw std::invalid_argument(
+                "ground_contact3dp::add: the restitution must lie "
+                "in [0, 1], 0 plastic, 1 elastic");
         contact c;
         c.spec = sp;
         vec3dp const P = point_world(sp.frame, sp.point_b);
@@ -440,6 +451,10 @@ class ground_contact3dp {
     // contact is released; 0 releases at the first tensile round-off
     void set_release_threshold(value_t f) { release_threshold_ = f; }
     value_t release_threshold() const { return release_threshold_; }
+    // the rebound speed (along the normal, in velocity units) above which a contact with
+    // a restitution leaves the ground at its touchdown; a slower rebound stays engaged
+    void set_bounce_threshold(value_t v) { bounce_threshold_ = v; }
+    value_t bounce_threshold() const { return bounce_threshold_; }
 
     // the loop-constraint indices behind a contact: the coincidence pin, and (flat)
     // the frame weld -- size_t(-1) while none has been created. A caller building
@@ -554,7 +569,12 @@ class ground_contact3dp {
     // that window's travel, which the next step's position projection closes): each is
     // anchored at its projection onto the ground plane and switched on, and ONE impact
     // map resolves them together. Each event records that shared Lambda (all active
-    // rows).
+    // rows). Without a restitution the map is plastic, impact(0); with one, every
+    // landing contact of restitution e returns -e times its closing velocity along the
+    // normal n and sticks along the ground, impact_to with -e (n . v) n on its three
+    // position rows, every other row at rest -- and leaves the ground at once,
+    // recorded as a lift-off at the same time. A rebound not above bounce_threshold()
+    // is plastic instead: that contact stays engaged at rest.
     void touchdown(std::vector<size_t> const& idxs)
     {
         std::vector<vec3dp> at;
@@ -573,9 +593,37 @@ class ground_contact3dp {
             c.active = true;
             at.push_back(landing);
         }
-        std::vector<value_t> const Lam = cl_->impact(0.0);
+        bool any_restitution = false;
+        for (size_t idx : idxs)
+            any_restitution = any_restitution || contacts_[idx].spec.restitution > 0.0;
+        std::vector<value_t> Lam;
+        std::vector<size_t> leaving;
+        if (!any_restitution) Lam = cl_->impact(0.0);
+        else {
+            std::vector<value_t> const Gv = cl_->constraint_rates();
+            std::vector<value_t> target(Gv.size(), 0.0);
+            for (size_t idx : idxs) {
+                contact const& c = contacts_[idx];
+                value_t const e = c.spec.restitution;
+                if (!(e > 0.0)) continue;
+                // the anchor's world velocity: the first three rows of a pin and a weld
+                size_t const r = cl_->constraint_row_offset(
+                    c.spec.kind == contact_kind3dp::flat ? c.weld : c.pin);
+                value_t const vn = n_.x * Gv[r] + n_.y * Gv[r + 1] + n_.z * Gv[r + 2];
+                value_t const rebound = -e * vn; // vn < 0 when closing
+                // too slow to leave (or not closing): plastic, the contact stays
+                if (!(rebound > bounce_threshold_)) continue;
+                target[r] = rebound * n_.x;
+                target[r + 1] = rebound * n_.y;
+                target[r + 2] = rebound * n_.z;
+                leaving.push_back(idx);
+            }
+            Lam = cl_->impact_to(target);
+        }
         for (size_t k = 0; k < idxs.size(); ++k)
             events_.push_back({cl_->system().time(), idxs[k], true, at[k], Lam});
+        for (size_t idx : leaving)
+            release(idx);
     }
 
     closed_loop_system3dp* cl_;
@@ -585,8 +633,9 @@ class ground_contact3dp {
     std::vector<contact> contacts_;
     std::vector<event> events_;
     value_t release_threshold_{value_t(0.5)};
-    value_t separation_dt_{value_t(1e-4)}; // the trial step of would_separate
-    value_t simultaneity_{value_t(1e-6)};  // contacts landing together (set_simultaneity)
+    value_t bounce_threshold_{value_t(1e-2)}; // a slower rebound stays (set_bounce_...)
+    value_t separation_dt_{value_t(1e-4)};    // the trial step of would_separate
+    value_t simultaneity_{value_t(1e-6)}; // contacts landing together (set_simultaneity)
 };
 
 } // namespace hd::ga::pga

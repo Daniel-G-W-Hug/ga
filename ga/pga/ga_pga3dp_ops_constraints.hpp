@@ -49,7 +49,7 @@
 
 #include <cmath>     // std::abs
 #include <cstddef>   // size_t
-#include <stdexcept> // std::runtime_error
+#include <stdexcept> // std::runtime_error, std::invalid_argument
 #include <string>
 #include <vector>
 
@@ -88,11 +88,14 @@
 // - step()                -> one integration step of the constrained system
 // - impact(e) /           -> impulsive velocity jump a newly active constraint demands
 //   activate_loop_with_impact(c, e)
+// - impact(e_rows),       -> the same with a restitution per active row, or onto
+//   impact_to(target)        prescribed row velocities (a rebound along a contact normal)
 //
 // Reading the constraint system out (what an external law needs):
 //
 // - constraint_rows(), constraint_rank(), active_loop_count()
 // - constraint_jacobian()     -> the active G, row-major over dof_coords()
+// - constraint_rates()        -> the active rows' velocities G q-dot
 // - constraint_row_offset(c)  -> where one closure's rows / lambda block start
 // - residual(), residual_norm(), separation(), rod_axis(), anchor_world()
 /////////////////////////////////////////////////////////////////////////////////////////
@@ -654,14 +657,70 @@ class closed_loop_system3dp {
     // e acts on EVERY active row. On a point contact (a coincidence loop) the rows
     // include the tangential directions, so e > 0 reverses the sliding velocity as well:
     // e = 1 is the bounce of a perfectly rough elastic ball, which keeps its kinetic
-    // energy, and 0 < e < 1 returns -e times the tangential velocity too. A restitution
-    // of the normal velocity alone, with friction deciding the tangential impulse, is not
-    // provided; the contact layer uses e = 0.
+    // energy, and 0 < e < 1 returns -e times the tangential velocity too. The overloads
+    // below take a restitution per row, impact(e_rows), or the row velocities after the
+    // impact, impact_to(target): a contact that rebounds along its normal n and sticks
+    // along the ground prescribes -e (n . v) n on its rows (ground_contact3dp's
+    // restitution).
     //
     // This is distinct from the drift stabilisation of step(): that projection is the
     // Euclidean min-norm correction in coordinate space and is right for round-off, not
     // for physics -- a light foot and a heavy torso would be corrected alike.
     std::vector<value_t> impact(value_t e = 0.0)
+    {
+        return impact_with([e](size_t, value_t Gv) { return -(1.0 + e) * Gv; });
+    }
+
+    // A restitution PER ACTIVE ROW: G q-dot+ = -e_i G q-dot- row by row, e with one entry
+    // per row of constraint_rows() (refused otherwise). impact(e) is the case of equal
+    // entries.
+    std::vector<value_t> impact(std::vector<value_t> const& e)
+    {
+        require_row_count(e, "impact");
+        return impact_with([&e](size_t i, value_t Gv) { return -(1.0 + e[i]) * Gv; });
+    }
+
+    // The impact onto PRESCRIBED row velocities: G q-dot+ = target, one entry per row of
+    // constraint_rows() (refused otherwise). The impulse and the energy change follow as
+    // for impact(e); a target that asks a row for more than it had before adds energy,
+    // so a rebound is at most the closing velocity -- the caller's choice to make.
+    std::vector<value_t> impact_to(std::vector<value_t> const& target)
+    {
+        require_row_count(target, "impact_to");
+        return impact_with([&target](size_t i, value_t Gv) { return target[i] - Gv; });
+    }
+
+    // The velocities of the active rows, G q-dot = d/dt residual() (constraint_rows()
+    // entries, the rows' order): what an impact acts on. For a coincidence, the relative
+    // world velocity of the two anchors.
+    std::vector<value_t> constraint_rates()
+    {
+        auto const rc = tree_.dof_coords();
+        size_t const n = rc.size();
+        size_t const m = constraint_rows();
+        std::vector<value_t> Gv(m, 0.0);
+        if (n == 0 || m == 0) return Gv;
+        std::vector<value_t> const G = constraint_jacobian(rc);
+        for (size_t i = 0; i < m; ++i)
+            for (size_t k = 0; k < n; ++k)
+                Gv[i] += G[i * n + k] * tree_.coord_rate(rc[k]);
+        return Gv;
+    }
+
+    // touchdown in one call: switch constraint c on and resolve the velocities it now
+    // demands (impact with restitution e). The anchors must already coincide (g ~ 0 for
+    // that constraint) -- an impact fixes velocities, not positions.
+    std::vector<value_t> activate_loop_with_impact(size_t c, value_t e = 0.0)
+    {
+        set_loop_active(c, true);
+        return impact(e);
+    }
+
+  private:
+
+    // the impact map, the bottom right-hand side given row by row from the row's velocity
+    // G q-dot- (shared by impact(e), impact(e_rows) and impact_to)
+    template <typename Rhs> std::vector<value_t> impact_with(Rhs const& rhs)
     {
         auto const rc = tree_.dof_coords();
         size_t const n = rc.size();
@@ -682,7 +741,7 @@ class closed_loop_system3dp {
         std::vector<value_t> const zero(n, 0.0);
         std::vector<value_t> gb(m);
         for (size_t i = 0; i < m; ++i)
-            gb[i] = -(1.0 + e) * Gv[i];
+            gb[i] = rhs(i, Gv[i]);
 
         std::vector<value_t> Lambda;
         std::vector<value_t> const dq = hd::ga::kkt_solve(M, G, zero, gb, n, m, &Lambda);
@@ -692,16 +751,14 @@ class closed_loop_system3dp {
         return Lambda;
     }
 
-    // touchdown in one call: switch constraint c on and resolve the velocities it now
-    // demands (impact with restitution e). The anchors must already coincide (g ~ 0 for
-    // that constraint) -- an impact fixes velocities, not positions.
-    std::vector<value_t> activate_loop_with_impact(size_t c, value_t e = 0.0)
+    void require_row_count(std::vector<value_t> const& v, char const* what)
     {
-        set_loop_active(c, true);
-        return impact(e);
+        if (v.size() != constraint_rows())
+            throw std::invalid_argument(std::string("closed_loop_system3dp::") + what +
+                                        ": " + std::to_string(v.size()) + " values for " +
+                                        std::to_string(constraint_rows()) +
+                                        " active rows");
     }
-
-  private:
 
     // world-coordinate, unitized (w = 1) position of an anchor point of a tree frame
     vec3dp anchor_world(size_t frame, vec3dp const& anchor)
