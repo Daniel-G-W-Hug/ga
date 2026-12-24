@@ -1505,3 +1505,17 @@
            rough floor rolls on at 5/7 v0 (with restitution 0.5 it leaves at that speed),
            a leaning wheel rolls on as in the closed-loop gate; refusals with their
            messages. Lua: the new kinds added.
+- 2026/12: ga_test/utilities/bench_contact_friction.cpp (target
+           ga_bench_contact_friction, on demand): what a sliding and a rolling contact
+           cost per step against a pinned one, for a ball and a disc wheel on a level
+           floor, each state held for the whole trial and checked before anything is
+           timed -- on the closed-loop layer alone (the rows) and through
+           ground_contact3dp (the rows and the event tests). Measured (Apple M5, clang,
+           dt 1 ms): closed-loop layer, against a pin (7.3 us), rolling 1.11 (ball) and
+           1.13 (wheel), sliding with friction 1.26 and 1.33, sliding without friction
+           0.90, a free body 0.66; contact layer, against a pin contact (8.9 us), rolling
+           1.21 and 1.24, rolling with a friction coefficient 1.57 and 1.61, sticking
+           with friction 1.43, sliding 2.19 and 2.33. The contact layer's surplus with
+           friction is repeated solves at one state: the cone test, the lift-off rule and
+           the next step's cone test each solve again (a sliding contact also for its
+           held direction), about 1.9 us each.

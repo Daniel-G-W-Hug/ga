@@ -47,6 +47,7 @@ When in doubt, leave the working tree for review and say it is ready.
 │   ├── ga_sta_bench_transform                      #   STA transform_opt micro-benchmark
 │   ├── ga_bench_linear_maps                        #   linear maps and the camera vs matrix code
 │   ├── ga_bench_mesh_mass_properties               #   mesh mass properties vs Eberly's formula
+│   ├── ga_bench_contact_friction                   #   a sliding and a rolling contact vs a pin, per step
 │   ├── ga_bench_maxwell_grid                       #   Maxwell on a grid: the GA forms vs classical code (--scan)
 │   └── ga_bench_poisson_grid                       #   Poisson on a grid: the solver vs a classical CG
 ├── ga_prdxpr/                                      # Code generator + its own tests/tools

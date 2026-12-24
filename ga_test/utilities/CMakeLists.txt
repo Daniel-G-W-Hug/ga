@@ -123,6 +123,21 @@ add_custom_target(run_${BENCH_TRANSFORM}
     VERBATIM
 )
 
+# a sliding and a rolling contact per step, against a pinned one (both contact layers)
+set(BENCH_CONTACT ga_bench_contact_friction)
+add_executable(${BENCH_CONTACT} bench_contact_friction.cpp)
+target_link_libraries(${BENCH_CONTACT} PRIVATE ga)
+link_fmt_to_target(${BENCH_CONTACT})
+set_target_properties(${BENCH_CONTACT} PROPERTIES
+    EXCLUDE_FROM_ALL TRUE
+    RUNTIME_OUTPUT_DIRECTORY "${_BENCH_OUTPUT_DIR}")
+target_compile_definitions(${BENCH_CONTACT} PRIVATE NDEBUG)
+if(MSVC)
+    target_compile_options(${BENCH_CONTACT} PRIVATE /O2)
+else()
+    target_compile_options(${BENCH_CONTACT} PRIVATE -O3)
+endif()
+
 # The division-guard bench PAIR: one source, two binaries, the second through
 # ga_division_guard(... OFF). What the guard costs on this compiler, as a ratio of two
 # ns/op figures -- see the comment block at the guard's definition in ga/CMakeLists.txt.
