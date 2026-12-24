@@ -34,6 +34,94 @@ TEST_SUITE("PGA3DP mechanics preconditions")
                              doctest::Contains("Index range"), std::runtime_error);
     }
 
+    TEST_CASE(
+        "pga3dp: a joint builder refuses a pivot or an axis its screw would misread")
+    {
+        // the screw is linear in the pivot and in the axis, so their scale and sign are
+        // the joint's: each of these was built silently until 2026-12-24
+        auto const box = make_cuboid_body(1.0, 1.0, 1.0, 1.0);
+        vec3dp const e3{0.0, 0.0, 1.0, 0.0};
+        dynamic_system3dp s;
+        s.add_frame(static_frame3dp("W"));
+        static_frame3dp const f("B", vec3dp(0.0, 1.0, 0.0, 1.0));
+
+        auto refused = [&](auto const& build, std::string const& message) {
+            CAPTURE(message);
+            CHECK_THROWS_WITH_AS(build(), doctest::Contains(message.c_str()),
+                                 std::invalid_argument);
+            // nothing was added: a refused call can be corrected and repeated
+            CHECK(s.size() == 1);
+            CHECK(s.dof_coords().empty());
+        };
+        std::string const at = "add_revolute_body: frame 'B': the ";
+
+        // exchanged; a direction for the pivot; the same point at another weight, which
+        // would reverse the joint (-1) or double its angles (2)
+        refused([&] { s.add_revolute_body(f, box, e3, O_3dp); },
+                at + "pivot must be a unitized point (w = 1), got w = 0 (a direction: "
+                     "are pivot and axis exchanged?)");
+        refused([&] { s.add_revolute_body(f, box, -O_3dp, e3); }, "got w = -1");
+        refused([&] { s.add_revolute_body(f, box, 2.0 * O_3dp, e3); }, "got w = 2");
+        // a point for the axis; a length that is not one, also by a hand-rounded entry
+        refused([&] { s.add_revolute_body(f, box, O_3dp, O_3dp); },
+                at + "axis must have w = 0 (a direction), got w = 1");
+        refused([&] { s.add_revolute_body(f, box, O_3dp, 2.0 * e3); },
+                at + "axis must have unit length, got 2");
+        refused([&] { s.add_revolute_body(f, box, O_3dp, vec3dp{}); }, "length, got 0");
+        refused(
+            [&] { s.add_revolute_body(f, box, O_3dp, vec3dp{0.7071, 0.7071, 0.0, 0.0}); },
+            "unit length, got 0.99999");
+        refused([&] { s.add_revolute_body(f, box, O_3dp, (1.0 + 1.0e-9) * e3); },
+                "unit length, got 1.000000001");
+        // not a number is neither
+        value_t const nan = std::numeric_limits<value_t>::quiet_NaN();
+        refused([&] { s.add_revolute_body(f, box, vec3dp{0.0, 0.0, 0.0, nan}, e3); },
+                "the pivot must be");
+        refused([&] { s.add_revolute_body(f, box, O_3dp, vec3dp{0.0, nan, 1.0, 0.0}); },
+                "the axis must have unit length");
+
+        // every other builder, on each of its arguments
+        refused([&] { s.add_helical_body(f, box, e3, e3, 0.1); },
+                "add_helical_body: frame 'B': the pivot");
+        refused([&] { s.add_helical_body(f, box, O_3dp, 2.0 * e3, 0.1); },
+                "add_helical_body: frame 'B': the axis");
+        refused([&] { s.add_cylindrical_body(f, box, e3, e3); },
+                "add_cylindrical_body: frame 'B': the pivot");
+        refused([&] { s.add_cylindrical_body(f, box, O_3dp, 2.0 * e3); },
+                "add_cylindrical_body: frame 'B': the axis");
+        refused([&] { s.add_spherical_body(f, box, e3); },
+                "add_spherical_body: frame 'B': the pivot");
+        refused([&] { s.add_planar_body(f, box, e3, e3); },
+                "add_planar_body: frame 'B': the pivot");
+        refused([&] { s.add_planar_body(f, box, O_3dp, 2.0 * e3); },
+                "add_planar_body: frame 'B': the normal");
+        refused([&] { s.add_prismatic_body(f, box, O_3dp); },
+                "add_prismatic_body: frame 'B': the direction must have w = 0");
+        refused([&] { s.add_prismatic_body(f, box, 2.0 * e3); },
+                "add_prismatic_body: frame 'B': the direction must have unit length");
+
+        // the closed-loop layer builds through the same calls
+        closed_loop_system3dp cl;
+        cl.add_frame(static_frame3dp("W"));
+        CHECK_THROWS_WITH_AS(cl.add_revolute_body(f, box, e3, O_3dp),
+                             doctest::Contains("exchanged"), std::invalid_argument);
+
+        // computed input passes: a direction normalized, both moved by a long chain of
+        // motors, the pivot unitized afterwards
+        vec3dp pivot{0.3, -0.2, 0.7, 1.0};
+        vec3dp axis = bulk_normalize(vec3dp{1.0, 2.0, 3.0, 0.0});
+        for (int k = 0; k < 200; ++k) {
+            auto const M = get_motor(wdg(vec3dp{0.1, 0.2, 0.3, 1.0},
+                                         bulk_normalize(vec3dp{3.0, 1.0, -2.0, 0.0})),
+                                     0.37 + 0.01 * k);
+            pivot = unitize(move3dp(pivot, M));
+            axis = move3dp(axis, M);
+        }
+        CHECK(value_t(bulk_nrm(axis)) != 1.0); // rounding is there to be tolerated
+        CHECK_NOTHROW(s.add_revolute_body(f, box, pivot, axis));
+        CHECK(s.dof_coords().size() == 1);
+    }
+
     TEST_CASE("pga3dp: a single point mass at the origin has no inverse inertia")
     {
         auto const I = get_point_inertia(2.0, vec3dp(0.0, 0.0, 0.0, 1.0));

@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import math
 
+import pytest
+
 import ga_py
 from ga_py import pga
 from ga_py.systems import DynamicSystem3dp, make_cuboid_body
@@ -175,3 +177,28 @@ def test_joint_torque_pendulum_equilibrium():
     for _ in range(8000):
         s.step(2.5e-3)
     assert abs(s.joint_phi("P") - math.asin(0.3)) < 1e-6
+
+
+# --- the joint builders' preconditions ------------------------------------------------
+
+def test_joint_builders_refuse_what_the_screw_would_misread():
+    """The refusals of the C++ builders: a pivot that is not a unitized point, an axis or
+    a direction that is not a unit one. Nothing is added by a refused call."""
+    body = make_cuboid_body(1.0, 1.0, 1.0, 1.0)
+    O, z = pga.O_3dp, pga.vec3dp(0.0, 0.0, 1.0, 0.0)
+    s = DynamicSystem3dp()
+    s.add_frame("W")
+    for pivot, axis, message in [
+            (z, O, "exchanged"),
+            (pga.vec3dp(0.0, 0.0, 0.0, -1.0), z, "got w == -1"),
+            (O, O, "the axis must have w == 0"),
+            (O, pga.vec3dp(0.0, 0.0, 2.0, 0.0), "the axis must have unit length, got 2"),
+            (O, pga.vec3dp(0.0, 0.0, math.nan, 0.0), "the axis must have unit length")]:
+        with pytest.raises(ValueError, match=message):
+            s.add_revolute_body("B", body, pivot, axis)
+    for direction in (O, pga.vec3dp(2.0, 0.0, 0.0, 0.0)):
+        with pytest.raises(ValueError, match="add_prismatic_body.*the direction must"):
+            s.add_prismatic_body("B", body, direction)
+    assert s.size() == 1
+    s.add_revolute_body("B", body, O, pga.bulk_normalize(pga.vec3dp(1.0, 2.0, 3.0, 0.0)))
+    assert s.size() == 2

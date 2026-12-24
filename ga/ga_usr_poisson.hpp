@@ -7,7 +7,6 @@
 #include <array>       // std::array
 #include <cmath>       // std::isfinite, std::sqrt
 #include <cstddef>     // std::size_t, std::ptrdiff_t
-#include <cstdio>      // std::snprintf (the numbers in a message)
 #include <limits>      // std::numeric_limits
 #include <stdexcept>   // std::invalid_argument, std::runtime_error
 #include <string>      // std::to_string (the refusal messages)
@@ -16,6 +15,7 @@
 #include <vector>      // std::vector
 
 #include "detail/ga_solver.hpp" // lu_solve (the weights of a one-sided derivative)
+#include "fmt/format.h"         // fmt::format (the numbers in a message)
 #include "ga_usr_fd.hpp"        // central_scheme
 #include "ga_usr_grid.hpp"      // grid_field, grid_boundary_data, detail::axis_rows
 #include "ga_value_t.hpp"       // value_t
@@ -346,11 +346,10 @@ template <typename T, std::size_t D> class grid_poisson_solver {
             }
             rep.iterations = it;
             if (!converged) {
-                throw std::runtime_error("grid_poisson_solve: no convergence in " +
-                                         std::to_string(it) +
-                                         " iterations, the relative residual " +
-                                         scientific(std::sqrt(rr / bb)) + " against " +
-                                         scientific(double(tol_)));
+                throw std::runtime_error(
+                    fmt::format("grid_poisson_solve: no convergence in {} iterations, "
+                                "the relative residual {:.1e} against {:.1e}",
+                                it, std::sqrt(rr / bb), double(tol_)));
             }
             if (report_out) { // the residual of x itself, for one more application
                 apply(x, ap);
@@ -810,13 +809,6 @@ template <typename T, std::size_t D> class grid_poisson_solver {
             }
         }
         return s;
-    }
-
-    static std::string scientific(double v)
-    {
-        std::array<char, 32> text{};
-        std::snprintf(text.data(), text.size(), "%.1e", v);
-        return text.data();
     }
 
     // the interior's fixed stencil at one node, M samples on either side. The samples

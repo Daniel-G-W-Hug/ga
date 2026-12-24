@@ -34,7 +34,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from . import pga
+from . import eps_congruent, pga
 
 # Sentinel: default parent is the previously added frame (mirrors
 # static_system3dp::prev_frame). A distinct object so a real index 0 is never mistaken
@@ -380,6 +380,26 @@ def _empty_inertia() -> "pga.inertia3dp":
     return pga.inertia3dp()
 
 
+def _require_pivot(builder: str, name: str, pivot: "pga.vec3dp") -> None:
+    """The joint builders' precondition on a pivot, as in the C++ builders: the screw is
+    linear in it, so the same point at weight -1 would reverse the joint."""
+    if not abs(pivot.w - 1.0) <= eps_congruent:
+        hint = (" (a direction: are pivot and axis exchanged?)"
+                if abs(pivot.w) <= eps_congruent else "")
+        raise ValueError(f"DynamicSystem3dp.{builder}: frame '{name}': the pivot must be "
+                         f"a unitized point (w == 1), got w == {pivot.w}{hint}")
+
+
+def _require_unit_direction(builder: str, name: str, what: str, d: "pga.vec3dp") -> None:
+    """... and on an axis or a direction: a length of 2 would double every angle."""
+    at = f"DynamicSystem3dp.{builder}: frame '{name}': the {what} must have"
+    if not abs(d.w) <= eps_congruent:
+        raise ValueError(f"{at} w == 0 (a direction), got w == {d.w}")
+    length = float(pga.bulk_nrm(d))
+    if not abs(length - 1.0) <= eps_congruent:
+        raise ValueError(f"{at} unit length, got {length}")
+
+
 def make_cuboid_body(m: float, w: float, h: float, d: float) -> Body3dp:
     """Body for a uniform cuboid (extents w,h,d along e1,e2,e3), origin at the cm.
     m = 0 builds a massless carrier link (a joint holder without inertia); its inverse
@@ -443,8 +463,11 @@ class DynamicSystem3dp(KinematicSystem3dp):
                           axis_b: "pga.vec3dp", phi0: float = 0.0, omega0: float = 0.0,
                           pose: "pga.pose3dp | None" = None, parent_idx=PREV_FRAME) -> int:
         """Add a 1-DOF hinge about the body-fixed axis line through `pivot_b` along unit
-        `axis_b`; the joint screw is the line wdg(pivot_b, axis_b).
+        `axis_b`; the joint screw is the line wdg(pivot_b, axis_b). A pivot that is not a
+        unitized point or an axis that is not a unit direction raises ValueError.
         """
+        _require_pivot("add_revolute_body", name, pivot_b)
+        _require_unit_direction("add_revolute_body", name, "axis", axis_b)
         return self._add_screw_joint(name, body, REVOLUTE, pga.wdg(pivot_b, axis_b),
                                      phi0, omega0, pose, parent_idx)
 
@@ -452,8 +475,10 @@ class DynamicSystem3dp(KinematicSystem3dp):
                            s0: float = 0.0, v0: float = 0.0,
                            pose: "pga.pose3dp | None" = None, parent_idx=PREV_FRAME) -> int:
         """Add a 1-DOF slider along body-fixed unit `direction`; the joint screw is the
-        translation generator (an ideal line).
+        translation generator (an ideal line). Anything but a unit direction raises
+        ValueError.
         """
+        _require_unit_direction("add_prismatic_body", name, "direction", direction)
         screw = pga.bivec3dp(0.0, 0.0, 0.0, direction.x, direction.y, direction.z)
         return self._add_screw_joint(name, body, PRISMATIC, screw, s0, v0, pose, parent_idx)
 

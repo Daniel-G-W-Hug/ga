@@ -8,6 +8,7 @@
 #include "../ga_usr_types.hpp"     // value_t type aliases
 #include "../ga_usr_utilities.hpp" // hd::ga::rk4_step (shared RK4 integrator)
 #include "../ga_value_t.hpp"       // for value_t used in convenience type alias
+#include "fmt/format.h"            // fmt::format (the refusals' messages)
 #include "ga_pga3dp_ops.hpp"
 
 #include <algorithm> // std::find, std::reverse
@@ -1995,6 +1996,14 @@ class dynamic_system3dp : public kinematic_system3dp {
         }
     }
 
+    // The joint builders below take a pivot as a unitized point (w = 1) and an axis,
+    // direction or normal as a unit direction (w = 0), in the body's coordinates, and
+    // refuse anything else (std::invalid_argument) before they add the frame, so that a
+    // refused call leaves the system as it was. A joint's screw is linear in both: a
+    // pivot of weight -1 is the same point and an axis of length 2 the same direction,
+    // but the first would reverse the joint, the second double every angle, and pivot
+    // and axis exchanged reverse it as well.
+
     // add a HELICAL-jointed body: one coordinate q rotates about the body-fixed axis
     // line through `pivot_b` along `axis_b` AND advances along it by pitch * q. The screw
     // is the line plus pitch times its direction in the translation slots; the same
@@ -2004,6 +2013,8 @@ class dynamic_system3dp : public kinematic_system3dp {
                           value_t q0 = 0.0, value_t qdot0 = 0.0,
                           size_t parent_idx = prev_frame)
     {
+        require_pivot("add_helical_body", f, pivot_b);
+        require_unit_direction("add_helical_body", f, "axis", axis_b);
         add_screw_joint(f, b, joint3dp::helical,
                         wdg(pivot_b, axis_b) + twist3dp{0.0, 0.0, 0.0, pitch * axis_b.x,
                                                         pitch * axis_b.y,
@@ -2017,6 +2028,8 @@ class dynamic_system3dp : public kinematic_system3dp {
                               vec3dp const& pivot_b, vec3dp const& axis_b,
                               size_t parent_idx = prev_frame)
     {
+        require_pivot("add_cylindrical_body", f, pivot_b);
+        require_unit_direction("add_cylindrical_body", f, "axis", axis_b);
         add_motor_joint(
             f, b, joint3dp::cylindrical,
             {wdg(pivot_b, axis_b), twist3dp{0.0, 0.0, 0.0, axis_b.x, axis_b.y, axis_b.z}},
@@ -2029,6 +2042,7 @@ class dynamic_system3dp : public kinematic_system3dp {
     void add_spherical_body(static_frame3dp const& f, body3dp const& b,
                             vec3dp const& pivot_b, size_t parent_idx = prev_frame)
     {
+        require_pivot("add_spherical_body", f, pivot_b);
         add_motor_joint(f, b, joint3dp::spherical,
                         {wdg(pivot_b, vec3dp{1.0, 0.0, 0.0, 0.0}),
                          wdg(pivot_b, vec3dp{0.0, 1.0, 0.0, 0.0}),
@@ -2044,6 +2058,8 @@ class dynamic_system3dp : public kinematic_system3dp {
                          vec3dp const& pivot_b, vec3dp const& normal_b,
                          size_t parent_idx = prev_frame)
     {
+        require_pivot("add_planar_body", f, pivot_b);
+        require_unit_direction("add_planar_body", f, "normal", normal_b);
         // an orthonormal pair perpendicular to n: cross with the least-aligned axis
         vec3dp const n = normal_b;
         vec3dp const a = (std::abs(n.x) < 0.9) ? vec3dp{1.0, 0.0, 0.0, 0.0}
@@ -2070,6 +2086,8 @@ class dynamic_system3dp : public kinematic_system3dp {
                            value_t phi0 = 0.0, value_t omega0 = 0.0,
                            size_t parent_idx = prev_frame)
     {
+        require_pivot("add_revolute_body", f, pivot_b);
+        require_unit_direction("add_revolute_body", f, "axis", axis_b);
         add_screw_joint(f, b, joint3dp::revolute, wdg(pivot_b, axis_b), phi0, omega0,
                         parent_idx);
     }
@@ -2082,6 +2100,7 @@ class dynamic_system3dp : public kinematic_system3dp {
                             value_t s0 = 0.0, value_t v0 = 0.0,
                             size_t parent_idx = prev_frame)
     {
+        require_unit_direction("add_prismatic_body", f, "direction", dir);
         // translation generator along dir: the ideal line (bulk = linear) {0,0,0, dir}
         add_screw_joint(f, b, joint3dp::prismatic,
                         twist3dp{0.0, 0.0, 0.0, dir.x, dir.y, dir.z}, s0, v0, parent_idx);
@@ -2981,6 +3000,36 @@ class dynamic_system3dp : public kinematic_system3dp {
         value_t const s = std::abs(S.vx) + std::abs(S.vy) + std::abs(S.vz) +
                           std::abs(S.mx) + std::abs(S.my) + std::abs(S.mz);
         return s * s * g;
+    }
+
+    // the joint builders' preconditions (stated above add_helical_body), to a computed
+    // point's or direction's rounding; what passes is used as given
+    static void require_pivot(char const* builder, static_frame3dp const& f,
+                              vec3dp const& pivot)
+    {
+        if (std::abs(pivot.w - value_t(1.0)) <= eps_congruent) return;
+        throw std::invalid_argument(fmt::format(
+            "dynamic_system3dp::{}: frame '{}': the pivot must be a unitized point "
+            "(w = 1), got w = {}{}",
+            builder, f.get_name(), pivot.w,
+            std::abs(pivot.w) <= eps_congruent
+                ? " (a direction: are pivot and axis exchanged?)"
+                : ""));
+    }
+    static void require_unit_direction(char const* builder, static_frame3dp const& f,
+                                       char const* what, vec3dp const& d)
+    {
+        if (!(std::abs(d.w) <= eps_congruent))
+            throw std::invalid_argument(
+                fmt::format("dynamic_system3dp::{}: frame '{}': the {} must have "
+                            "w = 0 (a direction), got w = {}",
+                            builder, f.get_name(), what, d.w));
+        value_t const length = value_t(bulk_nrm(d));
+        if (!(std::abs(length - value_t(1.0)) <= eps_congruent))
+            throw std::invalid_argument(
+                fmt::format("dynamic_system3dp::{}: frame '{}': the {} must have "
+                            "unit length, got {}",
+                            builder, f.get_name(), what, length));
     }
 
     // shared constructor for the 1-DOF screw joints (revolute / prismatic / helical): the

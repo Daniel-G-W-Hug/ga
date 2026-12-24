@@ -1519,3 +1519,16 @@
            friction is repeated solves at one state: the cone test, the lift-off rule and
            the next step's cone test each solve again (a sliding contact also for its
            held direction), about 1.9 us each.
+- 2026/12: the joint builders of dynamic_system{2,3}dp (add_revolute_body,
+           add_prismatic_body; 3D also helical, cylindrical, spherical, planar) refuse a
+           pivot that is not a unitized point and an axis, direction or normal that is not
+           a unit direction, with std::invalid_argument and before anything is added. The
+           joint's screw is linear in both, so until now pivot and axis exchanged, or a
+           pivot of weight -1, reversed the joint, an axis of length 2 doubled every
+           angle and a pivot of weight 0 made a hinge a slider, all without a message.
+           What passes (to eps_congruent) is used as given: a consumer's results are
+           unchanged to the bit. closed_loop_system{2,3}dp builds through the same calls;
+           ga_py.systems refuses alike (ValueError). An axis given to a few digits
+           (0.7071, 0.7071, 0) is refused too: bulk_normalize() it.
+- 2026/12: grid_poisson_solve's message about a solve that did not converge is written
+           with fmt; it followed the program's locale (1,2e-03 under a German one).

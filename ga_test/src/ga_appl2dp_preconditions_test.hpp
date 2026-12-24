@@ -31,6 +31,62 @@ TEST_SUITE("PGA2DP mechanics preconditions")
                              doctest::Contains("Index range"), std::runtime_error);
     }
 
+    TEST_CASE("pga2dp: a joint builder refuses a pivot or a direction its screw would "
+              "misread")
+    {
+        // the screw is linear in the pivot or the direction, so their scale and sign are
+        // the joint's: each of these was built silently until 2026-12-24
+        auto const plate = make_plate_body(1.0, 1.0, 1.0);
+        vec2dp const e1{1.0, 0.0, 0.0};
+        dynamic_system2dp s;
+        s.add_frame(static_frame2dp("W"));
+        static_frame2dp const f("B", vec2dp(0.0, 1.0, 1.0));
+
+        auto refused = [&](auto const& build, std::string const& message) {
+            CAPTURE(message);
+            CHECK_THROWS_WITH_AS(build(), doctest::Contains(message.c_str()),
+                                 std::invalid_argument);
+            // nothing was added: a refused call can be corrected and repeated
+            CHECK(s.size() == 1);
+            CHECK(s.dof_coords().empty());
+        };
+
+        // a direction for the pivot (the hinge would be a slider); the same point at
+        // another weight, which would reverse the joint (-1) or double its angles (2)
+        refused([&] { s.add_revolute_body(f, plate, e1); },
+                "add_revolute_body: frame 'B': the pivot must be a unitized point "
+                "(z = 1), got z = 0 (a direction, not a point)");
+        refused([&] { s.add_revolute_body(f, plate, -O_2dp); }, "got z = -1");
+        refused([&] { s.add_revolute_body(f, plate, 2.0 * O_2dp); }, "got z = 2");
+        // a point for the direction; a length that is not one
+        refused([&] { s.add_prismatic_body(f, plate, O_2dp); },
+                "add_prismatic_body: frame 'B': the direction must have z = 0 (a "
+                "direction), got z = 1");
+        refused([&] { s.add_prismatic_body(f, plate, 2.0 * e1); },
+                "the direction must have unit length, got 2");
+        refused([&] { s.add_prismatic_body(f, plate, vec2dp{}); }, "length, got 0");
+        refused([&] { s.add_prismatic_body(f, plate, vec2dp{0.7071, 0.7071, 0.0}); },
+                "unit length, got 0.99999");
+        value_t const nan = std::numeric_limits<value_t>::quiet_NaN();
+        refused([&] { s.add_revolute_body(f, plate, vec2dp{0.0, 0.0, nan}); },
+                "the pivot must be");
+        refused([&] { s.add_prismatic_body(f, plate, vec2dp{1.0, nan, 0.0}); },
+                "the direction must have unit length");
+
+        // the closed-loop layer builds through the same calls
+        closed_loop_system2dp cl;
+        cl.add_frame(static_frame2dp("W"));
+        CHECK_THROWS_WITH_AS(cl.add_revolute_body(f, plate, e1),
+                             doctest::Contains("a direction, not a point"),
+                             std::invalid_argument);
+
+        // computed input passes: a direction normalized, a pivot unitized
+        CHECK_NOTHROW(s.add_revolute_body(f, plate, unitize(vec2dp{0.3, 0.7, 3.0})));
+        CHECK_NOTHROW(s.add_prismatic_body(static_frame2dp("C"), plate,
+                                           bulk_normalize(vec2dp{1.0, 3.0, 0.0})));
+        CHECK(s.dof_coords().size() == 2);
+    }
+
     TEST_CASE("pga2dp: a single point mass at the origin has no inverse inertia")
     {
         // every row of the point-mass map vanishes but the two rotational couplings, so

@@ -7,6 +7,7 @@
 #include "../ga_usr_types.hpp"     // value_t type aliases
 #include "../ga_usr_utilities.hpp" // hd::ga::rk4_step (shared RK4 integrator)
 #include "../ga_value_t.hpp"       // for value_t used in convenience type alias
+#include "fmt/format.h"            // fmt::format (the refusals' messages)
 #include "ga_pga2dp_ops.hpp"
 
 #include <algorithm> // std::find, std::min, std::max
@@ -1561,6 +1562,14 @@ class dynamic_system2dp : public kinematic_system2dp {
         }
     }
 
+    // The joint builders below take a pivot as a unitized point (z = 1) and a direction
+    // as a unit direction (z = 0), in the body's coordinates, and refuse anything else
+    // (std::invalid_argument) before they add the frame, so that a refused call leaves
+    // the system as it was. A joint's screw is linear in both: a pivot of weight -1 is
+    // the same point and a direction of length 2 the same direction, but the first would
+    // reverse the joint and the second double every displacement; a pivot of weight 0
+    // would make the hinge a slider.
+
     // add a revolute-jointed body: a 1-DOF hinge about the body-fixed pivot Q_b. The
     // frame `f` provides the REST pose (q = 0); the body then rotates about Q_b by q. The
     // joint screw is the pivot point itself (a finite point, z = 1) -- rexp(1/2 q Q_b) is
@@ -1570,6 +1579,7 @@ class dynamic_system2dp : public kinematic_system2dp {
                            vec2dp const& pivot_b, value_t phi0 = 0.0,
                            value_t omega0 = 0.0, size_t parent_idx = prev_frame)
     {
+        require_pivot("add_revolute_body", f, pivot_b);
         add_screw_joint(f, b, joint2dp::revolute, pivot_b, phi0, omega0, parent_idx);
     }
 
@@ -1582,6 +1592,7 @@ class dynamic_system2dp : public kinematic_system2dp {
                             value_t s0 = 0.0, value_t v0 = 0.0,
                             size_t parent_idx = prev_frame)
     {
+        require_unit_direction("add_prismatic_body", f, "direction", dir);
         // translation generator along dir: to_twist(dir, 0) = (-dir.y, dir.x, 0)
         add_screw_joint(f, b, joint2dp::prismatic, vec2dp{-dir.y, dir.x, 0.0}, s0, v0,
                         parent_idx);
@@ -2539,6 +2550,34 @@ class dynamic_system2dp : public kinematic_system2dp {
                 apply_joint_state(rc[c].frame);
             }
         }
+    }
+
+    // the joint builders' preconditions (stated above add_revolute_body), to a computed
+    // point's or direction's rounding; what passes is used as given
+    static void require_pivot(char const* builder, static_frame2dp const& f,
+                              vec2dp const& pivot)
+    {
+        if (std::abs(pivot.z - value_t(1.0)) <= eps_congruent) return;
+        throw std::invalid_argument(fmt::format(
+            "dynamic_system2dp::{}: frame '{}': the pivot must be a unitized point "
+            "(z = 1), got z = {}{}",
+            builder, f.get_name(), pivot.z,
+            std::abs(pivot.z) <= eps_congruent ? " (a direction, not a point)" : ""));
+    }
+    static void require_unit_direction(char const* builder, static_frame2dp const& f,
+                                       char const* what, vec2dp const& d)
+    {
+        if (!(std::abs(d.z) <= eps_congruent))
+            throw std::invalid_argument(
+                fmt::format("dynamic_system2dp::{}: frame '{}': the {} must have "
+                            "z = 0 (a direction), got z = {}",
+                            builder, f.get_name(), what, d.z));
+        value_t const length = value_t(bulk_nrm(d));
+        if (!(std::abs(length - value_t(1.0)) <= eps_congruent))
+            throw std::invalid_argument(
+                fmt::format("dynamic_system2dp::{}: frame '{}': the {} must have "
+                            "unit length, got {}",
+                            builder, f.get_name(), what, length));
     }
 
     // shared constructor for the 1-DOF screw joints (revolute / prismatic): the ONLY
