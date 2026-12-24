@@ -1267,6 +1267,112 @@ TEST_SUITE("PGA contracts")
                        1.0e-12));
     }
 
+    TEST_CASE("pga2dp / pga3dp: the root of a motor does not depend on its scale")
+    {
+        // a multiple of a motor is the same motion, and rlog() reads it so; its root,
+        // rexp(rlog(M) / 2), is therefore the unit motor's root. Until 2026-12-24 the
+        // closed form of the near sheet took M as it came: of 1.001 M the root was 9e-5
+        // off, of 2 M 6e-2
+        auto const off = [](auto const& a, auto const& b) {
+            using M = std::decay_t<decltype(b)>;
+            return std::sqrt(double(value_t(hd::ga::detail::coeff_sq(M(a - b)))));
+        };
+        double const tol = 100.0 * double(eps);
+        auto const check = [&](auto const& gen, auto const& unit) {
+            for (double const half : {0.0, 1.0e-3, 0.4, 1.2, 2.0}) {
+                auto const M = gen(half);
+                auto const S = rsqrt(M);
+                CAPTURE(half);
+                CHECK(off(rgpr(S, S), M) < tol);
+                for (double const k : {1.0e-6, 0.1, 1.001, 2.0, 1.0e6}) {
+                    CAPTURE(k);
+                    auto const Sk = rsqrt(value_t(k) * M);
+                    CHECK(off(Sk, S) < tol);
+                    CHECK(std::abs(unit(Sk) - 1.0) < tol);
+                    // near a full turn the far sheet amplifies the motor's rounding
+                    double const far_tol = (half == 1.0e-3) ? 1.0e3 * tol : tol;
+                    CHECK(off(rsqrt(value_t(-k) * M), rsqrt(value_t(-1.0) * M)) <
+                          far_tol);
+                    CHECK(off(Sk, rexp(value_t(0.5) * rlog(value_t(k) * M))) < tol);
+                }
+            }
+        };
+        // a screw 3dp, a translation at half == 0, and its plane twin
+        check(
+            [](double half) {
+                value_t const a = value_t(half);
+                return rexp(bivec3dp{a * value_t(0.36), a * value_t(0.48),
+                                     a * value_t(0.8), 0.4, -0.1, 0.2});
+            },
+            [](mvec3dp_e const& M) { return double(value_t(weight_nrm(M))); });
+        check([](double half) { return rexp(vec2dp{0.4, -0.2, value_t(half)}); },
+              [](mvec2dp_u const& M) { return double(value_t(weight_nrm(M))); });
+        // FALSIFICATION: the closed form on 2 M
+        auto const M = rexp(vec2dp{0.4, -0.2, 0.4});
+        auto const wrong = unitize(value_t(2.0) * M + pscalar2dp(1.0));
+        CHECK(off(wrong, rsqrt(M)) > 1.0e-2);
+    }
+
+    TEST_CASE("pga3dp: a screw in small steps keeps its scalar part")
+    {
+        // rexp() of a screw has the scalar part -d sin(phi). Dropped where phi d is small
+        // -- until 2026-12-24 below 5 machine epsilons -- it is a rounding error of one
+        // step but has the same sign in all of them: a point moved by the product is
+        // right, a line's moment is off by twice the sum along its direction, and
+        // unitize() does not restore it. In float 4.6e-4 after 1000 steps, now 8e-7
+        double const an = std::sqrt(1.0 + 4.0 + 0.25);
+        std::array<double, 3> const a{1.0 / an, 2.0 / an, -0.5 / an}, q{0.3, -0.7, 0.4};
+        std::array<double, 3> const m{q[1] * a[2] - q[2] * a[1],
+                                      q[2] * a[0] - q[0] * a[2],
+                                      q[0] * a[1] - q[1] * a[0]};
+        auto const gen = [&](double phi, double d) { // half angle, half distance
+            return bivec3dp{value_t(phi * a[0]),
+                            value_t(phi * a[1]),
+                            value_t(phi * a[2]),
+                            value_t(phi * m[0] + d * a[0]),
+                            value_t(phi * m[1] + d * a[1]),
+                            value_t(phi * m[2] + d * a[2])};
+        };
+        // one call, against the closed form in double, from the logarithm's floor up; the
+        // bulk's size is that of the distance
+        for (double phi = 1.0e-20; phi < 1.0; phi *= 7.3) {
+            for (double d = 1.0e-6; d < 1.0e5; d *= 7.3) {
+                CAPTURE(phi);
+                CAPTURE(d);
+                auto const M = rexp(gen(phi, d));
+                double const tol = 10.0 * double(eps);
+                if (phi * d > 1.0e-14)
+                    CHECK(std::abs(double(M.c0) + d * std::sin(phi)) <
+                          tol * (d * std::sin(phi) + phi));
+                double const si = std::sin(phi), co = std::cos(phi);
+                CHECK(std::abs(double(M.c4) - (m[0] * si + d * co * a[0])) <
+                      tol * (d + 1.0));
+                CHECK(std::abs(double(M.c5) - (m[1] * si + d * co * a[1])) <
+                      tol * (d + 1.0));
+                CHECK(std::abs(double(M.c6) - (m[2] * si + d * co * a[2])) <
+                      tol * (d + 1.0));
+            }
+        }
+        // the steps
+        auto const whole = rexp(gen(0.5, 0.5));
+        vec3dp const P{0.5, -0.3, 0.8, 1.0};
+        bivec3dp const L = wdg(P, vec3dp{0.6, 0.0, 0.8, 0.0});
+        auto const off = [](auto const& x, auto const& y) {
+            using X = std::decay_t<decltype(y)>;
+            return std::sqrt(double(value_t(hd::ga::detail::coeff_sq(X(x - y)))));
+        };
+        for (int const n : {1000, 3000}) {
+            CAPTURE(n);
+            auto const step = rexp(gen(0.5 / n, 0.5 / n));
+            mvec3dp_e M(scalar3dp(0.0), bivec3dp{}, pscalar3dp(1.0));
+            for (int i = 0; i < n; ++i)
+                M = rgpr(step, M);
+            M = unitize(M);
+            CHECK(off(move3dp(P, M), move3dp(P, whole)) < per_precision(1.0e-12, 1.0e-5));
+            CHECK(off(move3dp(L, M), move3dp(L, whole)) < per_precision(1.0e-12, 1.0e-5));
+        }
+    }
+
     TEST_CASE("pga2dp / pga3dp: rlog and rsqrt over angles, pitches and distances")
     {
         // rexp(rlog(M)) and rsqrt(M)^2 against M (or -M, the same motion), relative to

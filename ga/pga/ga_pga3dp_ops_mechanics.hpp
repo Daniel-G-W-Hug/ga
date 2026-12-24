@@ -640,6 +640,12 @@ struct screw_axis3dp {
 };
 
 // screw axis of a generator B (a twist): B = angle * l - dist * r_weight_dual(l)
+//
+// A rotation (rate) below eps, 1.1e-15 in double and 6e-7 in float, is read as none and B
+// as a translation, and a bulk below it too as rest. A motor needs this: one whose
+// rotations cancel carries their rounding, and an axis read from it would point anywhere
+// (in float a pure translation of 1 m came out up to 1 m wrong without it). A slower
+// twist is read by scaling it first: k B has the axis of B and k times its rates.
 inline screw_axis3dp screw_axis(bivec3dp const& B)
 {
     value_t const w = std::sqrt(B.vx * B.vx + B.vy * B.vy + B.vz * B.vz);

@@ -1679,6 +1679,109 @@ TEST_SUITE("STA 3D Tests")
                      "two half-transforms == one; degenerate -1 -> identity");
     }
 
+    TEST_CASE("sta4ds: the root of a rotor times any number is the rotor's root")
+    {
+        // sqrt() renormalizes its argument first, so the scale does not count. Until
+        // 2026-12-24 a rotor scaled below 3.3e-8 (float 7.7e-4) counted as zero and the
+        // root was 1, whatever the rotor
+        auto const off = [](mvec4ds_e const& a, mvec4ds_e const& b) {
+            return std::sqrt(double(value_t(hd::ga::detail::coeff_sq(mvec4ds_e(a - b)))));
+        };
+        double const tol = 40.0 * double(eps);
+        mvec4ds_e const one(scalar4ds(1.0), bivec4ds{}, pscalar4ds(0.0));
+        for (bivec4ds const& B : {bivec4ds{0.0, 0.0, 0.0, 0.785, 0.0, 0.0},  // a turn
+                                  bivec4ds{0.6, 0.0, 0.3, 0.0, 0.0, 0.0},    // a boost
+                                  bivec4ds{0.3, 0.1, 0.2, 0.5, 0.2, -0.1},   // both
+                                  bivec4ds{0.3, 0.0, 0.0, 0.0, 0.0, 0.3}}) { // null
+            CAPTURE(B);
+            auto const R = exp(B);
+            auto const S = sqrt(R);
+            CHECK(off(S * S, R) < tol);
+            CHECK(off(S, one) > 0.1);
+            for (double const k :
+                 {1.0e-30, 1.0e-10, 3.0e-8, 1.0e-6, 7.0e-4, 0.3, 1.0e3}) {
+                CAPTURE(k);
+                CHECK(off(sqrt(value_t(k) * R), S) < tol);
+                auto const Sm = sqrt(value_t(-k) * R);
+                // -(1 + N) has no logarithm, that of 1 + N is read (see log())
+                CHECK(off(Sm * Sm, is_lightlike(B) ? R : mvec4ds_e(-R)) < tol);
+            }
+        }
+        // what has no nearest rotor still gives the identity, small or not: zero, and a
+        // null even multivector, (1 + g14) rev(1 + g14) = 0
+        CHECK(off(sqrt(mvec4ds_e{}), one) == 0.0);
+        mvec4ds_e const null(scalar4ds(1.0), g14_4ds, pscalar4ds(0.0));
+        for (double const k : {1.0, 1.0e-3, 1.0e-12})
+            CHECK(off(sqrt(value_t(k) * null), one) == 0.0);
+    }
+
+    TEST_CASE("sta4ds: log near a null plane")
+    {
+        // A turn or a boost in a plane that a fast observer sees has a generator of the
+        // size of the plane's components. Two things went wrong there until 2026-12-24:
+        // on the far sheet a null rotor with rounding in it, -(1 + N), came back as a
+        // generator of size 7e8, and a strongly tilted turn was read as a boost, on both
+        // sheets. Now log() gives the generator of R or, on the far sheet where exp()
+        // could not come back from it, of -R, the same transformation
+        auto const size = [](auto const& X) {
+            return std::sqrt(double(value_t(hd::ga::detail::coeff_sq(X))));
+        };
+        double const u = double(std::numeric_limits<value_t>::epsilon());
+        std::mt19937 rng(20261224u);
+        std::uniform_real_distribution<double> dist(-1.0, 1.0);
+        auto const draw = [&] { return value_t(dist(rng)); };
+
+        // null rotors, seen by observers of rapidity up to 3: N comes back
+        for (int i = 0; i < 200; ++i) {
+            value_t const n = value_t(0.1) + std::abs(draw());
+            bivec4ds const dir{draw(), draw(), draw(), 0.0, 0.0, 0.0};
+            bivec4ds const N = transform(bivec4ds{n, 0.0, 0.0, 0.0, 0.0, n},
+                                         get_boost(dir, value_t(3.0) * draw()));
+            mvec4ds_e const R(-exp(N));
+            CAPTURE(N);
+            CHECK(size(bivec4ds(log(R) - N)) < 1.0e3 * u * (1.0 + size(N) * size(N)));
+            CHECK(size(mvec4ds_e(exp(log(R)) + R)) <
+                  1.0e3 * u * (1.0 + size(N) * size(N)));
+        }
+
+        // turns and boosts seen by faster and faster observers, on both sheets
+        double worst = 0.0;
+        int far_minus = 0, near_minus = 0, count = 0;
+        for (double chi = 0.0; chi < per_precision(16.0, 7.0); chi += 0.5) {
+            CAPTURE(chi);
+            for (int i = 0; i < 40; ++i) {
+                bivec4ds const dir{draw(), draw(), draw(), 0.0, 0.0, 0.0};
+                bool const boost = (i % 2 == 0), far = (i % 4 < 2);
+                auto P =
+                    transform(boost ? g14_4ds : g12_4ds, get_boost(dir, value_t(chi)));
+                P = P / value_t(nrm(P));
+                double const a = 0.3 + 0.4 * std::abs(dist(rng)), s = far ? -1.0 : 1.0;
+                mvec4ds_e const R(
+                    scalar4ds(value_t(s * (boost ? std::cosh(a) : std::cos(a)))),
+                    value_t(s * (boost ? std::sinh(a) : std::sin(a))) * P,
+                    pscalar4ds(0.0));
+                auto const L = log(R);
+                auto const back = exp(L);
+                double const plus = size(mvec4ds_e(back - R)) / size(R),
+                             minus = size(mvec4ds_e(back + R)) / size(R);
+                ++count;
+                if (minus < plus) ++(far ? far_minus : near_minus);
+                // the generator's own conditioning, with a factor for its constant, and
+                // that of the plane's size in R
+                double const n = size(L), p = size(P);
+                CHECK(std::min(plus, minus) <
+                      40.0 * u * (1.0 + n * n * n / (20.0 * size(R)) + p * p));
+                worst = std::max(worst, std::min(plus, minus));
+            }
+        }
+        CHECK(near_minus == 0); // the near sheet always reads R itself
+        CHECK(far_minus > 0);   // the far one reads -R for the fastest observers ...
+        CHECK(far_minus < count / 4); // ... alone: half of the rotors are on it
+        fmt::println("sta4ds: log near a null plane: {} rotors, {} read as -R, worst "
+                     "round trip {:.1e}",
+                     count, far_minus, worst);
+    }
+
     ////////////////////////////////////////////////////////////////////////////////
     // ops.hpp: exp / log / sqrt for GENERAL (non-simple) rotors
     // -- a Lorentz boost and a spatial rotation combined in orthogonal (dual) planes,

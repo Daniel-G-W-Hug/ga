@@ -10,6 +10,7 @@
 #include <algorithm> // std::clamp, std::max
 #include <array>     // std::array (transform_opt coefficient matrices)
 #include <cmath>     // std::cos, std::sin, std::cosh, std::sinh, std::sqrt, std::abs
+#include <limits>    // std::numeric_limits
 #include <numbers>   // std::numbers::pi_v
 #include <stdexcept> // std::runtime_error
 #include <utility>   // std::forward
@@ -277,7 +278,16 @@ inline MVec4ds_E<T> sta4ds_nearest_rotor(MVec4ds_E<T> const& X)
     T const t = T(gr4(XX));                // <X rev(X)>_4  (coeff of g1234)
     T const nS = std::sqrt(s * s + t * t); // ||X rev(X)||_S
     if (nS <= safe_epsilon<T>()) {
-        // singular (X ~ 0, e.g. X = 1 + R with R = -1): no unique nearest rotor
+        // small because X is: a rotor times a small number has that rotor as its nearest
+        // one, read at unit scale. Until 2026-12-24 the identity came back for it, and
+        // sqrt() of any rotor scaled below 3e-8 (8e-4 in float) was 1
+        T const m =
+            std::max({std::abs(X.c0), std::abs(X.c1), std::abs(X.c2), std::abs(X.c3),
+                      std::abs(X.c4), std::abs(X.c5), std::abs(X.c6), std::abs(X.c7)});
+        if (m > T(0.0) && m < T(0.5)) {
+            return sta4ds_nearest_rotor(MVec4ds_E<T>(X / m)); // largest coefficient 1
+        }
+        // singular (X = 0, or null at unit scale): no unique nearest rotor
         return MVec4ds_E<T>(Scalar4ds<T>(1.0), BiVec4ds<T>{}, PScalar4ds<T>(0.0));
     }
     T const c = std::sqrt(T(0.5) * (s + nS));       // c+ branch (natural for I^2 = -1)
@@ -405,14 +415,28 @@ inline MVec4ds_E<T> exp(PScalar4ds<T> ps)
 //    f B_hat + pi J, with J the unit rotation plane dual to B_hat (J = I B_hat, the one
 //    plane that commutes with B_hat; exp(pi J) = -1). It is returned. Until 2026-12-22
 //    the generator of -R, the boost alone, came back here; log_shortest() returns it.
-//    A NULL rotor on the far sheet, -(1 + N), has no logarithm at all (exp(B) = -(1 + N)
-//    has no solution in Spin+(1,3)); it lies in the far-root band, so the generator N of
-//    -R is returned: exp(log(R)) == -R there, the same transformation.
+//
+//  - NEAR A NULL PLANE on the far sheet the exact generator grows without bound: its size
+//    is that of the unit plane's components, which a null plane does not have, times
+//    the angle. exp() of a generator of size n loses eps_m n^3 / 20 (measured), and where
+//    that exceeds 1e-3 of R (for R of size 1 from n = 4.5e4 in double, 55 in float) R
+//    determines no generator in T: that of -R, the same transformation, is returned. Its
+//    limit, the NULL rotor -(1 + N), has no logarithm at all (exp(B) = -(1 + N) has no
+//    solution in Spin+(1,3)), and N comes back. Until 2026-12-24 only an N that was null
+//    to the last bit was read so; with rounding in it a generator of size 7e8 came back.
 ////////////////////////////////////////////////////////////////////////////////
+
+} // namespace hd::ga::sta
+
+namespace hd::ga::detail {
+
+// log() before its rule near a null plane
 template <typename T>
     requires(numeric_type<T>)
-inline BiVec4ds<T> log(MVec4ds_E<T> const& R)
+inline BiVec4ds<T> sta4ds_log(MVec4ds_E<T> const& R)
 {
+    using sta::operator*;
+    using sta::nrm;
     BiVec4ds<T> const Bv = gr2(R);
     T const s0 = T(gr0(R));
     T const s4 = T(gr4(R)); // = sinh(f) sin(th); zero iff SIMPLE
@@ -421,9 +445,8 @@ inline BiVec4ds<T> log(MVec4ds_E<T> const& R)
     // coefficients, |R + 1|^2 <= 128 eps -- for a unit rotation exactly gr0(R) <= -1 +
     // 64 eps, the other algebras' test. gr0 alone would not do: a non-simple rotor's
     // scalar part cosh(f) cos(th) passes -1 far from the root.
-    if ((s0 + T(1.0)) * (s0 + T(1.0)) + detail::coeff_sq(Bv) + s4 * s4 <=
-        T(128.0) * eps) {
-        return log(MVec4ds_E<T>(-R));
+    if ((s0 + T(1.0)) * (s0 + T(1.0)) + coeff_sq(Bv) + s4 * s4 <= T(128.0) * eps) {
+        return sta4ds_log(MVec4ds_E<T>(-R));
     }
 
     // SIMPLE when s4 is rounding at the rotor's scale. The coefficients of a boost grow
@@ -431,17 +454,19 @@ inline BiVec4ds<T> log(MVec4ds_E<T> const& R)
     // carrying only rounding into the non-simple branch, whose rotation plane then had no
     // size (a division by zero; any boost of rapidity 2 or more combined with a turn of
     // 1e-8 rad did the same).
-    T const scale = s0 * s0 + T(detail::coeff_sq(Bv)) + s4 * s4; // >= 1 for a unit rotor
-    if (std::abs(s4) <= detail::safe_epsilon<T>() * std::max(T(1.0), scale)) {
+    T const scale = s0 * s0 + T(coeff_sq(Bv)) + s4 * s4; // >= 1 for a unit rotor
+    if (std::abs(s4) <= safe_epsilon<T>() * std::max(T(1.0), scale)) {
         // SIMPLE rotor -> single-plane logarithm.
         //
         T const bn = T(nrm(Bv)); // |sin a| (rotation) / sinh a (boost) / 0
-        if (bn <= detail::safe_epsilon<T>()) {
+        if (bn <= safe_epsilon<T>()) {
             // a ~ 0 -> identity (Bv ~ 0); or a lightlike (null) plane, exp(B) = 1 + B.
             // (A far-sheet -1 or -(1 + N) was read as -R above.)
             return (s0 < T(0.0)) ? BiVec4ds<T>(-Bv) : Bv;
         }
-        if (is_spacelike(Bv)) {
+        // by the sign: is_spacelike() has a tolerance, and a turn seen by a fast observer
+        // (a plane with components of 40 in float, 1e6 in double) was read as a boost
+        if (sta4ds_geom_sq(Bv) < T(0.0)) {
             T const a = std::atan2(bn, s0); // rotation by angle a in [0, pi], both sheets
             return (a / bn) * Bv;
         }
@@ -451,15 +476,15 @@ inline BiVec4ds<T> log(MVec4ds_E<T> const& R)
         // the far sheet: R = -exp(a B_hat) with B_hat = -Bv / bn; its exact logarithm
         // a B_hat + pi J, J = I B_hat the dual rotation plane (exp(pi J) = -1)
         BiVec4ds<T> const B_hat = (-T(1.0) / bn) * Bv;
-        return a * B_hat + std::numbers::pi_v<T> * detail::sta4ds_biv_dual(B_hat);
+        return a * B_hat + std::numbers::pi_v<T> * sta4ds_biv_dual(B_hat);
     }
 
     // NON-simple rotor: split gr2(R) into its two invariant planes via the Study
     // projectors, exactly as exp() does for the generating bivector.
-    T const bv_s = detail::sta4ds_geom_sq(Bv);
+    T const bv_s = sta4ds_geom_sq(Bv);
     T const bv_ps = T(gr4(MVec4ds_E<T>(Bv) * Bv));
     T const nSv = std::sqrt(bv_s * bv_s + bv_ps * bv_ps);
-    BiVec4ds<T> const projv = (bv_s * Bv - bv_ps * detail::sta4ds_biv_dual(Bv)) / nSv;
+    BiVec4ds<T> const projv = (bv_s * Bv - bv_ps * sta4ds_biv_dual(Bv)) / nSv;
 
     // the sizes of the two parts, |sp| = P = |cos th| sinh f and |sm| = Q = cosh f sin
     // th, are the roots P^2 = (bv_s + nSv) / 2 and Q^2 = (nSv - bv_s) / 2. The one of
@@ -487,11 +512,10 @@ inline BiVec4ds<T> log(MVec4ds_E<T> const& R)
     // coefficient s4: the smaller part carries the rounding of the larger one, so its own
     // direction is off by that rounding over its size. Taken from the rotation part, the
     // boost plane is right even at th == pi/2, where the boost part vanishes from gr2(R).
-    using sta::operator*;
     if (Q >= P) {
         // rotation plane b_hat_rot = sm / Q, the boost plane its dual
         BiVec4ds<T> const bhat_rot = (T(0.5) / Q) * (Bv - projv);
-        BiVec4ds<T> const bhat_boost_cand = detail::sta4ds_biv_dual(bhat_rot);
+        BiVec4ds<T> const bhat_boost_cand = sta4ds_biv_dual(bhat_rot);
         T const kappa = T(gr4(MVec4ds_E<T>(bhat_boost_cand) * bhat_rot)); // +/-1
         T const sgn = (s4 * kappa >= T(0.0)) ? T(1.0) : T(-1.0);
         return f * (sgn * bhat_boost_cand) + th * bhat_rot;
@@ -500,10 +524,30 @@ inline BiVec4ds<T> log(MVec4ds_E<T> const& R)
     // (cosh f cos th = s0 carries the sign of cos th); the rotation plane its dual
     BiVec4ds<T> const bhat_boost =
         (((s0 >= T(0.0)) ? T(0.5) : T(-0.5)) / P) * (Bv + projv);
-    BiVec4ds<T> const bhat_rot_cand = detail::sta4ds_biv_dual(bhat_boost);
+    BiVec4ds<T> const bhat_rot_cand = sta4ds_biv_dual(bhat_boost);
     T const kappa = T(gr4(MVec4ds_E<T>(bhat_boost) * bhat_rot_cand)); // +/-1
     T const sgn = (s4 * kappa >= T(0.0)) ? T(1.0) : T(-1.0);
     return f * bhat_boost + th * (sgn * bhat_rot_cand);
+}
+
+} // namespace hd::ga::detail
+
+namespace hd::ga::sta {
+
+// log(), by the contract in the block above
+template <typename T>
+    requires(numeric_type<T>)
+inline BiVec4ds<T> log(MVec4ds_E<T> const& R)
+{
+    BiVec4ds<T> const B = detail::sta4ds_log(R);
+    if (T(gr0(R)) < T(0.0)) { // near a null plane (see the block above)
+        T const n = std::sqrt(T(detail::coeff_sq(B)));
+        T const lost = std::numeric_limits<T>::epsilon() * n * n * n / T(20.0);
+        T const size = std::sqrt(T(detail::coeff_sq(R)));
+        // written so that an overflow counts as lost
+        if (!(lost <= T(1.0e-3) * size)) return detail::sta4ds_log(MVec4ds_E<T>(-R));
+    }
+    return B;
 }
 
 
@@ -564,11 +608,11 @@ inline MVec4ds_E<std::common_type_t<T, U>> get_boost(BiVec4ds<T> const& B, U phi
 // plane.
 //
 // R is first renormalised to a unit rotor (the signature-agnostic Study renormalisation,
-// eq. 24, in detail::sta4ds_nearest_rotor), so non-unit inputs (e.g. integration drift)
-// are handled. Until 2026-12-22 the root was Normalize(1 + R) (De Keninck & Roelfs eq.
-// 11), the same root near the identity, but not on the far sheet: for a large boost
-// combined with a rotation past pi/2 it fell onto the other Study branch, and for a
-// far-sheet boost it was not a square root at all.
+// eq. 24, in detail::sta4ds_nearest_rotor), so non-unit inputs (integration drift, a
+// rotor times any number) are handled. Until 2026-12-22 the root was Normalize(1 + R) (De
+// Keninck & Roelfs eq. 11), the same root near the identity, but not on the far sheet:
+// for a large boost combined with a rotation past pi/2 it fell onto the other Study
+// branch, and for a far-sheet boost it was not a square root at all.
 ////////////////////////////////////////////////////////////////////////////////
 template <typename T>
     requires(numeric_type<T>)

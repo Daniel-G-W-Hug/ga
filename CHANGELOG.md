@@ -1684,3 +1684,15 @@
            pairs: only pushing, inside the cones, never gaining energy). NOT handled:
            the lift-off test releases one contact at a time, so a box pushed past
            tipping stays on its corners.
+- 2026/12: small rotations and scaled versors. pga3dp rexp keeps the scalar part of a small
+           screw in float down to the logarithm's floor, 1.1e-15: dropped below 6e-7 it
+           had the same sign in every step, and a screw built in 1000 steps moved a line
+           4.6e-4 off, now 8e-7 (double unchanged to the bit). rsqrt of pga2dp and pga3dp
+           takes a multiple of a motor as that motor, as every other algebra's root did
+           already: of 2 M it was 6e-2 off. sta4ds sqrt no longer returns 1 for a rotor
+           scaled below 3.3e-8 (float 7.7e-4). sta4ds log on the far sheet near a null
+           plane returns the generator of -R, the same transformation, where the exact one
+           is too large for exp to come back from: -(1 + N) with rounding in N had read as
+           a generator of size 7e8. A rotation whose plane a fast observer sees strongly
+           tilted (components of 40 in float, 1e6 in double) is no longer read as a boost.
+           screw_axis: its comment states the rates it reads as none.

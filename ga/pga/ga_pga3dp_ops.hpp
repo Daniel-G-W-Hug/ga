@@ -201,7 +201,13 @@ constexpr MVec3dp_E<T> rexp(BiVec3dp<T> const& B)
     auto l = phi_inv * B;
     double dist{0.0}; // default: no translation, i.e. dist = 0
 
-    if (std::abs(dot_lvlm) > eps) {
+    // The scalar part of a screw is -dist * sin(phi), here as small as dot_lvlm. Left out
+    // it is a rounding error of one call, but with the same sign in every step of a
+    // motion: until 2026-12-24 the switch lay at 5 machine epsilons of T, and a screw
+    // built in 1000 steps in float moved a line 4.6e-4 off (points unaffected; unitize()
+    // does not restore it), now 8e-7. The logarithm's floor, the same in every precision,
+    // is the old switch in double.
+    if (std::abs(dot_lvlm) > T(hd::ga::detail::rotation_floor)) {
         // case where B contains a screw motion with dist * Bv encoded in Bm.
         // Thus we need to extract the unitized line l and the translation distance.
 
@@ -228,7 +234,9 @@ constexpr MVec3dp_E<T> rsqrt(MVec3dp_E<T> const& M_in)
 {
     // rsqrt(M) == rexp(0.5 * rlog(M)), so the far root's rule is rlog()'s: within 64 eps
     // of -I (a full turn, whose axis M does not determine) the motor -M, the same motion,
-    // is rooted, and rsqrt(-I) == I.
+    // is rooted, and rsqrt(-I) == I. Like rlog() it reads the motion, not the scale: a
+    // multiple of a motor has the same root, a unit motor. Until 2026-12-24 the closed
+    // form took M as it came, and the root of 1.001 M was 9e-5 off, of 2 M 6e-2.
     //
     // On the far sheet (pseudoscalar part below 0) it is computed as rexp(0.5 * rlog(M)).
     // The closed form below divides by sqrt(2 + 2 c7), which loses digits as M nears -I:
@@ -237,8 +245,8 @@ constexpr MVec3dp_E<T> rsqrt(MVec3dp_E<T> const& M_in)
     // the logarithm's own round trip there (rlog() says why it grows near the far root).
     // Until 2026-12-22 the far root itself threw (M + I has no weight to unitize there).
     // The near sheet keeps the closed form, where 2 + 2 c7 >= 2.
-    if (unitize(M_in).c7 < T(0.0)) return rexp(T(0.5) * rlog(M_in));
-    MVec3dp_E<T> const& M = M_in;
+    MVec3dp_E<T> const M = unitize(M_in);
+    if (M.c7 < T(0.0)) return rexp(T(0.5) * rlog(M));
 
     if (std::abs(M.c0) < eps) {
         // simple motor, if M.c0 == 0.0 (i.e. no scalar part)

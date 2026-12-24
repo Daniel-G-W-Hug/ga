@@ -472,7 +472,8 @@ struct screw_axis2dp {
                         // (twist) vector, z = 0; zero for a rotation
 };
 
-// screw axis of a generator B (a twist)
+// screw axis of a generator B (a twist); a rate below eps, 1.1e-15 in double and 6e-7 in
+// float, is read as a translation (the 3D header says why), a slower twist by scaling it
 inline screw_axis2dp screw_axis(vec2dp const& B)
 {
     if (std::abs(B.z) < eps) {

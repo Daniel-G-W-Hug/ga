@@ -136,11 +136,13 @@ constexpr Vec2dp<T> rlog(MVec2dp_U<T> const& M_in);
 
 template <typename T>
     requires(numeric_type<T>)
-constexpr MVec2dp_U<T> rsqrt(MVec2dp_U<T> const& M)
+constexpr MVec2dp_U<T> rsqrt(MVec2dp_U<T> const& M_in)
 {
     // rsqrt(M) == rexp(0.5 * rlog(M)), so the far root's rule is rlog()'s: within 64 eps
     // of -I (a full turn, whose centre M does not determine) the motor -M, the same
-    // motion, is rooted, and rsqrt(-I) == I.
+    // motion, is rooted, and rsqrt(-I) == I. Like rlog() it reads the motion, not the
+    // scale: a multiple of a motor has the same root, a unit motor (until 2026-12-24 the
+    // closed form took M as it came, and the root of 2 M was wrong).
     //
     // On the far sheet (pseudoscalar part below 0) it is computed as rexp(0.5 * rlog(M)).
     // The closed form unitize(M + I) loses digits as M nears -I, where M + I is a small
@@ -148,7 +150,8 @@ constexpr MVec2dp_U<T> rsqrt(MVec2dp_U<T> const& M)
     // product, the square of the root was 3.9e-8 off M, now at most 1.7e-13. Until
     // 2026-12-22 the far root itself threw (M + I has no weight to unitize there). The
     // near sheet keeps the closed form.
-    if (unitize(M).c3 < T(0.0)) return rexp(T(0.5) * rlog(M));
+    MVec2dp_U<T> const M = unitize(M_in);
+    if (M.c3 < T(0.0)) return rexp(T(0.5) * rlog(M));
     return unitize(M + PScalar2dp<T>(1.0));
 }
 
