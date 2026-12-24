@@ -22,8 +22,10 @@
 //
 // A FIELD is any callable f(x) of a spacetime position, returning a multivector type.
 // Nothing is stored: the operators sample the callable, so analytic and tabulated
-// fields are treated alike. Each takes the step h as its last argument, or chooses it,
-// and an even order as a template argument: nabla<4>(f, x). The default is order 2.
+// fields are treated alike. Each takes the step h as its last argument, or the
+// length over which the field changes, nabla(f, x, field_length(0.5)), or neither, when
+// the step follows the size of x alone (see field_length in ga_usr_fd.hpp). An even order
+// is a template argument: nabla<4>(f, x). The default is order 2.
 /////////////////////////////////////////////////////////////////////////////////////////
 
 namespace hd::ga::detail {
@@ -249,14 +251,14 @@ namespace hd::ga::sta {
 // nabla f at the spacetime point x -- the full vector derivative
 template <typename F>
 inline auto nabla(F&& f, Vec4ds<value_t> const& x, fd_scheme const& sc,
-                  value_t h = value_t(0.0))
+                  detail::op_step step = {})
 {
     // the step follows the size of the event's COORDINATES, which is what round-off
     // sees: not nrm(x), which in this metric vanishes on the whole light cone -- until
     // 2026-10-27 an event at (1e8, 0, 0, 1e8) got the step of the origin, a few hundred
     // ulps of its coordinates, and its gradient came out 1e-3 off
     detail::require_deriv(sc, 1, "nabla");
-    if (h <= value_t(0.0)) h = fd_step(sc, std::sqrt(detail::coeff_sq(x)));
+    value_t const h = step.at(sc, std::sqrt(detail::coeff_sq(x)));
 
     MVec4ds<value_t> acc{};
     for (int mu = 0; mu < 4; ++mu) {
@@ -271,10 +273,10 @@ inline auto nabla(F&& f, Vec4ds<value_t> const& x, fd_scheme const& sc,
 template <typename F>
     requires detail::sta4ds_one_grade<detail::sta4ds_field_t<F>>
 inline auto nabla(F&& f, Vec4ds<value_t> const& x, fd_scheme const& sc,
-                  value_t h = value_t(0.0))
+                  detail::op_step step = {})
 {
     detail::require_deriv(sc, 1, "nabla");
-    if (h <= value_t(0.0)) h = fd_step(sc, std::sqrt(detail::coeff_sq(x)));
+    value_t const h = step.at(sc, std::sqrt(detail::coeff_sq(x)));
     using ret_t = detail::sta4ds_field_t<F>;
     return detail::scheme_sums<1, ret_t, 4>(
         sc, detail::sta4ds_at<ret_t>(f, x), h,
@@ -282,18 +284,18 @@ inline auto nabla(F&& f, Vec4ds<value_t> const& x, fd_scheme const& sc,
 }
 
 template <int Order = 2, typename F>
-inline auto nabla(F&& f, Vec4ds<value_t> const& x, value_t h = value_t(0.0))
+inline auto nabla(F&& f, Vec4ds<value_t> const& x, detail::op_step step = {})
 {
-    return nabla(std::forward<F>(f), x, detail::cached_central_scheme<1, Order>(), h);
+    return nabla(std::forward<F>(f), x, detail::cached_central_scheme<1, Order>(), step);
 }
 
 template <int Order = 2, typename F>
     requires detail::sta4ds_one_grade<detail::sta4ds_field_t<F>>
-inline auto nabla(F&& f, Vec4ds<value_t> const& x, value_t h = value_t(0.0))
+inline auto nabla(F&& f, Vec4ds<value_t> const& x, detail::op_step step = {})
 {
     using ret_t = detail::sta4ds_field_t<F>;
     using diff = detail::central_diff<1, Order>;
-    if (h <= value_t(0.0)) h = value_t(diff::step(std::sqrt(detail::coeff_sq(x))));
+    value_t const h = step.template at<diff>(std::sqrt(detail::coeff_sq(x)));
     return detail::sta4ds_nabla(
         diff::template sums<ret_t, 4>(detail::sta4ds_at<ret_t>(f, x), h),
         diff::factor(h));
@@ -305,7 +307,7 @@ inline auto nabla(F&& f, Vec4ds<value_t> const& x, value_t h = value_t(0.0))
 
 // inner derivative: nabla . f  (grade lowering)
 template <int Order = 2, typename F>
-inline auto nabla_dot(F&& f, Vec4ds<value_t> const& x, value_t h = value_t(0.0))
+inline auto nabla_dot(F&& f, Vec4ds<value_t> const& x, detail::op_step step = {})
 {
     using ret_t = detail::sta4ds_field_t<F>;
 
@@ -315,19 +317,19 @@ inline auto nabla_dot(F&& f, Vec4ds<value_t> const& x, value_t h = value_t(0.0))
     else if constexpr (detail::sta4ds_one_grade<ret_t>) {
         // that grade alone is computed
         using diff = detail::central_diff<1, Order>;
-        if (h <= value_t(0.0)) h = value_t(diff::step(std::sqrt(detail::coeff_sq(x))));
+        value_t const h = step.template at<diff>(std::sqrt(detail::coeff_sq(x)));
         return detail::sta4ds_lower(
                    diff::template sums<ret_t, 4>(detail::sta4ds_at<ret_t>(f, x), h)) *
                diff::factor(h);
     }
     else {
-        return nabla<Order>(std::forward<F>(f), x, h); // the caller projects
+        return nabla<Order>(std::forward<F>(f), x, step); // the caller projects
     }
 }
 
 // outer derivative: nabla ^ f  (grade raising)
 template <int Order = 2, typename F>
-inline auto nabla_wdg(F&& f, Vec4ds<value_t> const& x, value_t h = value_t(0.0))
+inline auto nabla_wdg(F&& f, Vec4ds<value_t> const& x, detail::op_step step = {})
 {
     using ret_t = detail::sta4ds_field_t<F>;
 
@@ -337,13 +339,13 @@ inline auto nabla_wdg(F&& f, Vec4ds<value_t> const& x, value_t h = value_t(0.0))
     else if constexpr (detail::sta4ds_one_grade<ret_t>) {
         // that grade alone is computed
         using diff = detail::central_diff<1, Order>;
-        if (h <= value_t(0.0)) h = value_t(diff::step(std::sqrt(detail::coeff_sq(x))));
+        value_t const h = step.template at<diff>(std::sqrt(detail::coeff_sq(x)));
         return detail::sta4ds_raise(
                    diff::template sums<ret_t, 4>(detail::sta4ds_at<ret_t>(f, x), h)) *
                diff::factor(h);
     }
     else {
-        return nabla<Order>(std::forward<F>(f), x, h); // the caller projects
+        return nabla<Order>(std::forward<F>(f), x, step); // the caller projects
     }
 }
 
@@ -354,11 +356,11 @@ inline auto nabla_wdg(F&& f, Vec4ds<value_t> const& x, value_t h = value_t(0.0))
 // steps, 220 times at order 4).
 template <typename F>
 inline auto dalembertian(F&& f, Vec4ds<value_t> const& x, fd_scheme const& sc,
-                         value_t h = value_t(0.0))
+                         detail::op_step step = {})
 {
     // the coordinates' size, not nrm(x), as in nabla
     detail::require_deriv(sc, 2, "dalembertian");
-    if (h <= value_t(0.0)) h = fd_step(sc, std::sqrt(detail::coeff_sq(x)));
+    value_t const h = step.at(sc, std::sqrt(detail::coeff_sq(x)));
 
     MVec4ds<value_t> acc{};
     for (int mu = 0; mu < 4; ++mu) {
@@ -374,11 +376,11 @@ inline auto dalembertian(F&& f, Vec4ds<value_t> const& x, fd_scheme const& sc,
 template <typename F>
     requires detail::sta4ds_one_grade<detail::sta4ds_field_t<F>>
 inline auto dalembertian(F&& f, Vec4ds<value_t> const& x, fd_scheme const& sc,
-                         value_t h = value_t(0.0))
+                         detail::op_step step = {})
 {
     using ret_t = detail::sta4ds_field_t<F>;
     detail::require_deriv(sc, 2, "dalembertian");
-    if (h <= value_t(0.0)) h = fd_step(sc, std::sqrt(detail::coeff_sq(x)));
+    value_t const h = step.at(sc, std::sqrt(detail::coeff_sq(x)));
     return detail::scheme_sums<2, ret_t, 4>(
         sc, detail::sta4ds_at<ret_t>(f, x), h, [](auto const& d, double k) {
             return MVec4ds<value_t>((d[3] - d[0] - d[1] - d[2]) * k);
@@ -386,19 +388,19 @@ inline auto dalembertian(F&& f, Vec4ds<value_t> const& x, fd_scheme const& sc,
 }
 
 template <int Order = 2, typename F>
-inline auto dalembertian(F&& f, Vec4ds<value_t> const& x, value_t h = value_t(0.0))
+inline auto dalembertian(F&& f, Vec4ds<value_t> const& x, detail::op_step step = {})
 {
     return dalembertian(std::forward<F>(f), x, detail::cached_central_scheme<2, Order>(),
-                        h);
+                        step);
 }
 
 template <int Order = 2, typename F>
     requires detail::sta4ds_one_grade<detail::sta4ds_field_t<F>>
-inline auto dalembertian(F&& f, Vec4ds<value_t> const& x, value_t h = value_t(0.0))
+inline auto dalembertian(F&& f, Vec4ds<value_t> const& x, detail::op_step step = {})
 {
     using ret_t = detail::sta4ds_field_t<F>;
     using diff = detail::central_diff<2, Order>;
-    if (h <= value_t(0.0)) h = value_t(diff::step(std::sqrt(detail::coeff_sq(x))));
+    value_t const h = step.template at<diff>(std::sqrt(detail::coeff_sq(x)));
     // the middle value counts in every axis's sum, with the metric's signs
     ret_t const middle = ((1.0 - 3.0) * diff::center) * ret_t(f(x));
     auto const d = diff::template sums<ret_t, 4>(detail::sta4ds_at<ret_t>(f, x), h);

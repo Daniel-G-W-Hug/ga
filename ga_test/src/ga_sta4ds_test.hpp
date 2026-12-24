@@ -1751,11 +1751,12 @@ TEST_SUITE("STA 3D Tests")
             CAPTURE(chi);
             for (int i = 0; i < 40; ++i) {
                 bivec4ds const dir{draw(), draw(), draw(), 0.0, 0.0, 0.0};
-                bool const boost = (i % 2 == 0), far = (i % 4 < 2);
+                bool const boost = (i % 2 == 0), minus_sheet = (i % 4 < 2);
                 auto P =
                     transform(boost ? g14_4ds : g12_4ds, get_boost(dir, value_t(chi)));
                 P = P / value_t(nrm(P));
-                double const a = 0.3 + 0.4 * std::abs(dist(rng)), s = far ? -1.0 : 1.0;
+                double const a = 0.3 + 0.4 * std::abs(dist(rng)),
+                             s = minus_sheet ? -1.0 : 1.0;
                 mvec4ds_e const R(
                     scalar4ds(value_t(s * (boost ? std::cosh(a) : std::cos(a)))),
                     value_t(s * (boost ? std::sinh(a) : std::sin(a))) * P,
@@ -1765,7 +1766,7 @@ TEST_SUITE("STA 3D Tests")
                 double const plus = size(mvec4ds_e(back - R)) / size(R),
                              minus = size(mvec4ds_e(back + R)) / size(R);
                 ++count;
-                if (minus < plus) ++(far ? far_minus : near_minus);
+                if (minus < plus) ++(minus_sheet ? far_minus : near_minus);
                 // the generator's own conditioning, with a factor for its constant, and
                 // that of the plane's size in R
                 double const n = size(L), p = size(P);
@@ -3259,6 +3260,71 @@ TEST_SUITE("STA 3D Tests")
             "= {:.9f}",
             g.x, g.y, g.z, g.w, box);
         fmt::println("");
+    }
+
+    TEST_CASE("sta4ds calculus: a field's length in the place of the step")
+    {
+        // far from the origin, or for a field that changes over a short length, the
+        // default step h0 max(1, |r|) is too large and the derivative wrong without an
+        // error. Given the length L the step is h0 L max(1, |r| / L)^(1/(p+d)): a plane
+        // wave of length L at a million times that length, by every operator that takes a
+        // step
+        fmt::println("sta4ds calculus: a field's length in the place of the step");
+        double const ratio = per_precision(1.0e6, 1.0e3);
+        for (double const L : {0.01, 1.0, 50.0}) {
+            CAPTURE(L);
+            field_length const len(L);
+            vec4ds const k{1.0, 0.5, -0.8, 0.7}, dir{0.3, 0.6, -0.4, 0.2};
+            vec4ds const r = value_t(L * ratio) * vec4ds{0.6, -0.7, 0.4, 0.5};
+            auto const phase = [&](vec4ds const& q) {
+                return double(k.x) * double(q.x) + double(k.y) * double(q.y) +
+                       double(k.z) * double(q.z) + double(k.w) * double(q.w);
+            };
+            auto const phi = [&](vec4ds const& q) {
+                return scalar4ds(value_t(std::sin(phase(q) / L)));
+            };
+            auto const A = [&](vec4ds const& q) {
+                return vec4ds(value_t(std::sin(phase(q) / L)) * dir);
+            };
+            value_t const c = value_t(std::cos(phase(r) / L)),
+                          s = value_t(std::sin(phase(r) / L)), l = value_t(L);
+            // nabla of the wave, times L: the wave vector (its reciprocal components)
+            // times cos
+            vec4ds const g = c * vec4ds{-k.x, -k.y, -k.z, k.w};
+            mvec4ds const gA = mvec4ds(g) * mvec4ds(dir);
+            auto const off = [](auto const& a, mvec4ds const& b) {
+                return std::sqrt(
+                    double(value_t(hd::ga::detail::coeff_sq(mvec4ds(a) - b))));
+            };
+            double const tol1 = per_precision(3.0e-6, 2.0e-2),
+                         tol2 = per_precision(3.0e-4, 1.0e-1);
+            CHECK(off(l * nabla(phi, r, len), mvec4ds(g)) < tol1);
+            CHECK(off(l * nabla(A, r, len), gA) < tol1);
+            CHECK(off(l * nabla<4>(A, r, len), gA) < tol1);
+            CHECK(off(l * nabla(A, r, central_scheme(1, 4), len), gA) < tol1);
+            CHECK(off(l * nabla(A, r, staggered_scheme(1, 4), len), gA) < tol1);
+            CHECK(
+                off(l * mvec4ds(nabla_dot(A, r, len)) + l * mvec4ds(nabla_wdg(A, r, len)),
+                    gA) < tol1);
+            CHECK(off(l * nabla([&](vec4ds const& q) { return mvec4ds(A(q)); }, r, len),
+                      gA) < tol1);
+            mvec4ds const lA = (value_t(-(0.49 - 1.0 - 0.25 - 0.64)) * s) * mvec4ds(dir);
+            CHECK(off(l * l * dalembertian(A, r, len), lA) < tol2);
+            CHECK(off(l * l * dalembertian<4>(A, r, len), lA) < tol2);
+            CHECK(off(l * l * dalembertian(A, r, central_scheme(2, 4), len), lA) < tol2);
+            // FALSIFICATION: the default step
+            CHECK(off(l * nabla(A, r), gA) > 0.1);
+            CHECK(off(l * l * dalembertian(A, r), lA) > 0.1);
+        }
+        // a step still is a step, and none the default
+        auto const f = [](vec4ds const& q) { return scalar4ds(q.x * q.x * q.y); };
+        vec4ds const r{0.5, -1.5, 0.25, 0.75};
+        value_t const h0 =
+            value_t(fd_step(central_scheme(1, 2),
+                            std::sqrt(double(value_t(hd::ga::detail::coeff_sq(r))))));
+        CHECK(nabla(f, r) == nabla(f, r, h0));
+        CHECK(nabla(f, r, value_t(-1.0)) == nabla(f, r));
+        CHECK(nabla(f, r, 1) == nabla(f, r, value_t(1.0)));
     }
 
     TEST_CASE("sta4ds calculus: a field of one grade, by its components")

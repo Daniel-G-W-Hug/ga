@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-24T20:30:02+00:00",
+  "generated_at": "2026-12-24T21:09:55+00:00",
   "source_files": [
     "ga/ga_ega.hpp",
     "ga/ga_pga.hpp",
@@ -7563,7 +7563,7 @@
       "constructors": [],
       "base_class": null,
       "source_file": "ga/ga_usr_fd.hpp",
-      "source_line": 723
+      "source_line": 802
     },
     {
       "namespace": "hd::ga",
@@ -8606,7 +8606,7 @@
       ],
       "base_class": null,
       "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-      "source_line": 465
+      "source_line": 468
     },
     {
       "namespace": "hd::ga::ega",
@@ -8617,7 +8617,7 @@
       "constructors": [],
       "base_class": null,
       "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-      "source_line": 514
+      "source_line": 517
     },
     {
       "namespace": "hd::ga::ega",
@@ -8639,7 +8639,7 @@
       "constructors": [],
       "base_class": null,
       "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-      "source_line": 293
+      "source_line": 295
     },
     {
       "namespace": "hd::ga::ega",
@@ -8650,7 +8650,7 @@
       "constructors": [],
       "base_class": null,
       "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-      "source_line": 634
+      "source_line": 637
     },
     {
       "namespace": "hd::ga::ega",
@@ -8781,7 +8781,7 @@
       "constructors": [],
       "base_class": null,
       "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-      "source_line": 276
+      "source_line": 278
     },
     {
       "namespace": "hd::ga::pga",
@@ -9740,7 +9740,7 @@
       "constructors": [],
       "base_class": null,
       "source_file": "ga/sta/ga_sta4ds_ops_calculus.hpp",
-      "source_line": 295
+      "source_line": 297
     },
     {
       "namespace": "hd::ga::sta",
@@ -9751,7 +9751,7 @@
       "constructors": [],
       "base_class": null,
       "source_file": "ga/sta/ga_sta4ds_ops_calculus.hpp",
-      "source_line": 278
+      "source_line": 280
     }
   ],
   "functions": [
@@ -10111,7 +10111,7 @@
             "double"
           ],
           "source_file": "ga/ga_usr_fd.hpp",
-          "source_line": 375
+          "source_line": 377
         }
       ]
     },
@@ -10289,7 +10289,7 @@
             "int"
           ],
           "source_file": "ga/ga_usr_fd.hpp",
-          "source_line": 219,
+          "source_line": 221,
           "param_names": [
             "deriv",
             "order"
@@ -10345,7 +10345,7 @@
             "int"
           ],
           "source_file": "ga/ga_usr_fd.hpp",
-          "source_line": 276
+          "source_line": 278
         }
       ]
     },
@@ -10757,7 +10757,7 @@
             "int"
           ],
           "source_file": "ga/ga_usr_fd.hpp",
-          "source_line": 432,
+          "source_line": 434,
           "param_names": [
             "x",
             "f",
@@ -10786,7 +10786,17 @@
             "double"
           ],
           "source_file": "ga/ga_usr_fd.hpp",
-          "source_line": 499
+          "source_line": 528
+        },
+        {
+          "return_type": "double",
+          "param_types": [
+            "const fd_scheme &",
+            "double",
+            "field_length"
+          ],
+          "source_file": "ga/ga_usr_fd.hpp",
+          "source_line": 567
         }
       ]
     },
@@ -12002,7 +12012,7 @@
             "F &&"
           ],
           "source_file": "ga/ga_usr_fd.hpp",
-          "source_line": 754
+          "source_line": 833
         },
         {
           "return_type": "auto",
@@ -12012,7 +12022,7 @@
             "DF &&"
           ],
           "source_file": "ga/ga_usr_fd.hpp",
-          "source_line": 767
+          "source_line": 846
         }
       ]
     },
@@ -12534,7 +12544,7 @@
             "const std::vector<double> &"
           ],
           "source_file": "ga/ga_usr_fd.hpp",
-          "source_line": 733,
+          "source_line": 812,
           "param_names": [
             "a",
             "b",
@@ -12564,7 +12574,7 @@
             "std::vector<double>"
           ],
           "source_file": "ga/ga_usr_fd.hpp",
-          "source_line": 139,
+          "source_line": 141,
           "param_names": [
             "x0",
             "deriv",
@@ -13182,7 +13192,7 @@
             "int"
           ],
           "source_file": "ga/ga_usr_fd.hpp",
-          "source_line": 286,
+          "source_line": 288,
           "param_names": [
             "x",
             "i",
@@ -13358,7 +13368,7 @@
             "int"
           ],
           "source_file": "ga/ga_usr_fd.hpp",
-          "source_line": 243,
+          "source_line": 245,
           "param_names": [
             "deriv",
             "order"
@@ -25588,23 +25598,23 @@
             "const Vec2d<value_t> &",
             "value_t",
             "const fd_scheme &",
-            "value_t"
+            "detail::op_step"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 411,
+          "source_line": 414,
           "param_names": [
             "f",
             "r",
             "t",
             "sc",
-            "h"
+            "step"
           ],
           "param_defaults": [
             null,
             null,
             null,
             null,
-            "value_t(0.0)"
+            "{}"
           ]
         },
         {
@@ -25613,21 +25623,21 @@
             "F &&",
             "const Vec2d<value_t> &",
             "value_t",
-            "value_t"
+            "detail::op_step"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 428,
+          "source_line": 431,
           "param_names": [
             "f",
             "r",
             "t",
-            "h"
+            "step"
           ],
           "param_defaults": [
             null,
             null,
             null,
-            "value_t(0.0)"
+            "{}"
           ]
         },
         {
@@ -25637,23 +25647,23 @@
             "const Vec3d<value_t> &",
             "value_t",
             "const fd_scheme &",
-            "value_t"
+            "detail::op_step"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 473,
+          "source_line": 476,
           "param_names": [
             "f",
             "r",
             "t",
             "sc",
-            "h"
+            "step"
           ],
           "param_defaults": [
             null,
             null,
             null,
             null,
-            "value_t(0.0)"
+            "{}"
           ]
         },
         {
@@ -25662,21 +25672,21 @@
             "F &&",
             "const Vec3d<value_t> &",
             "value_t",
-            "value_t"
+            "detail::op_step"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 490,
+          "source_line": 493,
           "param_names": [
             "f",
             "r",
             "t",
-            "h"
+            "step"
           ],
           "param_defaults": [
             null,
             null,
             null,
-            "value_t(0.0)"
+            "{}"
           ]
         }
       ]
@@ -26221,7 +26231,7 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 629,
+          "source_line": 632,
           "param_names": [
             "E",
             "lo",
@@ -26243,7 +26253,7 @@
             "const staggered_field<Vec2d<value_t>, 2>::index &"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 650
+          "source_line": 653
         },
         {
           "return_type": "PScalar3d<value_t>",
@@ -26254,7 +26264,7 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 698,
+          "source_line": 701,
           "param_names": [
             "E",
             "lo",
@@ -26276,7 +26286,7 @@
             "const staggered_field<Vec3d<value_t>, 3>::index &"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 720
+          "source_line": 723
         }
       ]
     },
@@ -26293,7 +26303,7 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 711,
+          "source_line": 714,
           "param_names": [
             "f",
             "lo",
@@ -26316,7 +26326,7 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 807,
+          "source_line": 810,
           "param_names": [
             "f",
             "lo",
@@ -27117,21 +27127,21 @@
             "F &&",
             "const Vec2d<value_t> &",
             "const fd_scheme &",
-            "value_t"
+            "detail::op_step"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 361,
+          "source_line": 363,
           "param_names": [
             "f",
             "r",
             "sc",
-            "h"
+            "step"
           ],
           "param_defaults": [
             null,
             null,
             null,
-            "value_t(0.0)"
+            "{}"
           ]
         },
         {
@@ -27140,21 +27150,21 @@
             "F &&",
             "const Vec2d<value_t> &",
             "const fd_scheme &",
-            "value_t"
+            "detail::op_step"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 378,
+          "source_line": 380,
           "param_names": [
             "f",
             "r",
             "sc",
-            "h"
+            "step"
           ],
           "param_defaults": [
             null,
             null,
             null,
-            "value_t(0.0)"
+            "{}"
           ]
         },
         {
@@ -27162,19 +27172,19 @@
           "param_types": [
             "F &&",
             "const Vec2d<value_t> &",
-            "value_t"
+            "detail::op_step"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 390,
+          "source_line": 392,
           "param_names": [
             "f",
             "r",
-            "h"
+            "step"
           ],
           "param_defaults": [
             null,
             null,
-            "value_t(0.0)"
+            "{}"
           ]
         },
         {
@@ -27182,19 +27192,19 @@
           "param_types": [
             "F &&",
             "const Vec2d<value_t> &",
-            "value_t"
+            "detail::op_step"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 397,
+          "source_line": 400,
           "param_names": [
             "f",
             "r",
-            "h"
+            "step"
           ],
           "param_defaults": [
             null,
             null,
-            "value_t(0.0)"
+            "{}"
           ]
         },
         {
@@ -27205,7 +27215,7 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 552,
+          "source_line": 555,
           "param_names": [
             "f",
             "data",
@@ -27224,7 +27234,7 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 569,
+          "source_line": 572,
           "param_names": [
             "f",
             "order"
@@ -27240,21 +27250,21 @@
             "F &&",
             "const Vec3d<value_t> &",
             "const fd_scheme &",
-            "value_t"
+            "detail::op_step"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 422,
+          "source_line": 424,
           "param_names": [
             "f",
             "r",
             "sc",
-            "h"
+            "step"
           ],
           "param_defaults": [
             null,
             null,
             null,
-            "value_t(0.0)"
+            "{}"
           ]
         },
         {
@@ -27263,21 +27273,21 @@
             "F &&",
             "const Vec3d<value_t> &",
             "const fd_scheme &",
-            "value_t"
+            "detail::op_step"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 439,
+          "source_line": 441,
           "param_names": [
             "f",
             "r",
             "sc",
-            "h"
+            "step"
           ],
           "param_defaults": [
             null,
             null,
             null,
-            "value_t(0.0)"
+            "{}"
           ]
         },
         {
@@ -27285,19 +27295,19 @@
           "param_types": [
             "F &&",
             "const Vec3d<value_t> &",
-            "value_t"
+            "detail::op_step"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 452,
+          "source_line": 454,
           "param_names": [
             "f",
             "r",
-            "h"
+            "step"
           ],
           "param_defaults": [
             null,
             null,
-            "value_t(0.0)"
+            "{}"
           ]
         },
         {
@@ -27305,19 +27315,19 @@
           "param_types": [
             "F &&",
             "const Vec3d<value_t> &",
-            "value_t"
+            "detail::op_step"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 459,
+          "source_line": 462,
           "param_names": [
             "f",
             "r",
-            "h"
+            "step"
           ],
           "param_defaults": [
             null,
             null,
-            "value_t(0.0)"
+            "{}"
           ]
         },
         {
@@ -27328,7 +27338,7 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 616,
+          "source_line": 619,
           "param_names": [
             "f",
             "data",
@@ -27347,7 +27357,7 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 637,
+          "source_line": 640,
           "param_names": [
             "f",
             "order"
@@ -27690,21 +27700,21 @@
             "F &&",
             "const Vec2d<value_t> &",
             "const fd_scheme &",
-            "value_t"
+            "detail::op_step"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 253,
+          "source_line": 255,
           "param_names": [
             "f",
             "r",
             "sc",
-            "h"
+            "step"
           ],
           "param_defaults": [
             null,
             null,
             null,
-            "value_t(0.0)"
+            "{}"
           ]
         },
         {
@@ -27713,21 +27723,21 @@
             "F &&",
             "const Vec2d<value_t> &",
             "const fd_scheme &",
-            "value_t"
+            "detail::op_step"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 271,
+          "source_line": 273,
           "param_names": [
             "f",
             "r",
             "sc",
-            "h"
+            "step"
           ],
           "param_defaults": [
             null,
             null,
             null,
-            "value_t(0.0)"
+            "{}"
           ]
         },
         {
@@ -27735,19 +27745,19 @@
           "param_types": [
             "F &&",
             "const Vec2d<value_t> &",
-            "value_t"
+            "detail::op_step"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 283,
+          "source_line": 285,
           "param_names": [
             "f",
             "r",
-            "h"
+            "step"
           ],
           "param_defaults": [
             null,
             null,
-            "value_t(0.0)"
+            "{}"
           ]
         },
         {
@@ -27755,19 +27765,19 @@
           "param_types": [
             "F &&",
             "const Vec2d<value_t> &",
-            "value_t"
+            "detail::op_step"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 290,
+          "source_line": 292,
           "param_names": [
             "f",
             "r",
-            "h"
+            "step"
           ],
           "param_defaults": [
             null,
             null,
-            "value_t(0.0)"
+            "{}"
           ]
         },
         {
@@ -27776,10 +27786,10 @@
             "F &&",
             "const Vec2d<value_t> &",
             "value_t",
-            "value_t"
+            "detail::op_step"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 300
+          "source_line": 302
         },
         {
           "return_type": "grid_field<MVec2d<value_t>, 2>",
@@ -27789,7 +27799,7 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 463,
+          "source_line": 466,
           "param_names": [
             "f",
             "data",
@@ -27808,7 +27818,7 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 498,
+          "source_line": 501,
           "param_names": [
             "f",
             "order"
@@ -27824,21 +27834,21 @@
             "F &&",
             "const Vec3d<value_t> &",
             "const fd_scheme &",
-            "value_t"
+            "detail::op_step"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 310,
+          "source_line": 312,
           "param_names": [
             "f",
             "r",
             "sc",
-            "h"
+            "step"
           ],
           "param_defaults": [
             null,
             null,
             null,
-            "value_t(0.0)"
+            "{}"
           ]
         },
         {
@@ -27847,21 +27857,21 @@
             "F &&",
             "const Vec3d<value_t> &",
             "const fd_scheme &",
-            "value_t"
+            "detail::op_step"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 328,
+          "source_line": 330,
           "param_names": [
             "f",
             "r",
             "sc",
-            "h"
+            "step"
           ],
           "param_defaults": [
             null,
             null,
             null,
-            "value_t(0.0)"
+            "{}"
           ]
         },
         {
@@ -27869,19 +27879,19 @@
           "param_types": [
             "F &&",
             "const Vec3d<value_t> &",
-            "value_t"
+            "detail::op_step"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 340,
+          "source_line": 342,
           "param_names": [
             "f",
             "r",
-            "h"
+            "step"
           ],
           "param_defaults": [
             null,
             null,
-            "value_t(0.0)"
+            "{}"
           ]
         },
         {
@@ -27889,19 +27899,19 @@
           "param_types": [
             "F &&",
             "const Vec3d<value_t> &",
-            "value_t"
+            "detail::op_step"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 347,
+          "source_line": 349,
           "param_names": [
             "f",
             "r",
-            "h"
+            "step"
           ],
           "param_defaults": [
             null,
             null,
-            "value_t(0.0)"
+            "{}"
           ]
         },
         {
@@ -27910,10 +27920,10 @@
             "F &&",
             "const Vec3d<value_t> &",
             "value_t",
-            "value_t"
+            "detail::op_step"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 358
+          "source_line": 360
         },
         {
           "return_type": "grid_field<MVec3d<value_t>, 3>",
@@ -27923,7 +27933,7 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 525,
+          "source_line": 528,
           "param_names": [
             "f",
             "data",
@@ -27942,7 +27952,7 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 562,
+          "source_line": 565,
           "param_names": [
             "f",
             "order"
@@ -27963,19 +27973,19 @@
           "param_types": [
             "F &&",
             "const Vec2d<value_t> &",
-            "value_t"
+            "detail::op_step"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 311,
+          "source_line": 313,
           "param_names": [
             "f",
             "r",
-            "h"
+            "step"
           ],
           "param_defaults": [
             null,
             null,
-            "value_t(0.0)"
+            "{}"
           ]
         },
         {
@@ -27986,7 +27996,7 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 504,
+          "source_line": 507,
           "param_names": [
             "f",
             "data",
@@ -28005,7 +28015,7 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 522,
+          "source_line": 525,
           "param_names": [
             "f",
             "order"
@@ -28022,7 +28032,7 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 603,
+          "source_line": 606,
           "param_names": [
             "f",
             "order"
@@ -28037,19 +28047,19 @@
           "param_types": [
             "F &&",
             "const Vec3d<value_t> &",
-            "value_t"
+            "detail::op_step"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 371,
+          "source_line": 373,
           "param_names": [
             "f",
             "r",
-            "h"
+            "step"
           ],
           "param_defaults": [
             null,
             null,
-            "value_t(0.0)"
+            "{}"
           ]
         },
         {
@@ -28060,7 +28070,7 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 568,
+          "source_line": 571,
           "param_names": [
             "f",
             "data",
@@ -28079,7 +28089,7 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 586,
+          "source_line": 589,
           "param_names": [
             "f",
             "order"
@@ -28096,7 +28106,7 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 671,
+          "source_line": 674,
           "param_names": [
             "f",
             "order"
@@ -28117,19 +28127,19 @@
           "param_types": [
             "F &&",
             "const Vec2d<value_t> &",
-            "value_t"
+            "detail::op_step"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 333,
+          "source_line": 335,
           "param_names": [
             "f",
             "r",
-            "h"
+            "step"
           ],
           "param_defaults": [
             null,
             null,
-            "value_t(0.0)"
+            "{}"
           ]
         },
         {
@@ -28140,7 +28150,7 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 528,
+          "source_line": 531,
           "param_names": [
             "f",
             "data",
@@ -28159,7 +28169,7 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 546,
+          "source_line": 549,
           "param_names": [
             "f",
             "order"
@@ -28176,7 +28186,7 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 591,
+          "source_line": 594,
           "param_names": [
             "f",
             "order"
@@ -28191,19 +28201,19 @@
           "param_types": [
             "F &&",
             "const Vec3d<value_t> &",
-            "value_t"
+            "detail::op_step"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 393,
+          "source_line": 395,
           "param_names": [
             "f",
             "r",
-            "h"
+            "step"
           ],
           "param_defaults": [
             null,
             null,
-            "value_t(0.0)"
+            "{}"
           ]
         },
         {
@@ -28214,7 +28224,7 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 592,
+          "source_line": 595,
           "param_names": [
             "f",
             "data",
@@ -28233,7 +28243,7 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 610,
+          "source_line": 613,
           "param_names": [
             "f",
             "order"
@@ -28250,7 +28260,7 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 659,
+          "source_line": 662,
           "param_names": [
             "f",
             "order"
@@ -42721,21 +42731,21 @@
             "F &&",
             "const Vec4ds<value_t> &",
             "const fd_scheme &",
-            "value_t"
+            "detail::op_step"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops_calculus.hpp",
-          "source_line": 356,
+          "source_line": 358,
           "param_names": [
             "f",
             "x",
             "sc",
-            "h"
+            "step"
           ],
           "param_defaults": [
             null,
             null,
             null,
-            "value_t(0.0)"
+            "{}"
           ]
         },
         {
@@ -42744,21 +42754,21 @@
             "F &&",
             "const Vec4ds<value_t> &",
             "const fd_scheme &",
-            "value_t"
+            "detail::op_step"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops_calculus.hpp",
-          "source_line": 376,
+          "source_line": 378,
           "param_names": [
             "f",
             "x",
             "sc",
-            "h"
+            "step"
           ],
           "param_defaults": [
             null,
             null,
             null,
-            "value_t(0.0)"
+            "{}"
           ]
         },
         {
@@ -42766,19 +42776,19 @@
           "param_types": [
             "F &&",
             "const Vec4ds<value_t> &",
-            "value_t"
+            "detail::op_step"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops_calculus.hpp",
-          "source_line": 389,
+          "source_line": 391,
           "param_names": [
             "f",
             "x",
-            "h"
+            "step"
           ],
           "param_defaults": [
             null,
             null,
-            "value_t(0.0)"
+            "{}"
           ]
         },
         {
@@ -42786,19 +42796,19 @@
           "param_types": [
             "F &&",
             "const Vec4ds<value_t> &",
-            "value_t"
+            "detail::op_step"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops_calculus.hpp",
-          "source_line": 397,
+          "source_line": 399,
           "param_names": [
             "f",
             "x",
-            "h"
+            "step"
           ],
           "param_defaults": [
             null,
             null,
-            "value_t(0.0)"
+            "{}"
           ]
         }
       ]
@@ -43828,21 +43838,21 @@
             "F &&",
             "const Vec4ds<value_t> &",
             "const fd_scheme &",
-            "value_t"
+            "detail::op_step"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops_calculus.hpp",
-          "source_line": 251,
+          "source_line": 253,
           "param_names": [
             "f",
             "x",
             "sc",
-            "h"
+            "step"
           ],
           "param_defaults": [
             null,
             null,
             null,
-            "value_t(0.0)"
+            "{}"
           ]
         },
         {
@@ -43851,21 +43861,21 @@
             "F &&",
             "const Vec4ds<value_t> &",
             "const fd_scheme &",
-            "value_t"
+            "detail::op_step"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops_calculus.hpp",
-          "source_line": 273,
+          "source_line": 275,
           "param_names": [
             "f",
             "x",
             "sc",
-            "h"
+            "step"
           ],
           "param_defaults": [
             null,
             null,
             null,
-            "value_t(0.0)"
+            "{}"
           ]
         },
         {
@@ -43873,19 +43883,19 @@
           "param_types": [
             "F &&",
             "const Vec4ds<value_t> &",
-            "value_t"
+            "detail::op_step"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops_calculus.hpp",
-          "source_line": 285,
+          "source_line": 287,
           "param_names": [
             "f",
             "x",
-            "h"
+            "step"
           ],
           "param_defaults": [
             null,
             null,
-            "value_t(0.0)"
+            "{}"
           ]
         },
         {
@@ -43893,19 +43903,19 @@
           "param_types": [
             "F &&",
             "const Vec4ds<value_t> &",
-            "value_t"
+            "detail::op_step"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops_calculus.hpp",
-          "source_line": 292,
+          "source_line": 294,
           "param_names": [
             "f",
             "x",
-            "h"
+            "step"
           ],
           "param_defaults": [
             null,
             null,
-            "value_t(0.0)"
+            "{}"
           ]
         }
       ]
@@ -43919,19 +43929,19 @@
           "param_types": [
             "F &&",
             "const Vec4ds<value_t> &",
-            "value_t"
+            "detail::op_step"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops_calculus.hpp",
-          "source_line": 308,
+          "source_line": 310,
           "param_names": [
             "f",
             "x",
-            "h"
+            "step"
           ],
           "param_defaults": [
             null,
             null,
-            "value_t(0.0)"
+            "{}"
           ]
         }
       ]
@@ -43945,19 +43955,19 @@
           "param_types": [
             "F &&",
             "const Vec4ds<value_t> &",
-            "value_t"
+            "detail::op_step"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops_calculus.hpp",
-          "source_line": 330,
+          "source_line": 332,
           "param_names": [
             "f",
             "x",
-            "h"
+            "step"
           ],
           "param_defaults": [
             null,
             null,
-            "value_t(0.0)"
+            "{}"
           ]
         }
       ]
@@ -67045,7 +67055,7 @@
       ],
       "scoped": true,
       "source_file": "ga/ga_usr_fd.hpp",
-      "source_line": 78
+      "source_line": 80
     },
     {
       "namespace": "hd::ga",

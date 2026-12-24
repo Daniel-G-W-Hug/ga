@@ -29,8 +29,10 @@
 // is stored: the operators sample the callable, so analytic and tabulated fields are
 // treated alike and no grid, no ownership and no allocation are involved.
 //
-// Each takes the step h as its last argument, or chooses it, and an even order as a
-// template argument: nabla<4>(f, r). The default is order 2. A field of one grade costs
+// Each takes the step h as its last argument, or the length over which the field changes,
+// nabla(f, r, field_length(0.5)), or neither, when the step follows |r| alone (see
+// field_length in ga_usr_fd.hpp: far from the origin that is too large). An even order is
+// a template argument: nabla<4>(f, r). The default is order 2. A field of one grade costs
 // what the classical expressions written out by hand cost.
 //
 // nabla, nabla_dot, nabla_wdg and laplacian also take a GRID field, grid_field<T, 3>
@@ -308,10 +310,10 @@ namespace hd::ga::ega {
 // nabla f at r -- the full vector derivative, as a multivector
 template <typename F>
 inline auto nabla(F&& f, Vec3d<value_t> const& r, fd_scheme const& sc,
-                  value_t h = value_t(0.0))
+                  detail::op_step step = {})
 {
     detail::require_deriv(sc, 1, "nabla");
-    if (h <= value_t(0.0)) h = fd_step(sc, nrm(r));
+    value_t const h = step.at(sc, nrm(r));
 
     MVec3d<value_t> acc{};
     for (int i = 0; i < 3; ++i) {
@@ -326,10 +328,10 @@ inline auto nabla(F&& f, Vec3d<value_t> const& r, fd_scheme const& sc,
 template <typename F>
     requires detail::ega3d_one_grade<detail::ega3d_field_t<F>>
 inline auto nabla(F&& f, Vec3d<value_t> const& r, fd_scheme const& sc,
-                  value_t h = value_t(0.0))
+                  detail::op_step step = {})
 {
     detail::require_deriv(sc, 1, "nabla");
-    if (h <= value_t(0.0)) h = fd_step(sc, nrm(r));
+    value_t const h = step.at(sc, nrm(r));
     using ret_t = detail::ega3d_field_t<F>;
     return detail::scheme_sums<1, ret_t, 3>(
         sc, detail::ega3d_at<ret_t>(f, r), h,
@@ -337,27 +339,27 @@ inline auto nabla(F&& f, Vec3d<value_t> const& r, fd_scheme const& sc,
 }
 
 template <int Order = 2, typename F>
-inline auto nabla(F&& f, Vec3d<value_t> const& r, value_t h = value_t(0.0))
+inline auto nabla(F&& f, Vec3d<value_t> const& r, detail::op_step step = {})
 {
-    return nabla(std::forward<F>(f), r, detail::cached_central_scheme<1, Order>(), h);
+    return nabla(std::forward<F>(f), r, detail::cached_central_scheme<1, Order>(), step);
 }
 
 template <int Order = 2, typename F>
     requires detail::ega3d_one_grade<detail::ega3d_field_t<F>>
-inline auto nabla(F&& f, Vec3d<value_t> const& r, value_t h = value_t(0.0))
+inline auto nabla(F&& f, Vec3d<value_t> const& r, detail::op_step step = {})
 {
     using ret_t = detail::ega3d_field_t<F>;
     using diff = detail::central_diff<1, Order>;
-    if (h <= value_t(0.0)) h = value_t(diff::step(nrm(r)));
+    value_t const h = step.template at<diff>(nrm(r));
     return detail::ega3d_nabla(
         diff::template sums<ret_t, 3>(detail::ega3d_at<ret_t>(f, r), h), diff::factor(h));
 }
 
 // nabla f at (r, t) for a time-dependent field
 template <int Order = 2, typename F>
-inline auto nabla(F&& f, Vec3d<value_t> const& r, value_t t, value_t h)
+inline auto nabla(F&& f, Vec3d<value_t> const& r, value_t t, detail::op_step step)
 {
-    return nabla<Order>([&](Vec3d<value_t> const& q) { return f(q, t); }, r, h);
+    return nabla<Order>([&](Vec3d<value_t> const& q) { return f(q, t); }, r, step);
 }
 
 // The inner and outer derivatives are the two grade projections of nabla f. Which
@@ -368,7 +370,7 @@ inline auto nabla(F&& f, Vec3d<value_t> const& r, value_t t, value_t h)
 
 // inner derivative: nabla . f  (grade lowering)
 template <int Order = 2, typename F>
-inline auto nabla_dot(F&& f, Vec3d<value_t> const& r, value_t h = value_t(0.0))
+inline auto nabla_dot(F&& f, Vec3d<value_t> const& r, detail::op_step step = {})
 {
     using ret_t = detail::ega3d_field_t<F>;
 
@@ -378,19 +380,19 @@ inline auto nabla_dot(F&& f, Vec3d<value_t> const& r, value_t h = value_t(0.0))
     else if constexpr (detail::ega3d_one_grade<ret_t>) {
         // that grade alone is computed
         using diff = detail::central_diff<1, Order>;
-        if (h <= value_t(0.0)) h = value_t(diff::step(nrm(r)));
+        value_t const h = step.template at<diff>(nrm(r));
         return detail::ega3d_lower(
                    diff::template sums<ret_t, 3>(detail::ega3d_at<ret_t>(f, r), h)) *
                diff::factor(h);
     }
     else {
-        return nabla<Order>(std::forward<F>(f), r, h); // the caller projects
+        return nabla<Order>(std::forward<F>(f), r, step); // the caller projects
     }
 }
 
 // outer derivative: nabla ^ f  (grade raising)
 template <int Order = 2, typename F>
-inline auto nabla_wdg(F&& f, Vec3d<value_t> const& r, value_t h = value_t(0.0))
+inline auto nabla_wdg(F&& f, Vec3d<value_t> const& r, detail::op_step step = {})
 {
     using ret_t = detail::ega3d_field_t<F>;
 
@@ -400,13 +402,13 @@ inline auto nabla_wdg(F&& f, Vec3d<value_t> const& r, value_t h = value_t(0.0))
     else if constexpr (detail::ega3d_one_grade<ret_t>) {
         // that grade alone is computed
         using diff = detail::central_diff<1, Order>;
-        if (h <= value_t(0.0)) h = value_t(diff::step(nrm(r)));
+        value_t const h = step.template at<diff>(nrm(r));
         return detail::ega3d_raise(
                    diff::template sums<ret_t, 3>(detail::ega3d_at<ret_t>(f, r), h)) *
                diff::factor(h);
     }
     else {
-        return nabla<Order>(std::forward<F>(f), r, h); // the caller projects
+        return nabla<Order>(std::forward<F>(f), r, step); // the caller projects
     }
 }
 
@@ -420,10 +422,10 @@ inline auto nabla_wdg(F&& f, Vec3d<value_t> const& r, value_t h = value_t(0.0))
 // against 2.2e-9 at order 4.
 template <typename F>
 inline auto laplacian(F&& f, Vec3d<value_t> const& r, fd_scheme const& sc,
-                      value_t h = value_t(0.0))
+                      detail::op_step step = {})
 {
     detail::require_deriv(sc, 2, "laplacian");
-    if (h <= value_t(0.0)) h = fd_step(sc, nrm(r));
+    value_t const h = step.at(sc, nrm(r));
 
     MVec3d<value_t> acc{};
     for (int i = 0; i < 3; ++i) {
@@ -437,11 +439,11 @@ inline auto laplacian(F&& f, Vec3d<value_t> const& r, fd_scheme const& sc,
 template <typename F>
     requires detail::ega3d_one_grade<detail::ega3d_field_t<F>>
 inline auto laplacian(F&& f, Vec3d<value_t> const& r, fd_scheme const& sc,
-                      value_t h = value_t(0.0))
+                      detail::op_step step = {})
 {
     using ret_t = detail::ega3d_field_t<F>;
     detail::require_deriv(sc, 2, "laplacian");
-    if (h <= value_t(0.0)) h = fd_step(sc, nrm(r));
+    value_t const h = step.at(sc, nrm(r));
     return detail::scheme_sums<2, ret_t, 3>(
         sc, detail::ega3d_at<ret_t>(f, r), h, [](auto const& d, double k) {
             return MVec3d<value_t>((d[0] + d[1] + d[2]) * k);
@@ -449,18 +451,19 @@ inline auto laplacian(F&& f, Vec3d<value_t> const& r, fd_scheme const& sc,
 }
 
 template <int Order = 2, typename F>
-inline auto laplacian(F&& f, Vec3d<value_t> const& r, value_t h = value_t(0.0))
+inline auto laplacian(F&& f, Vec3d<value_t> const& r, detail::op_step step = {})
 {
-    return laplacian(std::forward<F>(f), r, detail::cached_central_scheme<2, Order>(), h);
+    return laplacian(std::forward<F>(f), r, detail::cached_central_scheme<2, Order>(),
+                     step);
 }
 
 template <int Order = 2, typename F>
     requires detail::ega3d_one_grade<detail::ega3d_field_t<F>>
-inline auto laplacian(F&& f, Vec3d<value_t> const& r, value_t h = value_t(0.0))
+inline auto laplacian(F&& f, Vec3d<value_t> const& r, detail::op_step step = {})
 {
     using ret_t = detail::ega3d_field_t<F>;
     using diff = detail::central_diff<2, Order>;
-    if (h <= value_t(0.0)) h = value_t(diff::step(nrm(r)));
+    value_t const h = step.template at<diff>(nrm(r));
     // the middle value counts in every axis's sum
     ret_t const middle = (3.0 * diff::center) * ret_t(f(r));
     auto const d = diff::template sums<ret_t, 3>(detail::ega3d_at<ret_t>(f, r), h);
@@ -471,9 +474,9 @@ inline auto laplacian(F&& f, Vec3d<value_t> const& r, value_t h = value_t(0.0))
 // for the second derivative gives d^2 f / dt^2 (the wave equation's time term)
 template <typename F>
 inline auto d_dt(F&& f, Vec3d<value_t> const& r, value_t t, fd_scheme const& sc,
-                 value_t h = value_t(0.0))
+                 detail::op_step step = {})
 {
-    if (h <= value_t(0.0)) h = fd_step(sc, t);
+    value_t const h = step.at(sc, t);
 
     using ret_t = std::remove_cvref_t<decltype(f(r, t))>;
     if constexpr (detail::ega3d_one_grade<ret_t>) { // summed in the field's own type
@@ -487,19 +490,19 @@ inline auto d_dt(F&& f, Vec3d<value_t> const& r, value_t t, fd_scheme const& sc,
 }
 
 template <int Order = 2, typename F>
-inline auto d_dt(F&& f, Vec3d<value_t> const& r, value_t t, value_t h = value_t(0.0))
+inline auto d_dt(F&& f, Vec3d<value_t> const& r, value_t t, detail::op_step step = {})
 {
     using ret_t = std::remove_cvref_t<decltype(f(r, t))>;
     if constexpr (detail::ega3d_one_grade<ret_t>) {
         using diff = detail::central_diff<1, Order>;
-        if (h <= value_t(0.0)) h = value_t(diff::step(t));
+        value_t const h = step.template at<diff>(t);
         return MVec3d<value_t>(
             diff::template sum<ret_t>([&](value_t off) { return f(r, t + off); }, h) *
             diff::factor(h));
     }
     else {
         return d_dt(std::forward<F>(f), r, t, detail::cached_central_scheme<1, Order>(),
-                    h);
+                    step);
     }
 }
 

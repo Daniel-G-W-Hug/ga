@@ -1696,3 +1696,11 @@
            a generator of size 7e8. A rotation whose plane a fast observer sees strongly
            tilted (components of 40 in float, 1e6 in double) is no longer read as a boost.
            screw_axis: its comment states the rates it reads as none.
+- 2026/12: field_length(L), the length over which a field changes, in the place of the
+           step of nabla, nabla_dot, nabla_wdg, laplacian, dalembertian and (as a time)
+           d_dt on a function: nabla(f, r, field_length(0.5)). The default step follows
+           the position alone, h0 max(1, |r|), and is too large far from the origin or for
+           a field that changes over a short length: the derivative of sin(x) at x = 1e6
+           came out 0.93 off without an error, with the length 1.5e-7. The step is then
+           h0 L max(1, |r| / L)^(1/(p+d)), from the rounding of the coordinates; also
+           fd_step(scheme, scale, field_length(L)). The default is unchanged.

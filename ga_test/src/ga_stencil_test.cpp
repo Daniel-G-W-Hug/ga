@@ -4052,6 +4052,43 @@ TEST_SUITE("quadrature from the stencil generator")
 
 TEST_SUITE("grid field")
 {
+    TEST_CASE("fd_step: a field that changes over a given length")
+    {
+        // h = h0 L max(1, |x| / L)^(1/(p+d)): the scheme's step for a field and a
+        // position of size one, in units of L, growing with a root of the distance alone
+        using hd::ga::field_length;
+        fmt::println("fd_step: a field that changes over a given length");
+        for (int const deriv : {1, 2}) {
+            for (int const order : {2, 4}) {
+                hd::ga::fd_scheme const sc = hd::ga::central_scheme(deriv, order);
+                double const h0 = hd::ga::fd_step(sc, 0.0);
+                for (double const L : {1.0e-3, 1.0, 40.0}) {
+                    auto const h = [&](double x) {
+                        return hd::ga::fd_step(sc, x, field_length(L));
+                    };
+                    CHECK(std::abs(h(0.0) / (h0 * L) - 1.0) < 1.0e-14);
+                    CHECK(h(0.9 * L) == h(0.0));
+                    CHECK(h(-3.0 * L) == h(3.0 * L));
+                    CHECK(std::abs(h(1.0e6 * L) / h(0.0) -
+                                   std::pow(1.0e6, 1.0 / (order + deriv))) < 1.0e-9);
+                }
+                // the length 1 at a position of size 1: the rule without a length
+                CHECK(hd::ga::fd_step(sc, 0.5, field_length(1.0)) ==
+                      hd::ga::fd_step(sc, 0.5));
+            }
+        }
+        // what the operators use, the same rule with the scheme known to the compiler
+        using diff = hd::ga::detail::central_diff<2, 4>;
+        hd::ga::fd_scheme const sc = hd::ga::central_scheme(2, 4);
+        for (double const x : {0.0, -7.0, 1.0e5}) {
+            double const want = hd::ga::fd_step(sc, x, field_length(0.3));
+            CHECK(std::abs(diff::step(x, field_length(0.3)) / want - 1.0) < 1.0e-12);
+        }
+        double const inf = std::numeric_limits<double>::infinity();
+        for (double const L : {0.0, -1.0, inf, std::nan("")})
+            CHECK_THROWS_AS(field_length{L}, std::invalid_argument);
+    }
+
     TEST_CASE("central differences whose order the compiler knows")
     {
         // detail::central_diff has central_scheme()'s weights in closed form and

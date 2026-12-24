@@ -3405,6 +3405,83 @@ TEST_SUITE("EGA 2D Tests")
     } // namespace polar_example
 
 
+    TEST_CASE("ega2d calculus: a field's length in the place of the step")
+    {
+        // far from the origin, or for a field that changes over a short length, the
+        // default step h0 max(1, |r|) is too large and the derivative wrong without an
+        // error. Given the length L the step is h0 L max(1, |r| / L)^(1/(p+d)): a plane
+        // wave of length L at a million times that length, by every operator that takes a
+        // step
+        fmt::println("ega2d calculus: a field's length in the place of the step");
+        double const ratio = per_precision(1.0e6, 1.0e3);
+        for (double const L : {0.01, 1.0, 50.0}) {
+            CAPTURE(L);
+            field_length const len(L);
+            vec2d const k{1.0, 0.5}, dir{0.3, 0.6};
+            vec2d const r = value_t(L * ratio) * vec2d{0.4, 0.7};
+            auto const phase = [&](vec2d const& q) {
+                return double(k.x) * double(q.x) + double(k.y) * double(q.y);
+            };
+            auto const phi = [&](vec2d const& q) {
+                return scalar2d(value_t(std::sin(phase(q) / L)));
+            };
+            auto const A = [&](vec2d const& q) {
+                return vec2d(value_t(std::sin(phase(q) / L)) * dir);
+            };
+            value_t const c = value_t(std::cos(phase(r) / L)),
+                          s = value_t(std::sin(phase(r) / L)), l = value_t(L);
+            // nabla of the wave, times L: the wave vector times cos
+            vec2d const g = c * k;
+            mvec2d const gA = mvec2d(g) * mvec2d(dir);
+            auto const off = [](auto const& a, mvec2d const& b) {
+                return std::sqrt(
+                    double(value_t(hd::ga::detail::coeff_sq(mvec2d(a) - b))));
+            };
+            double const tol1 = per_precision(3.0e-6, 2.0e-2),
+                         tol2 = per_precision(3.0e-4, 1.0e-1);
+            CHECK(off(l * nabla(phi, r, len), mvec2d(g)) < tol1);
+            CHECK(off(l * nabla(A, r, len), gA) < tol1);
+            CHECK(off(l * nabla<4>(A, r, len), gA) < tol1);
+            CHECK(off(l * nabla(A, r, central_scheme(1, 4), len), gA) < tol1);
+            CHECK(off(l * nabla(A, r, staggered_scheme(1, 4), len), gA) < tol1);
+            CHECK(off(l * mvec2d(nabla_dot(A, r, len)) + l * mvec2d(nabla_wdg(A, r, len)),
+                      gA) < tol1);
+            CHECK(off(l * nabla([&](vec2d const& q) { return mvec2d(A(q)); }, r, len),
+                      gA) < tol1);
+            mvec2d const lA = (value_t(-(1.0 + 0.25)) * s) * mvec2d(dir);
+            CHECK(off(l * l * laplacian(A, r, len), lA) < tol2);
+            CHECK(off(l * l * laplacian<4>(A, r, len), lA) < tol2);
+            CHECK(off(l * l * laplacian(A, r, central_scheme(2, 4), len), lA) < tol2);
+            // the time over which a wave passes, at a late time
+            vec2d const r0{0.1, 0.2};
+            value_t const t = value_t(L * ratio);
+            auto const moving = [&](vec2d const& q, value_t at) {
+                return vec2d(value_t(std::sin((phase(q) + 1.5 * double(at)) / L)) * dir);
+            };
+            double const pt = (phase(r0) + 1.5 * double(t)) / L;
+            CHECK(off(l * d_dt(moving, r0, t, len),
+                      value_t(1.5 * std::cos(pt)) * mvec2d(dir)) < tol1);
+            CHECK(off(l * d_dt<4>(moving, r0, t, len),
+                      value_t(1.5 * std::cos(pt)) * mvec2d(dir)) < tol1);
+            CHECK(off(l * l * d_dt(moving, r0, t, central_scheme(2, 2), len),
+                      value_t(-2.25 * std::sin(pt)) * mvec2d(dir)) < tol2);
+            CHECK(off(l * nabla([&](vec2d const& q, value_t) { return A(q); }, r, t, len),
+                      gA) < tol1);
+            // FALSIFICATION: the default step
+            CHECK(off(l * nabla(A, r), gA) > 0.1);
+            CHECK(off(l * l * laplacian(A, r), lA) > 0.1);
+        }
+        // a step still is a step, and none the default
+        auto const f = [](vec2d const& q) { return scalar2d(q.x * q.x * q.y); };
+        vec2d const r{0.5, -1.5};
+        value_t const h0 =
+            value_t(fd_step(central_scheme(1, 2),
+                            std::sqrt(double(value_t(hd::ga::detail::coeff_sq(r))))));
+        CHECK(nabla(f, r) == nabla(f, r, h0));
+        CHECK(nabla(f, r, value_t(-1.0)) == nabla(f, r));
+        CHECK(nabla(f, r, 1) == nabla(f, r, value_t(1.0)));
+    }
+
     TEST_CASE("ega2d calculus: a field of one grade, by its components")
     {
         // the 2D twin of the ega3d case: scalar, vector and pseudoscalar fields against

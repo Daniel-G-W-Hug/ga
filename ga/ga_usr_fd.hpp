@@ -21,6 +21,8 @@
 // - apply_scheme<T>(sc, ...)      evaluate an offset scheme against a sampled callable
 // - fd_derivative(x, f, ...)      derivative at every node of a 1d grid
 // - fd_step(scheme, scale)        step balancing truncation against round-off
+// - fd_step(scheme, scale, L)     the same for a field that changes over the length L
+// - field_length(L)               that length, given to an operator in place of a step
 // - quadrature_rule               a quadrature rule: nodes, weights, order
 // - make_quadrature(a, b, nodes)  its weights for any node set, from stencil_t
 // - integrate(rule, f [, df])     the rule applied to a callable
@@ -496,7 +498,9 @@ inline std::vector<T> fd_derivative(std::vector<double> const& x, std::vector<T>
 // are kept in: with value_t = float the field is evaluated in float, and a step sized
 // for double's epsilon is ~800x too small for a central first derivative: measured on
 // the gradient of an O(1) field, an error of 4e-3 against 1e-6 at the balanced step.
-inline double fd_step(fd_scheme const& sc, double scale)
+namespace detail {
+// the h above, for a field and a position of size one
+inline double balanced_step(fd_scheme const& sc)
 {
     if (sc.deriv == 0) {
         // no 1/h^d amplifies the sampling error, so no step balances the two: the
@@ -515,12 +519,56 @@ inline double fd_step(fd_scheme const& sc, double scale)
     // fall back to the exponent-only estimate if the scheme carries no leading
     // coefficient (it cannot, as built here -- stencil_t throws rather than report
     // order 0 -- but a hand-filled fd_scheme might)
-    double const h0 =
-        (p > 0.0 && w > 0.0 && sc.trunc_err != 0.0)
-            ? std::pow(d * w * e / (p * std::abs(sc.trunc_err)), 1.0 / (p + d))
-            : std::pow(e, 1.0 / (std::max(p, 1.0) + d));
+    return (p > 0.0 && w > 0.0 && sc.trunc_err != 0.0)
+               ? std::pow(d * w * e / (p * std::abs(sc.trunc_err)), 1.0 / (p + d))
+               : std::pow(e, 1.0 / (std::max(p, 1.0) + d));
+}
+} // namespace detail
 
-    return h0 * std::max(1.0, std::abs(scale));
+inline double fd_step(fd_scheme const& sc, double scale)
+{
+    return detail::balanced_step(sc) * std::max(1.0, std::abs(scale));
+}
+
+// THE LENGTH OVER WHICH A FIELD CHANGES, given to an operator in the place of its step:
+//
+//     nabla(f, r, field_length(0.5))        laplacian<4>(f, r, field_length(2.0))
+//
+// Without it the step follows the position alone, h0 max(1, |r|), which presumes a field
+// that changes over that length. Far from the origin, or for a field that changes over a
+// short one, the step is then too large, and the derivative is wrong without an error:
+// that of sin(x) at x = 1e6 by 0.9, with field_length(1) by 2e-7.
+//
+// The rule: with a field of length L the truncation error is measured in L, and the
+// samples carry the rounding of their coordinates, |r| / L epsilons of the field. The
+// same balance as above then gives
+//
+//     h = h0 L max(1, |r| / L)^(1/(p+d))
+//
+// so the step grows with a root of the distance only. Its error against the best step of
+// a scan, where the field rounds its argument (L = 1e-3 and 1e3, |r| up to 1e6, measured
+// 2026-12-24): within a factor of 2.4 for a first derivative, mostly 2 and up to 12 for a
+// second one. A field that does not round it can do better at a step chosen by hand.
+// L need not be known to better than its order of magnitude: twice the length costs 2^p
+// times the truncation error. For d_dt() it is the time over which the field changes.
+struct field_length {
+    explicit field_length(double L) : length(L)
+    {
+        if (!(L > 0.0) || !(L <= std::numeric_limits<double>::max())) {
+            throw std::invalid_argument(
+                "field_length: the length over which a field changes is positive and "
+                "finite, got " +
+                std::to_string(L));
+        }
+    }
+    double length;
+};
+
+inline double fd_step(fd_scheme const& sc, double scale, field_length L)
+{
+    double const n = double(sc.order + sc.deriv);
+    return detail::balanced_step(sc) * L.length *
+           std::pow(std::max(1.0, std::abs(scale) / L.length), 1.0 / n);
 }
 
 namespace detail {
@@ -603,6 +651,12 @@ template <int Deriv, int Order> struct central_diff {
         double const s = (scale < 0.0) ? -scale : scale;
         return h0 * ((s > 1.0) ? s : 1.0);
     }
+    // ... for a field that changes over the length L
+    static double step(double scale, field_length L)
+    {
+        return h0 * L.length *
+               std::pow(std::max(1.0, std::abs(scale) / L.length), 1.0 / (Order + Deriv));
+    }
 
     // the sum over the pairs, sample(off) the field moved by off; for Deriv 2 without
     // the middle value, which is the same for every axis
@@ -628,6 +682,31 @@ template <int Deriv, int Order> struct central_diff {
             return std::array<T, D>{
                 sum<T>([&](value_t off) { return at(int(I), off); }, h)...};
         }(std::make_index_sequence<D>{});
+    }
+};
+
+// AN OPERATOR'S LAST ARGUMENT: a step, the length over which the field changes, or
+// neither, and the operator chooses. A step that is not positive counts as none.
+struct op_step {
+    value_t h{0};
+    double length{0.0};
+
+    constexpr op_step() = default;
+    constexpr op_step(value_t step) : h(step) {}
+    op_step(field_length L) : length(L.length) {}
+
+    // the step at a position of the given size, for central_diff or a scheme
+    template <typename Diff> value_t at(double scale) const
+    {
+        if (h > value_t(0.0)) return h;
+        if (length > 0.0) return value_t(Diff::step(scale, field_length(length)));
+        return value_t(Diff::step(scale));
+    }
+    value_t at(fd_scheme const& sc, double scale) const
+    {
+        if (h > value_t(0.0)) return h;
+        if (length > 0.0) return value_t(fd_step(sc, scale, field_length(length)));
+        return value_t(fd_step(sc, scale));
     }
 };
 
