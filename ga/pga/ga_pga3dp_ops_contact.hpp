@@ -67,6 +67,7 @@
 // provides unilateral ground-contact operations:
 //
 // - contact_kind3dp                     -> point (a pin) / flat (a weld: the flat foot)
+//                                          / ball / wheel (a rolling loop)
 // - ground_contact3dp                   -> the event layer: step(), heights, reactions,
 //                                          the centre of pressure, the unilateral switch;
 //                                          its nested spec (which frame point touches,
@@ -77,7 +78,7 @@
 
 namespace hd::ga::pga {
 
-enum class contact_kind3dp { point, flat };
+enum class contact_kind3dp { point, flat, ball, wheel };
 
 // what a contact event records: a touchdown, a lift-off, and for a point contact with
 // friction the start of sliding (slip) and its end (stick)
@@ -101,11 +102,14 @@ class ground_contact3dp {
         value_t restitution{0.0}; // the normal velocity returned at touchdown, 0 <= e
                                   // <= 1: 0 plastic, 1 elastic; the velocity along
                                   // the ground sticks either way
-        // Coulomb friction of a point contact: mu kinetic, mu_static the limit of
-        // sticking (negative: mu). Infinite, the default: the contact sticks whatever
-        // pulls along the ground, as a pin does
+        // Coulomb friction of a point contact, a ball or a wheel: mu kinetic, mu_static
+        // the limit of sticking (negative: mu). Infinite, the default: the contact
+        // sticks (a ball and a wheel roll) whatever pulls along the ground
         value_t mu{std::numeric_limits<value_t>::infinity()};
         value_t mu_static{-1.0};
+        // a ball or a wheel: its radius about point_b, its centre (a wheel turns about
+        // its frame's z axis); it touches the ground at its lowest point and rolls
+        value_t radius{0.0};
     };
 
     struct event {
@@ -176,9 +180,14 @@ class ground_contact3dp {
             throw std::invalid_argument(
                 "ground_contact3dp::add: the friction coefficient must not be negative");
         bool const friction = sp.mu < std::numeric_limits<value_t>::infinity();
-        if (friction && sp.kind != contact_kind3dp::point)
-            throw std::invalid_argument("ground_contact3dp::add: friction is modeled for "
-                                        "a point contact only");
+        bool const round =
+            sp.kind == contact_kind3dp::ball || sp.kind == contact_kind3dp::wheel;
+        if (friction && sp.kind == contact_kind3dp::flat)
+            throw std::invalid_argument(
+                "ground_contact3dp::add: friction is not modeled for a flat contact");
+        if (round && !(sp.radius > 0.0))
+            throw std::invalid_argument(
+                "ground_contact3dp::add: a ball or a wheel needs a positive radius");
         if (friction && sp.mu_static >= 0.0 && sp.mu_static < sp.mu)
             throw std::invalid_argument("ground_contact3dp::add: the static friction "
                                         "coefficient must not be below the kinetic one");
@@ -197,11 +206,25 @@ class ground_contact3dp {
                 sp.frame, sp.point_b, c.ground, O_3dp, constraint3dp::frame});
             cl_->set_loop_active(c.weld, false);
         }
+        if (round) {
+            // its sticking state: it rolls (its pin, above, is never engaged)
+            c.roll = cl_->add_loop_constraint(loop_constraint3dp{
+                sp.frame, sp.point_b, plane_frame(), O_3dp,
+                sp.kind == contact_kind3dp::ball ? constraint3dp::rolling_ball
+                                                 : constraint3dp::rolling_wheel,
+                sp.radius});
+            cl_->set_loop_active(c.roll, false);
+        }
         if (friction) {
-            // its sliding state: the point on the ground plane, friction against the slip
+            // its sliding state: the point (a ball's or a wheel's lowest point) on the
+            // ground plane, friction against the slip
             c.slide = cl_->add_loop_constraint(loop_constraint3dp{
-                sp.frame, sp.point_b, plane_frame(), O_3dp, constraint3dp::on_plane});
+                sp.frame, sp.point_b, plane_frame(), O_3dp,
+                sp.kind == contact_kind3dp::wheel ? constraint3dp::wheel_on_plane
+                                                  : constraint3dp::on_plane,
+                round ? sp.radius : value_t(0.0)});
             cl_->set_loop_active(c.slide, false);
+            has_friction_ = true;
         }
         contacts_.push_back(c);
         return contacts_.size() - 1;
@@ -231,7 +254,7 @@ class ground_contact3dp {
                     "the clock moving");
             // friction: a sticking contact the cone no longer holds starts to slide now;
             // each sliding one's direction at the interval's start
-            bool const friction = plane_frame_ != npos;
+            bool const friction = has_friction_;
             std::vector<vec3dp> s0;
             if (friction) {
                 settle_all();
@@ -338,7 +361,7 @@ class ground_contact3dp {
             touchdown(landing);
             remaining -= tau;
         }
-        if (plane_frame_ != npos) release_held_slips();
+        if (has_friction_) release_held_slips();
         // lift-off: an active contact whose normal reaction pulls is released
         read_reactions();
         for (size_t c = 0; c < contacts_.size(); ++c)
@@ -353,10 +376,13 @@ class ground_contact3dp {
     void set_kind(size_t idx, contact_kind3dp kind)
     {
         contact& c = contacts_[idx];
+        if (c.roll != npos || kind == contact_kind3dp::ball ||
+            kind == contact_kind3dp::wheel)
+            throw std::invalid_argument("ground_contact3dp::set_kind: a ball or a wheel "
+                                        "is made by add() and keeps its kind");
         if (c.slide != npos && kind == contact_kind3dp::flat)
-            throw std::invalid_argument(
-                "ground_contact3dp::set_kind: friction is modeled "
-                "for a point contact only");
+            throw std::invalid_argument("ground_contact3dp::set_kind: friction is not "
+                                        "modeled for a flat contact");
         if (c.weld == npos && kind == contact_kind3dp::flat) {
             // a point contact promoted to flat: create its weld on demand
             std::string const name = "ground_contact_" + std::to_string(idx);
@@ -390,14 +416,7 @@ class ground_contact3dp {
         contact& c = contacts_[idx];
         if (c.active) return;
         vec3dp const at = unitize(project_onto(contact_point(idx), Pi_));
-        if (c.spec.kind == contact_kind3dp::flat) {
-            pose_ground_frame(idx, at);
-            cl_->set_loop_active(c.weld, true);
-        }
-        else {
-            cl_->set_loop_anchors(c.pin, c.spec.point_b, at);
-            cl_->set_loop_active(c.pin, true);
-        }
+        hold(idx, at);
         c.active = true;
         events_.push_back(
             {cl_->system().time(), idx, true, at, {}, contact_event3dp::touchdown});
@@ -420,9 +439,7 @@ class ground_contact3dp {
     {
         contact& c = contacts_[idx];
         if (!c.active) return;
-        cl_->set_loop_active(c.pin, false);
-        if (c.weld != npos) cl_->set_loop_active(c.weld, false);
-        if (c.slide != npos) cl_->set_loop_active(c.slide, false);
+        deactivate(c);
         c.active = false;
         c.sliding = false;
         c.normal_force = 0.0;
@@ -442,10 +459,7 @@ class ground_contact3dp {
     // a contact with friction: whether it slides (on its on_plane loop) or sticks
     bool sliding(size_t idx) const { return contacts_[idx].sliding; }
     contact_kind3dp kind(size_t idx) const { return contacts_[idx].spec.kind; }
-    vec3dp contact_point(size_t idx) const
-    {
-        return point_world(contacts_[idx].spec.frame, contacts_[idx].spec.point_b);
-    }
+    vec3dp contact_point(size_t idx) const { return spec_point(idx); }
     value_t contact_height(size_t idx) const { return height(contact_point(idx)); }
 
     // SIMULTANEOUS TOUCHDOWNS. Contacts that reach the ground within this time of the
@@ -564,6 +578,7 @@ class ground_contact3dp {
     // finds the contact's lambda block at constraint_row_offset(pin_loop(idx)).
     size_t pin_loop(size_t idx) const { return contacts_[idx].pin; }
     size_t weld_loop(size_t idx) const { return contacts_[idx].weld; }
+    size_t roll_loop(size_t idx) const { return contacts_[idx].roll; }
     std::vector<event> const& events() const { return events_; }
 
     // refresh the reactions from the system's current state (step() does it)
@@ -598,6 +613,16 @@ class ground_contact3dp {
                     c.moment = vec3dp{};
                     continue;
                 }
+                if (k == c.roll) {
+                    // rolling: its rows are the contact point's velocity along t1, t2, n
+                    c.force = vec3dp{
+                        -lam[r] * t1_.x - lam[r + 1] * t2_.x - lam[r + 2] * n_.x,
+                        -lam[r] * t1_.y - lam[r + 1] * t2_.y - lam[r + 2] * n_.y,
+                        -lam[r] * t1_.z - lam[r + 1] * t2_.z - lam[r + 2] * n_.z, 0.0};
+                    c.normal_force = -lam[r + 2];
+                    c.moment = vec3dp{};
+                    continue;
+                }
                 if (k != c.pin && k != c.weld) continue;
                 c.force = vec3dp{-lam[r], -lam[r + 1], -lam[r + 2], 0.0}; // on the foot
                 c.normal_force = c.force.x * n_.x + c.force.y * n_.y + c.force.z * n_.z;
@@ -624,6 +649,7 @@ class ground_contact3dp {
         size_t weld{npos};   // the frame loop (flat), npos if none yet
         size_t ground{npos}; // the fixed ground frame of the weld
         size_t slide{npos};  // the on_plane loop of a contact with friction, npos if none
+        size_t roll{npos};   // a ball's or a wheel's rolling loop (its sticking state)
         bool active{false};
         bool sliding{false}; // active with friction: on the slide loop, not the pin
         vec3dp slip_hint{};  // the direction sliding started in (the slip velocity zero)
@@ -640,9 +666,7 @@ class ground_contact3dp {
         contact const& c = contacts_[idx];
         closed_loop_system3dp const saved = *cl_;
         try {
-            cl_->set_loop_active(c.pin, false);
-            if (c.weld != npos) cl_->set_loop_active(c.weld, false);
-            if (c.slide != npos) cl_->set_loop_active(c.slide, false);
+            deactivate(c);
             value_t const h0 = height(spec_point(idx));
             cl_->step(separation_dt_);
             bool const separates = height(spec_point(idx)) > h0 + value_t(1e-9);
@@ -703,9 +727,8 @@ class ground_contact3dp {
         for (size_t i = 0; i < contacts_.size(); ++i) {
             contact& c = contacts_[i];
             if (!c.active || !c.sliding) continue;
-            vec3dp const C = contact_point(i);
             vec3dp const v = cl_->slip_velocity(c.slide);
-            vec3dp const a = cl_->system().point_acceleration(C, c.spec.frame);
+            vec3dp const a = cl_->slip_rate(c.slide);
             value_t const v0 = v.x * d[i].x + v.y * d[i].y + v.z * d[i].z;
             value_t const a0 = a.x * d[i].x + a.y * d[i].y + a.z * d[i].z;
             bool const ends = v0 + a0 * dt <= 0.0;
@@ -782,6 +805,7 @@ class ground_contact3dp {
         c.slip_hint =
             (dn > 0.0) ? vec3dp{dir.x / dn, dir.y / dn, dir.z / dn, 0.0} : vec3dp{};
         cl_->set_loop_active(c.pin, false);
+        if (c.roll != npos) cl_->set_loop_active(c.roll, false);
         cl_->set_loop_anchors(c.slide, c.spec.point_b, O_3dp);
         cl_->set_loop_friction(c.slide, c.spec.mu, c.slip_hint);
         cl_->set_loop_active(c.slide, true);
@@ -802,8 +826,7 @@ class ground_contact3dp {
         contact& c = contacts_[idx];
         cl_->set_loop_active(c.slide, false);
         vec3dp const at = unitize(project_onto(contact_point(idx), Pi_));
-        cl_->set_loop_anchors(c.pin, c.spec.point_b, at);
-        cl_->set_loop_active(c.pin, true);
+        hold(idx, at);
         c.sliding = false;
         cl_->impact(0.0);
         events_.push_back(
@@ -831,6 +854,11 @@ class ground_contact3dp {
         std::string const name = "ground_contact_plane";
         cl_->add_frame(static_frame3dp(name, P0, turn), ground_frame_);
         plane_frame_ = cl_->index_of(name);
+        auto const M = cl_->system().get_pos_trafo(plane_frame_, 0);
+        vec3dp const a1 = move3dp(vec3dp{1.0, 0.0, 0.0, 0.0}, M);
+        vec3dp const a2 = move3dp(vec3dp{0.0, 1.0, 0.0, 0.0}, M);
+        t1_ = vec3dp{a1.x, a1.y, a1.z, 0.0};
+        t2_ = vec3dp{a2.x, a2.y, a2.z, 0.0};
         return plane_frame_;
     }
 
@@ -839,10 +867,53 @@ class ground_contact3dp {
         return unitize(move3dp(point_b, cl_->system().get_pos_trafo(frame, 0)));
     }
     // the contact's registered point in the world, at the system's current state
+    // the world point a contact touches with: its point, or a ball's or a wheel's lowest
+    // point -- P - r n, or P + r d with d the unit rejection of -n from the wheel's axis
+    // (its frame's z axis; lying flat it has no lowest point, and P - r n stands in)
     vec3dp spec_point(size_t idx) const
     {
         auto const& s = contacts_[idx].spec;
-        return point_world(s.frame, s.point_b);
+        vec3dp const P = point_world(s.frame, s.point_b);
+        if (s.kind != contact_kind3dp::ball && s.kind != contact_kind3dp::wheel) return P;
+        vec3dp d{-n_.x, -n_.y, -n_.z, 0.0};
+        if (s.kind == contact_kind3dp::wheel) {
+            vec3dp const u = move3dp(vec3dp{0.0, 0.0, 1.0, 0.0},
+                                     cl_->system().get_pos_trafo(s.frame, 0));
+            value_t const nu = n_.x * u.x + n_.y * u.y + n_.z * u.z;
+            vec3dp const w{n_.x - nu * u.x, n_.y - nu * u.y, n_.z - nu * u.z, 0.0};
+            value_t const wn = std::sqrt(w.x * w.x + w.y * w.y + w.z * w.z);
+            if (wn > value_t(1e-12)) d = vec3dp{-w.x / wn, -w.y / wn, -w.z / wn, 0.0};
+        }
+        return vec3dp{P.x + s.radius * d.x, P.y + s.radius * d.y, P.z + s.radius * d.z,
+                      1.0};
+    }
+
+    // a contact's sticking state, switched on at its landing point at: the weld (flat),
+    // the rolling loop (a ball or a wheel), or the pin anchored at at
+    void hold(size_t idx, vec3dp const& at)
+    {
+        contact const& c = contacts_[idx];
+        if (c.spec.kind == contact_kind3dp::flat) {
+            pose_ground_frame(idx, at);
+            cl_->set_loop_active(c.weld, true);
+        }
+        else if (c.roll != npos) cl_->set_loop_active(c.roll, true);
+        else {
+            cl_->set_loop_anchors(c.pin, c.spec.point_b, at);
+            cl_->set_loop_active(c.pin, true);
+        }
+    }
+    size_t holding_loop(contact const& c) const
+    {
+        if (c.spec.kind == contact_kind3dp::flat) return c.weld;
+        return (c.roll != npos) ? c.roll : c.pin;
+    }
+    // every loop of a contact off
+    void deactivate(contact const& c)
+    {
+        cl_->set_loop_active(c.pin, false);
+        for (size_t const k : {c.weld, c.slide, c.roll})
+            if (k != npos) cl_->set_loop_active(k, false);
     }
 
     // the weld's ground frame: at the landing point, in the contact frame's orientation
@@ -875,14 +946,7 @@ class ground_contact3dp {
         for (size_t idx : idxs) {
             contact& c = contacts_[idx];
             vec3dp const landing = unitize(project_onto(contact_point(idx), Pi_));
-            if (c.spec.kind == contact_kind3dp::flat) {
-                pose_ground_frame(idx, landing);
-                cl_->set_loop_active(c.weld, true);
-            }
-            else {
-                cl_->set_loop_anchors(c.pin, c.spec.point_b, landing);
-                cl_->set_loop_active(c.pin, true);
-            }
+            hold(idx, landing);
             c.active = true;
             at.push_back(landing);
         }
@@ -899,16 +963,22 @@ class ground_contact3dp {
                 contact const& c = contacts_[idx];
                 value_t const e = c.spec.restitution;
                 if (!(e > 0.0)) continue;
-                // the anchor's world velocity: the first three rows of a pin and a weld
-                size_t const r = cl_->constraint_row_offset(
-                    c.spec.kind == contact_kind3dp::flat ? c.weld : c.pin);
-                value_t const vn = n_.x * Gv[r] + n_.y * Gv[r + 1] + n_.z * Gv[r + 2];
+                // the anchor's world velocity: the first three rows of a pin and a weld;
+                // a rolling loop's rows are the contact point's velocity along t1, t2, n
+                size_t const r = cl_->constraint_row_offset(holding_loop(c));
+                bool const round = c.roll != npos;
+                value_t const vn =
+                    round ? Gv[r + 2]
+                          : n_.x * Gv[r] + n_.y * Gv[r + 1] + n_.z * Gv[r + 2];
                 value_t const rebound = -e * vn; // vn < 0 when closing
                 // too slow to leave (or not closing): plastic, the contact stays
                 if (!(rebound > bounce_threshold_)) continue;
-                target[r] = rebound * n_.x;
-                target[r + 1] = rebound * n_.y;
-                target[r + 2] = rebound * n_.z;
+                if (round) target[r + 2] = rebound;
+                else {
+                    target[r] = rebound * n_.x;
+                    target[r + 1] = rebound * n_.y;
+                    target[r + 2] = rebound * n_.z;
+                }
                 leaving.push_back(idx);
             }
             Lam = cl_->impact_to(target);
@@ -931,6 +1001,8 @@ class ground_contact3dp {
     std::vector<event> events_;
     value_t release_threshold_{value_t(0.5)};
     size_t plane_frame_{npos};                // what sliding contacts slide on (lazy)
+    bool has_friction_{false};                // a contact with friction exists
+    vec3dp t1_{}, t2_{};                      // the plane frame's x and y axes (world)
     value_t bounce_threshold_{value_t(1e-2)}; // a slower rebound stays (set_bounce_...)
     value_t separation_dt_{value_t(1e-4)};    // the trial step of would_separate
     value_t simultaneity_{value_t(1e-6)}; // contacts landing together (set_simultaneity)

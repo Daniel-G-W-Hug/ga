@@ -1479,3 +1479,29 @@
            non-negative least squares over all tight rows, where the working set's prove
            nothing; false means that none were found. Gated in ga_stencil_test by the
            instance and by 600 seeded programs against their exact counterparts.
+- 2026/12: a ball and a wheel rolling and sliding on a plane in 3D. The closed-loop
+           layer gains three constraint kinds for a round body on a FIXED plane (a plane
+           on a degree of freedom or a driven joint is refused), its radius in `length`:
+           rolling_ball and rolling_wheel hold the material velocity at the lowest point
+           C at zero (3 rows; a ball's C = P - a n, a wheel's P + a d with d the unit
+           rejection of -n from its axis, frame a's z axis; only C's height enters the
+           residual), wheel_on_plane keeps a sliding wheel's C on the plane (1 row, with
+           friction); the rows' rate carries omega x (C-dot - V(C)), the contact point
+           moving over the body. on_plane takes an offset: a sliding ball's centre at its
+           radius above the plane. slip_rate(c) is the slip's tangential rate.
+           ground_contact3dp: contact kinds ball and wheel with spec::radius; such a
+           contact touches at its lowest point, rolls while it sticks and slides with the
+           friction at that point, which turns the body until the slip ends; set_kind
+           refuses them, and friction on a flat contact is refused. Gated: a ball and a
+           disc wheel roll down a 20 degree slope at 5/7 and 2/3 g sin th (RK4's order
+           seen), a ball rolls and spins on a level floor with its velocity and energy
+           kept to 1e-10, a leaning wheel rolls and turns with its energy error falling
+           with the fifth power of the step, its normal row against a central difference
+           (6.5e-11); through the contact layer a ball launched at v0 rolls from
+           2 v0 / (7 mu g) at 5/7 v0 and a wheel from v0 / (3 mu g) at 2/3 v0 (to 1e-9 s,
+           the speed by RK4's order), with backspin -3 v0 / a a ball rolls back at
+           -v0 / 7, on the slope a ball rolls from rest with the friction 2/7 m g sin th
+           when mu >= 2/7 tan th and slides otherwise, a ball landing with v0 along a
+           rough floor rolls on at 5/7 v0 (with restitution 0.5 it leaves at that speed),
+           a leaning wheel rolls on as in the closed-loop gate; refusals with their
+           messages. Lua: the new kinds added.

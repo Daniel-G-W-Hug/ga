@@ -3161,6 +3161,524 @@ TEST_SUITE("PGA3DP: dynamic_system3dp (M3)")
                              std::runtime_error);
     }
 
+    TEST_CASE("pga3dp: closed_loop_system3dp - a ball and a wheel rolling on a plane")
+    {
+        fmt::println(
+            "pga3dp: closed_loop_system3dp - a ball and a wheel rolling on a plane");
+
+        // A round body touches its plane at its lowest point C: a ball's P - a n, a
+        // wheel's P + a d with d the unit rejection of -n from its axis u (frame a's z
+        // axis). Rolling holds C's material velocity at zero along t1, t2 and n (3 rows),
+        // only the normal row with a position residual (the height of C). Exact answers:
+        // a ball (I = 2/5 m a^2) rolls down a slope at 5/7 g sin th, a disc wheel (1/2 m
+        // a^2 about its axis) at 2/3 g sin th; a ball rolling and spinning on a level
+        // floor keeps its velocity; a leaning wheel rolling and turning keeps its energy.
+        value_t const g = 9.81, m = 1.0, a = 0.1, th = 20.0 * pi / 180.0;
+        vec3dp const n{std::sin(th), 0.0, std::cos(th), 0.0}; // the slope's normal
+        // the plane frame turned about +y by th: its x axis points downhill
+        auto ball = [&](value_t tilt, vec3dp const& v, vec3dp const& w) {
+            closed_loop_system3dp cl;
+            cl.system().set_gravity(vec3dp{0.0, 0.0, -g, 0.0});
+            cl.add_frame(static_frame3dp("W"));
+            cl.add_frame(static_frame3dp("plane", vec3dp{0.0, 0.0, 0.0, 1.0},
+                                         vec3dp{0.0, tilt, 0.0, 0.0}),
+                         0);
+            value_t const I = 0.4 * m * a * a;
+            vec3dp const nt{std::sin(tilt), 0.0, std::cos(tilt), 0.0};
+            cl.add_body(static_frame3dp("ball", vec3dp{a * nt.x, 0.0, a * nt.z, 1.0}),
+                        make_body_from_inertia(m, I, I, I),
+                        kin_state3dp{.vel = v, .omega = w}, 0);
+            (void)cl.add_loop_constraint(
+                loop_constraint3dp{cl.index_of("ball"), O_3dp, cl.index_of("plane"),
+                                   O_3dp, constraint3dp::rolling_ball, a});
+            return cl;
+        };
+        // a disc wheel turned by rot (axis * angle) at centre c
+        // a wheel of axial inertia k m a^2: a disc k = 1/2, a hoop k = 1
+        auto wheel = [&](value_t tilt, vec3dp const& rot, vec3dp const& c,
+                         vec3dp const& v, vec3dp const& w, bool gravity,
+                         value_t k = 0.5) {
+            closed_loop_system3dp cl;
+            cl.system().set_gravity(gravity ? vec3dp{0.0, 0.0, -g, 0.0} : vec3dp{});
+            cl.add_frame(static_frame3dp("W"));
+            cl.add_frame(static_frame3dp("plane", vec3dp{0.0, 0.0, 0.0, 1.0},
+                                         vec3dp{0.0, tilt, 0.0, 0.0}),
+                         0);
+            cl.add_body(static_frame3dp("wheel", c, rot),
+                        make_body_from_inertia(m, 0.5 * k * m * a * a,
+                                               0.5 * k * m * a * a, k * m * a * a),
+                        kin_state3dp{.vel = v, .omega = w}, 0);
+            (void)cl.add_loop_constraint(
+                loop_constraint3dp{cl.index_of("wheel"), O_3dp, cl.index_of("plane"),
+                                   O_3dp, constraint3dp::rolling_wheel, a});
+            return cl;
+        };
+        auto centre = [](closed_loop_system3dp& cl) {
+            return unitize(move3dp(O_3dp, cl.system().get_pos_trafo(2, 0)));
+        };
+        auto travel = [&](closed_loop_system3dp& cl, vec3dp const& P0) {
+            vec3dp const P = centre(cl);
+            return std::hypot(P.x - P0.x, P.y - P0.y, P.z - P0.z);
+        };
+        { // the ball down the slope, at two steps: the error falls with RK4's order
+            value_t err[2];
+            for (int k = 0; k < 2; ++k) {
+                value_t const dt = (k == 0) ? 1e-3 : 5e-4;
+                closed_loop_system3dp cl = ball(th, vec3dp{}, vec3dp{});
+                vec3dp const P0 = centre(cl);
+                for (int i = 0; i < int(std::lround(1.0 / dt)); ++i)
+                    cl.step(dt);
+                err[k] = travel(cl, P0) - 0.5 * 5.0 / 7.0 * g * std::sin(th);
+                CHECK(cl.residual_norm() < 1e-12);
+            }
+            CHECK(std::abs(err[0]) < 1e-8);
+            CHECK(std::abs(err[0] / err[1]) > 14.0);
+            fmt::println("  ball down 20 deg: off 5/7 g sin th by {:.2e} / {:.2e} m",
+                         err[0], err[1]);
+        }
+        // a disc and a hoop down the slope, the axis along y (a turn about x by -90
+        // degrees): g sin th / (1 + k), 2/3 and 1/2
+        for (value_t const k : {value_t(0.5), value_t(1.0)}) {
+            CAPTURE(k);
+            closed_loop_system3dp cl =
+                wheel(th, vec3dp{-pi / 2.0, 0.0, 0.0, 0.0},
+                      vec3dp{a * n.x, 0.0, a * n.z, 1.0}, vec3dp{}, vec3dp{}, true, k);
+            vec3dp const P0 = centre(cl);
+            for (int i = 0; i < 1000; ++i)
+                cl.step(1e-3);
+            value_t const err = travel(cl, P0) - 0.5 / (1.0 + k) * g * std::sin(th);
+            CHECK(std::abs(err) < 1e-8);
+            fmt::println("  {} down 20 deg: off g sin th / {} by {:.2e} m",
+                         k == 0.5 ? "disc" : "hoop", 1.0 + k, err);
+        }
+        { // the ball rolling along x at 1 m/s and spinning about the vertical
+            value_t const v = 1.0;
+            closed_loop_system3dp cl =
+                ball(0.0, vec3dp{v, 0.0, 0.0, 0.0}, vec3dp{0.0, v / a, 3.0, 0.0});
+            value_t const E0 = cl.system().total_energy();
+            for (int i = 0; i < 2000; ++i)
+                cl.step(1e-3);
+            vec3dp const vP = cl.system().point_velocity(centre(cl), 2);
+            auto const Gv = cl.constraint_rates();
+            CHECK(std::abs(vP.x - v) < 1e-10);
+            CHECK(std::abs(vP.y) < 1e-10);
+            CHECK(std::abs(Gv[0]) + std::abs(Gv[1]) + std::abs(Gv[2]) < 1e-12);
+            CHECK(std::abs(cl.system().total_energy() - E0) < 1e-10);
+            fmt::println("  level ball, spinning: v off by {:.1e}, energy by {:.1e}",
+                         vP.x - v, cl.system().total_energy() - E0);
+        }
+        // a wheel leaning by 0.3 rad toward -y: its axis turned about x by -(pi/2 -
+        // lean), its lowest point a cos(lean) below the centre
+        value_t const lean = 0.3;
+        vec3dp const rot{-(pi / 2.0 - lean), 0.0, 0.0, 0.0};
+        vec3dp const c0{0.0, 0.0, a * std::cos(lean), 1.0};
+        { // rolling and turning: the energy error falls with the step (fifth order)
+            value_t drift[3];
+            int k = 0;
+            for (value_t const dt : {4e-3, 2e-3, 1e-3}) {
+                closed_loop_system3dp cl =
+                    wheel(0.0, rot, c0, vec3dp{}, vec3dp{0.0, 0.0, 12.0, 0.0}, true);
+                cl.impact(0.0);
+                value_t const E0 = cl.system().total_energy();
+                for (int i = 0; i < int(std::lround(1.0 / dt)); ++i)
+                    cl.step(dt);
+                drift[k++] = cl.system().total_energy() - E0;
+                CHECK(cl.residual_norm() < 1e-12);
+            }
+            CHECK(std::abs(drift[2]) < 1e-8);
+            CHECK(std::abs(drift[0] / drift[1]) > 14.0);
+            CHECK(std::abs(drift[1] / drift[2]) > 14.0);
+            fmt::println("  leaning wheel: energy drift {:.2e} / {:.2e} / {:.2e}",
+                         drift[0], drift[1], drift[2]);
+        }
+        { // the normal row's velocity against the central difference of its residual
+          // along the free motion (read, not enforced)
+            vec3dp const v{0.2, -0.3, 0.1, 0.0}, w{0.4, 0.7, 5.0, 0.0};
+            auto g_at = [&](value_t t) {
+                closed_loop_system3dp cl = wheel(0.0, rot, c0, v, w, false);
+                for (int i = 0; i < 2000; ++i)
+                    cl.system().step(t / 2000.0);
+                return cl.residual()[2];
+            };
+            closed_loop_system3dp cl = wheel(0.0, rot, c0, v, w, false);
+            for (int i = 0; i < 2000; ++i)
+                cl.system().step(0.3 / 2000.0);
+            value_t const h = 1e-5;
+            value_t const fd = (g_at(0.3 + h) - g_at(0.3 - h)) / (2.0 * h);
+            CHECK(std::abs(cl.constraint_rates()[2] - fd) < 1e-9);
+            fmt::println("  leaning wheel: normal row off the central difference by "
+                         "{:.1e}",
+                         cl.constraint_rates()[2] - fd);
+        }
+        { // slip_rate against the central difference of slip_velocity along the
+          // constrained motion with friction: a ball sliding (its centre at its radius
+          // above the plane) and a leaning wheel sliding, both spinning about every axis
+          // -- a spin about the normal is what moves the contact point over the body
+          // along the plane
+            for (bool const is_wheel : {false, true}) {
+                CAPTURE(is_wheel);
+                value_t const I = 0.4 * m * a * a;
+                auto slider = [&]() {
+                    closed_loop_system3dp cl;
+                    cl.system().set_gravity(vec3dp{0.0, 0.0, -g, 0.0});
+                    cl.add_frame(static_frame3dp("W"));
+                    if (is_wheel)
+                        cl.add_body(static_frame3dp("body", c0, rot),
+                                    make_body_from_inertia(m, 0.25 * m * a * a,
+                                                           0.25 * m * a * a,
+                                                           0.5 * m * a * a),
+                                    kin_state3dp{.vel = vec3dp{0.8, -0.4, 0.0, 0.0},
+                                                 .omega = vec3dp{0.5, -0.9, 6.0, 0.0}},
+                                    0);
+                    else
+                        cl.add_body(static_frame3dp("body", vec3dp{0.0, 0.0, a, 1.0}),
+                                    make_body_from_inertia(m, I, I, I),
+                                    kin_state3dp{.vel = vec3dp{0.8, -0.4, 0.0, 0.0},
+                                                 .omega = vec3dp{2.0, -3.0, 7.0, 0.0}},
+                                    0);
+                    size_t const c = cl.add_loop_constraint(
+                        loop_constraint3dp{1, O_3dp, 0, O_3dp,
+                                           is_wheel ? constraint3dp::wheel_on_plane
+                                                    : constraint3dp::on_plane,
+                                           is_wheel ? 0.0 : a});
+                    cl.set_loop_friction(c, 0.3);
+                    cl.impact(0.0); // the normal velocity at the contact point to zero
+                    return std::pair{std::move(cl), c};
+                };
+                auto slip_at = [&](value_t t) {
+                    auto [cl, c] = slider();
+                    for (int i = 0; i < 2000; ++i)
+                        cl.step(t / 2000.0);
+                    return cl.slip_velocity(c);
+                };
+                auto [cl, c] = slider();
+                for (int i = 0; i < 2000; ++i)
+                    cl.step(0.05 / 2000.0);
+                cl.sync_accelerations();
+                vec3dp const r = cl.slip_rate(c);
+                value_t const h = 1e-5;
+                vec3dp const vp = slip_at(0.05 + h), vm = slip_at(0.05 - h);
+                vec3dp const fd{(vp.x - vm.x) / (2.0 * h), (vp.y - vm.y) / (2.0 * h),
+                                (vp.z - vm.z) / (2.0 * h), 0.0};
+                value_t const d = std::hypot(r.x - fd.x, r.y - fd.y, r.z - fd.z);
+                CHECK(d < 1e-8);
+                CHECK(std::hypot(r.x, r.y) > 1.0); // a rate well above the comparison
+                fmt::println("  sliding {}: slip_rate off the central difference by "
+                             "{:.1e} (rate {:.3f} m/s^2)",
+                             is_wheel ? "wheel" : "ball", d, std::hypot(r.x, r.y, r.z));
+            }
+        }
+        fmt::println("");
+    }
+
+    TEST_CASE("pga3dp: ground_contact3dp - a ball and a wheel slide into rolling")
+    {
+        fmt::println("pga3dp: ground_contact3dp - a ball and a wheel slide into rolling");
+
+        // A ball or a wheel touches the ground at its lowest point. Sticking, it rolls (a
+        // rolling loop); sliding, its lowest point stays on the ground with friction
+        // against the slip, which turns the body until the slip ends. Exact answers on a
+        // level floor, launched at v0 without spin: a ball (I = 2/5 m a^2) rolls from
+        // t = 2 v0 / (7 mu g) at 5/7 v0, a disc wheel (1/2 m a^2 about its axis) from
+        // t = v0 / (3 mu g) at 2/3 v0. On a 20 degree slope a ball rolls from rest when
+        // mu >= 2/7 tan th, its friction 2/7 m g sin th; below, it slides at
+        // g (sin th - mu cos th). Dropped onto a rough floor with v0 along it, a ball
+        // keeps its angular momentum about the contact point: it rolls on at 5/7 v0.
+        value_t const g = 9.81, m = 1.0, a = 0.1;
+        auto floor = [](value_t th) {
+            vec3dp const x{std::cos(th), 0.0, -std::sin(th), 1.0};
+            return ground_contact3dp::ground_plane(vec3dp{0.0, 0.0, 0.0, 1.0}, x,
+                                                   vec3dp{0.0, 1.0, 0.0, 1.0});
+        };
+        // a ball at centre c, or a disc wheel with its axis along y (a turn about x by
+        // -90 degrees; its own x axis is the world's, so v along x is the same in both)
+        auto build = [&](bool is_wheel, vec3dp const& c, vec3dp const& v,
+                         vec3dp const& w = vec3dp{}) {
+            closed_loop_system3dp cl;
+            cl.system().set_gravity(vec3dp{0.0, 0.0, -g, 0.0});
+            cl.add_frame(static_frame3dp("W"));
+            value_t const I = 0.4 * m * a * a;
+            if (is_wheel)
+                cl.add_body(static_frame3dp("body", c, vec3dp{-pi / 2.0, 0.0, 0.0, 0.0}),
+                            make_body_from_inertia(m, 0.25 * m * a * a, 0.25 * m * a * a,
+                                                   0.5 * m * a * a),
+                            kin_state3dp{.vel = v, .omega = w}, 0);
+            else
+                cl.add_body(static_frame3dp("body", c),
+                            make_body_from_inertia(m, I, I, I),
+                            kin_state3dp{.vel = v, .omega = w}, 0);
+            return cl;
+        };
+        auto centre = [](closed_loop_system3dp& cl) {
+            return unitize(move3dp(O_3dp, cl.system().get_pos_trafo(1, 0)));
+        };
+        auto first = [](ground_contact3dp const& gc, contact_event3dp k) {
+            for (auto const& e : gc.events())
+                if (e.kind == k) return e.t;
+            return value_t(-1.0);
+        };
+        // The rolling speed is exact whenever the stick is found: the friction acts at
+        // the contact point and the stick's impulse too, so the angular momentum about
+        // it is kept. What remains is RK4's error on a spinning body under a force fixed
+        // in the world (3.2e-10 m/s after 0.29 s at 14 rad/s and dt 1e-3 without any
+        // contact), gated by its order.
+        value_t const mu = 0.2, v0 = 2.0;
+        for (bool const is_wheel : {false, true}) {
+            CAPTURE(is_wheel);
+            value_t const ts = is_wheel ? v0 / (3.0 * mu * g) : 2.0 * v0 / (7.0 * mu * g);
+            value_t const vr = is_wheel ? 2.0 / 3.0 * v0 : 5.0 / 7.0 * v0;
+            value_t err[2], t_stick = 0.0;
+            for (int k = 0; k < 2; ++k) {
+                value_t const dt = (k == 0) ? 1e-3 : 5e-4;
+                int const half = int(std::lround(1.0 / dt));
+                closed_loop_system3dp cl =
+                    build(is_wheel, vec3dp{0.0, 0.0, a, 1.0}, vec3dp{v0, 0.0, 0.0, 0.0});
+                ground_contact3dp gc(cl, floor(0.0));
+                gc.add({.frame = 1,
+                        .point_b = O_3dp,
+                        .kind = is_wheel ? contact_kind3dp::wheel : contact_kind3dp::ball,
+                        .mu = mu,
+                        .radius = a});
+                gc.engage(0);
+                CHECK(gc.sliding(0));
+                for (int i = 0; i < half; ++i)
+                    gc.step(dt);
+                value_t const E1 = cl.system().total_energy();
+                for (int i = 0; i < half; ++i)
+                    gc.step(dt);
+                vec3dp const P = centre(cl);
+                vec3dp const vP = cl.system().point_velocity(P, 1);
+                vec3dp const vC = cl.system().point_velocity(gc.contact_point(0), 1);
+                t_stick = first(gc, contact_event3dp::stick);
+                err[k] = vP.x - vr;
+                CHECK(!gc.sliding(0));
+                CHECK(std::abs(t_stick - ts) < 1e-9);
+                CHECK(std::hypot(vC.x, vC.y, vC.z) < 1e-12);
+                CHECK(std::abs(P.z - a) < 1e-12);
+                CHECK(std::abs(cl.system().total_energy() - E1) < 1e-10);
+                CHECK(std::abs(gc.normal_force(0) - m * g) < 1e-9);
+            }
+            CHECK(std::abs(err[0]) < 1e-9);
+            CHECK(std::abs(err[0] / err[1]) > 14.0);
+            fmt::println("  {}: rolls from {:.9f} s (exact {:.9f}), its speed off "
+                         "{:.0f}/{:.0f} v0 by {:.2e} / {:.2e} m/s",
+                         is_wheel ? "wheel" : "ball", t_stick, ts, is_wheel ? 2.0 : 5.0,
+                         is_wheel ? 3.0 : 7.0, err[0], err[1]);
+        }
+        // launched at three more headings: the rolling loop's rows along the plane's
+        // axes, the slip in any direction
+        for (value_t const psi :
+             {value_t(pi / 2.0), value_t(pi), value_t(365.0 * pi / 180.0)}) {
+            CAPTURE(psi);
+            vec3dp const dir{std::cos(psi), std::sin(psi), 0.0, 0.0};
+            closed_loop_system3dp cl = build(false, vec3dp{0.0, 0.0, a, 1.0},
+                                             vec3dp{v0 * dir.x, v0 * dir.y, 0.0, 0.0});
+            ground_contact3dp gc(cl, floor(0.0));
+            gc.add({.frame = 1,
+                    .point_b = O_3dp,
+                    .kind = contact_kind3dp::ball,
+                    .mu = mu,
+                    .radius = a});
+            gc.engage(0);
+            for (int i = 0; i < 1000; ++i)
+                gc.step(1e-3);
+            vec3dp const vP = cl.system().point_velocity(centre(cl), 1);
+            vec3dp const vC = cl.system().point_velocity(gc.contact_point(0), 1);
+            CHECK(std::abs(first(gc, contact_event3dp::stick) -
+                           2.0 * v0 / (7.0 * mu * g)) < 1e-9);
+            CHECK(std::abs(vP.x * dir.x + vP.y * dir.y - 5.0 / 7.0 * v0) < 1e-9);
+            CHECK(std::abs(vP.y * dir.x - vP.x * dir.y) < 1e-12);
+            CHECK(std::hypot(vC.x, vC.y, vC.z) < 1e-12);
+        }
+        { // set down spinning in place, w0 a = 2 m/s: the centre at rest, the contact
+          // point slipping back; friction drives it forward until it rolls, from
+          // t = 2 a w0 / (7 mu g) at 2/7 a w0
+            value_t const w0 = 2.0 / a;
+            closed_loop_system3dp cl = build(false, vec3dp{0.0, 0.0, a, 1.0}, vec3dp{},
+                                             vec3dp{0.0, w0, 0.0, 0.0});
+            ground_contact3dp gc(cl, floor(0.0));
+            gc.add({.frame = 1,
+                    .point_b = O_3dp,
+                    .kind = contact_kind3dp::ball,
+                    .mu = mu,
+                    .radius = a});
+            gc.engage(0);
+            CHECK(gc.sliding(0));
+            for (int i = 0; i < 1000; ++i)
+                gc.step(1e-3);
+            vec3dp const vP = cl.system().point_velocity(centre(cl), 1);
+            CHECK(std::abs(first(gc, contact_event3dp::stick) -
+                           2.0 * a * w0 / (7.0 * mu * g)) < 1e-9);
+            CHECK(std::abs(vP.x - 2.0 / 7.0 * a * w0) < 1e-9);
+            fmt::println("  ball set down spinning: rolls at {:.10f} m/s (2/7 a w0 = "
+                         "{:.10f})",
+                         vP.x, 2.0 / 7.0 * a * w0);
+        }
+        { // with backspin w0 = -3 v0 / a the slip is 4 v0 at first; it ends at
+          // t = 8 v0 / (7 mu g), and the ball rolls back at -v0 / 7
+            closed_loop_system3dp cl =
+                build(false, vec3dp{0.0, 0.0, a, 1.0}, vec3dp{v0, 0.0, 0.0, 0.0},
+                      vec3dp{0.0, -3.0 * v0 / a, 0.0, 0.0});
+            ground_contact3dp gc(cl, floor(0.0));
+            gc.add({.frame = 1,
+                    .point_b = O_3dp,
+                    .kind = contact_kind3dp::ball,
+                    .mu = mu,
+                    .radius = a});
+            gc.engage(0);
+            CHECK(gc.sliding(0));
+            for (int i = 0; i < 2000; ++i)
+                gc.step(1e-3);
+            value_t const ts = 8.0 * v0 / (7.0 * mu * g);
+            vec3dp const vP = cl.system().point_velocity(centre(cl), 1);
+            CHECK(!gc.sliding(0));
+            CHECK(std::abs(first(gc, contact_event3dp::stick) - ts) < 1e-9);
+            CHECK(std::abs(vP.x + v0 / 7.0) < 1e-8);
+            fmt::println("  ball with backspin: rolls from {:.9f} s (exact {:.9f}) at "
+                         "{:.10f} m/s (exact -v0/7 = {:.10f})",
+                         first(gc, contact_event3dp::stick), ts, vP.x, -v0 / 7.0);
+        }
+        { // a wheel leaning by 0.3 rad, rolling and turning: its lowest point is off the
+          // vertical below its centre; no friction coefficient, so it rolls throughout
+            value_t const lean = 0.3;
+            closed_loop_system3dp cl;
+            cl.system().set_gravity(vec3dp{0.0, 0.0, -g, 0.0});
+            cl.add_frame(static_frame3dp("W"));
+            cl.add_body(static_frame3dp("body", vec3dp{0.0, 0.0, a * std::cos(lean), 1.0},
+                                        vec3dp{-(pi / 2.0 - lean), 0.0, 0.0, 0.0}),
+                        make_body_from_inertia(m, 0.25 * m * a * a, 0.25 * m * a * a,
+                                               0.5 * m * a * a),
+                        kin_state3dp{.omega = vec3dp{0.0, 0.0, 12.0, 0.0}}, 0);
+            ground_contact3dp gc(cl, floor(0.0));
+            gc.add({.frame = 1,
+                    .point_b = O_3dp,
+                    .kind = contact_kind3dp::wheel,
+                    .radius = a});
+            CHECK(std::abs(gc.contact_height(0)) < 1e-15);
+            vec3dp const C0 = gc.contact_point(0);
+            CHECK(std::abs(C0.y - a * std::sin(lean)) < 1e-15); // toward the lean
+            gc.engage(0);
+            cl.impact(
+                0.0); // engaging leaves the velocity; spinning, its lowest point slips
+            value_t const E0 = cl.system().total_energy();
+            for (int i = 0; i < 1000; ++i)
+                gc.step(1e-3);
+            vec3dp const vC = cl.system().point_velocity(gc.contact_point(0), 1);
+            CHECK(gc.active(0));
+            CHECK(std::abs(gc.contact_height(0)) < 1e-12);
+            CHECK(std::hypot(vC.x, vC.y, vC.z) < 1e-12);
+            CHECK(std::abs(cl.system().total_energy() - E0) < 1e-8);
+            CHECK(gc.events().size() == 1);
+            fmt::println("  leaning wheel: after 1 s its lowest point {:.1e} m off the "
+                         "ground, energy off by {:.1e}",
+                         gc.contact_height(0), cl.system().total_energy() - E0);
+        }
+        { // the ball on a 20 degree slope: rolls (mu = 0.5), or slides (mu = 0.05)
+            value_t const th = 20.0 * pi / 180.0;
+            vec3dp const n{std::sin(th), 0.0, std::cos(th), 0.0};
+            for (value_t const mus : {value_t(0.5), value_t(0.05)}) {
+                CAPTURE(mus);
+                closed_loop_system3dp cl =
+                    build(false, vec3dp{a * n.x, 0.0, a * n.z, 1.0}, vec3dp{});
+                ground_contact3dp gc(cl, floor(th));
+                gc.add({.frame = 1,
+                        .point_b = O_3dp,
+                        .kind = contact_kind3dp::ball,
+                        .mu = mus,
+                        .radius = a});
+                gc.engage(0);
+                bool const rolls = mus >= 2.0 / 7.0 * std::tan(th);
+                CHECK(gc.sliding(0) == !rolls);
+                vec3dp const ft = gc.force(0);
+                value_t const f_along = ft.x * std::cos(th) - ft.z * std::sin(th);
+                if (rolls) {
+                    CHECK(std::abs(f_along + 2.0 / 7.0 * m * g * std::sin(th)) < 1e-12);
+                    CHECK(std::abs(gc.normal_force(0) - m * g * std::cos(th)) < 1e-12);
+                }
+                vec3dp const P0 = centre(cl);
+                for (int i = 0; i < 1000; ++i)
+                    gc.step(1e-3);
+                vec3dp const P = centre(cl);
+                value_t const acc = rolls ? 5.0 / 7.0 * g * std::sin(th)
+                                          : g * (std::sin(th) - mus * std::cos(th));
+                value_t const err =
+                    std::hypot(P.x - P0.x, P.y - P0.y, P.z - P0.z) - 0.5 * acc;
+                CHECK(std::abs(err) < 1e-8);
+                CHECK(gc.sliding(0) == !rolls);
+                CHECK(gc.events().size() == (rolls ? 1u : 2u));
+                fmt::println("  ball on 20 deg, mu {}: {}, off by {:.2e} m", mus,
+                             rolls ? "rolls" : "slides", err);
+            }
+        }
+        { // dropped from 5 cm at v0 along a rough floor (no friction coefficient: it
+          // rolls whatever pulls along the ground), plastic and with restitution 0.5
+            for (value_t const e : {value_t(0.0), value_t(0.5)}) {
+                CAPTURE(e);
+                closed_loop_system3dp cl = build(false, vec3dp{0.0, 0.0, a + 0.05, 1.0},
+                                                 vec3dp{v0, 0.0, 0.0, 0.0});
+                ground_contact3dp gc(cl, floor(0.0));
+                gc.add({.frame = 1,
+                        .point_b = O_3dp,
+                        .kind = contact_kind3dp::ball,
+                        .restitution = e,
+                        .radius = a});
+                value_t const vn = std::sqrt(2.0 * g * 0.05), t0 = vn / g;
+                while (gc.events().empty())
+                    gc.step(1e-3);
+                // read at the end of the step: a rebound has risen against gravity since
+                value_t const t = cl.system().time(), te = gc.events()[0].t;
+                vec3dp const vP = cl.system().point_velocity(centre(cl), 1);
+                CHECK(std::abs(te - t0) < 1e-9);
+                CHECK(std::abs(vP.x - 5.0 / 7.0 * v0) < 1e-12);
+                CHECK(std::abs(vP.z - (e > 0.0 ? e * vn - g * (t - te) : 0.0)) < 1e-9);
+                CHECK(gc.active(0) == (e == 0.0));
+                fmt::println("  dropped, e = {}: leaves at ({:.12f}, {:.9f}) m/s", e,
+                             vP.x, vP.z);
+            }
+        }
+        { // dropped from 5 cm (along n) straight down onto the slope: its normal speed
+          // returned times e, its speed down the slope kept to 5/7 -- the rolling loop's
+          // rows lie along the plane's axes, not the world's
+            value_t const th = 20.0 * pi / 180.0, h = 0.05;
+            vec3dp const n{std::sin(th), 0.0, std::cos(th), 0.0};
+            vec3dp const t1{std::cos(th), 0.0, -std::sin(th), 0.0};
+            for (value_t const e : {value_t(0.0), value_t(0.5)}) {
+                CAPTURE(e);
+                closed_loop_system3dp cl = build(
+                    false, vec3dp{(a + h) * n.x, 0.0, (a + h) * n.z, 1.0}, vec3dp{});
+                ground_contact3dp gc(cl, floor(th));
+                gc.add({.frame = 1,
+                        .point_b = O_3dp,
+                        .kind = contact_kind3dp::ball,
+                        .restitution = e,
+                        .radius = a});
+                while (gc.events().empty())
+                    gc.step(1e-3);
+                value_t const t = cl.system().time(), te = gc.events()[0].t;
+                value_t const ve = g * te; // straight down at the touchdown
+                vec3dp ex{};
+                if (e > 0.0) {
+                    value_t const un = e * ve * std::cos(th),
+                                  ut = 5.0 / 7.0 * ve * std::sin(th);
+                    ex = vec3dp{un * n.x + ut * t1.x, 0.0,
+                                un * n.z + ut * t1.z - g * (t - te), 0.0};
+                }
+                else {
+                    value_t const ut = 5.0 / 7.0 * g * std::sin(th) * t;
+                    ex = vec3dp{ut * t1.x, 0.0, ut * t1.z, 0.0};
+                }
+                vec3dp const vP = cl.system().point_velocity(centre(cl), 1);
+                CHECK(std::abs(te - std::sqrt(2.0 * h / (g * std::cos(th)))) < 1e-9);
+                CHECK(std::hypot(vP.x - ex.x, vP.y - ex.y, vP.z - ex.z) < 1e-9);
+                CHECK(gc.active(0) == (e == 0.0));
+                fmt::println(
+                    "  dropped on 20 deg, e = {}: off the closed form by {:.1e} m/s", e,
+                    std::hypot(vP.x - ex.x, vP.y - ex.y, vP.z - ex.z));
+            }
+        }
+        fmt::println("");
+    }
+
     TEST_CASE("pga3dp: ground_contact3dp - a copy attached to a copied system")
     {
         fmt::println("pga3dp: ground_contact3dp - copying the layer with its system");

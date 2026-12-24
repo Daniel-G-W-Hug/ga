@@ -45,7 +45,10 @@ void register_enums_pga(nb::module_& m)
         .value("coincidence", constraint3dp::coincidence)
         .value("distance", constraint3dp::distance)
         .value("frame", constraint3dp::frame)
-        .value("on_plane", constraint3dp::on_plane);
+        .value("on_plane", constraint3dp::on_plane)
+        .value("rolling_ball", constraint3dp::rolling_ball)
+        .value("wheel_on_plane", constraint3dp::wheel_on_plane)
+        .value("rolling_wheel", constraint3dp::rolling_wheel);
     nb::enum_<contact_event3dp>(m, "contact_event3dp")
         .value("touchdown", contact_event3dp::touchdown)
         .value("lift_off", contact_event3dp::lift_off)
@@ -56,7 +59,9 @@ void register_enums_pga(nb::module_& m)
         .value("flat", contact_kind2dp::flat);
     nb::enum_<contact_kind3dp>(m, "contact_kind3dp")
         .value("point", contact_kind3dp::point)
-        .value("flat", contact_kind3dp::flat);
+        .value("flat", contact_kind3dp::flat)
+        .value("ball", contact_kind3dp::ball)
+        .value("wheel", contact_kind3dp::wheel);
     nb::enum_<joint2dp>(m, "joint2dp")
         .value("free", joint2dp::free)
         .value("revolute", joint2dp::revolute)

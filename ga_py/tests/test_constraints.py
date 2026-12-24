@@ -29,9 +29,17 @@ def test_constraint2dp_enum_members():
 
 
 def test_constraint3dp_enum_members():
-    # 3D adds on_plane, a point sliding on a plane (the normal row of a contact that slides)
+    # 3D adds on_plane, a point sliding on a plane (the normal row of a contact that
+    # slides), and a ball's or a wheel's rolling and a wheel's sliding on a fixed plane
     assert list(pga.constraint3dp.__members__) == [
-        "coincidence", "distance", "frame", "on_plane"]
+        "coincidence", "distance", "frame", "on_plane", "rolling_ball", "wheel_on_plane",
+        "rolling_wheel"]
+
+
+def test_contact_kind_enum_members():
+    # a pin or a welded flat foot; in 3D also a ball and a wheel, which roll
+    assert list(pga.contact_kind2dp.__members__) == ["point", "flat"]
+    assert list(pga.contact_kind3dp.__members__) == ["point", "flat", "ball", "wheel"]
 
 
 def test_contact_event3dp_enum_members():

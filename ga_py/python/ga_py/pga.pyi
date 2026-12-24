@@ -156,6 +156,12 @@ class constraint3dp(enum.Enum):
 
     on_plane = 3
 
+    rolling_ball = 4
+
+    wheel_on_plane = 5
+
+    rolling_wheel = 6
+
 class contact_event3dp(enum.Enum):
     touchdown = 0
 
@@ -174,6 +180,10 @@ class contact_kind3dp(enum.Enum):
     point = 0
 
     flat = 1
+
+    ball = 2
+
+    wheel = 3
 
 class joint2dp(enum.Enum):
     free = 0

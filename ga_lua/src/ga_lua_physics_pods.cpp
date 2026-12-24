@@ -40,12 +40,18 @@ void register_physics_pods(sol::state& lua)
                                 {{"coincidence", constraint3dp::coincidence},
                                  {"distance", constraint3dp::distance},
                                  {"frame", constraint3dp::frame},
-                                 {"on_plane", constraint3dp::on_plane}});
-    // the kind of a ground contact: a pin or a welded flat foot
+                                 {"on_plane", constraint3dp::on_plane},
+                                 {"rolling_ball", constraint3dp::rolling_ball},
+                                 {"wheel_on_plane", constraint3dp::wheel_on_plane},
+                                 {"rolling_wheel", constraint3dp::rolling_wheel}});
+    // the kind of a ground contact: a pin or a welded flat foot (3D also a rolling
+    // ball or wheel)
     lua.new_enum<contact_kind2dp>("contact_kind2dp", {{"point", contact_kind2dp::point},
                                                       {"flat", contact_kind2dp::flat}});
     lua.new_enum<contact_kind3dp>("contact_kind3dp", {{"point", contact_kind3dp::point},
-                                                      {"flat", contact_kind3dp::flat}});
+                                                      {"flat", contact_kind3dp::flat},
+                                                      {"ball", contact_kind3dp::ball},
+                                                      {"wheel", contact_kind3dp::wheel}});
 
     // Chasles' screw axis of a motor or twist, and the mobility of a set of screws
     lua.new_usertype<screw_axis2dp>(

@@ -131,7 +131,7 @@ TEST_SUITE("PGA3DP mechanics preconditions")
                                vec3dp{0.0, 0.0, 0.0, 1.0}, constraint3dp::on_plane});
         CHECK_THROWS_WITH_AS(cl.set_loop_friction(pin, 0.5),
                              "closed_loop_system3dp::set_loop_friction: friction acts on "
-                             "an on_plane constraint only",
+                             "an on_plane or wheel_on_plane constraint only",
                              std::invalid_argument);
         CHECK_THROWS_WITH_AS(cl.set_loop_friction(pl, -0.1),
                              "closed_loop_system3dp::set_loop_friction: the friction "
@@ -156,7 +156,7 @@ TEST_SUITE("PGA3DP mechanics preconditions")
                           .half_length = 0.05,
                           .half_width = 0.05,
                           .mu = 0.5}),
-            "ground_contact3dp::add: friction is modeled for a point contact only",
+            "ground_contact3dp::add: friction is not modeled for a flat contact",
             std::invalid_argument);
         CHECK_THROWS_WITH_AS(
             (void)gc.add({.frame = b, .point_b = pt, .mu = 0.5, .mu_static = 0.4}),
@@ -164,9 +164,85 @@ TEST_SUITE("PGA3DP mechanics preconditions")
             "must not be below the kinetic one",
             std::invalid_argument);
         size_t const c = gc.add({.frame = b, .point_b = pt, .mu = 0.5});
-        CHECK_THROWS_WITH_AS(gc.set_kind(c, contact_kind3dp::flat),
-                             "ground_contact3dp::set_kind: friction is modeled for a "
-                             "point contact only",
+        CHECK_THROWS_WITH_AS(
+            gc.set_kind(c, contact_kind3dp::flat),
+            "ground_contact3dp::set_kind: friction is not modeled for a flat contact",
+            std::invalid_argument);
+    }
+
+    TEST_CASE("pga3dp: rolling is refused where it is not modeled")
+    {
+        // a ball or a wheel needs a radius, rolls on a fixed plane, and does not lie flat
+        closed_loop_system3dp cl;
+        cl.add_frame(static_frame3dp("W"));
+        cl.add_body(static_frame3dp("B", vec3dp{0.0, 0.0, 0.1, 1.0}),
+                    make_cuboid_body(1.0, 0.1, 0.1, 0.1));
+        size_t const w = cl.index_of("W");
+        cl.add_body(static_frame3dp("T", vec3dp{0.0, 0.0, -1.0, 1.0}),
+                    make_cuboid_body(1.0, 0.1, 0.1, 0.1), kin_state3dp{}, w);
+        size_t const b = cl.index_of("B");
+        size_t const t = cl.index_of("T"); // a free body: a moving plane
+        vec3dp const O{0.0, 0.0, 0.0, 1.0};
+        CHECK_THROWS_WITH_AS(
+            (void)cl.add_loop_constraint(
+                loop_constraint3dp{b, O, w, O, constraint3dp::rolling_ball, -0.1}),
+            "closed_loop_system3dp::add_loop_constraint: the radius must not be negative",
+            std::invalid_argument);
+        CHECK_THROWS_WITH_AS(
+            (void)cl.add_loop_constraint(
+                loop_constraint3dp{b, O, w, O, constraint3dp::on_plane, -0.1}),
+            "closed_loop_system3dp::add_loop_constraint: the radius must not be negative",
+            std::invalid_argument);
+        for (auto const k : {constraint3dp::rolling_ball, constraint3dp::wheel_on_plane,
+                             constraint3dp::rolling_wheel})
+            CHECK_THROWS_WITH_AS(
+                (void)cl.add_loop_constraint(loop_constraint3dp{b, O, t, O, k, 0.1}),
+                "closed_loop_system3dp::add_loop_constraint: a ball or a wheel rolls or "
+                "slides on a fixed plane only (frame b moves)",
+                std::invalid_argument);
+        // a wheel lying flat (its axis along the plane's normal) has no lowest point
+        size_t const wl = cl.add_loop_constraint(
+            loop_constraint3dp{b, O, w, O, constraint3dp::rolling_wheel, 0.1});
+        CHECK_THROWS_WITH_AS((void)cl.joint_accelerations(),
+                             "closed_loop_system3dp: a wheel lying flat on its plane "
+                             "touches it along its rim, not at a point",
+                             std::runtime_error);
+        cl.set_loop_active(wl, false);
+        // a plane on a driven joint moves too; a drive may be set after the loop, so it
+        // is refused where the loop is evaluated
+        cl.add_revolute_body(static_frame3dp("D", vec3dp{0.0, 0.0, -2.0, 1.0}),
+                             make_cuboid_body(1.0, 0.1, 0.1, 0.1), O_3dp,
+                             vec3dp{0.0, 0.0, 1.0, 0.0}, 0.0, 0.0, w);
+        size_t const d = cl.index_of("D");
+        cl.system().set_driven_rate(d, 1.0);
+        size_t const dl = cl.add_loop_constraint(
+            loop_constraint3dp{b, O, d, O, constraint3dp::rolling_ball, 0.1});
+        CHECK_THROWS_WITH_AS(
+            (void)cl.joint_accelerations(),
+            "closed_loop_system3dp: a ball or a wheel rolls or slides on "
+            "a fixed plane only (frame b moves)",
+            std::invalid_argument);
+        cl.set_loop_active(dl, false);
+
+        ground_contact3dp gc(cl,
+                             ground_contact3dp::ground_plane(vec3dp{0.0, 0.0, 0.0, 1.0},
+                                                             vec3dp{1.0, 0.0, 0.0, 1.0},
+                                                             vec3dp{0.0, 1.0, 0.0, 1.0}));
+        for (auto const k : {contact_kind3dp::ball, contact_kind3dp::wheel})
+            CHECK_THROWS_WITH_AS(
+                (void)gc.add({.frame = b, .point_b = O, .kind = k}),
+                "ground_contact3dp::add: a ball or a wheel needs a positive radius",
+                std::invalid_argument);
+        size_t const ball = gc.add(
+            {.frame = b, .point_b = O, .kind = contact_kind3dp::ball, .radius = 0.1});
+        size_t const pt = gc.add({.frame = b, .point_b = O});
+        CHECK_THROWS_WITH_AS(gc.set_kind(ball, contact_kind3dp::point),
+                             "ground_contact3dp::set_kind: a ball or a wheel is made by "
+                             "add() and keeps its kind",
+                             std::invalid_argument);
+        CHECK_THROWS_WITH_AS(gc.set_kind(pt, contact_kind3dp::wheel),
+                             "ground_contact3dp::set_kind: a ball or a wheel is made by "
+                             "add() and keeps its kind",
                              std::invalid_argument);
     }
 }

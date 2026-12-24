@@ -124,9 +124,23 @@ namespace hd::ga::pga {
 //
 //   on_plane    : anchor a stays ON THE PLANE through anchor b perpendicular to frame b's
 //                 z axis (1 row) -- a point sliding on a surface, the normal row of a
-//                 point contact with the tangential motion free. With a friction
-//                 coefficient (set_loop_friction) the plane also exerts Coulomb friction
-//                 against the sliding.
+//                 point contact with the tangential motion free. With a radius `length`
+//                 it is a BALL of that radius about anchor a touching the plane at its
+//                 lowest point. With a friction coefficient (set_loop_friction) the plane
+//                 also exerts Coulomb friction against the sliding, at the contact point.
+//
+//   rolling_ball: the ball of radius `length` about anchor a ROLLS on that plane (3
+//   rows):
+//                 its material point at the contact point C = P - length n is at rest,
+//                 in the plane's tangents (frame b's x and y axes) and its normal. The
+//                 normal row is a position constraint, the tangential ones velocity-only
+//                 (nonholonomic: the ball may roll anywhere). Frame b must be fixed.
+//
+//   wheel_on_plane / rolling_wheel: the same for a WHEEL, a disc of radius `length`
+//                 about anchor a turning about frame a's z axis u: it touches the plane
+//                 at the lowest point of its rim, C = P + length d, d the unit rejection
+//                 of -n from u. wheel_on_plane (1 row) slides on the plane, rolling_wheel
+//                 (3 rows) rolls. Frame b must be fixed; a wheel lying flat is refused.
 //
 // Multiplier convention (joint_accelerations): the KKT system is M q-ddot + G^T lambda
 // = tau, so the constraint force on the system is -G^T lambda. Per kind, on anchor a:
@@ -134,12 +148,21 @@ namespace hd::ga::pga {
 // rod axis n from anchor b to anchor a, so lambda > 0 is TENSION; frame -- the force
 // -lambda_F (3) at the anchor and the couple -lambda_M (3, world axes); on_plane -- the
 // force -lambda n along frame b's z axis n (lambda < 0 presses the point onto the plane),
-// and with friction mu lambda s against the unit sliding velocity s. Anchor b receives
-// the opposite.
+// and with friction mu lambda s against the unit sliding velocity s; rolling_ball and
+// rolling_wheel -- the force -(lambda_0 t1 + lambda_1 t2 + lambda_2 n) at the contact
+// point; wheel_on_plane -- -lambda n there. Anchor b receives the opposite.
 //
 // Point-on-line, point-on-plane and parallel/perpendicular are natural further members
 // (vanishing wdg/rwdg/dot expressions), added when a mechanism needs them.
-enum class constraint3dp { coincidence, distance, frame, on_plane };
+enum class constraint3dp {
+    coincidence,
+    distance,
+    frame,
+    on_plane,
+    rolling_ball,
+    wheel_on_plane,
+    rolling_wheel
+};
 
 // Loop-closure constraint descriptor: anchor point anchor_a (given in frame_a's
 // coordinates) must satisfy `type` against anchor point anchor_b (in frame_b's
@@ -234,6 +257,18 @@ class closed_loop_system3dp {
     // index (stable for the life of the system, also while inactive)
     size_t add_loop_constraint(loop_constraint3dp const& c)
     {
+        bool const round = c.type == constraint3dp::rolling_ball ||
+                           c.type == constraint3dp::wheel_on_plane ||
+                           c.type == constraint3dp::rolling_wheel;
+        if ((round || c.type == constraint3dp::on_plane) && !(c.length >= 0.0))
+            throw std::invalid_argument("closed_loop_system3dp::add_loop_constraint: the "
+                                        "radius must not be negative");
+        if (round)
+            for (auto const& d : tree_.dof_coords())
+                if (tree_.is_ancestor(d.frame, c.frame_b))
+                    throw std::invalid_argument(
+                        "closed_loop_system3dp::add_loop_constraint: a ball or a wheel "
+                        "rolls or slides on a fixed plane only (frame b moves)");
         loops_.push_back(c);
         loop_mu_.push_back(0.0);
         loop_slip_hint_.push_back(vec3dp{});
@@ -257,7 +292,8 @@ class closed_loop_system3dp {
         loops_.at(c).anchor_b = anchor_b;
     }
 
-    // Coulomb FRICTION on an on_plane constraint: while it is active its point slides,
+    // Coulomb FRICTION on an on_plane or wheel_on_plane constraint: while it is active
+    // its point slides,
     // and the plane resists with the force mu |lambda| against the sliding velocity,
     // applied at the point (on anchor a mu lambda s, s the unit sliding velocity relative
     // to frame b; lambda < 0 presses). The force follows the normal multiplier, so the
@@ -272,10 +308,11 @@ class closed_loop_system3dp {
     void set_loop_friction(size_t c, value_t mu, vec3dp const& slip_hint = vec3dp{},
                            bool held = false)
     {
-        if (loops_.at(c).type != constraint3dp::on_plane)
+        if (loops_.at(c).type != constraint3dp::on_plane &&
+            loops_.at(c).type != constraint3dp::wheel_on_plane)
             throw std::invalid_argument(
                 "closed_loop_system3dp::set_loop_friction: friction acts on an on_plane "
-                "constraint only");
+                "or wheel_on_plane constraint only");
         if (!(mu >= 0.0))
             throw std::invalid_argument(
                 "closed_loop_system3dp::set_loop_friction: the friction coefficient must "
@@ -293,6 +330,27 @@ class closed_loop_system3dp {
     {
         auto const w = tree_.world_forward_pass();
         return slip_velocity(loops_.at(c), w);
+    }
+
+    // Its rate, tangential, at the accelerations last written into the tree (call
+    // sync_accelerations() first): the material acceleration at the contact point plus
+    // omega x (C-dot - V(C)), the contact point moving over a ball or a wheel. Exact on a
+    // fixed plane; on a moving one (an on_plane point) without the plane's turning.
+    vec3dp slip_rate(size_t c)
+    {
+        auto const w = tree_.world_forward_pass();
+        auto const& lc = loops_.at(c);
+        auto const rg = round_geometry(lc, w, true);
+        vec3dp const C = friction_point(lc, w);
+        vec3dp const aa =
+            dynamic_system3dp::accel_field(w.V[lc.frame_a], w.A[lc.frame_a], C);
+        vec3dp const ab =
+            dynamic_system3dp::accel_field(w.V[lc.frame_b], w.A[lc.frame_b], C);
+        vec3dp const wc = dynamic_system3dp::velocity_field(w.V[lc.frame_a], rg.Cdot_rel);
+        vec3dp const a{aa.x - ab.x + wc.x, aa.y - ab.y + wc.y, aa.z - ab.z + wc.z, 0.0};
+        vec3dp const n = plane_normal(w.M[lc.frame_b]);
+        value_t const an = dot3(n, a);
+        return vec3dp{a.x - an * n.x, a.y - an * n.y, a.z - an * n.z, 0.0};
     }
 
     // drive a 1-dof joint to a generalised coordinate q (set q, refresh the kinematic
@@ -348,7 +406,11 @@ class closed_loop_system3dp {
             case constraint3dp::frame:
                 return 6;
             case constraint3dp::on_plane:
+            case constraint3dp::wheel_on_plane:
                 return 1;
+            case constraint3dp::rolling_ball:
+            case constraint3dp::rolling_wheel:
+                return 3;
         }
         return 0;
     }
@@ -431,8 +493,22 @@ class closed_loop_system3dp {
                 }
                 case constraint3dp::on_plane: {
                     vec3dp const n = plane_normal(tree_.get_pos_trafo(lc.frame_b, 0));
-                    g[r++] =
-                        n.x * (Pa.x - Pb.x) + n.y * (Pa.y - Pb.y) + n.z * (Pa.z - Pb.z);
+                    g[r++] = n.x * (Pa.x - Pb.x) + n.y * (Pa.y - Pb.y) +
+                             n.z * (Pa.z - Pb.z) - lc.length;
+                    break;
+                }
+                case constraint3dp::rolling_ball:
+                case constraint3dp::rolling_wheel:
+                case constraint3dp::wheel_on_plane: {
+                    // only the height of the contact point is a position residual; the
+                    // tangential rows of a rolling body constrain its velocity alone
+                    auto const rg = round_geometry(lc, tree_.world_forward_pass(), false);
+                    vec3dp const h{rg.C.x - Pb.x, rg.C.y - Pb.y, rg.C.z - Pb.z, 0.0};
+                    if (lc.type != constraint3dp::wheel_on_plane) {
+                        g[r++] = 0.0;
+                        g[r++] = 0.0;
+                    }
+                    g[r++] = dot3(rg.n, h);
                     break;
                 }
             }
@@ -844,12 +920,108 @@ class closed_loop_system3dp {
         return a.x * b.x + a.y * b.y + a.z * b.z;
     }
 
+    // a frame's axis i (0, 1, 2: x, y, z) as a world direction (w = 0)
+    static vec3dp frame_axis(mvec3dp_e const& M, int i)
+    {
+        vec3dp const e{value_t(i == 0), value_t(i == 1), value_t(i == 2), value_t(0.0)};
+        vec3dp const a = move3dp(e, M);
+        return vec3dp{a.x, a.y, a.z, 0.0};
+    }
+
+    static bool is_round(constraint3dp t)
+    {
+        return t == constraint3dp::rolling_ball || t == constraint3dp::wheel_on_plane ||
+               t == constraint3dp::rolling_wheel;
+    }
+    static bool is_wheel(constraint3dp t)
+    {
+        return t == constraint3dp::wheel_on_plane || t == constraint3dp::rolling_wheel;
+    }
+
+    // A round body on its plane (the kinds above, and on_plane as a ball of radius
+    // `length`): the plane's normal n and tangents t1, t2 (frame b's z, x, y axes), the
+    // body's centre P, the contact point C -- a ball's P - a n, a wheel's P + a d with d
+    // the unit rejection of -n from its axis u (frame a's z axis) -- and, with rates,
+    // the velocity of C relative to the body's material point there, C-dot - V(C), the
+    // term its acceleration rows need. Frame b is fixed (its normal does not turn).
+    struct round_contact {
+        vec3dp n, t1, t2, P, C, Cdot_rel;
+    };
+    round_contact round_geometry(loop_constraint3dp const& lc,
+                                 dynamic_system3dp::world_pass const& w, bool rates)
+    {
+        // frame b is fixed: no degree of freedom above it (refused when the loop was
+        // added) and no driven joint, which may be prescribed after that
+        for (size_t f = lc.frame_b;; f = tree_.parent(f)) {
+            if (tree_.is_driven(f))
+                throw std::invalid_argument(
+                    "closed_loop_system3dp: a ball or a wheel rolls or slides on a fixed "
+                    "plane only (frame b moves)");
+            if (tree_.parent(f) == f) break;
+        }
+        round_contact r;
+        r.n = frame_axis(w.M[lc.frame_b], 2);
+        r.t1 = frame_axis(w.M[lc.frame_b], 0);
+        r.t2 = frame_axis(w.M[lc.frame_b], 1);
+        r.P = unitize(move3dp(lc.anchor_a, w.M[lc.frame_a]));
+        value_t const a = lc.length;
+        twist3dp const& V = w.V[lc.frame_a];
+        vec3dp Cdot{};
+        if (is_wheel(lc.type)) {
+            vec3dp const u = frame_axis(w.M[lc.frame_a], 2);
+            value_t const nu = dot3(r.n, u);
+            vec3dp const wv{r.n.x - nu * u.x, r.n.y - nu * u.y, r.n.z - nu * u.z, 0.0};
+            value_t const wn = std::sqrt(dot3(wv, wv));
+            if (!(wn > value_t(1e-12)))
+                throw std::runtime_error(
+                    "closed_loop_system3dp: a wheel lying flat on its "
+                    "plane touches it along its rim, not at a point");
+            r.C = vec3dp{r.P.x - a * wv.x / wn, r.P.y - a * wv.y / wn,
+                         r.P.z - a * wv.z / wn, 1.0};
+            if (rates) {
+                // d = -w / |w|, w = n - (n . u) u, n fixed and u-dot = omega x u
+                vec3dp const ud = dynamic_system3dp::velocity_field(V, u);
+                value_t const nud = dot3(r.n, ud);
+                vec3dp const wd{-nud * u.x - nu * ud.x, -nud * u.y - nu * ud.y,
+                                -nud * u.z - nu * ud.z, 0.0};
+                value_t const along = dot3(wd, wv) / (wn * wn);
+                vec3dp const dd{-(wd.x - along * wv.x) / wn, -(wd.y - along * wv.y) / wn,
+                                -(wd.z - along * wv.z) / wn, 0.0};
+                vec3dp const vP = dynamic_system3dp::velocity_field(V, r.P);
+                Cdot = vec3dp{vP.x + a * dd.x, vP.y + a * dd.y, vP.z + a * dd.z, 0.0};
+            }
+        }
+        else {
+            r.C = vec3dp{r.P.x - a * r.n.x, r.P.y - a * r.n.y, r.P.z - a * r.n.z, 1.0};
+            if (rates) Cdot = dynamic_system3dp::velocity_field(V, r.P);
+        }
+        if (rates) {
+            vec3dp const vC = dynamic_system3dp::velocity_field(V, r.C);
+            r.Cdot_rel = vec3dp{Cdot.x - vC.x, Cdot.y - vC.y, Cdot.z - vC.z, 0.0};
+        }
+        return r;
+    }
+
+    // the point friction acts at: an on_plane constraint's (anchor a, or a ball's lowest
+    // point), a sliding wheel's
+    vec3dp friction_point(loop_constraint3dp const& lc,
+                          dynamic_system3dp::world_pass const& w)
+    {
+        if (lc.type == constraint3dp::wheel_on_plane)
+            return round_geometry(lc, w, false).C;
+        vec3dp const Pa = unitize(move3dp(lc.anchor_a, w.M[lc.frame_a]));
+        if (lc.length == 0.0) return Pa;
+        vec3dp const n = plane_normal(w.M[lc.frame_b]);
+        return vec3dp{Pa.x - lc.length * n.x, Pa.y - lc.length * n.y,
+                      Pa.z - lc.length * n.z, 1.0};
+    }
+
     // the sliding velocity of an on_plane constraint's point at the pass's state (see
     // slip_velocity(c))
     vec3dp slip_velocity(loop_constraint3dp const& lc,
                          dynamic_system3dp::world_pass const& w)
     {
-        vec3dp const Pa = unitize(move3dp(lc.anchor_a, w.M[lc.frame_a]));
+        vec3dp const Pa = friction_point(lc, w);
         vec3dp const va = dynamic_system3dp::velocity_field(w.V[lc.frame_a], Pa);
         vec3dp const vb = dynamic_system3dp::velocity_field(w.V[lc.frame_b], Pa);
         vec3dp const n = plane_normal(w.M[lc.frame_b]);
@@ -979,7 +1151,7 @@ class closed_loop_system3dp {
                 value_t const hn = std::sqrt(dot3(s, s));
                 if (hn > 0.0) {
                     s = vec3dp{s.x / hn, s.y / hn, s.z / hn, 0.0};
-                    vec3dp const Pa = unitize(move3dp(lc.anchor_a, w.M[lc.frame_a]));
+                    vec3dp const Pa = friction_point(lc, w);
                     for (size_t k = 0; k < n; ++k) {
                         size_t const j = rc[k].frame;
                         vec3dp dP{};
@@ -1140,6 +1312,25 @@ class closed_loop_system3dp {
                     gd[r++] = dot3(n, ddd) + 2.0 * dot3(nd, dd) + dot3(ndd, d);
                     break;
                 }
+                case constraint3dp::rolling_ball:
+                case constraint3dp::rolling_wheel:
+                case constraint3dp::wheel_on_plane: {
+                    // d/dt of the material velocity at the moving contact point C:
+                    // the material acceleration there, plus omega x (C-dot - V(C)) --
+                    // the contact point moving over the body (frame b is fixed)
+                    auto const rg = round_geometry(lc, w, true);
+                    vec3dp const ac = dynamic_system3dp::accel_field(
+                        w.V[lc.frame_a], w.A[lc.frame_a], rg.C);
+                    vec3dp const wc =
+                        dynamic_system3dp::velocity_field(w.V[lc.frame_a], rg.Cdot_rel);
+                    vec3dp const acc{ac.x + wc.x, ac.y + wc.y, ac.z + wc.z, 0.0};
+                    if (lc.type != constraint3dp::wheel_on_plane) {
+                        gd[r++] = dot3(rg.t1, acc);
+                        gd[r++] = dot3(rg.t2, acc);
+                    }
+                    gd[r++] = dot3(rg.n, acc);
+                    break;
+                }
             }
         }
         return gd;
@@ -1228,6 +1419,8 @@ class closed_loop_system3dp {
                              : (lc.type == constraint3dp::on_plane)
                                  ? plane_normal(w.M[lc.frame_b])
                                  : vec3dp{};
+            round_contact const rg =
+                is_round(lc.type) ? round_geometry(lc, w, false) : round_contact{};
             for (size_t k = 0; k < ndep; ++k) {
                 size_t const j = dep[k].frame;
                 bool const on_a = tree_.is_ancestor(j, lc.frame_a);
@@ -1266,6 +1459,23 @@ class closed_loop_system3dp {
                                   dn.z * (Pa.z - Pb.z);
                         }
                         G[r * ndep + k] = gk;
+                        break;
+                    }
+                    case constraint3dp::rolling_ball:
+                    case constraint3dp::rolling_wheel:
+                    case constraint3dp::wheel_on_plane: {
+                        // the body's material velocity at the contact point, in the
+                        // plane's tangents and normal (frame b is fixed: nothing on b)
+                        vec3dp const dC =
+                            on_a ? dynamic_system3dp::velocity_field(S[k], rg.C)
+                                 : vec3dp{};
+                        if (lc.type == constraint3dp::wheel_on_plane)
+                            G[r * ndep + k] = dot3(rg.n, dC);
+                        else {
+                            G[(r + 0) * ndep + k] = dot3(rg.t1, dC);
+                            G[(r + 1) * ndep + k] = dot3(rg.t2, dC);
+                            G[(r + 2) * ndep + k] = dot3(rg.n, dC);
+                        }
                         break;
                     }
                 }

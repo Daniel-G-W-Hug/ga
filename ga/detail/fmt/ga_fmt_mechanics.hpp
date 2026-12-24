@@ -103,6 +103,12 @@ inline char const* enum_name(hd::ga::pga::constraint3dp t)
             return "frame";
         case constraint3dp::on_plane:
             return "on_plane";
+        case constraint3dp::rolling_ball:
+            return "rolling_ball";
+        case constraint3dp::wheel_on_plane:
+            return "wheel_on_plane";
+        case constraint3dp::rolling_wheel:
+            return "rolling_wheel";
     }
     return "?";
 }
@@ -127,6 +133,10 @@ inline char const* enum_name(hd::ga::pga::contact_kind3dp t)
             return "point";
         case contact_kind3dp::flat:
             return "flat";
+        case contact_kind3dp::ball:
+            return "ball";
+        case contact_kind3dp::wheel:
+            return "wheel";
     }
     return "?";
 }
