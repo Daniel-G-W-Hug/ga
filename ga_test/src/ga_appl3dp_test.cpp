@@ -20,6 +20,7 @@
 #include "ga_appl3dp_friction_test.hpp"
 #include "ga_appl3dp_impact_test.hpp"
 #include "ga_appl3dp_landing_test.hpp"
+#include "ga_appl3dp_lift_off_test.hpp"
 #include "ga_appl3dp_literature_test.hpp"
 #include "ga_appl3dp_magnetostatics_test.hpp"
 #include "ga_appl3dp_mass_properties_test.hpp"

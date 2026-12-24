@@ -1704,3 +1704,24 @@
            came out 0.93 off without an error, with the length 1.5e-7. The step is then
            h0 L max(1, |r| / L)^(1/(p+d)), from the rounding of the coordinates; also
            fd_step(scheme, scale, field_length(L)). The default is unchanged.
+- 2026/12: several contacts can leave the ground TOGETHER, the open point of the entry on
+           friction with several contacts. ground_contact{2,3}dp released a contact that
+           pulls if it would rise once its constraint is removed, and asked that of one
+           contact at a time: a box pushed past tipping, held down by its two rear corners
+           (in the plane by the rear and the middle one of three points on its base edge),
+           stayed at any push. Now, where a contact pulls and none would rise alone, the
+           one that pulls most is let go and the forces are solved again, until none
+           pulls; those let go leave together if all of them rise in the trial step, one
+           that does not is held again. A contact that pushes once the others are gone is
+           never let go. The rule for a single contact is unchanged and comes first, so a
+           mechanism whose contacts leave one at a time moves as before, bit for bit. A
+           box now tips over an edge or a corner with the motion it has on that edge's
+           contacts alone, one step later. Against a search over every set of contacts, on
+           random bodies pulled from rest: boxes without friction 961 of 1000 right (647
+           before), boxes whose contacts stick 888 of the 966 that have an answer (561),
+           chains of three links 948 of 1000 (433). Nearly all of the rest is the trial's
+           limit, which is unchanged and now stated in the headers: a contact leaves if it
+           rises by more than 1e-9 m in 1e-4 s, at 0.2 m/s^2; a slower one stays, so a box
+           pushed only slightly past its tipping point stays too. A step in which a
+           contact pulls and none leaves alone costs more (a box on its four corners 92
+           us, 65 before), any other the same. Gated in ga_appl3dp_lift_off_test.hpp.
