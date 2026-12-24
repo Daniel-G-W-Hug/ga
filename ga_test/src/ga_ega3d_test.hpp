@@ -4036,6 +4036,61 @@ TEST_SUITE("EGA 3D Tests")
         CHECK_NOTHROW((void)d_dt(wave, r0, value_t(0.2), central_scheme(1, 2)));
     }
 
+    TEST_CASE("ega3d calculus: a known gradient gives the better laplacian")
+    {
+        // nabla (nabla f) = laplacian f for a field of any grade: where G = nabla f is a
+        // function, nabla(G) replaces second differences (rounding 1/h^2) by first ones
+        // (1/h). This is why the operators on functions take no scheme with supplied
+        // derivative values: that one still takes second differences, and at its best
+        // step it is no better than the plain scheme of its order (measured 2026-12-24)
+        fmt::println("ega3d calculus: a known gradient gives the better laplacian");
+        auto const phi = [](vec3d const& r) { return scalar3d(std::exp(-nrm_sq(r))); };
+        auto const grad_phi = [](vec3d const& r) {
+            return vec3d(value_t(-2.0 * std::exp(-nrm_sq(r))) * r);
+        };
+        vec3d const k{0.3, -0.5, 0.8}; // a vector field phi k: nabla of it is grad(phi) k
+        auto const A = [&](vec3d const& r) { return vec3d(value_t(phi(r)) * k); };
+        auto const nabla_A = [&](vec3d const& r) {
+            return mvec3d(grad_phi(r)) * mvec3d(k); // a scalar and a bivector
+        };
+        std::mt19937 rng(20261224u);
+        std::uniform_real_distribution<double> u(-1.2, 1.2);
+        for (int const ord : {2, 4}) {
+            CAPTURE(ord);
+            fd_scheme const first = central_scheme(1, ord),
+                            second = central_scheme(2, ord);
+            double e_lap = 0.0, e_nabla = 0.0, v_lap = 0.0, v_nabla = 0.0;
+            for (int i = 0; i < 200; ++i) {
+                vec3d const r{value_t(u(rng)), value_t(u(rng)), value_t(u(rng))};
+                value_t const ref =
+                    value_t((4.0 * nrm_sq(r) - 6.0) * std::exp(-nrm_sq(r)));
+                auto sq = [](auto x) { return double(x) * double(x); };
+                e_lap += sq(value_t(gr0(laplacian(phi, r, second))) - ref);
+                e_nabla += sq(value_t(gr0(nabla(grad_phi, r, first))) - ref);
+                // every grade of the result: ref k, and no trivector left over
+                v_lap += double(nrm_sq(laplacian(A, r, second) - mvec3d(vec3d(ref * k))));
+                v_nabla +=
+                    double(nrm_sq(nabla(nabla_A, r, first) - mvec3d(vec3d(ref * k))));
+            }
+            fmt::println("    order {}: rms error {:.1e} -> {:.1e} (a scalar field), "
+                         "{:.1e} -> {:.1e} (a vector field)",
+                         ord, std::sqrt(e_lap / 200.0), std::sqrt(e_nabla / 200.0),
+                         std::sqrt(v_lap / 200.0), std::sqrt(v_nabla / 200.0));
+            // measured 680 and 230 in double, 24 and 15 in float
+            double const gain = per_precision(ord == 2 ? 200.0 : 70.0, 5.0);
+            CHECK(std::sqrt(e_nabla) * gain < std::sqrt(e_lap));
+            CHECK(std::sqrt(v_nabla) * gain < std::sqrt(v_lap));
+        }
+
+        // the refusal names that way; the scheme is f'' from f and f' at three points
+        fd_scheme hermite = make_scheme(0.0, 2, {-1.0, 0.0, 1.0}, {0.0}, {-1.0, 1.0});
+        hermite.offset = true;
+        CHECK(hermite.order == 4);
+        CHECK_THROWS_WITH_AS((void)laplacian(phi, k, hermite),
+                             doctest::Contains("laplacian f = nabla of its gradient"),
+                             std::invalid_argument);
+    }
+
     TEST_CASE("ega3d calculus: the single Maxwell equation on a plane wave")
     {
         fmt::println("ega3d calculus: the single Maxwell equation on a plane wave");

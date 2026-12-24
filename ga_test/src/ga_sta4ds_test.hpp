@@ -3158,6 +3158,37 @@ TEST_SUITE("STA 3D Tests")
         fmt::println("");
     }
 
+    TEST_CASE("sta4ds calculus: a known nabla f gives the better d'Alembertian")
+    {
+        // nabla (nabla f) = dalembertian f, the ega3d case's identity with the reciprocal
+        // basis: nabla phi = g4 d_4 phi - g1 d_1 phi for phi = sin(1.1 x) exp(0.4 t)
+        auto const phi = [](vec4ds const& e) {
+            return scalar4ds(std::sin(1.1 * e.x) * std::exp(0.4 * e.w));
+        };
+        auto const nabla_phi = [](vec4ds const& e) {
+            double const s = std::sin(1.1 * e.x), g = std::exp(0.4 * e.w);
+            return vec4ds(value_t(-1.1 * std::cos(1.1 * e.x) * g), 0.0, 0.0,
+                          value_t(0.4 * s * g));
+        };
+        for (int const ord : {2, 4}) {
+            CAPTURE(ord);
+            double e_box = 0.0, e_nabla = 0.0;
+            for (int i = 0; i < 200; ++i) {
+                double const t = i / 200.0;
+                vec4ds const e{value_t(1.2 * std::cos(17.0 * t)), value_t(0.7 * t),
+                               value_t(-0.4 * t), value_t(1.2 * std::sin(23.0 * t))};
+                value_t const ref = value_t(1.37) * value_t(phi(e)); // 0.4^2 + 1.1^2
+                auto sq = [](auto x) { return double(x) * double(x); };
+                e_box +=
+                    sq(value_t(gr0(dalembertian(phi, e, central_scheme(2, ord)))) - ref);
+                e_nabla +=
+                    sq(value_t(gr0(nabla(nabla_phi, e, central_scheme(1, ord)))) - ref);
+            }
+            double const gain = per_precision(ord == 2 ? 200.0 : 70.0, 5.0);
+            CHECK(std::sqrt(e_nabla) * gain < std::sqrt(e_box));
+        }
+    }
+
     TEST_CASE("sta4ds calculus: Maxwell WITH sources -- nabla F = J from a potential")
     {
         fmt::println("sta4ds calculus: Maxwell WITH sources -- nabla F = J from a "

@@ -1606,3 +1606,12 @@
            from now on. ga_py/tests/test_default_arguments.py audits the built module
            against the manifest; the stubs carry the names and values. is_simple's
            hand-written one-argument form is gone.
+- 2026/12: where a field's gradient G = nabla f is known as a function, nabla(G, r) is the
+           better laplacian, and sta4ds' nabla(G, x) the better dalembertian: first
+           differences in the place of second ones, some 680 times more accurate at order 2
+           and the default steps, 220 times at order 4 (float: 24 and 15). The operators'
+           comments say so, and apply_scheme's refusal of a scheme with supplied
+           derivative values names it. Measured instead of building operators that take
+           such a scheme on a function: at its best step it is no better than the plain
+           scheme of its order. Gated in ega2d, ega3d (a scalar and a vector field) and
+           sta4ds.

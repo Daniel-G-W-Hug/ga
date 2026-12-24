@@ -56,7 +56,12 @@ namespace hd::ga {
 //     implicit (compact / Pade) -- see compact_scheme() and is_compact().
 //   - values of the OTHER derivative order may be supplied as rhs data (Hermite),
 //     which buys accuracy from the same footprint wherever the caller already knows
-//     them analytically -- see the aux_nodes argument of make_scheme().
+//     them -- see the aux_nodes argument of make_scheme(). That is for data at GIVEN
+//     nodes, where the step is fixed: a grid's rows near a wall with a prescribed
+//     derivative (ga_usr_grid.hpp). For a field given as a function the step is free,
+//     and a derivative known as a function is better differenced itself -- a second
+//     derivative as the first derivative of f', see laplacian() -- so the operators on
+//     functions take no such scheme.
 //   - the sought quantity may be f itself (deriv 0): the weights then INTERPOLATE f at
 //     x0, which must lie between the nodes. That is how a staggered field's components
 //     are carried to the nodes and back -- staggered_scheme(0, order).
@@ -353,7 +358,9 @@ inline T apply_scheme(fd_scheme const& sc, F&& sample, double h)
     if (sc.is_hermite()) {
         throw std::invalid_argument(
             "apply_scheme: a Hermite scheme also consumes supplied derivative values, "
-            "which a sampler of f alone cannot provide");
+            "which a sampler of f alone cannot provide; where a derivative is known as a "
+            "function, difference that one instead (laplacian f = nabla of its "
+            "gradient)");
     }
     if (!sc.is_offset()) {
         throw std::invalid_argument(

@@ -3405,6 +3405,34 @@ TEST_SUITE("EGA 2D Tests")
     } // namespace polar_example
 
 
+    TEST_CASE("ega2d calculus: a known gradient gives the better laplacian")
+    {
+        // the 2D twin of the ega3d case, which states why: first differences of the
+        // gradient in the place of second differences of the field
+        auto const phi = [](vec2d const& r) { return scalar2d(std::exp(-nrm_sq(r))); };
+        auto const grad_phi = [](vec2d const& r) {
+            return vec2d(value_t(-2.0 * std::exp(-nrm_sq(r))) * r);
+        };
+        for (int const ord : {2, 4}) {
+            CAPTURE(ord);
+            double e_lap = 0.0, e_nabla = 0.0;
+            for (int i = 0; i < 200; ++i) { // points on a spiral out to 1.2
+                double const t = i / 200.0;
+                vec2d const r{value_t(1.2 * t * std::cos(17.0 * t)),
+                              value_t(1.2 * t * std::sin(17.0 * t))};
+                value_t const ref =
+                    value_t((4.0 * nrm_sq(r) - 4.0) * std::exp(-nrm_sq(r)));
+                auto sq = [](auto x) { return double(x) * double(x); };
+                e_lap +=
+                    sq(value_t(gr0(laplacian(phi, r, central_scheme(2, ord)))) - ref);
+                e_nabla +=
+                    sq(value_t(gr0(nabla(grad_phi, r, central_scheme(1, ord)))) - ref);
+            }
+            double const gain = per_precision(ord == 2 ? 200.0 : 70.0, 5.0);
+            CHECK(std::sqrt(e_nabla) * gain < std::sqrt(e_lap));
+        }
+    }
+
     TEST_CASE("ega2d calculus: polar example 1 - constant frames and their reciprocals")
     {
         fmt::println(
