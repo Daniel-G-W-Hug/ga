@@ -187,6 +187,10 @@ TEST_SUITE("PGA3DP mechanics preconditions")
             (void)cl.impact_to(std::vector<value_t>(4, 0.0)),
             "closed_loop_system3dp::impact_to: 4 values for 3 active rows",
             std::invalid_argument);
+        CHECK_THROWS_WITH_AS(
+            cl.apply_impulse(std::vector<value_t>(2, 0.0)),
+            "closed_loop_system3dp::apply_impulse: 2 values for 3 active rows",
+            std::invalid_argument);
         cl.set_loop_active(c, false);
         ground_contact3dp gc(cl,
                              ground_contact3dp::ground_plane(vec3dp{0.0, 0.0, 0.0, 1.0},

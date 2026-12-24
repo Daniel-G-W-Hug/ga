@@ -441,10 +441,20 @@ TEST_SUITE("PGA3DP: impacts with restitution and friction")
             CHECK(r[1] <= 1.0 + 1e-12);
             CHECK(r[0] > 0.0);
         }
-        // feet close together under a wide box: one side elastic, the other plastic, asks
-        // for a turn with more energy than it had; scaled down to that of four elastic
-        // feet
-        auto const r = box({1.0, 0.0, 1.0, 0.0}, inf, 0.03);
-        CHECK(std::abs(r[1] - box({1.0, 1.0, 1.0, 1.0}, inf, 0.03)[1]) < 1e-10);
+        // Feet close together under a wide box, at x = -a and a, one pair elastic, the
+        // other plastic. The first phase stops the box: the pairs take 1/2 -+ h v / (2 a)
+        // of its momentum (v its slip, h the height of its center). In the second the
+        // elastic pair gives back its share J and the plastic one, which leaves, nothing:
+        // the box rises with J and turns about the line of the feet, which do not slip.
+        value_t const a = 0.03, h = 0.05, slip = 0.3, Iy = (0.4 * 0.4 + 0.1 * 0.1) / 12.0;
+        for (value_t const side : {value_t(-1.0), value_t(1.0)}) {
+            CAPTURE(side);
+            value_t const J = 0.5 + side * h * slip / (2.0 * a);
+            auto const r = side < 0.0 ? box({1.0, 0.0, 1.0, 0.0}, inf, a)
+                                      : box({0.0, 1.0, 0.0, 1.0}, inf, a);
+            value_t const T = 0.5 * J * J * (1.0 + a * a / (Iy + h * h));
+            CHECK(std::abs(r[0] - J) < 1e-10);
+            CHECK(std::abs(r[1] - T / (0.5 * (1.0 + slip * slip))) < 1e-10);
+        }
     }
 }

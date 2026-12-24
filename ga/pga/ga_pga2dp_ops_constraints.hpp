@@ -48,6 +48,7 @@
 // detail/ga_solver.hpp) are shared verbatim with the 3D layer
 // (ga_pga3dp_ops_constraints.hpp).
 
+#include "../detail/ga_friction_solve.hpp" // hd::ga::detail::friction_solve
 #include "../detail/ga_solver.hpp"     // hd::ga::lstsq_solve / kkt_solve (shared solvers)
 #include "../ga_usr_types.hpp"         // value_t type aliases
 #include "../ga_usr_utilities.hpp"     // hd::ga::rk4_step (shared RK4 integrator)
@@ -69,8 +70,9 @@
 // include it.
 //
 // - constraint2dp        -> the closure kinds: coincidence (pin / ball), distance (rod),
-//                           frame (weld) -- each removing its own subspace of relative
-//                           motion, i.e. contributing its rows of G
+//                           frame (weld), on_line (a point sliding on a line, also with
+//                           friction), rolling_disc -- each removing its own subspace of
+//                           relative motion, i.e. contributing its rows of G
 // - loop_constraint2dp   -> one closure: the two frames, their anchors, kind, length,
 //                           and whether it is currently active
 // - closed_loop_system2dp -> the solver
@@ -79,6 +81,8 @@
 //
 // - add_frame(), add_body(), add_revolute_body(), add_prismatic_body(), index_of()
 // - add_loop_constraint(), set_loop_active(), set_loop_anchors()
+// - set_loop_friction(), loop_friction(), slip_velocity(), slip_rate()
+//                           (Coulomb friction on an on_line constraint)
 // - set_joint(), set_joint_rate(), joint_rate()
 //
 // Solving:
@@ -98,6 +102,7 @@
 //   activate_loop_with_impact(c, e)
 // - impact(e_rows),       -> the same with a restitution per active row, or onto
 //   impact_to(target)        prescribed row velocities (a rebound along a contact normal)
+// - apply_impulse(Lambda)  -> the velocity jump of an impulse solved for elsewhere
 //
 // Reading the constraint system out (what an external law needs):
 //
@@ -105,6 +110,10 @@
 // - constraint_jacobian()     -> the active G, row-major over dof_coords()
 // - constraint_rates()        -> the active rows' velocities G q-dot
 // - constraint_row_offset(c)  -> where one closure's rows / lambda block start
+// - force_jacobian(lambda)    -> the rows W the constraint forces act through: G, a
+//                                sliding row's with its friction
+// - slip_response(loops)      -> how several slips and their normal forces answer the
+//                                friction on them (detail::slip_ends())
 // - residual(), residual_norm(), separation(), rod_axis(), anchor_world()
 /////////////////////////////////////////////////////////////////////////////////////////
 
@@ -129,15 +138,27 @@ namespace hd::ga::pga {
 //                 relative dof of the loop is removed -- the zero-dof loop joint: a tool
 //                 fixed in a hand, a foot standing flat, a rigid coupler.
 //
+//   on_line     : anchor_a lies on the LINE through anchor_b along frame_b's x axis, or
+//                 with a `length` at that height above it, along frame_b's y axis, the
+//                 line's normal (1 row): a point sliding on a surface, or a sliding
+//                 disc's centre at its radius. The line may move with frame b. With a
+//                 friction coefficient (set_loop_friction) it also exerts Coulomb
+//                 friction against the sliding, at the contact point.
+//
+//   rolling_disc: a disc of radius `length` about anchor_a rolls on that line without
+//                 slipping (2 rows): the velocity of its material point at the lowest
+//                 point C = P_a - length n vanishes, along the line and along the normal
+//                 n. Only the height of C is a position residual. Frame b must be fixed.
+//
 // Multiplier convention (joint_accelerations): the KKT system is M q-ddot + G^T lambda
 // = tau, so the constraint force on the system is -G^T lambda. Per kind, on anchor a:
 // coincidence -- the force -lambda (x, y); distance -- the force -lambda n along the rod
 // axis n from anchor b to anchor a, so lambda > 0 is TENSION; frame -- the force
-// -lambda_F at the anchor and the couple -lambda_M. Anchor b receives the opposite.
-//
-// Point-on-line and parallel/perpendicular are natural further members (vanishing
-// wdg/rwdg/dot expressions), added when a mechanism needs them.
-enum class constraint2dp { coincidence, distance, frame };
+// -lambda_F at the anchor and the couple -lambda_M; on_line -- the force -lambda n, so
+// lambda < 0 PRESSES the point onto the line from above, and with friction mu lambda s
+// against the sliding direction s; rolling_disc -- the contact force -(lambda_t,
+// lambda_n) along the line's x axis and its normal. Anchor b receives the opposite.
+enum class constraint2dp { coincidence, distance, frame, on_line, rolling_disc };
 
 // Loop-closure constraint descriptor: anchor point anchor_a (given in frame_a's
 // coordinates) must satisfy `type` against anchor point anchor_b (in frame_b's
@@ -160,7 +181,8 @@ struct loop_constraint2dp {
     size_t frame_b;  // tree frame holding anchor b
     vec2dp anchor_b; // anchor point in frame_b coordinates (unitized, z = 1)
     constraint2dp type{constraint2dp::coincidence};
-    value_t length{0.0}; // the rod length (distance kind only)
+    value_t length{0.0}; // the rod length (distance), the height above the line
+                         // (on_line), the radius (rolling_disc)
     bool active{true};   // contributes rows to g / G when true
 };
 
@@ -174,6 +196,10 @@ class closed_loop_system2dp {
 
     dynamic_system2dp tree_;                // the open-chain spanning tree (reused as-is)
     std::vector<loop_constraint2dp> loops_; // the extra closure edges
+    std::vector<value_t> loop_mu_;          // per loop: Coulomb friction (on_line only)
+    std::vector<value_t> loop_slip_hint_;   // per loop: the sliding direction at rest
+    std::vector<char> loop_slip_held_;      // per loop: the direction held at the hint
+    std::vector<char> loop_one_sided_;      // per loop: friction only while it presses
 
   public:
 
@@ -222,7 +248,21 @@ class closed_loop_system2dp {
     // index (stable for the life of the system, also while inactive)
     size_t add_loop_constraint(loop_constraint2dp const& c)
     {
+        bool const disc = c.type == constraint2dp::rolling_disc;
+        if ((disc || c.type == constraint2dp::on_line) && !(c.length >= 0.0))
+            throw std::invalid_argument("closed_loop_system2dp::add_loop_constraint: the "
+                                        "radius must not be negative");
+        if (disc)
+            for (auto const& d : tree_.dof_coords())
+                if (tree_.is_ancestor(d.frame, c.frame_b))
+                    throw std::invalid_argument(
+                        "closed_loop_system2dp::add_loop_constraint: a disc rolls on a "
+                        "fixed line only (frame b moves)");
         loops_.push_back(c);
+        loop_mu_.push_back(0.0);
+        loop_slip_hint_.push_back(0.0);
+        loop_slip_held_.push_back(0);
+        loop_one_sided_.push_back(0);
         return loops_.size() - 1;
     }
 
@@ -240,6 +280,83 @@ class closed_loop_system2dp {
     {
         loops_.at(c).anchor_a = anchor_a;
         loops_.at(c).anchor_b = anchor_b;
+    }
+
+    // Coulomb FRICTION on an on_line constraint: while it is active its point slides, and
+    // the line resists with the force mu |lambda| against the sliding velocity, applied
+    // at the contact point. The force follows the normal multiplier, so the dynamics
+    // solve is no longer symmetric (kkt_dynamics); mu = 0, the default, is frictionless.
+    // In the plane a sliding direction is a sign, along frame b's x axis: `slip_hint` is
+    // the one while the sliding velocity is still zero -- a point that starts to slide
+    // moves against the friction that held it. With `held` the friction acts along
+    // slip_hint whatever the velocity: an event search that must see a slip END holds it
+    // over the interval, since a sign read from a velocity passing through zero flips
+    // inside the integrator's stages and the slip never crosses zero. It acts in the
+    // dynamics only: impact() knows no friction (a ground contact's touchdown does,
+    // detail::landing_rates()). Refused for another kind and for a negative mu.
+    void set_loop_friction(size_t c, value_t mu, value_t slip_hint = 0.0,
+                           bool held = false)
+    {
+        if (loops_.at(c).type != constraint2dp::on_line)
+            throw std::invalid_argument(
+                "closed_loop_system2dp::set_loop_friction: friction acts on an on_line "
+                "constraint only");
+        if (!(mu >= 0.0))
+            throw std::invalid_argument(
+                "closed_loop_system2dp::set_loop_friction: the friction coefficient must "
+                "not be negative");
+        loop_mu_[c] = mu;
+        loop_slip_hint_[c] = value_t(signum(slip_hint));
+        loop_slip_held_[c] = held ? 1 : 0;
+    }
+    value_t loop_friction(size_t c) const { return loop_mu_.at(c); }
+
+    // Whether the surface behind such a constraint is one-sided -- the ground, which
+    // cannot pull: then it rubs only while it presses (lambda < 0), and a point it would
+    // have to hold back slides without friction. False, the default: mu |lambda| either
+    // way (a slot).
+    void set_loop_one_sided(size_t c, bool one_sided)
+    {
+        loop_one_sided_.at(c) = one_sided ? 1 : 0;
+    }
+
+    // The SLIDING VELOCITY of an on_line or rolling_disc constraint's contact point: the
+    // velocity of the body's material point there relative to frame b's, along frame b's
+    // x axis.
+    value_t slip_velocity(size_t c)
+    {
+        return slip_velocity(loops_.at(c), tree_.world_forward_pass());
+    }
+
+    // Whether that velocity is zero to rounding: below 1e-12 (1 + the point's speed), in
+    // units of velocity. A slip brought to rest keeps a remainder of either sign, which
+    // says nothing about the way the point will go next.
+    bool slip_at_rest(size_t c)
+    {
+        return slip_at_rest(loops_.at(c), tree_.world_forward_pass());
+    }
+
+    // The way the friction of an on_line constraint takes the point to slide, 1 or -1
+    // along frame b's x axis: the slip velocity's sign, or the hint of
+    // set_loop_friction() at rest or while held (0 without one: no friction).
+    value_t slip_sign(size_t c) { return slip_sign(c, tree_.world_forward_pass()); }
+
+    // The rate of the sliding velocity at the accelerations last written into the tree
+    // (call sync_accelerations() first): the material acceleration at the contact point
+    // along the line, plus the turn of the contact point's velocity over a disc, which in
+    // the plane points along the normal and drops out. Exact on a fixed line; on a moving
+    // one without the line's turning.
+    value_t slip_rate(size_t c)
+    {
+        auto const w = tree_.world_forward_pass();
+        auto const& lc = loops_.at(c);
+        vec2dp const Q = line_contact_point(lc, w);
+        vec2dp const aa =
+            dynamic_system2dp::accel_field(w.V[lc.frame_a], w.A[lc.frame_a], Q);
+        vec2dp const ab =
+            dynamic_system2dp::accel_field(w.V[lc.frame_b], w.A[lc.frame_b], Q);
+        return dot2(frame_axis(w.M[lc.frame_b], 0),
+                    vec2dp{aa.x - ab.x, aa.y - ab.y, 0.0});
     }
 
     // drive a 1-dof joint to a generalised coordinate q (set q, refresh the kinematic
@@ -296,6 +413,10 @@ class closed_loop_system2dp {
                 return 1;
             case constraint2dp::frame:
                 return 3;
+            case constraint2dp::on_line:
+                return 1;
+            case constraint2dp::rolling_disc:
+                return 2;
         }
         return 0;
     }
@@ -338,6 +459,78 @@ class closed_loop_system2dp {
         return constraint_jacobian(tree_.dof_coords());
     }
 
+    // The rows W (m x n) the constraint forces act through, -W^T lambda the generalized
+    // force they exert at the multipliers lambda: G, except that a sliding on_line row
+    // carries its friction along, G_r - mu s t . dQ/dq (see friction_dynamics).
+    std::vector<value_t> force_jacobian(std::vector<value_t> const& lambda)
+    {
+        auto const rc = tree_.dof_coords();
+        std::vector<value_t> const G = constraint_jacobian(rc);
+        std::vector<hd::ga::detail::sliding_row> sliding;
+        std::vector<value_t> W = friction_rows(rc, G, sliding);
+        hd::ga::detail::oppose_slips(W, G, sliding, lambda);
+        return W;
+    }
+
+    // How the slip rates of the sliding constraints `loops` and their normal forces
+    // follow from forces at their points along the line, their own friction off (every
+    // other one's as it is): what a caller needs that looks for the way several slips
+    // go. Writes the accelerations with that friction off into the tree.
+    hd::ga::detail::slip_response<value_t> slip_response(std::vector<size_t> const& loops)
+    {
+        size_t const k = loops.size();
+        auto const mu = loop_mu_;
+        auto const hint = loop_slip_hint_;
+        auto const held = loop_slip_held_;
+        auto const rc = tree_.dof_coords();
+        size_t const n = rc.size();
+        auto const [M, tau] = tree_.assemble_mass_bias(rc);
+        std::vector<value_t> const G = constraint_jacobian(rc);
+        std::vector<value_t> gbias = constraint_bias();
+        for (value_t& g : gbias)
+            g = -g;
+        // the rows of the points' motion along the line: what unit friction adds
+        std::vector<hd::ga::detail::sliding_row> sliding, all;
+        for (size_t const c : loops)
+            set_loop_friction(c, 0.0);
+        std::vector<value_t> const W = friction_rows(rc, G, sliding);
+        for (size_t const c : loops)
+            set_loop_friction(c, 1.0, 1.0, true);
+        std::vector<value_t> const Wt = friction_rows(rc, G, all);
+        loop_mu_ = mu;
+        loop_slip_hint_ = hint;
+        loop_slip_held_ = held;
+        std::vector<std::vector<value_t>> J(k), pulled(k, tau);
+        for (size_t i = 0; i < k; ++i) {
+            size_t const r = constraint_row_offset(loops[i]);
+            for (size_t j = 0; j < n; ++j) {
+                J[i].push_back(W[r * n + j] - Wt[r * n + j]);
+                pulled[i][j] -= J[i][j];
+            }
+        }
+
+        std::vector<value_t> lam;
+        std::vector<std::pair<std::vector<value_t>, std::vector<value_t>>> with;
+        std::vector<value_t> const qdd = hd::ga::detail::friction_solve(
+            M, G, W, tau, gbias, sliding, "closed_loop_system2dp", &lam, pulled, &with);
+        set_accelerations(qdd);
+        hd::ga::detail::slip_response<value_t> s;
+        s.nt = 1;
+        for (size_t i = 0; i < k; ++i) {
+            s.a0.push_back(slip_rate(loops[i]));
+            size_t const r = constraint_row_offset(loops[i]);
+            s.N0.push_back(-lam[r]);
+            for (size_t q = 0; q < k; ++q) {
+                s.E.push_back(lam[r] - with[q].second[r]);
+                value_t x = 0.0;
+                for (size_t j = 0; j < n; ++j)
+                    x += J[i][j] * (qdd[j] - with[q].first[j]);
+                s.D.push_back(x);
+            }
+        }
+        return s;
+    }
+
     // access the underlying spanning tree for diagnostics shared with the open-loop tier
     // (get_pos_trafo, total_energy, joint_phi, ...) and for further configuration
     dynamic_system2dp& system() { return tree_; }
@@ -349,7 +542,10 @@ class closed_loop_system2dp {
     // Residual g(q), one block per ACTIVE constraint in index order: coincidence -- the
     // unitized world-coordinate difference P_a - P_b (2 rows); distance -- |P_a - P_b| -
     // length (1 row); frame -- P_a - P_b (2 rows) and the relative rotation angle of the
-    // two frames, theta_a - theta_b (1 row). g == 0 <=> every active loop is closed.
+    // two frames, theta_a - theta_b (1 row); on_line -- the height above the line less
+    // `length` (1 row); rolling_disc -- zero (its row along the line constrains the
+    // velocity alone) and the height of the lowest point. g == 0 <=> every active loop is
+    // closed.
     // Length constraint_rows().
     std::vector<value_t> residual()
     {
@@ -372,6 +568,14 @@ class closed_loop_system2dp {
                     g[r++] = Pa.y - Pb.y;
                     g[r++] = relative_rotation(lc.frame_a, lc.frame_b);
                     break;
+                case constraint2dp::rolling_disc:
+                    g[r++] = 0.0;
+                    [[fallthrough]];
+                case constraint2dp::on_line: {
+                    vec2dp const n = frame_axis(tree_.get_pos_trafo(lc.frame_b, 0), 1);
+                    g[r++] = dot2(n, vec2dp{Pa.x - Pb.x, Pa.y - Pb.y, 0.0}) - lc.length;
+                    break;
+                }
             }
         }
         return g;
@@ -601,6 +805,10 @@ class closed_loop_system2dp {
     };
     response dynamics_response()
     {
+        if (friction_active())
+            throw std::runtime_error(
+                "closed_loop_system2dp::dynamics_response: not with sliding friction "
+                "active (its solve is not symmetric)");
         auto const rc = tree_.dof_coords();
         size_t const n = rc.size();
         size_t const m = constraint_rows();
@@ -701,7 +909,7 @@ class closed_loop_system2dp {
     // below take a restitution per row, impact(e_rows), or the row velocities after the
     // impact, impact_to(target). Neither keeps the energy from rising in
     // general: a contact whose tangential and normal directions the inertia couples can
-    // come out faster than it went in (ground_contact2dp's touchdown computes a target
+    // come out faster than it went in (ground_contact2dp's touchdown computes impulses
     // that cannot, detail::landing_rates()).
     //
     // This is distinct from the drift stabilisation of step(): that projection is the
@@ -729,6 +937,27 @@ class closed_loop_system2dp {
     {
         require_row_count(target, "impact_to");
         return impact_with([&target](size_t i, value_t Gv) { return target[i] - Gv; });
+    }
+
+    // The impulse Λ itself given, one entry per row of constraint_rows() (refused
+    // otherwise), in the convention of impact(): q-dot+ = q-dot- - M⁻¹ Gᵀ Λ. Which
+    // velocities it leaves is the caller's business (detail::landing_rates()).
+    void apply_impulse(std::vector<value_t> const& Lambda)
+    {
+        require_row_count(Lambda, "apply_impulse");
+        auto const rc = tree_.dof_coords();
+        size_t const n = rc.size();
+        if (n == 0 || Lambda.empty()) return;
+        std::vector<value_t> const G = constraint_jacobian(rc);
+        std::vector<value_t> p(n, 0.0), qd(n);
+        for (size_t i = 0; i < Lambda.size(); ++i)
+            for (size_t k = 0; k < n; ++k)
+                p[k] -= G[i * n + k] * Lambda[i];
+        std::vector<value_t> const dq =
+            hd::ga::lu_solve(tree_.assemble_mass_bias(rc).first, p, n);
+        for (size_t k = 0; k < n; ++k)
+            qd[k] = tree_.coord_rate(rc[k]) + dq[k];
+        write_rates(rc, qd);
     }
 
     // The velocities of the active rows, G q-dot = d/dt residual() (constraint_rows()
@@ -822,6 +1051,62 @@ class closed_loop_system2dp {
         return vec2dp{(Pa.x - Pb.x) / L, (Pa.y - Pb.y) / L, 0.0};
     }
 
+    static value_t dot2(vec2dp const& a, vec2dp const& b)
+    {
+        return a.x * b.x + a.y * b.y;
+    }
+
+    // a frame's axis i (0: x, 1: y) as a world direction (z = 0)
+    static vec2dp frame_axis(mvec2dp_u const& M, int i)
+    {
+        vec2dp const a = move2dp(vec2dp{value_t(i == 0), value_t(i == 1), 0.0}, M);
+        return vec2dp{a.x, a.y, 0.0};
+    }
+
+    // the point an on_line or rolling_disc constraint touches its line with: anchor a, or
+    // a disc's lowest point, `length` below it along the line's normal
+    static vec2dp line_contact_point(loop_constraint2dp const& lc,
+                                     dynamic_system2dp::world_pass const& w)
+    {
+        vec2dp const Pa = unitize(move2dp(lc.anchor_a, w.M[lc.frame_a]));
+        vec2dp const n = frame_axis(w.M[lc.frame_b], 1);
+        return vec2dp{Pa.x - lc.length * n.x, Pa.y - lc.length * n.y, 1.0};
+    }
+
+    static value_t slip_velocity(loop_constraint2dp const& lc,
+                                 dynamic_system2dp::world_pass const& w)
+    {
+        vec2dp const Q = line_contact_point(lc, w);
+        vec2dp const va = dynamic_system2dp::velocity_field(w.V[lc.frame_a], Q);
+        vec2dp const vb = dynamic_system2dp::velocity_field(w.V[lc.frame_b], Q);
+        return dot2(frame_axis(w.M[lc.frame_b], 0),
+                    vec2dp{va.x - vb.x, va.y - vb.y, 0.0});
+    }
+
+    static bool slip_at_rest(loop_constraint2dp const& lc,
+                             dynamic_system2dp::world_pass const& w)
+    {
+        vec2dp const va =
+            dynamic_system2dp::velocity_field(w.V[lc.frame_a], line_contact_point(lc, w));
+        return std::abs(slip_velocity(lc, w)) <=
+               value_t(1e-12) * (value_t(1.0) + std::sqrt(dot2(va, va)));
+    }
+
+    value_t slip_sign(size_t c, dynamic_system2dp::world_pass const& w) const
+    {
+        if (loop_slip_held_.at(c) || slip_at_rest(loops_[c], w))
+            return loop_slip_hint_[c];
+        return value_t(signum(slip_velocity(loops_[c], w)));
+    }
+
+    // whether an active on_line constraint carries friction (the non-symmetric solve)
+    bool friction_active() const
+    {
+        for (size_t c = 0; c < loops_.size(); ++c)
+            if (loops_[c].active && loop_mu_[c] > 0.0) return true;
+        return false;
+    }
+
     // Relative rotation angle of frame fa against frame fb, theta_a - theta_b, from the
     // world motor that carries frame b's orientation to frame a's, M_a (x) rrev(M_b).
     // The motor is rexp(1/2 B), so the angle is twice the log's rotational component;
@@ -882,7 +1167,64 @@ class closed_loop_system2dp {
 
         // solve | M  Gᵀ | |q-ddot|   | tau   |  through the shared bordered LU
         //       | G  0  | |lambda| = | gbias |
-        return hd::ga::kkt_solve(M, G, tau, gbias, n, m, lambda_out);
+        if (!friction_active())
+            return hd::ga::kkt_solve(M, G, tau, gbias, n, m, lambda_out);
+        return friction_dynamics(rc, M, G, tau, gbias, lambda_out);
+    }
+
+    // The dynamics with SLIDING FRICTION. A sliding on_line row r pushes with -lambda_r n
+    // and rubs with mu lambda_r s t at its contact point Q, t the line's direction and s
+    // (1 or -1) the way it slides, so the force side carries the row
+    //
+    //     W_r = G_r - mu s t . (dQ_a/dq - dQ_b/dq)        (both frames' points at Q)
+    //
+    // while the constraint side keeps G_r:  M q-ddot + Wᵀ lambda = tau,  G q-ddot =
+    // gbias -- solved, and Painleve's paradox refused, by detail::friction_solve().
+    std::vector<value_t>
+    friction_dynamics(std::vector<coord> const& rc, std::vector<value_t> const& M,
+                      std::vector<value_t> const& G, std::vector<value_t> const& tau,
+                      std::vector<value_t> const& gbias, std::vector<value_t>* lambda_out)
+    {
+        std::vector<hd::ga::detail::sliding_row> sliding;
+        std::vector<value_t> const W = friction_rows(rc, G, sliding);
+        return hd::ga::detail::friction_solve(M, G, W, tau, gbias, sliding,
+                                              "closed_loop_system2dp", lambda_out);
+    }
+
+    // W of friction_dynamics; sliding: per row, the loop behind a sliding row, or -1
+    std::vector<value_t> friction_rows(std::vector<coord> const& rc,
+                                       std::vector<value_t> const& G,
+                                       std::vector<hd::ga::detail::sliding_row>& sliding)
+    {
+        size_t const n = rc.size();
+        auto const w = tree_.world_forward_pass();
+        std::vector<value_t> W = G;
+        sliding.assign(constraint_rows(), {});
+        size_t r = 0;
+        for (size_t c = 0; c < loops_.size(); ++c) {
+            auto const& lc = loops_[c];
+            if (!lc.active) continue;
+            if (loop_mu_[c] > 0.0) {
+                value_t const s = slip_sign(c, w);
+                if (s != 0.0) {
+                    vec2dp const Q = line_contact_point(lc, w);
+                    vec2dp const t = frame_axis(w.M[lc.frame_b], 0);
+                    for (size_t k = 0; k < n; ++k) {
+                        size_t const j = rc[k].frame;
+                        bool const on_a = tree_.is_ancestor(j, lc.frame_a);
+                        bool const on_b = tree_.is_ancestor(j, lc.frame_b);
+                        if (on_a == on_b) continue; // neither, or both alike
+                        vec2dp const dQ = dynamic_system2dp::velocity_field(
+                            move2dp(tree_.screw_of(rc[k]), w.M[j]), Q);
+                        W[r * n + k] -=
+                            loop_mu_[c] * s * (on_a ? dot2(t, dQ) : -dot2(t, dQ));
+                    }
+                    sliding[r] = {int(c), loop_one_sided_[c] != 0};
+                }
+            }
+            r += rows_of(lc);
+        }
+        return W;
     }
 
     // Second time derivative of the residual at the CURRENT accel-twist configuration,
@@ -893,7 +1235,10 @@ class closed_loop_system2dp {
     //     n . (a_a - a_b) + (|v_rel|^2 - (n . v_rel)^2) / |d|      n = d / |d|
     //
     // (the transverse relative velocity's centripetal term); for the angular row of
-    // frame the relative world angular acceleration. With every dof joint's relative
+    // frame the relative world angular acceleration; for on_line n . d'' + 2 n' . d' +
+    // n'' . d, the line's normal n turning with frame b; for rolling_disc the material
+    // acceleration at the moving contact point C plus omega x (C-dot - V(C)), the turn of
+    // its velocity over the disc. With every dof joint's relative
     // accel twist zeroed this is the velocity-product term G-dot q-dot (constraint_bias);
     // with the driven accelerations prescribed it is what solve_accelerations needs.
     std::vector<value_t> relative_accelerations()
@@ -934,9 +1279,50 @@ class closed_loop_system2dp {
                     gd[r++] = aa.y - ab.y;
                     gd[r++] = w.A[lc.frame_a].z - w.A[lc.frame_b].z;
                     break;
+                case constraint2dp::on_line: {
+                    using sys = dynamic_system2dp;
+                    vec2dp const n = frame_axis(w.M[lc.frame_b], 1);
+                    vec2dp const nd = sys::velocity_field(w.V[lc.frame_b], n);
+                    vec2dp const ndd =
+                        sys::accel_field(w.V[lc.frame_b], w.A[lc.frame_b], n);
+                    vec2dp const va = sys::velocity_field(w.V[lc.frame_a], Pa);
+                    vec2dp const vb = sys::velocity_field(w.V[lc.frame_b], Pb);
+                    gd[r++] = dot2(n, vec2dp{aa.x - ab.x, aa.y - ab.y, 0.0}) +
+                              2.0 * dot2(nd, vec2dp{va.x - vb.x, va.y - vb.y, 0.0}) +
+                              dot2(ndd, vec2dp{Pa.x - Pb.x, Pa.y - Pb.y, 0.0});
+                    break;
+                }
+                case constraint2dp::rolling_disc: {
+                    using sys = dynamic_system2dp;
+                    require_fixed_line(lc);
+                    twist2dp const& V = w.V[lc.frame_a];
+                    vec2dp const C = line_contact_point(lc, w);
+                    vec2dp const ac = sys::accel_field(V, w.A[lc.frame_a], C);
+                    // C moves with the centre over the disc: C-dot = V(P_a)
+                    vec2dp const vP = sys::velocity_field(V, Pa);
+                    vec2dp const vC = sys::velocity_field(V, C);
+                    vec2dp const wc =
+                        sys::velocity_field(V, vec2dp{vP.x - vC.x, vP.y - vC.y, 0.0});
+                    vec2dp const a{ac.x + wc.x, ac.y + wc.y, 0.0};
+                    gd[r++] = dot2(frame_axis(w.M[lc.frame_b], 0), a);
+                    gd[r++] = dot2(frame_axis(w.M[lc.frame_b], 1), a);
+                    break;
+                }
             }
         }
         return gd;
+    }
+
+    // a rolling disc's line is fixed: no degree of freedom above its frame (refused when
+    // the loop was added) and no driven joint, which may be prescribed after that
+    void require_fixed_line(loop_constraint2dp const& lc) const
+    {
+        for (size_t f = lc.frame_b;; f = tree_.parent(f)) {
+            if (tree_.is_driven(f))
+                throw std::invalid_argument("closed_loop_system2dp: a disc rolls on a "
+                                            "fixed line only (frame b moves)");
+            if (tree_.parent(f) == f) break;
+        }
     }
 
     // Velocity-product term G-dot q-dot (length m): relative_accelerations() at
@@ -1023,8 +1409,13 @@ class closed_loop_system2dp {
             if (!lc.active) continue;
             vec2dp const Pa = unitize(move2dp(lc.anchor_a, w.M[lc.frame_a]));
             vec2dp const Pb = unitize(move2dp(lc.anchor_b, w.M[lc.frame_b]));
-            vec2dp const n =
-                (lc.type == constraint2dp::distance) ? rod_axis(Pa, Pb) : vec2dp{};
+            bool const line = lc.type == constraint2dp::on_line ||
+                              lc.type == constraint2dp::rolling_disc;
+            vec2dp const n = (lc.type == constraint2dp::distance) ? rod_axis(Pa, Pb)
+                             : line ? frame_axis(w.M[lc.frame_b], 1)
+                                    : vec2dp{};
+            vec2dp const t = line ? frame_axis(w.M[lc.frame_b], 0) : vec2dp{};
+            vec2dp const C = line ? line_contact_point(lc, w) : Pa;
             for (size_t k = 0; k < ndep; ++k) {
                 size_t const j = dep[k].frame;
                 bool const on_a = tree_.is_ancestor(j, lc.frame_a);
@@ -1048,6 +1439,24 @@ class closed_loop_system2dp {
                         G[(r + 2) * ndep + k] =
                             (on_a ? S[k].z : 0.0) - (on_b ? S[k].z : 0.0);
                         break;
+                    case constraint2dp::on_line: {
+                        // d/dq [n . (P_a - P_b)], the normal turning with frame b
+                        value_t gk = n.x * dx + n.y * dy;
+                        if (on_b)
+                            gk += dot2(dynamic_system2dp::velocity_field(S[k], n),
+                                       vec2dp{Pa.x - Pb.x, Pa.y - Pb.y, 0.0});
+                        G[r * ndep + k] = gk;
+                        break;
+                    }
+                    case constraint2dp::rolling_disc: {
+                        // the disc's material velocity at the contact point, along the
+                        // line and its normal (frame b is fixed: nothing on b)
+                        vec2dp const dC =
+                            on_a ? dynamic_system2dp::velocity_field(S[k], C) : vec2dp{};
+                        G[(r + 0) * ndep + k] = dot2(t, dC);
+                        G[(r + 1) * ndep + k] = dot2(n, dC);
+                        break;
+                    }
                 }
             }
             r += rows_of(lc);

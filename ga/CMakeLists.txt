@@ -20,6 +20,7 @@ set(HEADERS
     detail/ga_dop853_tableau.hpp
     detail/ga_error_handling.hpp
     detail/ga_foundation.hpp
+    detail/ga_friction_solve.hpp
     detail/ga_impact.hpp
     detail/ga_quadrature.hpp
     detail/ga_segment_distance.hpp

@@ -1629,3 +1629,58 @@
            multivector per node), so it can be handed to grid_poisson_solve as it is;
            code that read a grade off it, gr0(L(i, j)), reads L(i, j). New bench:
            ga_bench_field_operators.
+- 2026/12: friction and rolling in the plane. closed_loop_system2dp has the constraint kinds
+           on_line (a point on a line through a frame, or at a height above it, 1 row,
+           with set_loop_friction) and rolling_disc (2 rows, on a fixed line), and
+           slip_velocity(), slip_rate(); ground_contact2dp has spec::mu, spec::mu_static
+           for a point contact, the contact kind disc (spec::radius), sliding(),
+           contact_event2dp in the events' kind, and friction during a touchdown's impact.
+           Refused for a flat contact and a segment. The defaults change nothing. Gated
+           against closed forms (a disc launched without spin rolls from v0 / (3 mu g) at
+           2/3 v0) and against the layer in space: a bouncing disc, a tumbling box, a rod
+           sliding off its foot and a hinged pair give the same events at the same times
+           and the same motion to 1e-12.
+- 2026/12: friction with SEVERAL contacts on one mechanism, a box on its corners above all.
+           The first version of ground_contact3dp's friction was right for one contact and
+           for contacts that do not feel each other; for several on one body it refused
+           ordinary motions, let contacts slip that hold, and could add energy. Of 600
+           boxes and hinged pairs dropped at random it refused 501, called 3 more
+           impossible and gained energy in 42; now it refuses 16 (as Painleve's paradox)
+           and gains in none. Without a friction coefficient nothing changes, bit for
+           bit; one contact alone changes by (1) and the direction in (4). Fixed, in both
+           dimensions:
+           (1) A slip that stopped and turned back repeated the stop and the start many
+           times, 130 events where there are 10: the next direction was read from the
+           rounding left of the velocity. A slip below 1e-12 (1 + the point's speed) now
+           counts as at rest, slip_at_rest().
+           (2) How the ground's force divides among the contacts of a rigid body is not
+           determined, and the division the solver returned was tested against the cones,
+           so a box at rest slipped at a corner. A contact now slips only if no division
+           keeps every contact inside its cone (detail::cones_admit).
+           (3) Rows that repeat others were judged from the friction side of the system,
+           and the search for the friction's signs could cycle: a sliding box was refused
+           as Painleve's paradox, or gained energy. The repetition is now read from the
+           constraints alone, and where no signs agree the contacts are solved without
+           friction for that step.
+           (4) Which contacts start to slide, and which way, is one problem for all of
+           them, solved together (detail::slip_ends); a contact that does not press
+           neither holds nor rubs. Just after a slip starts, friction turns its direction
+           faster than a step can follow (3D): the direction is the one the slip has at
+           the interval's end, where the motion was wrong by up to 6e-4 m in one scene,
+           falling only with the step's first power. Slips that end within the
+           simultaneity window end together.
+           (5) Contacts landing together, or beside others that are down, stuck through
+           the impact whatever their friction coefficient, which could take a force
+           outside every cone. The impact is now solved for all of them at once, in a
+           phase of compression and one of restitution (Pfeiffer and Glocker), each
+           contact pushing within its cone; a contact that is down may start to slide,
+           stop or lift off through another's impact. A single contact is followed over
+           its normal impulse as before.
+           New: detail/ga_friction_solve.hpp; closed_loop_system{2,3}dp::apply_impulse()
+           (the velocity jump of an impulse solved for elsewhere), force_jacobian(),
+           slip_response(). A sliding contact costs 5 % more per step, a sticking or
+           rolling one the same. Gated in ga_appl{2,3}dp_friction_test.hpp and
+           ga_appl3dp_landing_test.hpp (4000 random contact sets, 95 dropped boxes and
+           pairs: only pushing, inside the cones, never gaining energy). NOT handled:
+           the lift-off test releases one contact at a time, so a box pushed past
+           tipping stays on its corners.

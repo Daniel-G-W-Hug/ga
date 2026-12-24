@@ -41,6 +41,7 @@
 // takes part in the loop closure like a revolute one; the layer indexes q, q-dot, q-ddot
 // and the Jacobian columns by those coordinates.
 
+#include "../detail/ga_friction_solve.hpp" // hd::ga::detail::friction_solve
 #include "../detail/ga_solver.hpp"     // hd::ga::lstsq_solve / kkt_solve (shared solvers)
 #include "../ga_usr_types.hpp"         // value_t type aliases
 #include "../ga_usr_utilities.hpp"     // hd::ga::rk4_step (shared RK4 integrator)
@@ -91,6 +92,7 @@
 //   activate_loop_with_impact(c, e)
 // - impact(e_rows),       -> the same with a restitution per active row, or onto
 //   impact_to(target)        prescribed row velocities (a rebound along a contact normal)
+// - apply_impulse(Lambda)  -> the velocity jump of an impulse solved for elsewhere
 //
 // Reading the constraint system out (what an external law needs):
 //
@@ -98,6 +100,10 @@
 // - constraint_jacobian()     -> the active G, row-major over dof_coords()
 // - constraint_rates()        -> the active rows' velocities G q-dot
 // - constraint_row_offset(c)  -> where one closure's rows / lambda block start
+// - force_jacobian(lambda)    -> the rows W the constraint forces act through: G, a
+//                                sliding row's with its friction
+// - slip_response(loops)      -> how several slips and their normal forces answer the
+//                                friction on them (detail::slip_ends())
 // - residual(), residual_norm(), separation(), rod_axis(), anchor_world()
 /////////////////////////////////////////////////////////////////////////////////////////
 
@@ -200,6 +206,7 @@ class closed_loop_system3dp {
     std::vector<value_t> loop_mu_;          // per loop: Coulomb friction (on_plane only)
     std::vector<vec3dp> loop_slip_hint_;    // per loop: the sliding direction at rest
     std::vector<char> loop_slip_held_;      // per loop: the direction held at the hint
+    std::vector<char> loop_one_sided_;      // per loop: friction only while it presses
 
   public:
 
@@ -273,6 +280,7 @@ class closed_loop_system3dp {
         loop_mu_.push_back(0.0);
         loop_slip_hint_.push_back(vec3dp{});
         loop_slip_held_.push_back(0);
+        loop_one_sided_.push_back(0);
         return loops_.size() - 1;
     }
 
@@ -299,8 +307,8 @@ class closed_loop_system3dp {
     // to frame b; lambda < 0 presses). The force follows the normal multiplier, so the
     // dynamics solve is no longer symmetric (kkt_dynamics); mu = 0, the default, is
     // frictionless. `slip_hint` is the sliding direction while the sliding velocity is
-    // still zero -- a point that starts to slide moves the way the force that held it
-    // pointed. With `held` the friction acts along slip_hint whatever the velocity: an
+    // still zero -- a point that starts to slide moves against the friction that held
+    // it. With `held` the friction acts along slip_hint whatever the velocity: an
     // event search that must see a slip END holds it over the interval, since a direction
     // read from a velocity passing through zero flips inside the integrator's stages and
     // the slip never crosses zero. It acts in the dynamics only: impact() knows no
@@ -324,6 +332,15 @@ class closed_loop_system3dp {
     }
     value_t loop_friction(size_t c) const { return loop_mu_.at(c); }
 
+    // Whether the surface behind such a constraint is one-sided -- the ground, which
+    // cannot pull: then it rubs only while it presses (lambda < 0), and a point it would
+    // have to hold back slides without friction. False, the default: mu |lambda| either
+    // way (a slot).
+    void set_loop_one_sided(size_t c, bool one_sided)
+    {
+        loop_one_sided_.at(c) = one_sided ? 1 : 0;
+    }
+
     // The SLIDING VELOCITY of an on_plane constraint's point: its velocity relative to
     // frame b's material point there, without the component along the plane's normal
     // (world, w = 0).
@@ -333,10 +350,27 @@ class closed_loop_system3dp {
         return slip_velocity(loops_.at(c), w);
     }
 
-    // Its rate, tangential, at the accelerations last written into the tree (call
-    // sync_accelerations() first): the material acceleration at the contact point plus
-    // omega x (C-dot - V(C)), the contact point moving over a ball or a wheel. Exact on a
-    // fixed plane; on a moving one (an on_plane point) without the plane's turning.
+    // Whether that velocity is zero to rounding: below 1e-12 (1 + the point's speed), in
+    // units of velocity. A slip brought to rest keeps a remainder in some direction,
+    // which says nothing about the way the point will go next.
+    bool slip_at_rest(size_t c)
+    {
+        return slip_at_rest(loops_.at(c), tree_.world_forward_pass());
+    }
+
+    // The unit direction (world, w = 0) the friction of an on_plane or wheel_on_plane
+    // constraint takes the point to slide in: the slip velocity's, or the hint of
+    // set_loop_friction() at rest or while held (zero without one: no friction).
+    vec3dp slip_direction(size_t c)
+    {
+        return slip_direction(c, tree_.world_forward_pass());
+    }
+
+    // The rate of the sliding velocity, tangential, at the accelerations last written
+    // into the tree (call sync_accelerations() first): the material acceleration at the
+    // contact point plus omega x (C-dot - V(C)), the contact point moving over a ball or
+    // a wheel. Exact on a fixed plane; on a moving one (an on_plane point) without the
+    // plane's turning.
     vec3dp slip_rate(size_t c)
     {
         auto const w = tree_.world_forward_pass();
@@ -451,6 +485,89 @@ class closed_loop_system3dp {
     std::vector<value_t> constraint_jacobian()
     {
         return constraint_jacobian(tree_.dof_coords());
+    }
+
+    // The rows W (m x n) the constraint forces act through, -W^T lambda the generalized
+    // force they exert at the multipliers lambda: G, except that a sliding row carries
+    // its friction along, G_r - mu s . dP/dq (see friction_dynamics).
+    std::vector<value_t> force_jacobian(std::vector<value_t> const& lambda)
+    {
+        auto const rc = tree_.dof_coords();
+        std::vector<value_t> const G = constraint_jacobian(rc);
+        std::vector<hd::ga::detail::sliding_row> sliding;
+        std::vector<value_t> W = friction_rows(rc, G, sliding);
+        hd::ga::detail::oppose_slips(W, G, sliding, lambda);
+        return W;
+    }
+
+    // How the slip rates of the sliding constraints `loops` and their normal forces
+    // follow from forces at their points along the unit directions t1 and t2 of the
+    // plane, their own friction off (every other one's as it is): what a caller needs
+    // that looks for the directions several slips take. Writes the accelerations with
+    // that friction off into the tree.
+    hd::ga::detail::slip_response<value_t>
+    slip_response(std::vector<size_t> const& loops, vec3dp const& t1, vec3dp const& t2)
+    {
+        size_t const k = loops.size();
+        auto const mu = loop_mu_;
+        auto const hint = loop_slip_hint_;
+        auto const held = loop_slip_held_;
+        auto const rc = tree_.dof_coords();
+        size_t const n = rc.size();
+        auto const [M, tau] = tree_.assemble_mass_bias(rc);
+        std::vector<value_t> const G = constraint_jacobian(rc);
+        std::vector<value_t> gbias = constraint_bias();
+        for (value_t& g : gbias)
+            g = -g;
+        // the rows of the points' motion along t1 and t2: what unit friction adds
+        std::vector<hd::ga::detail::sliding_row> sliding, all;
+        for (size_t const c : loops)
+            set_loop_friction(c, 0.0);
+        std::vector<value_t> const W = friction_rows(rc, G, sliding);
+        std::vector<std::vector<value_t>> J(2 * k), pulled(2 * k, tau);
+        for (size_t d = 0; d < 2; ++d) {
+            for (size_t const c : loops)
+                set_loop_friction(c, 1.0, d == 0 ? t1 : t2, true);
+            std::vector<value_t> const Wd = friction_rows(rc, G, all);
+            for (size_t i = 0; i < k; ++i) {
+                size_t const r = constraint_row_offset(loops[i]);
+                auto& Ji = J[2 * i + d];
+                for (size_t j = 0; j < n; ++j) {
+                    Ji.push_back(W[r * n + j] - Wd[r * n + j]);
+                    pulled[2 * i + d][j] -= Ji[j];
+                }
+            }
+        }
+        loop_mu_ = mu;
+        loop_slip_hint_ = hint;
+        loop_slip_held_ = held;
+
+        std::vector<value_t> lam;
+        std::vector<std::pair<std::vector<value_t>, std::vector<value_t>>> with;
+        std::vector<value_t> const qdd = hd::ga::detail::friction_solve(
+            M, G, W, tau, gbias, sliding, "closed_loop_system3dp", &lam, pulled, &with);
+        set_accelerations(qdd);
+        hd::ga::detail::slip_response<value_t> s;
+        s.nt = 2;
+        s.D.resize(4 * k * k);
+        s.E.resize(2 * k * k);
+        for (size_t i = 0; i < k; ++i) {
+            vec3dp const a = slip_rate(loops[i]);
+            s.a0.push_back(dot3(a, t1));
+            s.a0.push_back(dot3(a, t2));
+            size_t const r = constraint_row_offset(loops[i]);
+            s.N0.push_back(-lam[r]);
+            for (size_t q = 0; q < 2 * k; ++q) {
+                s.E[i * 2 * k + q] = lam[r] - with[q].second[r];
+                for (size_t d = 0; d < 2; ++d) {
+                    value_t x = 0.0;
+                    for (size_t j = 0; j < n; ++j)
+                        x += J[2 * i + d][j] * (qdd[j] - with[q].first[j]);
+                    s.D[(2 * i + d) * 2 * k + q] = x;
+                }
+            }
+        }
+        return s;
     }
 
     // access the underlying spanning tree for diagnostics shared with the open-loop tier
@@ -803,7 +920,7 @@ class closed_loop_system3dp {
     // below take a restitution per row, impact(e_rows), or the row velocities after the
     // impact, impact_to(target). Neither keeps the energy from rising in
     // general: a contact whose tangential and normal directions the inertia couples can
-    // come out faster than it went in (ground_contact3dp's touchdown computes a target
+    // come out faster than it went in (ground_contact3dp's touchdown computes impulses
     // that cannot, detail::landing_rates()).
     //
     // This is distinct from the drift stabilisation of step(): that projection is the
@@ -831,6 +948,27 @@ class closed_loop_system3dp {
     {
         require_row_count(target, "impact_to");
         return impact_with([&target](size_t i, value_t Gv) { return target[i] - Gv; });
+    }
+
+    // The impulse Λ itself given, one entry per row of constraint_rows() (refused
+    // otherwise), in the convention of impact(): q-dot+ = q-dot- - M⁻¹ Gᵀ Λ. Which
+    // velocities it leaves is the caller's business (detail::landing_rates()).
+    void apply_impulse(std::vector<value_t> const& Lambda)
+    {
+        require_row_count(Lambda, "apply_impulse");
+        auto const rc = tree_.dof_coords();
+        size_t const n = rc.size();
+        if (n == 0 || Lambda.empty()) return;
+        std::vector<value_t> const G = constraint_jacobian(rc);
+        std::vector<value_t> p(n, 0.0), qd(n);
+        for (size_t i = 0; i < Lambda.size(); ++i)
+            for (size_t k = 0; k < n; ++k)
+                p[k] -= G[i * n + k] * Lambda[i];
+        std::vector<value_t> const dq =
+            hd::ga::lu_solve(tree_.assemble_mass_bias(rc).first, p, n);
+        for (size_t k = 0; k < n; ++k)
+            qd[k] = tree_.coord_rate(rc[k]) + dq[k];
+        write_rates(rc, qd);
     }
 
     // The velocities of the active rows, G q-dot = d/dt residual() (constraint_rows()
@@ -1032,6 +1170,26 @@ class closed_loop_system3dp {
         return vec3dp{v.x - vn * n.x, v.y - vn * n.y, v.z - vn * n.z, 0.0};
     }
 
+    bool slip_at_rest(loop_constraint3dp const& lc,
+                      dynamic_system3dp::world_pass const& w)
+    {
+        vec3dp const va =
+            dynamic_system3dp::velocity_field(w.V[lc.frame_a], friction_point(lc, w));
+        vec3dp const v = slip_velocity(lc, w);
+        return std::sqrt(dot3(v, v)) <=
+               value_t(1e-12) * (value_t(1.0) + std::sqrt(dot3(va, va)));
+    }
+
+    vec3dp slip_direction(size_t c, dynamic_system3dp::world_pass const& w)
+    {
+        auto const& lc = loops_.at(c);
+        vec3dp const s = (loop_slip_held_[c] || slip_at_rest(lc, w))
+                             ? loop_slip_hint_[c]
+                             : slip_velocity(lc, w);
+        value_t const sn = std::sqrt(dot3(s, s));
+        return (sn > 0.0) ? vec3dp{s.x / sn, s.y / sn, s.z / sn, 0.0} : vec3dp{};
+    }
+
     // whether an active on_plane constraint carries friction (the non-symmetric solve)
     bool friction_active() const
     {
@@ -1121,38 +1279,38 @@ class closed_loop_system3dp {
     //     W_r = G_r - mu s . (dP_a/dq - dP_b/dq)        (dP_b at P_a: frame b's point)
     //
     // while the constraint side keeps G_r:  M q-ddot + Wᵀ lambda = tau,  G q-ddot =
-    // gbias. Not symmetric, so not kkt_solve: with M positive definite, q-ddot = M^-1
-    // (tau - Wᵀ lambda) and (G M^-1 Wᵀ) lambda = G M^-1 tau - gbias, solved min-norm (a
-    // contact set may be redundant). A sliding row's own pivot, its entry of G M^-1 Wᵀ
-    // after the other rows, must be positive: otherwise no acceleration is consistent
-    // with the contact pressing, or two are -- Painleve's paradox, refused.
+    // gbias -- solved, and Painleve's paradox refused, by detail::friction_solve().
     std::vector<value_t>
     friction_dynamics(std::vector<coord> const& rc, std::vector<value_t> const& M,
                       std::vector<value_t> const& G, std::vector<value_t> const& tau,
                       std::vector<value_t> const& gbias, std::vector<value_t>* lambda_out)
     {
+        std::vector<hd::ga::detail::sliding_row> sliding;
+        std::vector<value_t> const W = friction_rows(rc, G, sliding);
+        return hd::ga::detail::friction_solve(M, G, W, tau, gbias, sliding,
+                                              "closed_loop_system3dp", lambda_out);
+    }
+
+    // W of friction_dynamics; sliding: per row, the loop behind a sliding row, or -1
+    std::vector<value_t> friction_rows(std::vector<coord> const& rc,
+                                       std::vector<value_t> const& G,
+                                       std::vector<hd::ga::detail::sliding_row>& sliding)
+    {
         size_t const n = rc.size();
-        size_t const m = gbias.size();
         auto const w = tree_.world_forward_pass();
         std::vector<twist3dp> S(n);
         for (size_t k = 0; k < n; ++k)
             S[k] = move3dp(tree_.screw_of(rc[k]), w.M[rc[k].frame]);
 
         std::vector<value_t> W = G;
-        std::vector<int> sliding(m, -1); // the loop behind a sliding row, -1 otherwise
+        sliding.assign(constraint_rows(), {});
         size_t r = 0;
         for (size_t c = 0; c < loops_.size(); ++c) {
             auto const& lc = loops_[c];
             if (!lc.active) continue;
             if (loop_mu_[c] > 0.0) {
-                vec3dp const vt = slip_velocity(lc, w);
-                value_t const sn = std::sqrt(dot3(vt, vt));
-                vec3dp s = loop_slip_hint_[c];
-                if (!loop_slip_held_[c] && sn > 0.0)
-                    s = vec3dp{vt.x / sn, vt.y / sn, vt.z / sn, 0.0};
-                value_t const hn = std::sqrt(dot3(s, s));
-                if (hn > 0.0) {
-                    s = vec3dp{s.x / hn, s.y / hn, s.z / hn, 0.0};
+                vec3dp const s = slip_direction(c, w);
+                if (dot3(s, s) > 0.0) {
                     vec3dp const Pa = friction_point(lc, w);
                     for (size_t k = 0; k < n; ++k) {
                         size_t const j = rc[k].frame;
@@ -1165,79 +1323,12 @@ class closed_loop_system3dp {
                         }
                         W[r * n + k] -= loop_mu_[c] * dot3(s, dP);
                     }
-                    sliding[r] = int(c);
+                    sliding[r] = {int(c), loop_one_sided_[c] != 0};
                 }
             }
             r += rows_of(lc);
         }
-
-        // M^-1 tau and M^-1 W_j, the mass solve checked: M must be positive definite
-        std::vector<value_t> const Mt = hd::ga::lu_solve(M, tau, n);
-        value_t res = 0.0, scale = 0.0;
-        for (size_t i = 0; i < n; ++i) {
-            value_t ri = -tau[i];
-            for (size_t k = 0; k < n; ++k)
-                ri += M[i * n + k] * Mt[k];
-            res = std::max(res, std::abs(ri));
-            scale = std::max(scale, std::abs(tau[i]));
-        }
-        if (!(res <= 1e-8 * (scale + value_t(1.0))))
-            throw std::runtime_error("closed_loop_system3dp: sliding friction needs a "
-                                     "positive definite mass matrix (no massless body)");
-        std::vector<std::vector<value_t>> MW(m);
-        for (size_t j = 0; j < m; ++j)
-            MW[j] = hd::ga::lu_solve(M,
-                                     std::vector<value_t>(W.begin() + long(j * n),
-                                                          W.begin() + long(j * n + n)),
-                                     n);
-        auto Grow = [&](size_t i, std::vector<value_t> const& x) {
-            value_t s = 0.0;
-            for (size_t k = 0; k < n; ++k)
-                s += G[i * n + k] * x[k];
-            return s;
-        };
-        std::vector<value_t> A(m * m), rhs(m);
-        for (size_t i = 0; i < m; ++i) {
-            for (size_t j = 0; j < m; ++j)
-                A[i * m + j] = Grow(i, MW[j]);
-            rhs[i] = Grow(i, Mt) - gbias[i];
-        }
-
-        // Painleve: each sliding row's pivot after the other rows
-        for (size_t i = 0; i < m; ++i) {
-            if (sliding[i] < 0) continue;
-            value_t pivot = A[i * m + i];
-            if (m > 1) {
-                std::vector<value_t> Aoo, Aoi, Aio;
-                for (size_t a = 0; a < m; ++a) {
-                    if (a == i) continue;
-                    for (size_t b = 0; b < m; ++b)
-                        if (b != i) Aoo.push_back(A[a * m + b]);
-                    Aoi.push_back(A[a * m + i]);
-                    Aio.push_back(A[i * m + a]);
-                }
-                std::vector<value_t> const z = hd::ga::minnorm_solve(Aoo, Aoi, m - 1);
-                for (size_t a = 0; a < m - 1; ++a)
-                    pivot -= Aio[a] * z[a];
-            }
-            // the same pivot without friction, the scale it is measured against
-            std::vector<value_t> Gi(G.begin() + long(i * n), G.begin() + long(i * n + n));
-            value_t const P = Grow(i, hd::ga::lu_solve(M, Gi, n));
-            if (!(pivot > 1e-12 * P))
-                throw std::runtime_error(
-                    "closed_loop_system3dp: the sliding point of constraint " +
-                    std::to_string(sliding[i]) +
-                    " has no consistent acceleration: its friction is too large for the "
-                    "configuration (Painleve's paradox)");
-        }
-
-        std::vector<value_t> const lambda = hd::ga::minnorm_solve(A, rhs, m);
-        std::vector<value_t> qdd = Mt;
-        for (size_t j = 0; j < m; ++j)
-            for (size_t k = 0; k < n; ++k)
-                qdd[k] -= lambda[j] * MW[j][k];
-        if (lambda_out) *lambda_out = lambda;
-        return qdd;
+        return W;
     }
 
     // Second time derivative of the residual at the CURRENT accel-twist configuration,

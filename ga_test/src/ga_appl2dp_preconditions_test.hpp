@@ -154,6 +154,10 @@ TEST_SUITE("PGA2DP mechanics preconditions")
             (void)cl.impact_to(std::vector<value_t>(1, 0.0)),
             "closed_loop_system2dp::impact_to: 1 values for 2 active rows",
             std::invalid_argument);
+        CHECK_THROWS_WITH_AS(
+            cl.apply_impulse(std::vector<value_t>(3, 0.0)),
+            "closed_loop_system2dp::apply_impulse: 3 values for 2 active rows",
+            std::invalid_argument);
         cl.set_loop_active(c, false);
         ground_contact2dp gc(cl, ground_contact2dp::ground_line(vec2dp{0.0, 0.0, 1.0},
                                                                 vec2dp{1.0, 0.0, 1.0}));
@@ -167,6 +171,116 @@ TEST_SUITE("PGA2DP mechanics preconditions")
                 std::invalid_argument);
         CHECK_NOTHROW((void)gc.add(
             {.frame = b, .point_b = vec2dp{0.0, -0.05, 1.0}, .restitution = 1.0}));
+    }
+
+    TEST_CASE("pga2dp: friction is refused where it is not modeled, or negative")
+    {
+        closed_loop_system2dp cl;
+        cl.add_frame(static_frame2dp("W"));
+        cl.add_body(static_frame2dp("B", vec2dp{0.0, 0.05, 1.0}),
+                    make_plate_body(1.0, 0.1, 0.1));
+        size_t const b = cl.index_of("B"), w = cl.index_of("W");
+        vec2dp const pt{0.0, -0.05, 1.0};
+        size_t const pin = cl.add_loop_constraint(
+            loop_constraint2dp{b, pt, w, O_2dp, constraint2dp::coincidence});
+        size_t const line = cl.add_loop_constraint(
+            loop_constraint2dp{b, pt, w, O_2dp, constraint2dp::on_line});
+        CHECK_THROWS_WITH_AS(cl.set_loop_friction(pin, 0.5),
+                             "closed_loop_system2dp::set_loop_friction: friction acts on "
+                             "an on_line constraint only",
+                             std::invalid_argument);
+        CHECK_THROWS_WITH_AS(cl.set_loop_friction(line, -0.1),
+                             "closed_loop_system2dp::set_loop_friction: the friction "
+                             "coefficient must not be negative",
+                             std::invalid_argument);
+        CHECK_NOTHROW(cl.set_loop_friction(line, 0.0));
+        cl.set_loop_active(pin, false);
+        cl.set_loop_active(line, false);
+        ground_contact2dp gc(
+            cl, ground_contact2dp::ground_line(O_2dp, vec2dp{1.0, 0.0, 1.0}));
+        CHECK_THROWS_WITH_AS(
+            (void)gc.add({.frame = b, .point_b = pt, .mu = -0.2}),
+            "ground_contact2dp::add: the friction coefficient must not be negative",
+            std::invalid_argument);
+        for (bool const segment : {false, true})
+            CHECK_THROWS_WITH_AS(
+                (void)gc.add(
+                    {.frame = b,
+                     .point_b = pt,
+                     .kind = segment ? contact_kind2dp::point : contact_kind2dp::flat,
+                     .half_length = 0.05,
+                     .segment = segment,
+                     .end_b = vec2dp{0.05, -0.05, 1.0},
+                     .mu = 0.5}),
+                "ground_contact2dp::add: friction is not modeled for a flat contact or a "
+                "segment",
+                std::invalid_argument);
+        CHECK_THROWS_WITH_AS(
+            (void)gc.add({.frame = b, .point_b = pt, .mu = 0.5, .mu_static = 0.4}),
+            "ground_contact2dp::add: the static friction coefficient must not be below "
+            "the kinetic one",
+            std::invalid_argument);
+        size_t const c = gc.add({.frame = b, .point_b = pt, .mu = 0.5});
+        CHECK_THROWS_WITH_AS(
+            gc.set_kind(c, contact_kind2dp::flat),
+            "ground_contact2dp::set_kind: friction is not modeled for a flat contact",
+            std::invalid_argument);
+    }
+
+    TEST_CASE("pga2dp: rolling is refused where it is not modeled")
+    {
+        // a disc needs a radius and rolls on a fixed line
+        closed_loop_system2dp cl;
+        cl.add_frame(static_frame2dp("W"));
+        size_t const w = cl.index_of("W");
+        cl.add_body(static_frame2dp("B", vec2dp{0.0, 0.1, 1.0}),
+                    make_disc_body(1.0, 0.1));
+        cl.add_body(static_frame2dp("T", vec2dp{0.0, -1.0, 1.0}),
+                    make_plate_body(1.0, 0.1, 0.1), kin_state2dp{}, w);
+        size_t const b = cl.index_of("B");
+        size_t const t = cl.index_of("T"); // a free body: a moving line
+        for (auto const k : {constraint2dp::rolling_disc, constraint2dp::on_line})
+            CHECK_THROWS_WITH_AS(
+                (void)cl.add_loop_constraint(
+                    loop_constraint2dp{b, O_2dp, w, O_2dp, k, -0.1}),
+                "closed_loop_system2dp::add_loop_constraint: the radius must not be "
+                "negative",
+                std::invalid_argument);
+        CHECK_THROWS_WITH_AS(
+            (void)cl.add_loop_constraint(
+                loop_constraint2dp{b, O_2dp, t, O_2dp, constraint2dp::rolling_disc, 0.1}),
+            "closed_loop_system2dp::add_loop_constraint: a disc rolls on a fixed line "
+            "only (frame b moves)",
+            std::invalid_argument);
+        // a line on a driven joint moves too; a drive may be set after the loop, so it is
+        // refused where the loop is evaluated
+        cl.add_revolute_body(static_frame2dp("D", vec2dp{0.0, -2.0, 1.0}),
+                             make_plate_body(1.0, 0.1, 0.1), O_2dp, 0.0, 0.0, w);
+        size_t const d = cl.index_of("D");
+        cl.system().set_driven_rate(d, 1.0);
+        size_t const dl = cl.add_loop_constraint(
+            loop_constraint2dp{b, O_2dp, d, O_2dp, constraint2dp::rolling_disc, 0.1});
+        CHECK_THROWS_WITH_AS((void)cl.joint_accelerations(),
+                             "closed_loop_system2dp: a disc rolls on a fixed line only "
+                             "(frame b moves)",
+                             std::invalid_argument);
+        cl.set_loop_active(dl, false);
+
+        ground_contact2dp gc(
+            cl, ground_contact2dp::ground_line(O_2dp, vec2dp{1.0, 0.0, 1.0}));
+        CHECK_THROWS_WITH_AS(
+            (void)gc.add({.frame = b, .point_b = O_2dp, .kind = contact_kind2dp::disc}),
+            "ground_contact2dp::add: a disc needs a positive radius",
+            std::invalid_argument);
+        size_t const disc = gc.add(
+            {.frame = b, .point_b = O_2dp, .kind = contact_kind2dp::disc, .radius = 0.1});
+        size_t const pt = gc.add({.frame = b, .point_b = O_2dp});
+        for (size_t const c : {disc, pt})
+            CHECK_THROWS_WITH_AS(
+                gc.set_kind(c,
+                            c == disc ? contact_kind2dp::point : contact_kind2dp::disc),
+                "ground_contact2dp::set_kind: a disc is made by add() and keeps its kind",
+                std::invalid_argument);
     }
 
     TEST_CASE("geodesics: dms2deg and deg2dms refuse what they cannot read or write")

@@ -11,12 +11,13 @@
 //   ga_appl2dp_2d_cmp_test.hpp   ('2' < 'a') -> comparison tests first
 //   ga_appl2dp_appl_test.hpp     ('a' < 'p') -> application tests second
 //   ga_appl2dp_mechanics_test.hpp              -> physics tests
-// The API, formatting and preconditions headers ('api', 'fmt', 'preconditions')
-// test independent accessors and refusals and need no particular position.
+// The API, formatting, friction and preconditions headers ('api', 'fmt', 'friction',
+// 'preconditions') need no particular position.
 #include "ga_appl2dp_2d_cmp_test.hpp"
 #include "ga_appl2dp_api_test.hpp"
 #include "ga_appl2dp_appl_test.hpp"
 #include "ga_appl2dp_fmt_test.hpp"
+#include "ga_appl2dp_friction_test.hpp"
 #include "ga_appl2dp_magnetostatics_test.hpp"
 #include "ga_appl2dp_mechanics_test.hpp"
 #include "ga_appl2dp_preconditions_test.hpp"

@@ -24,8 +24,10 @@ from ga_py import pga
 # --- scoped enums --------------------------------------------------------
 
 def test_constraint2dp_enum_members():
-    # the loop-joint kinds: pin, rod, weld (D1)
-    assert list(pga.constraint2dp.__members__) == ["coincidence", "distance", "frame"]
+    # the loop-joint kinds: pin, rod, weld, a point sliding on a line (the normal row of
+    # a contact that slides), and a disc rolling on a fixed line
+    assert list(pga.constraint2dp.__members__) == [
+        "coincidence", "distance", "frame", "on_line", "rolling_disc"]
 
 
 def test_constraint3dp_enum_members():
@@ -37,15 +39,16 @@ def test_constraint3dp_enum_members():
 
 
 def test_contact_kind_enum_members():
-    # a pin or a welded flat foot; in 3D also a ball and a wheel, which roll
-    assert list(pga.contact_kind2dp.__members__) == ["point", "flat"]
+    # a pin, a welded flat foot, and the round bodies that roll: a disc in the plane, a
+    # ball and a wheel in space
+    assert list(pga.contact_kind2dp.__members__) == ["point", "flat", "disc"]
     assert list(pga.contact_kind3dp.__members__) == ["point", "flat", "ball", "wheel"]
 
 
-def test_contact_event3dp_enum_members():
+def test_contact_event_enum_members():
     # what a ground contact's event records; slip and stick for a contact with friction
-    assert list(pga.contact_event3dp.__members__) == [
-        "touchdown", "lift_off", "slip", "stick"]
+    for kinds in (pga.contact_event2dp, pga.contact_event3dp):
+        assert list(kinds.__members__) == ["touchdown", "lift_off", "slip", "stick"]
 
 
 def test_joint_enum_members():

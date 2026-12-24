@@ -40,7 +40,9 @@ void register_enums_pga(nb::module_& m)
     nb::enum_<constraint2dp>(m, "constraint2dp")
         .value("coincidence", constraint2dp::coincidence)
         .value("distance", constraint2dp::distance)
-        .value("frame", constraint2dp::frame);
+        .value("frame", constraint2dp::frame)
+        .value("on_line", constraint2dp::on_line)
+        .value("rolling_disc", constraint2dp::rolling_disc);
     nb::enum_<constraint3dp>(m, "constraint3dp")
         .value("coincidence", constraint3dp::coincidence)
         .value("distance", constraint3dp::distance)
@@ -49,6 +51,11 @@ void register_enums_pga(nb::module_& m)
         .value("rolling_ball", constraint3dp::rolling_ball)
         .value("wheel_on_plane", constraint3dp::wheel_on_plane)
         .value("rolling_wheel", constraint3dp::rolling_wheel);
+    nb::enum_<contact_event2dp>(m, "contact_event2dp")
+        .value("touchdown", contact_event2dp::touchdown)
+        .value("lift_off", contact_event2dp::lift_off)
+        .value("slip", contact_event2dp::slip)
+        .value("stick", contact_event2dp::stick);
     nb::enum_<contact_event3dp>(m, "contact_event3dp")
         .value("touchdown", contact_event3dp::touchdown)
         .value("lift_off", contact_event3dp::lift_off)
@@ -56,7 +63,8 @@ void register_enums_pga(nb::module_& m)
         .value("stick", contact_event3dp::stick);
     nb::enum_<contact_kind2dp>(m, "contact_kind2dp")
         .value("point", contact_kind2dp::point)
-        .value("flat", contact_kind2dp::flat);
+        .value("flat", contact_kind2dp::flat)
+        .value("disc", contact_kind2dp::disc);
     nb::enum_<contact_kind3dp>(m, "contact_kind3dp")
         .value("point", contact_kind3dp::point)
         .value("flat", contact_kind3dp::flat)

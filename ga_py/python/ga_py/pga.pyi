@@ -147,6 +147,10 @@ class constraint2dp(enum.Enum):
 
     frame = 2
 
+    on_line = 3
+
+    rolling_disc = 4
+
 class constraint3dp(enum.Enum):
     coincidence = 0
 
@@ -162,6 +166,15 @@ class constraint3dp(enum.Enum):
 
     rolling_wheel = 6
 
+class contact_event2dp(enum.Enum):
+    touchdown = 0
+
+    lift_off = 1
+
+    slip = 2
+
+    stick = 3
+
 class contact_event3dp(enum.Enum):
     touchdown = 0
 
@@ -175,6 +188,8 @@ class contact_kind2dp(enum.Enum):
     point = 0
 
     flat = 1
+
+    disc = 2
 
 class contact_kind3dp(enum.Enum):
     point = 0

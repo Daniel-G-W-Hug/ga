@@ -21,7 +21,10 @@
 //     normal velocity times e), so an impact never adds energy. A rebound faster than
 //     bounce_threshold() leaves the ground at once, a slower one stays (a ball's bounces
 //     would otherwise never end: infinitely many of them in a finite time). Along the
-//     ground the contact sticks;
+//     ground the contact sticks; with a friction coefficient mu it slides, stops or
+//     turns back during the impact, and a contact left sliding slides on. Contacts with
+//     friction that are down already take part in the impact of another: it may set them
+//     sliding, stop them or lift them off;
 //
 //   - lift-off: an active contact whose normal reaction turns to a pull of more than
 //     release_threshold (0.5 N: a foot at zero load neither pulls nor pushes, and
@@ -34,7 +37,9 @@
 //     left with a velocity and may land again at once (a hop, with its impact and
 //     events). A contact released by hand (release()) that only sags lands again just
 //     the same: it is a resting contact, and the separation test keeps it there until
-//     something really lifts it.
+//     something really lifts it. The test asks about one contact at a time: two points
+//     that hold a body down together (the rear and the middle one of three on an edge,
+//     pushed past tipping) are not released.
 //
 // Two contact KINDS: a `point` contact is a coincidence loop (a pin: the foot may
 // rotate about it), a `flat` contact is a frame loop (a weld to a fixed ground frame
@@ -42,6 +47,23 @@
 // The flat kind reports its centre of pressure, moment / normal force, and flags
 // TIPPING when that leaves the foot (|cop| > half_length); the transition to a point
 // contact at the edge is left to the caller (a gait decides what a tipping foot does).
+// A third kind, `disc`, is a round body touching the ground at its lowest point: a
+// rolling_disc loop at its centre.
+//
+// FRICTION: with a coefficient spec.mu a contact sticks while the ground's force lies
+// inside the friction cone, abs(F_t) <= mu_static F_n, and slides outside it, its point
+// held on the ground alone and the ground pulling with mu F_n against the slip. Both
+// changes are events (slip, stick), located by bisection as a touchdown is. A flat
+// contact and a segment know no friction: they stick.
+//
+// SEVERAL contacts on one rigid body leave the division of the ground's force among them
+// open (a box on its corners); its motion is determined. A contact at rest slips only if
+// no division keeps every contact inside its cone; force() and normal_force() report one
+// division, the smallest in the least-squares sense. Which contacts start to slide, and
+// which way, is one question for all of them, as is what an impact does to those it
+// reaches (detail::slip_ends(), detail::landing_rates()): each only pushes, within its
+// friction cone. One that pulls, until it is released, has no friction. Slips that end
+// within the simultaneity window end together.
 //
 // A SEGMENT contact (spec.segment, a second point end_b) is a rigid segment standing on
 // the ground line -- a sole, an edge, a rod -- and the layer runs its transitions: while
@@ -62,23 +84,28 @@
 // torso: a falling mechanism then lands on whatever touches first and lies on the
 // ground, instead of sinking through it.
 
-#include "../detail/ga_impact.hpp"       // hd::ga::detail::landing_rates
-#include "../ga_usr_consts.hpp"          // O_2dp
-#include "../ga_usr_types.hpp"           // value_t type aliases
-#include "../ga_value_t.hpp"             // value_t
-#include "ga_pga2dp_ops_constraints.hpp" // closed_loop_system2dp
+#include "../detail/ga_friction_solve.hpp" // hd::ga::detail::cones_admit, slip_ends
+#include "../detail/ga_impact.hpp"         // hd::ga::detail::landing_rates
+#include "../detail/ga_solver.hpp"         // hd::ga::matrix_rank
+#include "../ga_usr_consts.hpp"            // O_2dp
+#include "../ga_usr_types.hpp"             // value_t type aliases
+#include "../ga_value_t.hpp"               // value_t
+#include "ga_pga2dp_ops_constraints.hpp"   // closed_loop_system2dp
 
-#include <algorithm> // std::min, std::find
+#include <algorithm> // std::min, std::max, std::find_if
 #include <cmath>     // std::abs, std::sqrt
 #include <cstddef>   // size_t
+#include <limits>    // std::numeric_limits
 #include <stdexcept> // std::invalid_argument
 #include <string>
+#include <utility> // std::pair, std::move
 #include <vector>
 
 /////////////////////////////////////////////////////////////////////////////////////////
 // provides unilateral ground-contact operations:
 //
-// - contact_kind2dp                     -> point (a pin) / flat (a weld: the flat foot);
+// - contact_kind2dp                     -> point (a pin) / flat (a weld: the flat foot) /
+//                                          disc (a rolling loop);
 //                                          a SEGMENT spec (a second point) switches
 //                                          between the two by itself
 // - ground_contact2dp                   -> the event layer: step(), heights, reactions,
@@ -91,7 +118,11 @@
 
 namespace hd::ga::pga {
 
-enum class contact_kind2dp { point, flat };
+enum class contact_kind2dp { point, flat, disc };
+
+// what an event of a ground contact is: a touchdown (with impact), a lift-off, and for a
+// contact with friction the start (slip) and the end (stick) of its sliding
+enum class contact_event2dp { touchdown, lift_off, slip, stick };
 
 class ground_contact2dp {
 
@@ -116,6 +147,15 @@ class ground_contact2dp {
                                   // ground returns e^2 of the work of the normal
                                   // impulse (Stronge) -- e times the normal velocity
                                   // for a ball or a disc
+        // Coulomb friction of a point contact or a disc: mu kinetic, mu_static the limit
+        // of sticking (negative: mu). Infinite, the default: the contact sticks (a disc
+        // rolls) whatever pulls along the ground. It acts
+        // during a touchdown's impact too
+        value_t mu{std::numeric_limits<value_t>::infinity()};
+        value_t mu_static{-1.0};
+        // a disc: its radius about point_b, its centre; it touches the ground at its
+        // lowest point and rolls
+        value_t radius{0.0};
     };
 
     struct event {
@@ -125,6 +165,9 @@ class ground_contact2dp {
         vec2dp point{};               // the world point it happened at
         std::vector<value_t> impulse; // touchdown: the impact map's Lambda (all rows)
         size_t end{0}; // a segment: the end it happened at (0 = point_b, 1 = end_b)
+        // the four kinds; `touchdown` above is true for the first only, so a reader that
+        // knows touchdowns and lift-offs alone has to skip slip and stick
+        contact_event2dp kind{contact_event2dp::touchdown};
     };
 
     // the ground line and the tree frame the contacts are anchored to (the world root)
@@ -178,8 +221,23 @@ class ground_contact2dp {
             throw std::invalid_argument(
                 "ground_contact2dp::add: the restitution must lie "
                 "in [0, 1], 0 plastic, 1 elastic");
+        bool const friction = sp.mu < std::numeric_limits<value_t>::infinity();
+        bool const disc = sp.kind == contact_kind2dp::disc && !sp.segment;
+        if (!(sp.mu >= 0.0))
+            throw std::invalid_argument(
+                "ground_contact2dp::add: the friction coefficient must not be negative");
+        if (friction && (sp.kind == contact_kind2dp::flat || sp.segment))
+            throw std::invalid_argument("ground_contact2dp::add: friction is not modeled "
+                                        "for a flat contact or a segment");
+        if (disc && !(sp.radius > 0.0))
+            throw std::invalid_argument(
+                "ground_contact2dp::add: a disc needs a positive radius");
+        if (friction && sp.mu_static >= 0.0 && sp.mu_static < sp.mu)
+            throw std::invalid_argument("ground_contact2dp::add: the static friction "
+                                        "coefficient must not be below the kinetic one");
         contact c;
         c.spec = sp;
+        if (friction && !(c.spec.mu_static >= 0.0)) c.spec.mu_static = sp.mu;
         vec2dp const P = point_world(sp.frame, sp.point_b);
         c.pin = cl_->add_loop_constraint(loop_constraint2dp{
             sp.frame, sp.point_b, ground_frame_, P, constraint2dp::coincidence});
@@ -192,6 +250,23 @@ class ground_contact2dp {
             c.weld = cl_->add_loop_constraint(loop_constraint2dp{
                 sp.frame, sp.point_b, c.ground, O_2dp, constraint2dp::frame});
             cl_->set_loop_active(c.weld, false);
+        }
+        if (disc) {
+            // its sticking state: it rolls (its pin, above, is never engaged)
+            c.roll = cl_->add_loop_constraint(
+                loop_constraint2dp{sp.frame, sp.point_b, line_frame(), O_2dp,
+                                   constraint2dp::rolling_disc, sp.radius});
+            cl_->set_loop_active(c.roll, false);
+        }
+        if (friction) {
+            // its sliding state: the point (a disc's lowest point) on the ground line,
+            // friction against the slip
+            c.slide = cl_->add_loop_constraint(loop_constraint2dp{
+                sp.frame, sp.point_b, line_frame(), O_2dp, constraint2dp::on_line,
+                disc ? sp.radius : value_t(0.0)});
+            cl_->set_loop_active(c.slide, false);
+            cl_->set_loop_one_sided(c.slide, sp.unilateral);
+            has_friction_ = true;
         }
         contacts_.push_back(c);
         return contacts_.size() - 1;
@@ -213,12 +288,26 @@ class ground_contact2dp {
         // reaching it THROWS: a step the layer did not finish is not a step.
         size_t constexpr max_events = 4096;
         size_t guard = 0;
+        // the multipliers of the last interval's end, when its friction test solved at
+        // that state and configuration: the lift-off rule below reads them instead of
+        // solving again. Not kept for the next step: the caller may change a force
+        // between two steps without moving the state, so each step's start solves anew
+        std::vector<value_t> lam_end;
+        bool end_current = false;
         while (remaining > 0.0) {
             if (++guard > max_events)
                 throw std::runtime_error(
                     "ground_contact2dp::step: more than 4096 contact events in "
                     "one step -- an event that re-fires without "
                     "the clock moving");
+            // friction: which contacts at rest stick and which start to slide now; each
+            // sliding one keeps its direction over the interval
+            bool const friction = has_friction_;
+            std::vector<slip_start> starts;
+            if (friction) {
+                settle_all();
+                starts = hold_slips();
+            }
             closed_loop_system2dp const before = *cl_;
             // the points that may touch down: an inactive contact's point; a segment's
             // two ends while it is off the ground, its free end while one end is pinned
@@ -241,6 +330,9 @@ class ground_contact2dp {
             std::vector<value_t> h1(cand.size());
             for (size_t i = 0; i < cand.size(); ++i)
                 h1[i] = height(end_point(cand[i].idx, cand[i].end));
+            // and the friction changes at the end
+            friction_change change;
+            if (friction) change = friction_changes(starts, lam_end);
             // the first point that crossed the ground downward in this interval
             size_t hit = cand.size();
             value_t tau = remaining;
@@ -277,12 +369,58 @@ class ground_contact2dp {
                     hit = i;
                 }
             }
+            // the first friction change, located the same way
+            if (!change.turned.empty() || change.overloaded) {
+                searched = true;
+                value_t lo = 0.0, hi = remaining;
+                std::vector<size_t> stopping;
+                try {
+                    for (int j = 0; j < 60 && hi - lo > tol; ++j) {
+                        value_t const mid = 0.5 * (lo + hi);
+                        *cl_ = before;
+                        cl_->step(mid);
+                        if (friction_changed(change, starts)) hi = mid;
+                        else lo = mid;
+                    }
+                    if (hit == cand.size() || hi < tau) {
+                        // the slips that end within the simultaneity window of the first
+                        // (a negative window: at that instant only) end with it
+                        *cl_ = before;
+                        cl_->step(hi);
+                        stopping = turned_back(change.turned, starts);
+                        if (!stopping.empty() && simultaneity_ > 0.0 &&
+                            stopping.size() < change.turned.size()) {
+                            *cl_ = before;
+                            cl_->step(std::min(hi + simultaneity_, remaining));
+                            stopping = turned_back(change.turned, starts);
+                            *cl_ = before;
+                            cl_->step(hi);
+                        }
+                    }
+                }
+                catch (...) {
+                    *cl_ = before;
+                    throw;
+                }
+                if (hit == cand.size() || hi < tau) {
+                    if (!stopping.empty()) {
+                        end_slow_slips(stopping, tol);
+                        stick(stopping);
+                    }
+                    remaining -= hi;
+                    if (!(remaining > 0.0)) settle_all();
+                    continue;
+                }
+            }
             if (hit == cand.size()) {
                 // no event: the whole interval is done (re-stepped if a search moved it)
                 if (searched) {
                     *cl_ = before;
                     cl_->step(remaining);
                 }
+                // the friction test's solve is the lift-off rule's: the same state and
+                // the same configuration (a re-step after a search solves again)
+                end_current = friction && !searched && !lam_end.empty();
                 break;
             }
             // every point crossing within the simultaneity window of the first lands
@@ -309,7 +447,9 @@ class ground_contact2dp {
         // constraint set consistent with where the load actually is. If a segment must
         // stay welded flat regardless, do not model it as a contact: weld it with a
         // `frame` loop closure, which has no rules of its own.
-        read_reactions();
+        if (has_friction_) release_held_slips();
+        if (end_current) read_reactions(lam_end);
+        else read_reactions();
         bool rolled = false;
         for (size_t c = 0; c < contacts_.size(); ++c) {
             // (whatever the sign of the TOTAL normal force: a segment lifted at one end
@@ -336,6 +476,12 @@ class ground_contact2dp {
         if (c.spec.segment)
             throw std::invalid_argument("ground_contact2dp::set_kind: a segment's kind "
                                         "follows its contact state");
+        if (c.roll != npos || kind == contact_kind2dp::disc)
+            throw std::invalid_argument("ground_contact2dp::set_kind: a disc is made by "
+                                        "add() and keeps its kind");
+        if (c.slide != npos && kind == contact_kind2dp::flat)
+            throw std::invalid_argument("ground_contact2dp::set_kind: friction is not "
+                                        "modeled for a flat contact");
         if (c.weld == npos && kind == contact_kind2dp::flat) {
             // a point contact promoted to flat: create its weld on demand
             std::string const name = "ground_contact_" + std::to_string(idx);
@@ -363,49 +509,19 @@ class ground_contact2dp {
     // engage a contact where its point is NOW, without an impact -- the initial
     // placement of a foot standing on the ground (the point must be on the ground to
     // round-off; a point above or below it would jump). Recorded as a touchdown event
-    // with no impulse.
-    void engage(size_t idx)
+    // with no impulse. What a body stands or slides on is engaged together (idxs): on
+    // some of its contacts only, it is another problem.
+    void engage(size_t idx) { engage(std::vector<size_t>{idx}); }
+    void engage(std::vector<size_t> const& idxs)
     {
-        contact& c = contacts_[idx];
-        if (c.active) return;
-        if (c.spec.segment) {
-            // both ends on the ground: flat, welded at point_b; otherwise a pin at the
-            // lower end
-            value_t const h_0 = height(end_point(idx, 0)),
-                          h_1 = height(end_point(idx, 1));
-            if (std::abs(h_0) < 1e-6 && std::abs(h_1) < 1e-6) {
-                vec2dp const at = unitize(project_onto(end_point(idx, 0), L_));
-                pose_ground_frame(idx, at);
-                cl_->set_loop_active(c.weld, true);
-                c.spec.kind = contact_kind2dp::flat;
-                c.pinned_end = -1;
-                c.active = true;
-                events_.push_back({cl_->system().time(), idx, true, at, {}, 0});
-            }
-            else {
-                size_t const e = (h_1 < h_0) ? 1 : 0;
-                vec2dp const at = unitize(project_onto(end_point(idx, e), L_));
-                cl_->set_loop_anchors(c.pin, e == 1 ? c.spec.end_b : c.spec.point_b, at);
-                cl_->set_loop_active(c.pin, true);
-                c.pinned_end = int(e);
-                c.active = true;
-                events_.push_back({cl_->system().time(), idx, true, at, {}, e});
-            }
-            read_reactions();
-            return;
+        bool placed = false, settle = false;
+        for (size_t const idx : idxs) {
+            if (contacts_[idx].active) continue;
+            placed = true;
+            settle = place(idx) || settle;
         }
-        vec2dp const at = unitize(project_onto(contact_point(idx), L_));
-        if (c.spec.kind == contact_kind2dp::flat) {
-            pose_ground_frame(idx, at);
-            cl_->set_loop_active(c.weld, true);
-        }
-        else {
-            cl_->set_loop_anchors(c.pin, c.spec.point_b, at);
-            cl_->set_loop_active(c.pin, true);
-        }
-        c.active = true;
-        events_.push_back({cl_->system().time(), idx, true, at, {}});
-        read_reactions();
+        if (settle) settle_all(true);
+        if (placed) read_reactions();
     }
 
     // release a contact by hand (a foot lifted by its muscles rather than pulled off)
@@ -413,14 +529,19 @@ class ground_contact2dp {
     {
         contact& c = contacts_[idx];
         if (!c.active) return;
-        cl_->set_loop_active(c.pin, false);
-        if (c.weld != npos) cl_->set_loop_active(c.weld, false);
+        deactivate(c);
         c.active = false;
+        c.sliding = false;
         c.normal_force = 0.0;
         c.moment = 0.0;
         size_t const end = (c.spec.segment && c.pinned_end == 1) ? 1 : 0;
-        events_.push_back(
-            {cl_->system().time(), idx, false, contact_point(idx), {}, end});
+        events_.push_back({cl_->system().time(),
+                           idx,
+                           false,
+                           contact_point(idx),
+                           {},
+                           end,
+                           contact_event2dp::lift_off});
         if (c.spec.segment) {
             c.pinned_end = -1;
             c.spec.kind = contact_kind2dp::point;
@@ -431,12 +552,16 @@ class ground_contact2dp {
 
     size_t count() const { return contacts_.size(); }
     bool active(size_t idx) const { return contacts_[idx].active; }
+    // a contact with friction: whether it slides (on its on_line loop) or sticks
+    bool sliding(size_t idx) const { return contacts_[idx].sliding; }
     contact_kind2dp kind(size_t idx) const { return contacts_[idx].spec.kind; }
     // the contact's point in the world: point_b -- for a segment the pinned end (point_b
-    // while flat or off the ground), where its reaction acts
+    // while flat or off the ground), for a disc its lowest point -- where its reaction
+    // acts
     vec2dp contact_point(size_t idx) const
     {
         auto const& c = contacts_[idx];
+        if (c.roll != npos) return end_point(idx, 0);
         return point_world(c.spec.frame, (c.spec.segment && c.pinned_end == 1)
                                              ? c.spec.end_b
                                              : c.spec.point_b);
@@ -446,7 +571,10 @@ class ground_contact2dp {
     vec2dp end_point(size_t idx, size_t end) const
     {
         auto const& s = contacts_[idx].spec;
-        return point_world(s.frame, (s.segment && end == 1) ? s.end_b : s.point_b);
+        vec2dp const P =
+            point_world(s.frame, (s.segment && end == 1) ? s.end_b : s.point_b);
+        if (contacts_[idx].roll == npos) return P;
+        return vec2dp{P.x - s.radius * n_.x, P.y - s.radius * n_.y, 1.0};
     }
     int pinned_end(size_t idx) const { return contacts_[idx].pinned_end; }
     value_t contact_height(size_t idx) const { return height(contact_point(idx)); }
@@ -533,7 +661,12 @@ class ground_contact2dp {
     // switch a contact between unilateral (lets go when it pulls) and bilateral (a pin
     // that may pull: released by hand only) at run time -- a foot about to be lifted
     // by its muscles is made unilateral so the lift-off rule lets it go
-    void set_unilateral(size_t idx, bool on) { contacts_[idx].spec.unilateral = on; }
+    void set_unilateral(size_t idx, bool on)
+    {
+        contacts_[idx].spec.unilateral = on;
+        if (contacts_[idx].slide != npos)
+            cl_->set_loop_one_sided(contacts_[idx].slide, on);
+    }
     bool unilateral(size_t idx) const { return contacts_[idx].spec.unilateral; }
     // the pull (a negative normal reaction, in force units) at which a unilateral
     // contact is released; 0 releases at the first tensile round-off
@@ -550,6 +683,8 @@ class ground_contact2dp {
     // finds the contact's lambda block at constraint_row_offset(pin_loop(idx)).
     size_t pin_loop(size_t idx) const { return contacts_[idx].pin; }
     size_t weld_loop(size_t idx) const { return contacts_[idx].weld; }
+    // (a disc rolls on its rolling loop instead of the pin)
+    size_t roll_loop(size_t idx) const { return contacts_[idx].roll; }
     std::vector<event> const& events() const { return events_; }
 
     // refresh the reactions from the system's current state (step() does it)
@@ -576,6 +711,17 @@ class ground_contact2dp {
             bool const weld = cl_->loop(k).type == constraint2dp::frame;
             size_t const rows = closed_loop_system2dp::rows_of(cl_->loop(k));
             for (auto& c : contacts_) {
+                if (k == c.slide || k == c.roll) {
+                    // sliding: the normal force -lambda n and friction against the slip
+                    // along the ground t; rolling: -(lambda_t, lambda_n)
+                    value_t const l = lam[k == c.slide ? r : r + 1];
+                    value_t const f =
+                        (k == c.slide) ? -friction(c, l) * cl_->slip_sign(k) : -lam[r];
+                    c.force = vec2dp{-l * n_.x + f * n_.y, -l * n_.y - f * n_.x, 0.0};
+                    c.normal_force = -l;
+                    c.moment = 0.0;
+                    continue;
+                }
                 if (k != c.pin && k != c.weld) continue;
                 c.force = vec2dp{-lam[r], -lam[r + 1], 0.0}; // -lambda: on the foot
                 c.normal_force = c.force.x * n_.x + c.force.y * n_.y;
@@ -600,7 +746,12 @@ class ground_contact2dp {
         size_t pin{npos};    // the coincidence loop
         size_t weld{npos};   // the frame loop (flat), npos if none yet
         size_t ground{npos}; // the fixed ground frame of the weld
+        size_t slide{npos};  // the on_line loop of a contact with friction, npos if none
+        size_t roll{npos};   // a disc's rolling loop (its sticking state)
         bool active{false};
+        bool sliding{false};    // active with friction: on the slide loop, not the pin
+        bool unsettled{false};  // sticks beyond its cone, as sliding is no answer either
+        value_t slip_hint{0.0}; // the sign it slides with, or starts to slide with
         vec2dp force{};
         value_t normal_force{0.0};
         value_t moment{0.0};
@@ -628,8 +779,7 @@ class ground_contact2dp {
             return std::min(height(end_point(idx, 0)), height(end_point(idx, 1)));
         };
         try {
-            cl_->set_loop_active(c.pin, false);
-            if (c.weld != npos) cl_->set_loop_active(c.weld, false);
+            deactivate(c);
             value_t const h0 = low();
             cl_->step(separation_dt_);
             bool const separates = low() > h0 + value_t(1e-9);
@@ -675,9 +825,503 @@ class ground_contact2dp {
         c.spec.kind = contact_kind2dp::point;
         c.pinned_end = e;
         c.moment = 0.0;
-        events_.push_back(
-            {cl_->system().time(), idx, false, end_point(idx, other), {}, other});
+        events_.push_back({cl_->system().time(),
+                           idx,
+                           false,
+                           end_point(idx, other),
+                           {},
+                           other,
+                           contact_event2dp::lift_off});
         return true;
+    }
+
+    // --- friction: the stick and slip states of a point contact or a disc --------------
+    //
+    // As in ground_contact3dp; a sliding direction is a sign here, along the ground's
+    // direction t = (n.y, -n.x), the line frame's x axis.
+
+    // the tangential part of a contact's reaction, from the last reactions read
+    value_t tangential_force(contact const& c) const
+    {
+        return c.force.x * n_.y - c.force.y * n_.x;
+    }
+
+    // a sliding contact's friction at its normal multiplier: the ground cannot pull, so a
+    // unilateral contact has none where lambda > 0
+    static value_t friction(contact const& c, value_t lambda)
+    {
+        if (c.spec.unilateral && lambda > 0.0) return 0.0;
+        return c.spec.mu * std::abs(lambda);
+    }
+
+    // a sticking contact's cone margin, abs(F_t) - mu_static F_n: positive, the cone
+    // cannot hold it. One that does not press holds nothing along the ground, up to
+    // rounding (size: the contacts' largest force); that it pulls is the lift-off rule's.
+    // A bilateral pin that pulls holds.
+    value_t cone_margin(contact const& c, value_t size) const
+    {
+        value_t const t = std::abs(tangential_force(c));
+        if (!(c.normal_force > 0.0))
+            return c.spec.unilateral ? t - value_t(1e-9) * (value_t(1.0) + size)
+                                     : value_t(-1.0);
+        return t - c.spec.mu_static * c.normal_force;
+    }
+
+    // The sticking contacts that cannot hold, at the multipliers lam of the current
+    // state (whose reactions are read here): those outside their cones, unless they only
+    // are so in the split of the forces the solver returned and another split of the same
+    // total keeps every contact inside its cone, to the relative tolerance tol. Rigid
+    // contacts on one body leave the split open; it is asked for only where it is. A
+    // contact that pulls may do so in the other split as well, without friction: that it
+    // leaves is the lift-off rule's to say.
+    std::vector<size_t> overloaded(std::vector<value_t> const& lam, value_t tol)
+    {
+        read_reactions(lam);
+        std::vector<size_t> over;
+        value_t size = 0.0;
+        for (auto const& c : contacts_)
+            if (c.active) size = std::max(size, std::hypot(c.force.x, c.force.y));
+        for (size_t i = 0; i < contacts_.size(); ++i) {
+            contact const& c = contacts_[i];
+            if (c.active && c.slide != npos && !c.sliding && !c.unsettled &&
+                cone_margin(c, size) > 0.0)
+                over.push_back(i);
+        }
+        if (!over.empty() && another_split_holds(lam, tol)) over.clear();
+        return over;
+    }
+    bool another_split_holds(std::vector<value_t> const& lam, value_t tol)
+    {
+        size_t const m = lam.size();
+        std::vector<value_t> const W = cl_->force_jacobian(lam);
+        size_t const n = W.size() / m;
+        if (hd::ga::matrix_rank(W, m, n) == m) return false; // the only split
+        // the generalized force of a (x, y) on the rows r and r + 1
+        auto on_rows = [&W, n](size_t r, value_t x, value_t y) {
+            std::vector<value_t> q(n);
+            for (size_t k = 0; k < n; ++k)
+                q[k] = x * W[r * n + k] + y * W[(r + 1) * n + k];
+            return q;
+        };
+        auto row = [&W, n](size_t r) {
+            return std::vector<value_t>(W.begin() + long(r * n),
+                                        W.begin() + long(r * n + n));
+        };
+        std::vector<value_t> Q(n, 0.0);
+        for (size_t r = 0; r < m; ++r)
+            for (size_t k = 0; k < n; ++k)
+                Q[k] -= lam[r] * W[r * n + k];
+        std::vector<std::vector<value_t>> free, pushes;
+        std::vector<hd::ga::detail::force_cone<value_t>> cones;
+        size_t r = 0;
+        for (size_t k = 0; k < cl_->loop_count(); ++k) {
+            if (!cl_->loop_active(k)) continue;
+            size_t const rows = closed_loop_system2dp::rows_of(cl_->loop(k));
+            auto const c =
+                std::find_if(contacts_.begin(), contacts_.end(), [k](contact const& ci) {
+                    return k == ci.pin || k == ci.weld || k == ci.slide || k == ci.roll;
+                });
+            size_t used = 0; // the loop's rows that are the ground's push and friction
+            if (c != contacts_.end() && k == c->slide) {
+                bool const pulls = !(c->normal_force > 0.0);
+                (c->spec.unilateral && !pulls ? pushes : free).push_back(row(r));
+                used = 1;
+            }
+            else if (c != contacts_.end()) {
+                bool const rolls = k == c->roll;
+                auto const normal = rolls ? row(r + 1) : on_rows(r, n_.x, n_.y);
+                auto const along = rolls ? row(r) : on_rows(r, n_.y, -n_.x);
+                bool const rubs = c->slide != npos, pulls = !(c->normal_force > 0.0);
+                if (!rubs) free.push_back(along);
+                if (!c->spec.unilateral || (rubs && pulls)) free.push_back(normal);
+                if (rubs && (!c->spec.unilateral || !pulls))
+                    cones.push_back({normal, {along}, c->spec.mu_static});
+                else if (!rubs) pushes.push_back(normal);
+                used = 2;
+            }
+            for (size_t i = used; i < rows; ++i)
+                free.push_back(row(r + i));
+            r += rows;
+        }
+        return hd::ga::detail::cones_admit(Q, free, pushes, cones, tol);
+    }
+
+    // a sliding contact at an interval's start: the way it slides, and whether it was
+    // still at rest
+    struct slip_start {
+        value_t dir{0.0};
+        bool rest{false};
+    };
+    // The sliding contacts at an interval's start, each held at its direction over the
+    // interval: a slip that ends then crosses zero, where a sign read from the velocity
+    // would flip inside the integrator's stages.
+    std::vector<slip_start> hold_slips()
+    {
+        std::vector<slip_start> d(contacts_.size());
+        for (size_t i = 0; i < contacts_.size(); ++i) {
+            contact& c = contacts_[i];
+            if (!c.active || !c.sliding) continue;
+            c.slip_hint = cl_->slip_sign(c.slide);
+            d[i] = {c.slip_hint, cl_->slip_at_rest(c.slide)};
+            cl_->set_loop_friction(c.slide, c.spec.mu, c.slip_hint, true);
+        }
+        return d;
+    }
+    // every sliding direction follows the velocity again
+    void release_held_slips()
+    {
+        for (auto const& c : contacts_)
+            if (c.active && c.sliding)
+                cl_->set_loop_friction(c.slide, c.spec.mu, c.slip_hint, false);
+    }
+
+    // the contacts among idxs whose slip has turned back against its start (one that
+    // started at rest: by more than rounding)
+    std::vector<size_t> turned_back(std::vector<size_t> const& idxs,
+                                    std::vector<slip_start> const& starts)
+    {
+        std::vector<size_t> back;
+        for (size_t const i : idxs) {
+            value_t const v = cl_->slip_velocity(contacts_[i].slide) * starts[i].dir;
+            if (starts[i].rest ? v < 0.0 && !cl_->slip_at_rest(contacts_[i].slide)
+                               : v <= 0.0)
+                back.push_back(i);
+        }
+        return back;
+    }
+
+    // what changed by an interval's end: the contacts whose slip turned back, and
+    // whether a sticking one no longer holds
+    struct friction_change {
+        std::vector<size_t> turned;
+        bool overloaded{false};
+    };
+    // Only a sticking contact's cone test needs the reactions; their multipliers are
+    // handed out (lam, empty when nothing sticks) for the lift-off rule at the same state
+    friction_change friction_changes(std::vector<slip_start> const& starts,
+                                     std::vector<value_t>& lam)
+    {
+        lam.clear();
+        std::vector<size_t> slides;
+        bool sticks = false;
+        for (size_t i = 0; i < contacts_.size(); ++i) {
+            contact const& c = contacts_[i];
+            if (!c.active || c.slide == npos) continue;
+            if (c.sliding) slides.push_back(i);
+            else sticks = true;
+        }
+        friction_change f{turned_back(slides, starts), false};
+        if (sticks) {
+            cl_->joint_accelerations(&lam);
+            f.overloaded = !overloaded(lam, split_tol_).empty();
+        }
+        return f;
+    }
+    // the same test at a trial state of the search, for what had changed at the end
+    bool friction_changed(friction_change const& f, std::vector<slip_start> const& starts)
+    {
+        if (!turned_back(f.turned, starts).empty()) return true;
+        if (!f.overloaded) return false;
+        std::vector<value_t> lam;
+        cl_->joint_accelerations(&lam);
+        return !overloaded(lam, split_tol_).empty();
+    }
+
+    // Every sliding contact as detail::slip_ends() takes it, its direction fixed, and how
+    // the slips respond to their friction.
+    struct slip_set {
+        std::vector<size_t> idx;
+        std::vector<hd::ga::detail::slip_end<value_t>> ends;
+        hd::ga::detail::slip_response<value_t> response;
+    };
+    slip_set sliding_contacts()
+    {
+        slip_set s;
+        std::vector<size_t> loops;
+        for (size_t i = 0; i < contacts_.size(); ++i) {
+            contact const& c = contacts_[i];
+            if (!c.active || !c.sliding) continue;
+            bool const rest = cl_->slip_at_rest(c.slide);
+            s.idx.push_back(i);
+            loops.push_back(c.slide);
+            s.ends.push_back(
+                {.v = {rest ? value_t(0.0) : cl_->slip_velocity(c.slide), value_t(0.0)},
+                 .mu = c.spec.mu,
+                 .mu_rest = rest ? c.spec.mu_static : c.spec.mu,
+                 .dir = {cl_->slip_sign(c.slide), value_t(0.0)},
+                 .fixed = true});
+        }
+        s.response = cl_->slip_response(loops);
+        return s;
+    }
+
+    // The contacts idxs, at rest and set sliding: which of them get going under the
+    // present forces and which way, found for all of them together, since contacts on one
+    // body turn each other's slips. The others stick again.
+    bool start_slips(std::vector<size_t> const& idxs)
+    {
+        slip_set s = sliding_contacts();
+        for (size_t i = 0; i < s.idx.size(); ++i)
+            s.ends[i].fixed = std::find(idxs.begin(), idxs.end(), s.idx[i]) == idxs.end();
+        bool const found = hd::ga::detail::slip_ends(s.response, s.ends, value_t(1.0));
+        for (size_t i = 0; i < s.idx.size(); ++i) {
+            if (s.ends[i].fixed) continue;
+            if (s.ends[i].slides) set_sliding(s.idx[i], s.ends[i].dir[0]);
+            else set_sticking(s.idx[i]);
+        }
+        return found;
+    }
+
+    // Add to the contacts whose slips end now those slower than friction can change
+    // within the search's resolution tol: they have ended too. Two that end each other's
+    // in turn do so in ever shorter times, which the search cannot separate.
+    void end_slow_slips(std::vector<size_t>& stopping, value_t tol)
+    {
+        size_t sliding = 0;
+        for (auto const& c : contacts_)
+            sliding += (c.active && c.sliding) ? 1 : 0;
+        if (sliding <= stopping.size()) return;
+        slip_set s = sliding_contacts();
+        size_t const k = s.idx.size();
+        hd::ga::detail::slip_ends(s.response, s.ends, value_t(1.0));
+        for (size_t i = 0; i < k; ++i) {
+            value_t const drag = std::abs(s.response.D[i * k + i]) *
+                                 contacts_[s.idx[i]].spec.mu * s.ends[i].N;
+            if (std::abs(cl_->slip_velocity(contacts_[s.idx[i]].slide)) <= drag * tol &&
+                std::find(stopping.begin(), stopping.end(), s.idx[i]) == stopping.end())
+                stopping.push_back(s.idx[i]);
+        }
+    }
+
+    // Where start_slips() found no consistent answer for the contacts idxs (there may be
+    // none while another contact pulls): one whose slip would turn back at once sticks,
+    // and so does one that sticks although it cannot hold, both until the next event.
+    // Their tests would end every interval as soon as it began.
+    void hold_unsettled(std::vector<size_t> const& idxs)
+    {
+        std::vector<value_t> lam;
+        for (bool again = true; again;) {
+            again = false;
+            cl_->sync_accelerations(&lam);
+            for (size_t const i : idxs) {
+                if (!contacts_[i].sliding ||
+                    cl_->slip_rate(contacts_[i].slide) * contacts_[i].slip_hint > 0.0)
+                    continue;
+                set_sticking(i);
+                contacts_[i].unsettled = again = true;
+            }
+        }
+        for (size_t const i : overloaded(lam, split_tol_))
+            contacts_[i].unsettled = true;
+    }
+
+    // Which of the contacts at rest stick and which start to slide, at the current
+    // state; a change is recorded as an event. All of them stick at first; those that
+    // cannot hold (overloaded()) start to slide, against the reaction that held them,
+    // which loads the others, until every sticking one holds. One set sliding that the
+    // others then push the other way sticks again. While contacts are being placed one by
+    // one (engage()), a slip that the next one undoes at the same time is no event.
+    void settle_all(bool placing = false)
+    {
+        release_held_slips(); // (an event ended the interval they were held for)
+        for (auto& c : contacts_)
+            c.unsettled = false;
+        std::vector<size_t> rest;
+        std::vector<char> slid;
+        for (size_t i = 0; i < contacts_.size(); ++i) {
+            contact const& c = contacts_[i];
+            if (!c.active || c.slide == npos) continue;
+            if (c.sliding && !cl_->slip_at_rest(c.slide)) continue;
+            rest.push_back(i);
+            slid.push_back(c.sliding ? 1 : 0);
+        }
+        if (rest.empty()) return;
+        for (size_t const i : rest)
+            if (contacts_[i].sliding) set_sticking(i);
+        bool slides = false;
+        for (auto const& c : contacts_)
+            slides = slides || (c.active && c.sliding);
+        std::vector<value_t> lam;
+        if (slides) cl_->sync_accelerations(&lam);
+        else cl_->joint_accelerations(&lam);
+        if (!overloaded(lam, split_tol_).empty()) {
+            // which of them get going, and which way, is one question for all of them
+            for (size_t const i : rest)
+                set_sliding(i, -tangential_force(contacts_[i]));
+            if (!start_slips(rest)) hold_unsettled(rest);
+        }
+        for (size_t k = 0; k < rest.size(); ++k) {
+            size_t const i = rest[k];
+            if (contacts_[i].sliding == (slid[k] != 0)) continue;
+            if (placing && slid[k] && undo_slip(i)) continue;
+            record(i, slid[k] ? contact_event2dp::stick : contact_event2dp::slip);
+        }
+    }
+
+    // a contact set on the ground where its point is, for engage(); returns whether the
+    // cones have to decide if it stays there
+    bool place(size_t idx)
+    {
+        contact& c = contacts_[idx];
+        if (c.spec.segment) {
+            // both ends on the ground: flat, welded at point_b; otherwise a pin at the
+            // lower end
+            value_t const h_0 = height(end_point(idx, 0)),
+                          h_1 = height(end_point(idx, 1));
+            if (std::abs(h_0) < 1e-6 && std::abs(h_1) < 1e-6) {
+                vec2dp const at = unitize(project_onto(end_point(idx, 0), L_));
+                pose_ground_frame(idx, at);
+                cl_->set_loop_active(c.weld, true);
+                c.spec.kind = contact_kind2dp::flat;
+                c.pinned_end = -1;
+                c.active = true;
+                events_.push_back({cl_->system().time(),
+                                   idx,
+                                   true,
+                                   at,
+                                   {},
+                                   0,
+                                   contact_event2dp::touchdown});
+            }
+            else {
+                size_t const e = (h_1 < h_0) ? 1 : 0;
+                vec2dp const at = unitize(project_onto(end_point(idx, e), L_));
+                cl_->set_loop_anchors(c.pin, e == 1 ? c.spec.end_b : c.spec.point_b, at);
+                cl_->set_loop_active(c.pin, true);
+                c.pinned_end = int(e);
+                c.active = true;
+                events_.push_back({cl_->system().time(),
+                                   idx,
+                                   true,
+                                   at,
+                                   {},
+                                   e,
+                                   contact_event2dp::touchdown});
+            }
+            return false;
+        }
+        vec2dp const at = unitize(project_onto(contact_point(idx), L_));
+        hold(idx, at);
+        c.active = true;
+        events_.push_back(
+            {cl_->system().time(), idx, true, at, {}, 0, contact_event2dp::touchdown});
+        if (c.slide != npos) {
+            // with friction a point moving along the ground engages sliding; for those at
+            // rest the cones decide, anew with every contact engaged
+            vec2dp const v =
+                cl_->system().point_velocity(contact_point(idx), c.spec.frame);
+            value_t const vt = v.x * n_.y - v.y * n_.x;
+            value_t const vv = std::sqrt(v.x * v.x + v.y * v.y);
+            if (std::abs(vt) > value_t(1e-12) * (value_t(1.0) + vv)) {
+                set_sliding(idx, vt);
+                record(idx, contact_event2dp::slip);
+            }
+            else return true;
+        }
+        return false;
+    }
+
+    // a contact with friction onto its slide loop (dir: the way it goes), or back onto
+    // what it sticks with, where it is
+    void set_sliding(size_t idx, value_t dir)
+    {
+        contact& c = contacts_[idx];
+        c.slip_hint = value_t(signum(dir));
+        cl_->set_loop_active(c.pin, false);
+        if (c.roll != npos) cl_->set_loop_active(c.roll, false);
+        cl_->set_loop_friction(c.slide, c.spec.mu, c.slip_hint);
+        cl_->set_loop_active(c.slide, true);
+        c.sliding = true;
+    }
+    void set_sticking(size_t idx)
+    {
+        cl_->set_loop_active(contacts_[idx].slide, false);
+        hold(idx, unitize(project_onto(contact_point(idx), L_)));
+        contacts_[idx].sliding = false;
+    }
+    void record(size_t idx, contact_event2dp kind)
+    {
+        events_.push_back(
+            {cl_->system().time(), idx, false, contact_point(idx), {}, 0, kind});
+    }
+
+    // drop contact idx's last event if it is a slip at the present time
+    bool undo_slip(size_t idx)
+    {
+        for (size_t e = events_.size(); e-- > 0;) {
+            if (events_[e].contact != idx) continue;
+            if (events_[e].kind != contact_event2dp::slip ||
+                events_[e].t != cl_->system().time())
+                return false;
+            events_.erase(events_.begin() + long(e));
+            return true;
+        }
+        return false;
+    }
+
+    // sliding contacts stick where they are, together: what the search's resolution left
+    // of their slips is removed by one plastic impact
+    void stick(std::vector<size_t> const& idxs)
+    {
+        for (size_t const i : idxs)
+            set_sticking(i);
+        cl_->impact(0.0);
+        for (size_t const i : idxs)
+            record(i, contact_event2dp::stick);
+    }
+
+    // the frame the sliding and rolling contacts move on: on the ground line, its x axis
+    // along it and its y axis the upward normal; made once, when first needed
+    size_t line_frame()
+    {
+        if (line_frame_ != npos) return line_frame_;
+        std::string const name = "ground_contact_line";
+        cl_->add_frame(static_frame2dp(name, unitize(project_onto(O_2dp, L_)),
+                                       std::atan2(-n_.x, n_.y)),
+                       ground_frame_);
+        line_frame_ = cl_->index_of(name);
+        return line_frame_;
+    }
+
+    // a contact's sticking state (not a segment's), switched on at its landing point: the
+    // weld (flat), the rolling loop (a disc), or the pin anchored there
+    void hold(size_t idx, vec2dp const& at)
+    {
+        contact const& c = contacts_[idx];
+        if (c.spec.kind == contact_kind2dp::flat) {
+            pose_ground_frame(idx, at);
+            cl_->set_loop_active(c.weld, true);
+        }
+        else if (c.roll != npos) cl_->set_loop_active(c.roll, true);
+        else {
+            cl_->set_loop_anchors(c.pin, c.spec.point_b, at);
+            cl_->set_loop_active(c.pin, true);
+        }
+    }
+    // an impact reaches every contact of the bodies it moves: those with friction that
+    // are down take part with their velocity along the ground free, a sliding one held
+    // for it by what it sticks with; appended to idxs
+    void hold_for_impact(std::vector<size_t>& idxs)
+    {
+        size_t const landed = idxs.size();
+        for (size_t i = 0; i < contacts_.size(); ++i) {
+            if (!contacts_[i].active || contacts_[i].slide == npos ||
+                std::find(idxs.begin(), idxs.begin() + long(landed), i) !=
+                    idxs.begin() + long(landed))
+                continue;
+            if (contacts_[i].sliding) {
+                cl_->set_loop_active(contacts_[i].slide, false);
+                hold(i, unitize(project_onto(contact_point(i), L_)));
+            }
+            idxs.push_back(i);
+        }
+    }
+    // every loop of a contact off
+    void deactivate(contact const& c)
+    {
+        cl_->set_loop_active(c.pin, false);
+        for (size_t const k : {c.weld, c.slide, c.roll})
+            if (k != npos) cl_->set_loop_active(k, false);
     }
 
     value_t height_of(vec2dp const& P) const { return -value_t(wdg(P, L_)); }
@@ -700,16 +1344,20 @@ class ground_contact2dp {
     // touchdown of the contacts idxs at the current state (their points on or just below
     // the ground; one landing within the simultaneity window may still sit above it by
     // that window's travel, which the next step's position projection closes): each is
-    // anchored at its projection onto the ground line and switched on, and ONE impact map
+    // anchored at its projection onto the ground line and switched on, and ONE impact
     // resolves them together. Each event records that shared Lambda (all active rows).
     // A segment's end landing: a pin at that end while the segment is off the ground and
     // its other end is not landing with it; the WELD (at point_b) when the other end is
-    // already pinned or lands in the same window. Without a restitution the map is
-    // plastic, impact(0); with one, hd::ga::detail::landing_rates() gives the velocities
-    // after the impact -- the contact sticks along the ground, and the restitution is the
-    // energetic one (Stronge), so the energy never increases -- and impact_to() applies
-    // them. A contact that rebounds faster than bounce_threshold() leaves the ground at
-    // once, recorded as a lift-off at the same time; a slower one stays, at rest.
+    // already pinned or lands in the same window.
+    // Where neither a restitution nor a friction coefficient takes part the impact is
+    // plastic and sticks, impact(0); otherwise detail::landing_rates() gives the impulses
+    // and the velocities they leave, for the landed contacts and, with e = 0, those with
+    // friction that are down already, and apply_impulse() applies them. The restitution
+    // is the energetic one (Stronge), so the energy never increases; with a coefficient
+    // mu a contact point slides, stops or turns back DURING the impact. A contact that
+    // leaves faster than bounce_threshold() is released at once, recorded as a lift-off
+    // at the same time; a slower one stays, at rest along the normal, and slides on if
+    // the impact left it a slip.
     void touchdown(std::vector<landing> const& lands)
     {
         std::vector<vec2dp> at;
@@ -720,14 +1368,7 @@ class ground_contact2dp {
             vec2dp const P_land = unitize(project_onto(end_point(idx, end), L_));
             at.push_back(P_land);
             if (!c.spec.segment) {
-                if (c.spec.kind == contact_kind2dp::flat) {
-                    pose_ground_frame(idx, P_land);
-                    cl_->set_loop_active(c.weld, true);
-                }
-                else {
-                    cl_->set_loop_anchors(c.pin, c.spec.point_b, P_land);
-                    cl_->set_loop_active(c.pin, true);
-                }
+                hold(idx, P_land);
                 c.active = true;
                 continue;
             }
@@ -752,12 +1393,23 @@ class ground_contact2dp {
             }
             c.active = true;
         }
-        bool any_restitution = false;
+        // the landed contacts (a segment's two ends landing are one), then those with
+        // friction that were down before
+        std::vector<size_t> parts;
         for (auto const& l : lands)
-            any_restitution = any_restitution || contacts_[l.idx].spec.restitution > 0.0;
+            if (std::find(parts.begin(), parts.end(), l.idx) == parts.end())
+                parts.push_back(l.idx);
+        size_t const landed = parts.size();
+        hold_for_impact(parts);
+        bool plastic = parts.size() == landed;
+        for (size_t k = 0; k < landed; ++k)
+            plastic = plastic && !(contacts_[parts[k]].spec.restitution > 0.0) &&
+                      contacts_[parts[k]].slide == npos;
         std::vector<value_t> Lam;
         std::vector<size_t> leaving;
-        if (!any_restitution) Lam = cl_->impact(0.0);
+        std::vector<size_t> stopped;
+        std::vector<std::pair<size_t, value_t>> slipping;
+        if (plastic) Lam = cl_->impact(0.0);
         else {
             std::vector<value_t> const G_in = cl_->constraint_jacobian();
             std::vector<value_t> const Gv_in = cl_->constraint_rates();
@@ -769,56 +1421,83 @@ class ground_contact2dp {
             // turned into its components along the ground, (n.y, -n.x), and the normal
             double const nx = n_.x, ny = n_.y;
             std::vector<hd::ga::detail::landing> hits;
-            std::vector<size_t> done; // a segment's two ends landing are one contact
-            for (auto const& l : lands) {
-                if (std::find(done.begin(), done.end(), l.idx) != done.end()) continue;
-                done.push_back(l.idx);
-                contact const& c = contacts_[l.idx];
-                size_t const loop = c.spec.kind == contact_kind2dp::flat ? c.weld : c.pin;
+            for (size_t const idx : parts) {
+                contact const& c = contacts_[idx];
+                size_t const loop = c.spec.kind == contact_kind2dp::flat ? c.weld
+                                    : c.roll != npos                     ? c.roll
+                                                                         : c.pin;
                 size_t const r = cl_->constraint_row_offset(loop);
                 auto turn = [nx, ny](double& x, double& y) {
                     double const t = ny * x - nx * y;
                     y = nx * x + ny * y;
                     x = t;
                 };
-                turn(Gv[r], Gv[r + 1]);
-                for (size_t k = 0; k < n; ++k)
-                    turn(G[r * n + k], G[(r + 1) * n + k]);
-                hits.push_back({.first = r,
-                                .count = closed_loop_system2dp::rows_of(cl_->loop(loop)),
-                                .normal = r + 1,
-                                .e = double(c.spec.restitution)});
+                if (c.roll == npos) { // (a rolling loop's rows are these already)
+                    turn(Gv[r], Gv[r + 1]);
+                    for (size_t k = 0; k < n; ++k)
+                        turn(G[r * n + k], G[(r + 1) * n + k]);
+                }
+                hits.push_back(
+                    {.first = r,
+                     .count = closed_loop_system2dp::rows_of(cl_->loop(loop)),
+                     .normal = r + 1,
+                     .e = (hits.size() < landed) ? double(c.spec.restitution) : 0.0,
+                     .mu = double(c.spec.mu),
+                     .mu_static = double(c.spec.mu_static)});
             }
             auto const after = hd::ga::detail::landing_rates(
                 std::vector<double>(M_in.begin(), M_in.end()), G, Gv, n, hits,
                 double(bounce_threshold_));
-            std::vector<value_t> target(after.rates.begin(), after.rates.end());
+            // the impulses on the bodies, as the multipliers Lambda = -P in the rows'
+            // axes
+            for (double const p : after.impulses)
+                Lam.push_back(value_t(-p));
             for (size_t k = 0; k < hits.size(); ++k) {
                 size_t const r = hits[k].first;
-                value_t const rebound = target[r + 1]; // it sticks along the ground
-                target[r] = rebound * n_.x;
-                target[r + 1] = rebound * n_.y;
-                if (after.leaves[k]) leaving.push_back(done[k]);
+                if (after.leaves[k]) leaving.push_back(parts[k]);
+                else if (after.slips[k])
+                    slipping.push_back({parts[k], value_t(after.rates[r])});
+                else if (contacts_[parts[k]].sliding) stopped.push_back(parts[k]);
+                if (contacts_[parts[k]].roll != npos) continue;
+                value_t const lt = Lam[r], ln = Lam[r + 1];
+                Lam[r] = ln * n_.x + lt * n_.y;
+                Lam[r + 1] = ln * n_.y - lt * n_.x;
             }
-            Lam = cl_->impact_to(target);
+            cl_->apply_impulse(Lam);
         }
         for (size_t k = 0; k < lands.size(); ++k)
-            events_.push_back(
-                {cl_->system().time(), lands[k].idx, true, at[k], Lam, lands[k].end});
+            events_.push_back({cl_->system().time(), lands[k].idx, true, at[k], Lam,
+                               lands[k].end, contact_event2dp::touchdown});
         for (size_t idx : leaving)
             release(idx);
+        // a contact the impact left sliding slides on; for those at rest, the landed and
+        // any other, the cones decide
+        for (size_t const idx : stopped) {
+            contacts_[idx].sliding = false;
+            record(idx, contact_event2dp::stick);
+        }
+        for (auto const& [idx, vt] : slipping) {
+            if (!contacts_[idx].sliding) record(idx, contact_event2dp::slip);
+            set_sliding(idx, vt);
+        }
+        if (has_friction_) settle_all();
     }
 
     closed_loop_system2dp* cl_;
     bivec2dp L_;
     vec2dp n_{0.0, 1.0, 0.0};
     size_t ground_frame_;
+    size_t line_frame_{npos};  // what sliding and rolling contacts move on (lazy)
+    bool has_friction_{false}; // a contact with friction exists
     std::vector<contact> contacts_;
     std::vector<event> events_;
     value_t release_threshold_{value_t(0.5)};
     value_t bounce_threshold_{value_t(1e-2)}; // a slower rebound stays (set_bounce_...)
     value_t separation_dt_{value_t(1e-4)};    // the trial step of would_separate
     value_t simultaneity_{value_t(1e-6)}; // contacts landing together (set_simultaneity)
+    // the relative tolerance another split of the contact forces is accepted at
+    static constexpr value_t split_tol_ =
+        std::max(value_t(1e-10), value_t(1e3) * std::numeric_limits<value_t>::epsilon());
 };
 
 } // namespace hd::ga::pga

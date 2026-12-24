@@ -25,8 +25,15 @@ TEST_SUITE("PGA2DP mechanics formatting")
         CHECK(fmt::format("{}", constraint2dp::coincidence) == "coincidence");
         CHECK(fmt::format("{}", constraint2dp::distance) == "distance");
         CHECK(fmt::format("{}", constraint2dp::frame) == "frame");
+        CHECK(fmt::format("{}", constraint2dp::on_line) == "on_line");
+        CHECK(fmt::format("{}", constraint2dp::rolling_disc) == "rolling_disc");
         CHECK(fmt::format("{}", contact_kind2dp::point) == "point");
         CHECK(fmt::format("{}", contact_kind2dp::flat) == "flat");
+        CHECK(fmt::format("{}", contact_kind2dp::disc) == "disc");
+        CHECK(fmt::format("{}", contact_event2dp::touchdown) == "touchdown");
+        CHECK(fmt::format("{}", contact_event2dp::lift_off) == "lift_off");
+        CHECK(fmt::format("{}", contact_event2dp::slip) == "slip");
+        CHECK(fmt::format("{}", contact_event2dp::stick) == "stick");
 
         // a string spec applies to the name: width, fill and alignment
         CHECK(fmt::format("[{:>9}]", joint2dp::revolute) == "[ revolute]");

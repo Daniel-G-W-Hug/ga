@@ -35,7 +35,9 @@ void register_physics_pods(sol::state& lua)
     lua.new_enum<constraint2dp>("constraint2dp",
                                 {{"coincidence", constraint2dp::coincidence},
                                  {"distance", constraint2dp::distance},
-                                 {"frame", constraint2dp::frame}});
+                                 {"frame", constraint2dp::frame},
+                                 {"on_line", constraint2dp::on_line},
+                                 {"rolling_disc", constraint2dp::rolling_disc}});
     lua.new_enum<constraint3dp>("constraint3dp",
                                 {{"coincidence", constraint3dp::coincidence},
                                  {"distance", constraint3dp::distance},
@@ -44,10 +46,11 @@ void register_physics_pods(sol::state& lua)
                                  {"rolling_ball", constraint3dp::rolling_ball},
                                  {"wheel_on_plane", constraint3dp::wheel_on_plane},
                                  {"rolling_wheel", constraint3dp::rolling_wheel}});
-    // the kind of a ground contact: a pin or a welded flat foot (3D also a rolling
-    // ball or wheel)
+    // the kind of a ground contact: a pin, a welded flat foot, or a rolling disc (3D: a
+    // ball or a wheel)
     lua.new_enum<contact_kind2dp>("contact_kind2dp", {{"point", contact_kind2dp::point},
-                                                      {"flat", contact_kind2dp::flat}});
+                                                      {"flat", contact_kind2dp::flat},
+                                                      {"disc", contact_kind2dp::disc}});
     lua.new_enum<contact_kind3dp>("contact_kind3dp", {{"point", contact_kind3dp::point},
                                                       {"flat", contact_kind3dp::flat},
                                                       {"ball", contact_kind3dp::ball},

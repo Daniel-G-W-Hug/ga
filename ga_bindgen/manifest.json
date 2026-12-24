@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-24T17:51:17+00:00",
+  "generated_at": "2026-12-24T19:57:45+00:00",
   "source_files": [
     "ga/ga_ega.hpp",
     "ga/ga_pga.hpp",
@@ -8896,7 +8896,7 @@
       "constructors": [],
       "base_class": null,
       "source_file": "ga/pga/ga_pga2dp_ops_constraints.hpp",
-      "source_line": 173
+      "source_line": 195
     },
     {
       "namespace": "hd::ga::pga",
@@ -9335,7 +9335,7 @@
       "constructors": [],
       "base_class": null,
       "source_file": "ga/pga/ga_pga2dp_ops_constraints.hpp",
-      "source_line": 157
+      "source_line": 178
     },
     {
       "namespace": "hd::ga::pga",
@@ -9375,7 +9375,7 @@
       "constructors": [],
       "base_class": null,
       "source_file": "ga/pga/ga_pga3dp_ops_constraints.hpp",
-      "source_line": 180
+      "source_line": 186
     },
     {
       "namespace": "hd::ga::pga",
@@ -9528,6 +9528,17 @@
       "base_class": null,
       "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
       "source_line": 695
+    },
+    {
+      "namespace": "hd::ga::pga",
+      "name": "sys",
+      "underlying": "dynamic_system2dp",
+      "canonical_underlying": "hd::ga::pga::dynamic_system2dp",
+      "fields": [],
+      "constructors": [],
+      "base_class": null,
+      "source_file": "ga/pga/ga_pga2dp_ops_constraints.hpp",
+      "source_line": 1283
     },
     {
       "namespace": "hd::ga::pga",
@@ -33924,7 +33935,7 @@
             "const Rhs &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops_constraints.hpp",
-          "source_line": 764
+          "source_line": 993
         },
         {
           "return_type": "std::vector<value_t>",
@@ -33932,7 +33943,7 @@
             "const Rhs &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_constraints.hpp",
-          "source_line": 866
+          "source_line": 1004
         }
       ]
     },
@@ -67121,11 +67132,13 @@
       "enumerators": [
         "coincidence",
         "distance",
-        "frame"
+        "frame",
+        "on_line",
+        "rolling_disc"
       ],
       "scoped": true,
       "source_file": "ga/pga/ga_pga2dp_ops_constraints.hpp",
-      "source_line": 140
+      "source_line": 161
     },
     {
       "namespace": "hd::ga::pga",
@@ -67142,7 +67155,21 @@
       ],
       "scoped": true,
       "source_file": "ga/pga/ga_pga3dp_ops_constraints.hpp",
-      "source_line": 157
+      "source_line": 163
+    },
+    {
+      "namespace": "hd::ga::pga",
+      "name": "contact_event2dp",
+      "canonical": "hd::ga::pga::contact_event2dp",
+      "enumerators": [
+        "touchdown",
+        "lift_off",
+        "slip",
+        "stick"
+      ],
+      "scoped": true,
+      "source_file": "ga/pga/ga_pga2dp_ops_contact.hpp",
+      "source_line": 125
     },
     {
       "namespace": "hd::ga::pga",
@@ -67156,7 +67183,7 @@
       ],
       "scoped": true,
       "source_file": "ga/pga/ga_pga3dp_ops_contact.hpp",
-      "source_line": 91
+      "source_line": 114
     },
     {
       "namespace": "hd::ga::pga",
@@ -67164,11 +67191,12 @@
       "canonical": "hd::ga::pga::contact_kind2dp",
       "enumerators": [
         "point",
-        "flat"
+        "flat",
+        "disc"
       ],
       "scoped": true,
       "source_file": "ga/pga/ga_pga2dp_ops_contact.hpp",
-      "source_line": 94
+      "source_line": 121
     },
     {
       "namespace": "hd::ga::pga",
@@ -67182,7 +67210,7 @@
       ],
       "scoped": true,
       "source_file": "ga/pga/ga_pga3dp_ops_contact.hpp",
-      "source_line": 87
+      "source_line": 110
     },
     {
       "namespace": "hd::ga::pga",

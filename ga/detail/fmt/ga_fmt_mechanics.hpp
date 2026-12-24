@@ -87,6 +87,10 @@ inline char const* enum_name(hd::ga::pga::constraint2dp t)
             return "distance";
         case constraint2dp::frame:
             return "frame";
+        case constraint2dp::on_line:
+            return "on_line";
+        case constraint2dp::rolling_disc:
+            return "rolling_disc";
     }
     return "?";
 }
@@ -121,6 +125,8 @@ inline char const* enum_name(hd::ga::pga::contact_kind2dp t)
             return "point";
         case contact_kind2dp::flat:
             return "flat";
+        case contact_kind2dp::disc:
+            return "disc";
     }
     return "?";
 }
@@ -137,6 +143,22 @@ inline char const* enum_name(hd::ga::pga::contact_kind3dp t)
             return "ball";
         case contact_kind3dp::wheel:
             return "wheel";
+    }
+    return "?";
+}
+
+inline char const* enum_name(hd::ga::pga::contact_event2dp t)
+{
+    using hd::ga::pga::contact_event2dp;
+    switch (t) {
+        case contact_event2dp::touchdown:
+            return "touchdown";
+        case contact_event2dp::lift_off:
+            return "lift_off";
+        case contact_event2dp::slip:
+            return "slip";
+        case contact_event2dp::stick:
+            return "stick";
     }
     return "?";
 }
@@ -205,6 +227,9 @@ template <>
 struct fmt::formatter<hd::ga::pga::contact_kind3dp>
     : hd::ga::detail::enum_formatter<hd::ga::pga::contact_kind3dp> {};
 
+template <>
+struct fmt::formatter<hd::ga::pga::contact_event2dp>
+    : hd::ga::detail::enum_formatter<hd::ga::pga::contact_event2dp> {};
 template <>
 struct fmt::formatter<hd::ga::pga::contact_event3dp>
     : hd::ga::detail::enum_formatter<hd::ga::pga::contact_event3dp> {};
