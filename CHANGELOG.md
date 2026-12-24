@@ -1741,3 +1741,11 @@
            consumer's output some contacts let go one step of 1 ms earlier. Gated in
            ga_appl3dp_lift_off_test.hpp, whose random boxes and chains now carry ordinary
            weights.
+- 2026/12: tests for 52 functions that had none: the text output of the geodesy, orbit and
+           magnetostatics types, the linear maps applied to a scalar and to a full
+           multivector, their transpose and the bivectors' images, dop853_integrator's
+           counters and its reset(), sign() of a scalar type, the conversion of a scalar
+           between float and double, == of two positions and two ellipsoids. None of them
+           was wrong. reset() is needed where the right-hand side changes at the same state
+           and time (a force switched on): the integrator notices a changed state or time
+           by itself, not a changed function.

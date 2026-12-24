@@ -437,6 +437,76 @@ TEST_SUITE("linear maps")
         CHECK(w1 < scaled_tol(1.0e-14));
     }
 
+    TEST_CASE("pga3dp / pga2dp / ega3d: scalars, full multivectors and the transpose")
+    {
+        // a map leaves scalars alone and takes a multivector grade by grade; the
+        // transpose is its adjoint in the plain sum over the components, at every grade,
+        // although a projective algebra's own dot product leaves out the components with
+        // e4 (e3)
+        using namespace linear_maps;
+        draws d{20261224u};
+        value_t const tol = scaled_tol(1.0e-13);
+        // the plain sum over the components, by polarization of the sum of the squares
+        auto const sum = [](auto const& a, auto const& b) {
+            return value_t(0.5) *
+                   (hd::ga::detail::coeff_sq(a + b) - hd::ga::detail::coeff_sq(a) -
+                    hd::ga::detail::coeff_sq(b));
+        };
+        for (int n = 0; n < 50; ++n) {
+            CAPTURE(n);
+            {
+                LinearMap3dp<value_t> const f(d.regular<4>()), t = transpose(f);
+                scalar3dp const s(d.next());
+                pscalar3dp const p(d.next());
+                vec3dp const v = d.v3dp(), w = d.v3dp();
+                bivec3dp const B = wdg(v, d.v3dp()) + wdg(w, d.v3dp());
+                bivec3dp const C = wdg(w, d.v3dp());
+                trivec3dp const T = wdg(B, w), U = wdg(C, v);
+                CHECK(apply(f, s) == s);
+                CHECK(apply(f, mvec3dp(s, v, B, T, p)) ==
+                      mvec3dp(s, apply(f, v), apply(f, B), apply(f, T), apply(f, p)));
+                CHECK(rel(sum(w, apply(f, v)), sum(apply(t, w), v)) < tol);
+                CHECK(rel(sum(C, apply(f, B)), sum(apply(t, C), B)) < tol);
+                CHECK(rel(sum(U, apply(f, T)), sum(apply(t, U), T)) < tol);
+                CHECK(rel(t.det(), f.det()) < tol);
+                // FALSIFICATION: the map itself is not its own transpose
+                CHECK(rel(sum(w, apply(f, v)), sum(apply(f, w), v)) > value_t(1.0e-6));
+            }
+            {
+                LinearMap2dp<value_t> const f(d.regular<3>()), t = transpose(f);
+                scalar2dp const s(d.next());
+                pscalar2dp const p(d.next());
+                vec2dp const v = d.v2dp(), w = d.v2dp();
+                bivec2dp const B = wdg(v, w), C = wdg(w, d.v2dp());
+                CHECK(apply(f, s) == s);
+                CHECK(apply(f, mvec2dp(s, v, B, p)) ==
+                      mvec2dp(s, apply(f, v), apply(f, B), apply(f, p)));
+                CHECK(rel(sum(w, apply(f, v)), sum(apply(t, w), v)) < tol);
+                CHECK(rel(sum(C, apply(f, B)), sum(apply(t, C), B)) < tol);
+                CHECK(rel(t.det(), f.det()) < tol);
+                CHECK(f.bivec_image(0) == apply(f, bivec2dp{1.0, 0.0, 0.0}));
+                CHECK(f.bivec_image(1) == apply(f, bivec2dp{0.0, 1.0, 0.0}));
+                CHECK(f.bivec_image(2) == apply(f, bivec2dp{0.0, 0.0, 1.0}));
+            }
+            {
+                ega::LinearMap3d<value_t> const f(d.regular<3>()), t = transpose(f);
+                scalar3d const s(d.next());
+                pscalar3d const p(d.next());
+                vec3d const v = d.v3d(), w = d.v3d();
+                bivec3d const B = ega::wdg(v, w), C = ega::wdg(w, d.v3d());
+                CHECK(apply(f, s) == s);
+                CHECK(apply(f, mvec3d(s, v, B, p)) ==
+                      mvec3d(s, apply(f, v), apply(f, B), apply(f, p)));
+                CHECK(rel(sum(w, apply(f, v)), sum(apply(t, w), v)) < tol);
+                CHECK(rel(sum(C, apply(f, B)), sum(apply(t, C), B)) < tol);
+                CHECK(rel(t.det(), f.det()) < tol);
+                CHECK(f.bivec_image(0) == apply(f, ega::e23_3d));
+                CHECK(f.bivec_image(1) == apply(f, ega::e31_3d));
+                CHECK(f.bivec_image(2) == apply(f, ega::e12_3d));
+            }
+        }
+    }
+
     TEST_CASE("pga3dp: a pinhole camera projects points, lines and planes")
     {
         // P = K [I | 0] motion_matrix(rrev(M)): pixels against the classical projection

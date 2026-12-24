@@ -182,4 +182,174 @@ TEST_SUITE("PGA3DP mechanics formatting")
               "armature = 0.1, actuated = false)");
         same_at_runtime(dr);
     }
+
+    // Every field below has a value of its own, so one printed in another's place shows,
+    // and the spec must reach each of them. All values are exact in float too.
+    TEST_CASE("geodesy: formatting of the map projections and the datum transformation")
+    {
+        azimuthal_options const o{.height = 1000.5, .max_angle = 0.25};
+        CHECK(fmt::format("{}", o) ==
+              "azimuthal_options(height = 1000.5 m, max_angle = 0.25 rad)");
+        CHECK(fmt::format("{:.0f}", o) ==
+              "azimuthal_options(height = 1000 m, max_angle = 0 rad)");
+        same_at_runtime(o);
+
+        transverse_mercator const tm{.lat0 = 0.5,
+                                     .lon0 = -0.25,
+                                     .k0 = 0.75,
+                                     .false_easting = 500000,
+                                     .false_northing = 1000};
+        CHECK(fmt::format("{}", tm) ==
+              "transverse_mercator(lat0 = 0.5 rad, lon0 = -0.25 rad, k0 = 0.75, "
+              "false_easting = 500000 m, false_northing = 1000 m)");
+        CHECK(fmt::format("{:.2f}", tm) ==
+              "transverse_mercator(lat0 = 0.50 rad, lon0 = -0.25 rad, k0 = 0.75, "
+              "false_easting = 500000.00 m, false_northing = 1000.00 m)");
+        same_at_runtime(tm);
+
+        lambert_azimuthal const la{
+            .lat0 = 0.5, .lon0 = -0.25, .false_easting = 4000, .false_northing = 3000};
+        CHECK(fmt::format("{}", la) ==
+              "lambert_azimuthal(lat0 = 0.5 rad, lon0 = -0.25 rad, false_easting = 4000 "
+              "m, false_northing = 3000 m)");
+        CHECK(fmt::format("{:.1f}", la) ==
+              "lambert_azimuthal(lat0 = 0.5 rad, lon0 = -0.2 rad, false_easting = 4000.0 "
+              "m, false_northing = 3000.0 m)");
+        same_at_runtime(la);
+
+        azimuthal_equidistant const ae{
+            .lat0 = 0.5, .lon0 = -0.25, .false_easting = 4000, .false_northing = 3000};
+        CHECK(fmt::format("{}", ae) ==
+              "azimuthal_equidistant(lat0 = 0.5 rad, lon0 = -0.25 rad, false_easting = "
+              "4000 m, false_northing = 3000 m)");
+        CHECK(fmt::format("{:.2f}", ae) ==
+              "azimuthal_equidistant(lat0 = 0.50 rad, lon0 = -0.25 rad, false_easting = "
+              "4000.00 m, false_northing = 3000.00 m)");
+        same_at_runtime(ae);
+
+        helmert7 const h{
+            .tx = 1, .ty = -2, .tz = 3, .rx = 0.5, .ry = -0.25, .rz = 0.125, .ds = 4};
+        CHECK(fmt::format("{}", h) ==
+              "helmert7(t = (1, -2, 3) m, r = (0.5, -0.25, 0.125) rad, ds = 4)");
+        CHECK(fmt::format("{:.3f}", h) ==
+              "helmert7(t = (1.000, -2.000, 3.000) m, r = (0.500, -0.250, 0.125) rad, "
+              "ds = 4.000)");
+        same_at_runtime(h);
+
+        geo_pos const at{.lat = 0.5, .lon = -0.25, .height = 100};
+        azimuthal_map const m{.station = at,
+                              .el = wgs84,
+                              .kind = azimuthal::gnomonic,
+                              .M = {},
+                              .C = vec3dp(1, -2, 0.5, 1),
+                              .limit = trivec3dp(0, 0, 1, -3)};
+        CHECK(fmt::format("{}", m) ==
+              "azimuthal_map(gnomonic, station = geo_pos(lat = 0.5 rad, lon = -0.25 rad, "
+              "height = 100 m), C = Vec3dp(1,-2,0.5,1), limit = TriVec3dp(0,0,1,-3))");
+        CHECK(fmt::format("{:.2f}", m) ==
+              "azimuthal_map(gnomonic, station = geo_pos(lat = 0.50 rad, lon = -0.25 "
+              "rad, height = 100.00 m), C = Vec3dp(1.00,-2.00,0.50,1.00), limit = "
+              "TriVec3dp(0.00,0.00,1.00,-3.00))");
+        same_at_runtime(m);
+    }
+
+    TEST_CASE("geodesy: formatting of the geodesic problems; exact equality of positions")
+    {
+        geodesic_solution const s{.s12 = 1500, .azi1 = 0.5, .azi2 = -0.25};
+        CHECK(fmt::format("{}", s) ==
+              "geodesic_solution(s12 = 1500 m, azi1 = 0.5 rad, azi2 = -0.25 rad)");
+        CHECK(fmt::format("{:.2f}", s) ==
+              "geodesic_solution(s12 = 1500.00 m, azi1 = 0.50 rad, azi2 = -0.25 rad)");
+        same_at_runtime(s);
+
+        geo_pos const at{.lat = 0.5, .lon = -0.25, .height = 100};
+        geodesic_destination const d{.pos = at, .azi2 = 0.125};
+        CHECK(fmt::format("{}", d) ==
+              "geodesic_destination(pos = geo_pos(lat = 0.5 rad, lon = -0.25 rad, height "
+              "= 100 m), azi2 = 0.125 rad)");
+        CHECK(fmt::format("{:.3f}", d) ==
+              "geodesic_destination(pos = geo_pos(lat = 0.500 rad, lon = -0.250 rad, "
+              "height = 100.000 m), azi2 = 0.125 rad)");
+        same_at_runtime(d);
+
+        // == is exact and looks at every field
+        CHECK(at == geo_pos{.lat = 0.5, .lon = -0.25, .height = 100});
+        CHECK_FALSE(at == geo_pos{.lat = 0.25, .lon = -0.25, .height = 100});
+        CHECK_FALSE(at == geo_pos{.lat = 0.5, .lon = 0.25, .height = 100});
+        CHECK_FALSE(at == geo_pos{.lat = 0.5, .lon = -0.25, .height = 101});
+        CHECK(wgs84 == ellipsoid{wgs84.r_equator, wgs84.r_pole});
+        CHECK_FALSE(wgs84 == ellipsoid{wgs84.r_equator + value_t(1.0), wgs84.r_pole});
+        CHECK_FALSE(wgs84 == ellipsoid{wgs84.r_equator, wgs84.r_pole - value_t(1.0)});
+    }
+
+    TEST_CASE("orbits: formatting of the state, the elements, a look angle, the spinor")
+    {
+        orbit_state const st{
+            .x = vec3d(7000, -20, 0.5), .v = vec3d(1, 7.5, -0.25), .t = 60};
+        CHECK(fmt::format("{}", st) ==
+              "orbit_state(x = Vec3d(7000,-20,0.5) m, v = Vec3d(1,7.5,-0.25) m/s, t = 60 "
+              "s)");
+        CHECK(fmt::format("{:.2f}", st) ==
+              "orbit_state(x = Vec3d(7000.00,-20.00,0.50) m, v = Vec3d(1.00,7.50,-0.25) "
+              "m/s, t = 60.00 s)");
+        same_at_runtime(st);
+
+        kepler_elements const el{
+            .a = 7000, .e = 0.125, .i = 0.5, .raan = -0.25, .argp = 1.5, .nu = 3};
+        CHECK(fmt::format("{}", el) ==
+              "kepler_elements(a = 7000 m, e = 0.125, i = 0.5 rad, raan = -0.25 rad, "
+              "argp = 1.5 rad, nu = 3 rad)");
+        CHECK(fmt::format("{:.3f}", el) ==
+              "kepler_elements(a = 7000.000 m, e = 0.125, i = 0.500 rad, raan = -0.250 "
+              "rad, argp = 1.500 rad, nu = 3.000 rad)");
+        same_at_runtime(el);
+
+        look_angle const lo{.azimuth = 0.5, .elevation = -0.25, .range = 1200};
+        CHECK(fmt::format("{}", lo) ==
+              "look_angle(azimuth = 0.5 rad, elevation = -0.25 rad, range = 1200 m)");
+        CHECK(fmt::format("{:.2f}", lo) ==
+              "look_angle(azimuth = 0.50 rad, elevation = -0.25 rad, range = 1200.00 m)");
+        same_at_runtime(lo);
+
+        ks_state const ks{.U = mvec3d_e(1, -2, 0.5, 3),
+                          .Up = mvec3d_e(0.25, 4, -5, 6),
+                          .E = -8,
+                          .tau = 9};
+        CHECK(fmt::format("{}", ks) ==
+              "ks_state(U = MVec3d_E(1,-2,0.5,3), Up = MVec3d_E(0.25,4,-5,6), E = -8 "
+              "m^2/s^2, tau = 9 s)");
+        CHECK(fmt::format("{:.2f}", ks) ==
+              "ks_state(U = MVec3d_E(1.00,-2.00,0.50,3.00), Up = "
+              "MVec3d_E(0.25,4.00,-5.00,6.00), E = -8.00 m^2/s^2, tau = 9.00 s)");
+        same_at_runtime(ks);
+    }
+
+    TEST_CASE("magnetostatics 3d: formatting of a segment, a surface point, a magnet")
+    {
+        current_segment const s{.a = vec3d(1, -2, 0.5), .b = vec3d(3, 4, -5), .I = 6};
+        CHECK(fmt::format("{}", s) ==
+              "current_segment(a = Vec3d(1,-2,0.5), b = Vec3d(3,4,-5), I = 6)");
+        CHECK(fmt::format("{:.1f}", s) == "current_segment(a = Vec3d(1.0,-2.0,0.5), b = "
+                                          "Vec3d(3.0,4.0,-5.0), I = 6.0)");
+        same_at_runtime(s);
+
+        surface_point const p{.P = vec3d(1, -2, 0.5), .n = vec3d(0, 0, -1), .dA = 0.25};
+        CHECK(fmt::format("{}", p) ==
+              "surface_point(P = Vec3d(1,-2,0.5), n = Vec3d(0,0,-1), dA = 0.25)");
+        CHECK(fmt::format("{:.2f}", p) == "surface_point(P = Vec3d(1.00,-2.00,0.50), n = "
+                                          "Vec3d(0.00,0.00,-1.00), dA = 0.25)");
+        same_at_runtime(p);
+
+        magnetised_box const b{.c = vec3d(1, -2, 0.5),
+                               .h = vec3d(3, 4, 5),
+                               .R = mvec3d_e(0.5, -0.5, 0.5, 0.25),
+                               .m = vec3d(0, 0, 7)};
+        CHECK(fmt::format("{}", b) ==
+              "magnetised_box(c = Vec3d(1,-2,0.5), h = Vec3d(3,4,5), R = "
+              "MVec3d_E(0.5,-0.5,0.5,0.25), m = Vec3d(0,0,7))");
+        CHECK(fmt::format("{:.2f}", b) ==
+              "magnetised_box(c = Vec3d(1.00,-2.00,0.50), h = Vec3d(3.00,4.00,5.00), R = "
+              "MVec3d_E(0.50,-0.50,0.50,0.25), m = Vec3d(0.00,0.00,7.00))");
+        same_at_runtime(b);
+    }
 }

@@ -807,7 +807,9 @@ class dop853_integrator {
             f, u, t0, t_end, dt0, [&atol](size_t i) { return atol[i]; }, rtol);
     }
 
-    // forget the first stage, the compensation and the counters
+    // forget the first stage, the compensation and the counters. Needed when f itself
+    // changes at the same u and t (a force switched on): step() cannot notice that and
+    // would start with the old f's derivative
     void reset()
     {
         fsal_ = false;

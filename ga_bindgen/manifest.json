@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-24T21:09:55+00:00",
+  "generated_at": "2026-12-24T23:01:11+00:00",
   "source_files": [
     "ga/ga_ega.hpp",
     "ga/ga_pga.hpp",
@@ -10029,7 +10029,7 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_utilities.hpp",
-          "source_line": 977
+          "source_line": 979
         }
       ]
     },
@@ -10670,7 +10670,7 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_utilities.hpp",
-          "source_line": 947
+          "source_line": 949
         }
       ]
     },
@@ -10699,7 +10699,7 @@
             "std::vector<value_t> &"
           ],
           "source_file": "ga/ga_usr_utilities.hpp",
-          "source_line": 859
+          "source_line": 861
         }
       ]
     },
@@ -10812,7 +10812,7 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_utilities.hpp",
-          "source_line": 868
+          "source_line": 870
         }
       ]
     },
@@ -11955,7 +11955,7 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_utilities.hpp",
-          "source_line": 997
+          "source_line": 999
         }
       ]
     },
@@ -12042,7 +12042,7 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_utilities.hpp",
-          "source_line": 1068
+          "source_line": 1070
         }
       ]
     },
@@ -13353,7 +13353,7 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_utilities.hpp",
-          "source_line": 885
+          "source_line": 887
         }
       ]
     },
@@ -13537,7 +13537,7 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_utilities.hpp",
-          "source_line": 1030
+          "source_line": 1032
         }
       ]
     },
@@ -67179,7 +67179,7 @@
       ],
       "scoped": true,
       "source_file": "ga/pga/ga_pga2dp_ops_contact.hpp",
-      "source_line": 125
+      "source_line": 127
     },
     {
       "namespace": "hd::ga::pga",
@@ -67193,7 +67193,7 @@
       ],
       "scoped": true,
       "source_file": "ga/pga/ga_pga3dp_ops_contact.hpp",
-      "source_line": 114
+      "source_line": 116
     },
     {
       "namespace": "hd::ga::pga",
@@ -67206,7 +67206,7 @@
       ],
       "scoped": true,
       "source_file": "ga/pga/ga_pga2dp_ops_contact.hpp",
-      "source_line": 121
+      "source_line": 123
     },
     {
       "namespace": "hd::ga::pga",
@@ -67220,7 +67220,7 @@
       ],
       "scoped": true,
       "source_file": "ga/pga/ga_pga3dp_ops_contact.hpp",
-      "source_line": 110
+      "source_line": 112
     },
     {
       "namespace": "hd::ga::pga",

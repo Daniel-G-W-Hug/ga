@@ -282,6 +282,53 @@ TEST_SUITE("integrators: dop853_integrator")
         CHECK(ds.evaluations() == dv.evaluations());
     }
 
+    TEST_CASE("dop853_integrator: the counters, and reset")
+    {
+        // The counters say what was done: an orbit of eccentricity 0.6 from perigee with
+        // a first step far too large, which is rejected.
+        using namespace dop853_cases;
+        long calls = 0;
+        state u = kepler_start(0.6);
+        value_t t = 0.0, dt = 3.0;
+        value_t off = 0.0; // the largest difference of last_dt() from the time stepped
+        size_t taken = 0;
+        dop853_integrator dp(4);
+        CHECK(dp.accepted() == 0);
+        CHECK(dp.rejected() == 0);
+        CHECK(dp.evaluations() == 0);
+        while (t < value_t(3.0)) {
+            value_t const before = t;
+            t = dp.step(kepler2d{&calls}, u, t, dt, value_t(1.0e-6), value_t(1.0e-6));
+            ++taken;
+            off = std::max(off, std::abs(dp.last_dt() - (t - before)));
+        }
+        CHECK(off < value_t(32.0) * std::numeric_limits<value_t>::epsilon());
+        CHECK(dp.accepted() == taken);
+        CHECK(dp.rejected() > 0);
+        CHECK(dp.evaluations() == size_t(calls));
+
+        // A changed state or time is noticed by itself; a changed right-hand side at the
+        // same state and time is not, and the first stage is still the old one's. reset()
+        // is for that: the step then is a fresh integrator's, bit for bit.
+        auto const braked = [](value_t s, state const& y, state& dy) {
+            kepler2d{}(s, y, dy);
+            dy[2] -= value_t(0.5) * y[2];
+            dy[3] -= value_t(0.5) * y[3];
+        };
+        auto const next = [&](dop853_integrator in) {
+            state v = u;
+            in.step_fixed(braked, v, t, value_t(0.125));
+            return v;
+        };
+        state const fresh = next(dop853_integrator(4));
+        CHECK(next(dp) != fresh); // FALSIFICATION: without the reset
+        dp.reset();
+        CHECK(dp.accepted() == 0);
+        CHECK(dp.rejected() == 0);
+        CHECK(dp.evaluations() == 0);
+        CHECK(next(dp) == fresh);
+    }
+
     TEST_CASE("dop853_integrator: refusals and a singularity")
     {
         // Refused with std::invalid_argument: a negative tolerance, both zero, an atol

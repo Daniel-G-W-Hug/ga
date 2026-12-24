@@ -83,6 +83,24 @@ TEST_SUITE("EGA contracts")
         CHECK(angle(-w, B) == doctest::Approx(pi / 2 - angle(-w, vec3d(cmpl(B)))));
     }
 
+    TEST_CASE("the sign of a scalar type; scalars between float and double")
+    {
+        // sign() is never zero, for the strong scalar types as for a number
+        CHECK(sign(scalar3d(-2.0)) == value_t(-1.0));
+        CHECK(sign(scalar3d(0.0)) == value_t(1.0));
+        CHECK(sign(pscalar2d(0.5)) == value_t(1.0));
+        // a scalar converts to the other precision under the same tag; the conversion to
+        // a plain number of another type is explicit
+        Scalar3d<float> const f(1.5f);
+        Scalar3d<double> const d(f);
+        CHECK(double(d) == 1.5);
+        CHECK(double(f) == 1.5);
+        CHECK(float(Scalar3d<double>(0.1)) == 0.1f);
+        CHECK(float(Scalar3d<float>(Scalar3d<double>(0.1))) == 0.1f);
+        static_assert(!std::is_convertible_v<Scalar3d<float>, double>);
+        static_assert(!std::is_convertible_v<Scalar3d<float>, PScalar3d<double>>);
+    }
+
     TEST_CASE("ega3d: rotate_opt on a batch of bivectors is rotate, element-wise")
     {
         auto const R = get_rotor(e12_3d, deg2rad(40.0));

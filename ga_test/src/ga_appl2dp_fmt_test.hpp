@@ -131,4 +131,21 @@ TEST_SUITE("PGA2DP mechanics formatting")
         CHECK(fmt::format("{:.1f}", g2).ends_with("height = 34.5 m)"));
         same_at_runtime(g2);
     }
+
+    TEST_CASE("magnetostatics 2d: formatting of a line current and a contour point")
+    {
+        // the same text whether the spec is checked at compile time or parsed at run time
+        line_current const c{.p = vec2d(1, -2), .I = pscalar2d(3)};
+        CHECK(fmt::format("{}", c) == "line_current(p = Vec2d(1,-2), I = PScalar2d(3))");
+        CHECK(fmt::format(fmt::runtime("{:.1f}"), c) ==
+              "line_current(p = Vec2d(1.0,-2.0), I = PScalar2d(3.0))");
+        CHECK(fmt::format(fmt::runtime("{}"), c) == fmt::format("{}", c));
+
+        contour_point const q{.P = vec2d(1, -2), .n = vec2d(0, -1), .ds = 0.25};
+        CHECK(fmt::format("{}", q) ==
+              "contour_point(P = Vec2d(1,-2), n = Vec2d(0,-1), ds = 0.25)");
+        CHECK(fmt::format(fmt::runtime("{:.2f}"), q) ==
+              "contour_point(P = Vec2d(1.00,-2.00), n = Vec2d(0.00,-1.00), ds = 0.25)");
+        CHECK(fmt::format(fmt::runtime("{}"), q) == fmt::format("{}", q));
+    }
 }
