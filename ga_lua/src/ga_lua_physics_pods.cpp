@@ -39,7 +39,8 @@ void register_physics_pods(sol::state& lua)
     lua.new_enum<constraint3dp>("constraint3dp",
                                 {{"coincidence", constraint3dp::coincidence},
                                  {"distance", constraint3dp::distance},
-                                 {"frame", constraint3dp::frame}});
+                                 {"frame", constraint3dp::frame},
+                                 {"on_plane", constraint3dp::on_plane}});
     // the kind of a ground contact: a pin or a welded flat foot
     lua.new_enum<contact_kind2dp>("contact_kind2dp", {{"point", contact_kind2dp::point},
                                                       {"flat", contact_kind2dp::flat}});

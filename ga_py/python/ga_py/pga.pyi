@@ -154,6 +154,17 @@ class constraint3dp(enum.Enum):
 
     frame = 2
 
+    on_plane = 3
+
+class contact_event3dp(enum.Enum):
+    touchdown = 0
+
+    lift_off = 1
+
+    slip = 2
+
+    stick = 3
+
 class contact_kind2dp(enum.Enum):
     point = 0
 

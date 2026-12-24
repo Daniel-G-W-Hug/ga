@@ -29,7 +29,15 @@ def test_constraint2dp_enum_members():
 
 
 def test_constraint3dp_enum_members():
-    assert list(pga.constraint3dp.__members__) == ["coincidence", "distance", "frame"]
+    # 3D adds on_plane, a point sliding on a plane (the normal row of a contact that slides)
+    assert list(pga.constraint3dp.__members__) == [
+        "coincidence", "distance", "frame", "on_plane"]
+
+
+def test_contact_event3dp_enum_members():
+    # what a ground contact's event records; slip and stick for a contact with friction
+    assert list(pga.contact_event3dp.__members__) == [
+        "touchdown", "lift_off", "slip", "stick"]
 
 
 def test_joint_enum_members():

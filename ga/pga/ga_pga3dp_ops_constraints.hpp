@@ -47,7 +47,8 @@
 #include "../ga_value_t.hpp"           // value_t
 #include "ga_pga3dp_ops_mechanics.hpp" // dynamic_system3dp (the reused spanning tree)
 
-#include <cmath>     // std::abs
+#include <algorithm> // std::max
+#include <cmath>     // std::abs, std::sqrt
 #include <cstddef>   // size_t
 #include <stdexcept> // std::runtime_error, std::invalid_argument
 #include <string>
@@ -121,16 +122,24 @@ namespace hd::ga::pga {
 //                 relative dof of the loop is removed -- the zero-dof loop joint: a tool
 //                 fixed in a hand, a foot standing flat, a rigid coupler.
 //
+//   on_plane    : anchor a stays ON THE PLANE through anchor b perpendicular to frame b's
+//                 z axis (1 row) -- a point sliding on a surface, the normal row of a
+//                 point contact with the tangential motion free. With a friction
+//                 coefficient (set_loop_friction) the plane also exerts Coulomb friction
+//                 against the sliding.
+//
 // Multiplier convention (joint_accelerations): the KKT system is M q-ddot + G^T lambda
 // = tau, so the constraint force on the system is -G^T lambda. Per kind, on anchor a:
 // coincidence -- the force -lambda (x, y, z); distance -- the force -lambda n along the
 // rod axis n from anchor b to anchor a, so lambda > 0 is TENSION; frame -- the force
-// -lambda_F (3) at the anchor and the couple -lambda_M (3, world axes). Anchor b
-// receives the opposite.
+// -lambda_F (3) at the anchor and the couple -lambda_M (3, world axes); on_plane -- the
+// force -lambda n along frame b's z axis n (lambda < 0 presses the point onto the plane),
+// and with friction mu lambda s against the unit sliding velocity s. Anchor b receives
+// the opposite.
 //
 // Point-on-line, point-on-plane and parallel/perpendicular are natural further members
 // (vanishing wdg/rwdg/dot expressions), added when a mechanism needs them.
-enum class constraint3dp { coincidence, distance, frame };
+enum class constraint3dp { coincidence, distance, frame, on_plane };
 
 // Loop-closure constraint descriptor: anchor point anchor_a (given in frame_a's
 // coordinates) must satisfy `type` against anchor point anchor_b (in frame_b's
@@ -165,6 +174,9 @@ class closed_loop_system3dp {
 
     dynamic_system3dp tree_;                // the open-chain spanning tree (reused as-is)
     std::vector<loop_constraint3dp> loops_; // the extra closure edges
+    std::vector<value_t> loop_mu_;          // per loop: Coulomb friction (on_plane only)
+    std::vector<vec3dp> loop_slip_hint_;    // per loop: the sliding direction at rest
+    std::vector<char> loop_slip_held_;      // per loop: the direction held at the hint
 
   public:
 
@@ -223,6 +235,9 @@ class closed_loop_system3dp {
     size_t add_loop_constraint(loop_constraint3dp const& c)
     {
         loops_.push_back(c);
+        loop_mu_.push_back(0.0);
+        loop_slip_hint_.push_back(vec3dp{});
+        loop_slip_held_.push_back(0);
         return loops_.size() - 1;
     }
 
@@ -240,6 +255,44 @@ class closed_loop_system3dp {
     {
         loops_.at(c).anchor_a = anchor_a;
         loops_.at(c).anchor_b = anchor_b;
+    }
+
+    // Coulomb FRICTION on an on_plane constraint: while it is active its point slides,
+    // and the plane resists with the force mu |lambda| against the sliding velocity,
+    // applied at the point (on anchor a mu lambda s, s the unit sliding velocity relative
+    // to frame b; lambda < 0 presses). The force follows the normal multiplier, so the
+    // dynamics solve is no longer symmetric (kkt_dynamics); mu = 0, the default, is
+    // frictionless. `slip_hint` is the sliding direction while the sliding velocity is
+    // still zero -- a point that starts to slide moves the way the force that held it
+    // pointed. With `held` the friction acts along slip_hint whatever the velocity: an
+    // event search that must see a slip END holds it over the interval, since a direction
+    // read from a velocity passing through zero flips inside the integrator's stages and
+    // the slip never crosses zero. Friction acts in the dynamics only: an impact changes
+    // the normal velocity alone. Refused for another kind and for a negative mu.
+    void set_loop_friction(size_t c, value_t mu, vec3dp const& slip_hint = vec3dp{},
+                           bool held = false)
+    {
+        if (loops_.at(c).type != constraint3dp::on_plane)
+            throw std::invalid_argument(
+                "closed_loop_system3dp::set_loop_friction: friction acts on an on_plane "
+                "constraint only");
+        if (!(mu >= 0.0))
+            throw std::invalid_argument(
+                "closed_loop_system3dp::set_loop_friction: the friction coefficient must "
+                "not be negative");
+        loop_mu_[c] = mu;
+        loop_slip_hint_[c] = vec3dp{slip_hint.x, slip_hint.y, slip_hint.z, 0.0};
+        loop_slip_held_[c] = held ? 1 : 0;
+    }
+    value_t loop_friction(size_t c) const { return loop_mu_.at(c); }
+
+    // The SLIDING VELOCITY of an on_plane constraint's point: its velocity relative to
+    // frame b's material point there, without the component along the plane's normal
+    // (world, w = 0).
+    vec3dp slip_velocity(size_t c)
+    {
+        auto const w = tree_.world_forward_pass();
+        return slip_velocity(loops_.at(c), w);
     }
 
     // drive a 1-dof joint to a generalised coordinate q (set q, refresh the kinematic
@@ -294,6 +347,8 @@ class closed_loop_system3dp {
                 return 1;
             case constraint3dp::frame:
                 return 6;
+            case constraint3dp::on_plane:
+                return 1;
         }
         return 0;
     }
@@ -372,6 +427,12 @@ class closed_loop_system3dp {
                     g[r++] = rot.x;
                     g[r++] = rot.y;
                     g[r++] = rot.z;
+                    break;
+                }
+                case constraint3dp::on_plane: {
+                    vec3dp const n = plane_normal(tree_.get_pos_trafo(lc.frame_b, 0));
+                    g[r++] =
+                        n.x * (Pa.x - Pb.x) + n.y * (Pa.y - Pb.y) + n.z * (Pa.z - Pb.z);
                     break;
                 }
             }
@@ -572,6 +633,10 @@ class closed_loop_system3dp {
     };
     response dynamics_response()
     {
+        if (friction_active())
+            throw std::runtime_error(
+                "closed_loop_system3dp::dynamics_response: not with sliding friction "
+                "active (its solve is not symmetric)");
         auto const rc = tree_.dof_coords();
         size_t const n = rc.size();
         size_t const m = constraint_rows();
@@ -766,6 +831,41 @@ class closed_loop_system3dp {
         return unitize(move3dp(anchor, tree_.get_pos_trafo(frame, 0)));
     }
 
+    // the world direction of a frame's z axis (w = 0): the normal of an on_plane
+    // constraint's plane, given the frame's world motor
+    static vec3dp plane_normal(mvec3dp_e const& M)
+    {
+        vec3dp const n = move3dp(vec3dp{0.0, 0.0, 1.0, 0.0}, M);
+        return vec3dp{n.x, n.y, n.z, 0.0};
+    }
+
+    static value_t dot3(vec3dp const& a, vec3dp const& b)
+    {
+        return a.x * b.x + a.y * b.y + a.z * b.z;
+    }
+
+    // the sliding velocity of an on_plane constraint's point at the pass's state (see
+    // slip_velocity(c))
+    vec3dp slip_velocity(loop_constraint3dp const& lc,
+                         dynamic_system3dp::world_pass const& w)
+    {
+        vec3dp const Pa = unitize(move3dp(lc.anchor_a, w.M[lc.frame_a]));
+        vec3dp const va = dynamic_system3dp::velocity_field(w.V[lc.frame_a], Pa);
+        vec3dp const vb = dynamic_system3dp::velocity_field(w.V[lc.frame_b], Pa);
+        vec3dp const n = plane_normal(w.M[lc.frame_b]);
+        vec3dp const v{va.x - vb.x, va.y - vb.y, va.z - vb.z, 0.0};
+        value_t const vn = dot3(n, v);
+        return vec3dp{v.x - vn * n.x, v.y - vn * n.y, v.z - vn * n.z, 0.0};
+    }
+
+    // whether an active on_plane constraint carries friction (the non-symmetric solve)
+    bool friction_active() const
+    {
+        for (size_t c = 0; c < loops_.size(); ++c)
+            if (loops_[c].active && loop_mu_[c] > 0.0) return true;
+        return false;
+    }
+
     // Euclidean separation of two unitized points: the bulk norm of their difference (a
     // direction, w = 0)
     static value_t separation(vec3dp const& Pa, vec3dp const& Pb)
@@ -836,7 +936,134 @@ class closed_loop_system3dp {
         for (size_t c = 0; c < m; ++c)
             gbias[c] = -gd[c];
 
-        return hd::ga::kkt_solve(M, G, tau, gbias, n, m, lambda_out);
+        if (!friction_active())
+            return hd::ga::kkt_solve(M, G, tau, gbias, n, m, lambda_out);
+        return friction_dynamics(rc, M, G, tau, gbias, lambda_out);
+    }
+
+    // The dynamics with SLIDING FRICTION. A sliding on_plane row r pushes with -lambda_r
+    // n and rubs with mu lambda_r s at its point, so the force side carries the row
+    //
+    //     W_r = G_r - mu s . (dP_a/dq - dP_b/dq)        (dP_b at P_a: frame b's point)
+    //
+    // while the constraint side keeps G_r:  M q-ddot + Wᵀ lambda = tau,  G q-ddot =
+    // gbias. Not symmetric, so not kkt_solve: with M positive definite, q-ddot = M^-1
+    // (tau - Wᵀ lambda) and (G M^-1 Wᵀ) lambda = G M^-1 tau - gbias, solved min-norm (a
+    // contact set may be redundant). A sliding row's own pivot, its entry of G M^-1 Wᵀ
+    // after the other rows, must be positive: otherwise no acceleration is consistent
+    // with the contact pressing, or two are -- Painleve's paradox, refused.
+    std::vector<value_t>
+    friction_dynamics(std::vector<coord> const& rc, std::vector<value_t> const& M,
+                      std::vector<value_t> const& G, std::vector<value_t> const& tau,
+                      std::vector<value_t> const& gbias, std::vector<value_t>* lambda_out)
+    {
+        size_t const n = rc.size();
+        size_t const m = gbias.size();
+        auto const w = tree_.world_forward_pass();
+        std::vector<twist3dp> S(n);
+        for (size_t k = 0; k < n; ++k)
+            S[k] = move3dp(tree_.screw_of(rc[k]), w.M[rc[k].frame]);
+
+        std::vector<value_t> W = G;
+        std::vector<int> sliding(m, -1); // the loop behind a sliding row, -1 otherwise
+        size_t r = 0;
+        for (size_t c = 0; c < loops_.size(); ++c) {
+            auto const& lc = loops_[c];
+            if (!lc.active) continue;
+            if (loop_mu_[c] > 0.0) {
+                vec3dp const vt = slip_velocity(lc, w);
+                value_t const sn = std::sqrt(dot3(vt, vt));
+                vec3dp s = loop_slip_hint_[c];
+                if (!loop_slip_held_[c] && sn > 0.0)
+                    s = vec3dp{vt.x / sn, vt.y / sn, vt.z / sn, 0.0};
+                value_t const hn = std::sqrt(dot3(s, s));
+                if (hn > 0.0) {
+                    s = vec3dp{s.x / hn, s.y / hn, s.z / hn, 0.0};
+                    vec3dp const Pa = unitize(move3dp(lc.anchor_a, w.M[lc.frame_a]));
+                    for (size_t k = 0; k < n; ++k) {
+                        size_t const j = rc[k].frame;
+                        vec3dp dP{};
+                        if (tree_.is_ancestor(j, lc.frame_a))
+                            dP = dynamic_system3dp::velocity_field(S[k], Pa);
+                        if (tree_.is_ancestor(j, lc.frame_b)) {
+                            vec3dp const db = dynamic_system3dp::velocity_field(S[k], Pa);
+                            dP = vec3dp{dP.x - db.x, dP.y - db.y, dP.z - db.z, 0.0};
+                        }
+                        W[r * n + k] -= loop_mu_[c] * dot3(s, dP);
+                    }
+                    sliding[r] = int(c);
+                }
+            }
+            r += rows_of(lc);
+        }
+
+        // M^-1 tau and M^-1 W_j, the mass solve checked: M must be positive definite
+        std::vector<value_t> const Mt = hd::ga::lu_solve(M, tau, n);
+        value_t res = 0.0, scale = 0.0;
+        for (size_t i = 0; i < n; ++i) {
+            value_t ri = -tau[i];
+            for (size_t k = 0; k < n; ++k)
+                ri += M[i * n + k] * Mt[k];
+            res = std::max(res, std::abs(ri));
+            scale = std::max(scale, std::abs(tau[i]));
+        }
+        if (!(res <= 1e-8 * (scale + value_t(1.0))))
+            throw std::runtime_error("closed_loop_system3dp: sliding friction needs a "
+                                     "positive definite mass matrix (no massless body)");
+        std::vector<std::vector<value_t>> MW(m);
+        for (size_t j = 0; j < m; ++j)
+            MW[j] = hd::ga::lu_solve(M,
+                                     std::vector<value_t>(W.begin() + long(j * n),
+                                                          W.begin() + long(j * n + n)),
+                                     n);
+        auto Grow = [&](size_t i, std::vector<value_t> const& x) {
+            value_t s = 0.0;
+            for (size_t k = 0; k < n; ++k)
+                s += G[i * n + k] * x[k];
+            return s;
+        };
+        std::vector<value_t> A(m * m), rhs(m);
+        for (size_t i = 0; i < m; ++i) {
+            for (size_t j = 0; j < m; ++j)
+                A[i * m + j] = Grow(i, MW[j]);
+            rhs[i] = Grow(i, Mt) - gbias[i];
+        }
+
+        // Painleve: each sliding row's pivot after the other rows
+        for (size_t i = 0; i < m; ++i) {
+            if (sliding[i] < 0) continue;
+            value_t pivot = A[i * m + i];
+            if (m > 1) {
+                std::vector<value_t> Aoo, Aoi, Aio;
+                for (size_t a = 0; a < m; ++a) {
+                    if (a == i) continue;
+                    for (size_t b = 0; b < m; ++b)
+                        if (b != i) Aoo.push_back(A[a * m + b]);
+                    Aoi.push_back(A[a * m + i]);
+                    Aio.push_back(A[i * m + a]);
+                }
+                std::vector<value_t> const z = hd::ga::minnorm_solve(Aoo, Aoi, m - 1);
+                for (size_t a = 0; a < m - 1; ++a)
+                    pivot -= Aio[a] * z[a];
+            }
+            // the same pivot without friction, the scale it is measured against
+            std::vector<value_t> Gi(G.begin() + long(i * n), G.begin() + long(i * n + n));
+            value_t const P = Grow(i, hd::ga::lu_solve(M, Gi, n));
+            if (!(pivot > 1e-12 * P))
+                throw std::runtime_error(
+                    "closed_loop_system3dp: the sliding point of constraint " +
+                    std::to_string(sliding[i]) +
+                    " has no consistent acceleration: its friction is too large for the "
+                    "configuration (Painleve's paradox)");
+        }
+
+        std::vector<value_t> const lambda = hd::ga::minnorm_solve(A, rhs, m);
+        std::vector<value_t> qdd = Mt;
+        for (size_t j = 0; j < m; ++j)
+            for (size_t k = 0; k < n; ++k)
+                qdd[k] -= lambda[j] * MW[j][k];
+        if (lambda_out) *lambda_out = lambda;
+        return qdd;
     }
 
     // Second time derivative of the residual at the CURRENT accel-twist configuration,
@@ -894,6 +1121,23 @@ class closed_loop_system3dp {
                     gd[r++] = Aa.vx - Ab.vx;
                     gd[r++] = Aa.vy - Ab.vy;
                     gd[r++] = Aa.vz - Ab.vz;
+                    break;
+                }
+                case constraint3dp::on_plane: {
+                    // d2/dt2 [n . d], d = P_a - P_b: n . d'' + 2 n' . d' + n'' . d
+                    vec3dp const n = plane_normal(w.M[lc.frame_b]);
+                    vec3dp const nd =
+                        dynamic_system3dp::velocity_field(w.V[lc.frame_b], n);
+                    vec3dp const ndd = dynamic_system3dp::accel_field(w.V[lc.frame_b],
+                                                                      w.A[lc.frame_b], n);
+                    vec3dp const va =
+                        dynamic_system3dp::velocity_field(w.V[lc.frame_a], Pa);
+                    vec3dp const vb =
+                        dynamic_system3dp::velocity_field(w.V[lc.frame_b], Pb);
+                    vec3dp const d{Pa.x - Pb.x, Pa.y - Pb.y, Pa.z - Pb.z, 0.0};
+                    vec3dp const dd{va.x - vb.x, va.y - vb.y, va.z - vb.z, 0.0};
+                    vec3dp const ddd{aa.x - ab.x, aa.y - ab.y, aa.z - ab.z, 0.0};
+                    gd[r++] = dot3(n, ddd) + 2.0 * dot3(nd, dd) + dot3(ndd, d);
                     break;
                 }
             }
@@ -980,8 +1224,10 @@ class closed_loop_system3dp {
             if (!lc.active) continue;
             vec3dp const Pa = unitize(move3dp(lc.anchor_a, w.M[lc.frame_a]));
             vec3dp const Pb = unitize(move3dp(lc.anchor_b, w.M[lc.frame_b]));
-            vec3dp const n =
-                (lc.type == constraint3dp::distance) ? rod_axis(Pa, Pb) : vec3dp{};
+            vec3dp const n = (lc.type == constraint3dp::distance) ? rod_axis(Pa, Pb)
+                             : (lc.type == constraint3dp::on_plane)
+                                 ? plane_normal(w.M[lc.frame_b])
+                                 : vec3dp{};
             for (size_t k = 0; k < ndep; ++k) {
                 size_t const j = dep[k].frame;
                 bool const on_a = tree_.is_ancestor(j, lc.frame_a);
@@ -1008,6 +1254,18 @@ class closed_loop_system3dp {
                         G[(r + 3) * ndep + k] = (sa - sb) * S[k].vx;
                         G[(r + 4) * ndep + k] = (sa - sb) * S[k].vy;
                         G[(r + 5) * ndep + k] = (sa - sb) * S[k].vz;
+                        break;
+                    }
+                    case constraint3dp::on_plane: {
+                        // d/dq [n . (P_a - P_b)]: the normal component of the relative
+                        // partial velocity, and the plane's normal turning with frame b
+                        value_t gk = n.x * dx + n.y * dy + n.z * dz;
+                        if (on_b) {
+                            vec3dp const dn = dynamic_system3dp::velocity_field(S[k], n);
+                            gk += dn.x * (Pa.x - Pb.x) + dn.y * (Pa.y - Pb.y) +
+                                  dn.z * (Pa.z - Pb.z);
+                        }
+                        G[r * ndep + k] = gk;
                         break;
                     }
                 }

@@ -44,7 +44,13 @@ void register_enums_pga(nb::module_& m)
     nb::enum_<constraint3dp>(m, "constraint3dp")
         .value("coincidence", constraint3dp::coincidence)
         .value("distance", constraint3dp::distance)
-        .value("frame", constraint3dp::frame);
+        .value("frame", constraint3dp::frame)
+        .value("on_plane", constraint3dp::on_plane);
+    nb::enum_<contact_event3dp>(m, "contact_event3dp")
+        .value("touchdown", contact_event3dp::touchdown)
+        .value("lift_off", contact_event3dp::lift_off)
+        .value("slip", contact_event3dp::slip)
+        .value("stick", contact_event3dp::stick);
     nb::enum_<contact_kind2dp>(m, "contact_kind2dp")
         .value("point", contact_kind2dp::point)
         .value("flat", contact_kind2dp::flat);

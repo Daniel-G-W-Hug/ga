@@ -241,9 +241,9 @@ fall.
 ## Status
 
 `ga_lua` is at `ga_py` parity except for deliberate skips and six open names --
-**1880/1959** bound (`lua_coverage.py --summary`, 2026-12-24; the totals count operator
-pairs since the `operators` kind was added). CGA and STA are 100%. Of the 79 that
-remain, 73 are skipped by decision:
+**1880/1960** bound (`lua_coverage.py --summary`, 2026-12-24; the totals count operator
+pairs since the `operators` kind was added). CGA and STA are 100%. Of the 80 that
+remain, 74 are skipped by decision:
 
 - **PGA, 16:** the `inertia2dp/3dp` matrix type, the `body2dp/3dp` records built from
   it, and the 12 dynamics functions (`make_*_body`, `get_*_inertia`,
@@ -269,6 +269,9 @@ remain, 73 are skipped by decision:
   `mesh_mass_properties3dp`, `principal_axes3dp` and the functions `get_mesh_inertia`,
   `make_body_from_mesh`, `move_inertia`, `principal_axes` -- built on the inertia map,
   the class of the PGA dynamics skips above. Bound in Python, in Lua with a user.
+- **The contact events, 1** (ga_pga3dp_ops_contact.hpp, 2026-12-24): the enum
+  `contact_event3dp` (touchdown, lift-off, slip, stick) -- it belongs to the contact
+  layer, a stateful class Lua does not bind. Bound in Python, in Lua with the layer.
 
 **Open, not decided (6):** `generalized_sym_eigen`, `make_quadrature` and the type
 `quadrature_rule`, and the grid enums `grid_boundary`, `grid_placement`, `grid_side` --

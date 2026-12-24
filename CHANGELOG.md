@@ -1428,3 +1428,30 @@
            contact point at rest along the ground; a slow landing stays; a ball dropped
            under gravity lands eleven times, its impulses falling by e; the refusals with
            their messages.
+- 2026/12: Coulomb friction for a point contact in 3D, sticking exactly. The closed-loop
+           layer gains a fourth constraint kind, on_plane: a point of frame a on the
+           plane through anchor b perpendicular to frame b's z axis (1 row; the
+           Jacobian and the acceleration bias include the plane turning with frame b).
+           set_loop_friction(c, mu) adds Coulomb friction against the sliding velocity
+           (slip_velocity(c)); the force follows the normal multiplier, so that solve is
+           not symmetric: q-ddot = M^-1 (tau - W^T lambda), (G M^-1 W^T) lambda = ...,
+           and a sliding row whose pivot is not positive is refused (Painleve's
+           paradox). ground_contact3dp: spec::mu and spec::mu_static (infinite by
+           default: a contact sticks as before). A contact with friction sticks on its
+           pin while its reaction stays in the cone |f_t| <= mu_static f_n, slides on an
+           on_plane row once it leaves it, and sticks again when the sliding stops; both
+           switches are events located by bisection, recorded with the new
+           contact_event3dp (touchdown, lift_off, slip, stick) in the event's `kind`. A
+           slip that may end within an interval has its direction held there, since a
+           direction read from a velocity passing zero flips inside RK4's stages and the
+           slip never crosses zero. Without friction nothing changes (a consumer's whole
+           test output compared byte for byte). Gated: the row's velocity against a
+           central difference of its residual (3e-12), a frictionless point gliding on a
+           second free body (momentum kept, energy to fourth order), a slope at g (sin th
+           - mu cos th) to 1e-12; a point mass at rest on a 20 degree slope with mu = 0.5
+           stays to the bit, with mu = 0.3 slides at that rate at four headings,
+           launched on a level floor sticks at v0/(mu g) to 1e-9 s, under a force k t
+           slips at mu_s m g / k and sticks again after the force ends, at the closed
+           forms; Painleve's rod bracketed at 4/3 +- 0.01; refusals with their messages.
+           Python: contact_event3dp and the new enum value bound; Lua: on_plane added,
+           contact_event3dp a decided skip (the contact layer is not bound).

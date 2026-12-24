@@ -115,6 +115,60 @@ TEST_SUITE("PGA3DP mechanics preconditions")
         CHECK_NOTHROW((void)gc.add(
             {.frame = b, .point_b = vec3dp{0.0, 0.0, -0.05, 1.0}, .restitution = 1.0}));
     }
+
+    TEST_CASE("pga3dp: friction is refused where it is not modeled, or negative")
+    {
+        closed_loop_system3dp cl;
+        cl.add_frame(static_frame3dp("W"));
+        cl.add_body(static_frame3dp("B", vec3dp{0.0, 0.0, 0.05, 1.0}),
+                    make_cuboid_body(1.0, 0.1, 0.1, 0.1));
+        size_t const b = cl.index_of("B");
+        size_t const pin = cl.add_loop_constraint(
+            loop_constraint3dp{b, vec3dp{0.0, 0.0, -0.05, 1.0}, cl.index_of("W"),
+                               vec3dp{0.0, 0.0, 0.0, 1.0}, constraint3dp::coincidence});
+        size_t const pl = cl.add_loop_constraint(
+            loop_constraint3dp{b, vec3dp{0.0, 0.0, -0.05, 1.0}, cl.index_of("W"),
+                               vec3dp{0.0, 0.0, 0.0, 1.0}, constraint3dp::on_plane});
+        CHECK_THROWS_WITH_AS(cl.set_loop_friction(pin, 0.5),
+                             "closed_loop_system3dp::set_loop_friction: friction acts on "
+                             "an on_plane constraint only",
+                             std::invalid_argument);
+        CHECK_THROWS_WITH_AS(cl.set_loop_friction(pl, -0.1),
+                             "closed_loop_system3dp::set_loop_friction: the friction "
+                             "coefficient must not be negative",
+                             std::invalid_argument);
+        CHECK_NOTHROW(cl.set_loop_friction(pl, 0.0));
+        cl.set_loop_active(pin, false);
+        cl.set_loop_active(pl, false);
+        ground_contact3dp gc(cl,
+                             ground_contact3dp::ground_plane(vec3dp{0.0, 0.0, 0.0, 1.0},
+                                                             vec3dp{1.0, 0.0, 0.0, 1.0},
+                                                             vec3dp{0.0, 1.0, 0.0, 1.0}));
+        vec3dp const pt{0.0, 0.0, -0.05, 1.0};
+        CHECK_THROWS_WITH_AS(
+            (void)gc.add({.frame = b, .point_b = pt, .mu = -0.2}),
+            "ground_contact3dp::add: the friction coefficient must not be negative",
+            std::invalid_argument);
+        CHECK_THROWS_WITH_AS(
+            (void)gc.add({.frame = b,
+                          .point_b = pt,
+                          .kind = contact_kind3dp::flat,
+                          .half_length = 0.05,
+                          .half_width = 0.05,
+                          .mu = 0.5}),
+            "ground_contact3dp::add: friction is modeled for a point contact only",
+            std::invalid_argument);
+        CHECK_THROWS_WITH_AS(
+            (void)gc.add({.frame = b, .point_b = pt, .mu = 0.5, .mu_static = 0.4}),
+            "ground_contact3dp::add: the static friction coefficient "
+            "must not be below the kinetic one",
+            std::invalid_argument);
+        size_t const c = gc.add({.frame = b, .point_b = pt, .mu = 0.5});
+        CHECK_THROWS_WITH_AS(gc.set_kind(c, contact_kind3dp::flat),
+                             "ground_contact3dp::set_kind: friction is modeled for a "
+                             "point contact only",
+                             std::invalid_argument);
+    }
 }
 
 TEST_SUITE("PGA3DP: mass properties preconditions")

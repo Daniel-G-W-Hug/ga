@@ -2869,6 +2869,274 @@ TEST_SUITE("PGA3DP: dynamic_system3dp (M3)")
         fmt::println("");
     }
 
+    TEST_CASE("pga3dp: closed_loop_system3dp - a point on a plane, with friction")
+    {
+        fmt::println("pga3dp: closed_loop_system3dp - a point on a plane, with friction");
+
+        // The on_plane constraint keeps a point of frame a on the plane through anchor b
+        // perpendicular to frame b's z axis (1 row). Two free bodies, A's point
+        // (0, 0, -0.1) on B's plane, B turned and spinning.
+        auto build = [](bool active) {
+            closed_loop_system3dp cl;
+            cl.system().set_gravity(vec3dp{});
+            cl.add_frame(static_frame3dp("W"));
+            cl.add_body(static_frame3dp("B", vec3dp{0.0, 0.0, 0.0, 1.0},
+                                        vec3dp{0.2, -0.1, 0.3, 0.0}),
+                        make_cuboid_body(3.0, 1.0, 0.8, 0.2),
+                        kin_state3dp{.vel = vec3dp{0.1, -0.2, 0.05, 0.0},
+                                     .omega = vec3dp{0.3, -0.5, 0.7, 0.0}},
+                        0);
+            cl.add_body(static_frame3dp("A", vec3dp{0.0, 0.0, 0.1, 1.0}),
+                        make_cuboid_body(1.0, 0.2, 0.2, 0.2),
+                        kin_state3dp{.vel = vec3dp{0.4, 0.3, -0.2, 0.0},
+                                     .omega = vec3dp{-0.4, 0.2, 0.1, 0.0}},
+                        0);
+            size_t const c = cl.add_loop_constraint(loop_constraint3dp{
+                cl.index_of("A"), vec3dp{0.0, 0.0, -0.1, 1.0}, cl.index_of("B"),
+                vec3dp{0.0, 0.0, 0.0, 1.0}, constraint3dp::on_plane});
+            cl.set_loop_active(c, active);
+            return std::pair{std::move(cl), c};
+        };
+        { // the row's velocity G q-dot against the central difference of the residual
+          // along the free motion (the row read, not enforced; small steps, so that the
+          // reference's own error stays far below the comparison): 3e-12 measured
+            auto g_at = [&](value_t t) {
+                auto [cl, c] = build(true);
+                for (int i = 0; i < 2000; ++i)
+                    cl.system().step(t / 2000.0);
+                return cl.residual()[0];
+            };
+            auto [cl, c] = build(true);
+            for (int i = 0; i < 2000; ++i)
+                cl.system().step(0.2 / 2000.0);
+            value_t const h = 1e-5;
+            value_t const fd = (g_at(0.2 + h) - g_at(0.2 - h)) / (2.0 * h);
+            CHECK(std::abs(cl.constraint_rates()[0] - fd) < 1e-10);
+        }
+        { // gliding without friction: momentum kept, the energy to fourth order
+            auto run = [&](value_t dt) {
+                auto [cl, c] = build(true);
+                cl.assemble();
+                cl.impact(0.0); // the closing velocity removed: a consistent start
+                value_t const E0 = cl.system().total_energy();
+                bivec3dp P0{};
+                for (size_t i = 1; i < cl.system().size(); ++i)
+                    P0 = P0 + cl.system().momentum_world(i);
+                int const N = int(std::lround(1.0 / dt));
+                for (int i = 0; i < N; ++i)
+                    cl.step(dt);
+                bivec3dp P1{};
+                for (size_t i = 1; i < cl.system().size(); ++i)
+                    P1 = P1 + cl.system().momentum_world(i);
+                value_t dp = 0.0;
+                for (value_t d : {P1.vx - P0.vx, P1.vy - P0.vy, P1.vz - P0.vz,
+                                  P1.mx - P0.mx, P1.my - P0.my, P1.mz - P0.mz})
+                    dp = std::max(dp, std::abs(d));
+                return std::pair{std::abs(cl.system().total_energy() - E0), dp};
+            };
+            auto const [e4, p4] = run(4e-3);
+            auto const [e2, p2] = run(2e-3);
+            CHECK(e4 / e2 > 12.0); // measured 18, then 34 at 1e-3
+            CHECK(e4 < 1e-11);
+            CHECK(p4 < 1e-9);
+            CHECK(p2 < 1e-10);
+        }
+        { // with friction: a point mass slides down a 20 degree slope, mu = 0.2, at the
+          // constant g (sin th - mu cos th), which RK4 integrates exactly; the multiplier
+          // is the normal force -m g cos th
+            value_t const th = 20.0 * pi / 180.0, mu = 0.2, g = 9.81, m = 1.0, v0 = 0.5;
+            value_t const acc = g * (std::sin(th) - mu * std::cos(th));
+            closed_loop_system3dp cl;
+            cl.system().set_gravity(vec3dp{0.0, 0.0, -g, 0.0});
+            cl.add_frame(static_frame3dp("W"));
+            cl.add_frame(static_frame3dp("slope", vec3dp{0.0, 0.0, 0.0, 1.0},
+                                         vec3dp{0.0, th, 0.0, 0.0}),
+                         0);
+            cl.add_body(static_frame3dp("P", vec3dp{0.0, 0.0, 0.0, 1.0},
+                                        vec3dp{0.0, th, 0.0, 0.0}),
+                        make_body_from_inertia(m, 0.01, 0.01, 0.01),
+                        kin_state3dp{.vel = vec3dp{v0, 0.0, 0.0, 0.0}}, 0);
+            size_t const c = cl.add_loop_constraint(loop_constraint3dp{
+                cl.index_of("P"), vec3dp{0.0, 0.0, 0.0, 1.0}, cl.index_of("slope"),
+                vec3dp{0.0, 0.0, 0.0, 1.0}, constraint3dp::on_plane});
+            cl.set_loop_friction(c, mu);
+            CHECK(cl.loop_friction(c) == mu);
+            for (int i = 0; i < 1000; ++i)
+                cl.step(1e-3);
+            vec3dp const P =
+                unitize(move3dp(O_3dp, cl.system().get_pos_trafo(cl.index_of("P"), 0)));
+            CHECK(std::abs(std::hypot(P.x, P.z) - (v0 + 0.5 * acc)) < 1e-12);
+            std::vector<value_t> lam;
+            cl.joint_accelerations(&lam);
+            CHECK(lam[0] == doctest::Approx(-m * g * std::cos(th)).epsilon(1e-12));
+            CHECK_THROWS_AS((void)cl.dynamics_response(), std::runtime_error);
+            // FALSIFICATION: without friction it slides at g sin th
+            CHECK(std::hypot(P.x, P.z) < v0 + 0.5 * g * std::sin(th) - 0.5);
+        }
+        fmt::println("");
+    }
+
+    TEST_CASE("pga3dp: ground_contact3dp - stick and slip with Coulomb friction")
+    {
+        fmt::println("pga3dp: ground_contact3dp - stick and slip with Coulomb friction");
+
+        // A point mass whose contact point is its centre (no lever arm), gravity -z.
+        // Sticking is the pin; sliding the on_plane row with friction; the switch an
+        // event located by bisection. Four cases with exact answers:
+        //   A  at rest on a 20 degree slope, mu = 0.5 > tan 20 deg: stays, to the bit
+        //   B  the same with mu = 0.3 < tan 20 deg: slides at g (sin th - mu cos th)
+        //   C  launched at v0 = 2 m/s on a level floor, mu = 0.2: sticks at v0 / (mu g)
+        //      after v0^2 / (2 mu g)
+        //   D  a horizontal force k t, mu_s = 0.5, mu = 0.4: slips at mu_s m g / k; the
+        //      force ended at T = 1 s, it sticks at T + v(T) / (mu g)
+        value_t const g = 9.81, m = 1.0;
+        // a slope rising toward -x (downhill +x), the scene turned about z by psi
+        auto ground = [](value_t th, value_t psi) {
+            value_t const c = std::cos(psi), s = std::sin(psi);
+            vec3dp const x{std::cos(th) * c, std::cos(th) * s, -std::sin(th), 1.0};
+            return ground_contact3dp::ground_plane(vec3dp{0.0, 0.0, 0.0, 1.0}, x,
+                                                   vec3dp{-s, c, 0.0, 1.0});
+        };
+        auto build = [&](vec3d const& v) {
+            closed_loop_system3dp cl;
+            cl.system().set_gravity(vec3dp{0.0, 0.0, -g, 0.0});
+            cl.add_frame(static_frame3dp("W"));
+            cl.add_body(static_frame3dp("P", vec3dp{0.0, 0.0, 0.0, 1.0}),
+                        make_body_from_inertia(m, 0.01, 0.01, 0.01),
+                        kin_state3dp{.vel = vec3dp{v.x, v.y, v.z, 0.0}}, 0);
+            return cl;
+        };
+        auto pos = [](closed_loop_system3dp& cl) {
+            return unitize(move3dp(O_3dp, cl.system().get_pos_trafo(1, 0)));
+        };
+        auto first = [](ground_contact3dp const& gc, contact_event3dp k) {
+            for (auto const& e : gc.events())
+                if (e.kind == k) return e.t;
+            return value_t(-1.0);
+        };
+        value_t const th = 20.0 * pi / 180.0;
+        { // A
+            closed_loop_system3dp cl = build(vec3d{});
+            ground_contact3dp gc(cl, ground(th, 0.0));
+            gc.add({.frame = 1, .point_b = vec3dp{0.0, 0.0, 0.0, 1.0}, .mu = 0.5});
+            gc.engage(0);
+            for (int i = 0; i < 1000; ++i)
+                gc.step(1e-3);
+            vec3dp const P = pos(cl);
+            CHECK(P.x == 0.0);
+            CHECK(P.y == 0.0);
+            CHECK(P.z == 0.0);
+            CHECK(!gc.sliding(0));
+            CHECK(gc.events().size() == 1); // the engagement only
+        }
+        // B, at four headings: a sliding direction is read off the motion
+        for (value_t const psi : {value_t(0.0), value_t(pi / 2.0), value_t(pi),
+                                  value_t(365.0 * pi / 180.0)}) {
+            CAPTURE(psi);
+            closed_loop_system3dp cl = build(vec3d{});
+            ground_contact3dp gc(cl, ground(th, psi));
+            gc.add({.frame = 1, .point_b = vec3dp{0.0, 0.0, 0.0, 1.0}, .mu = 0.3});
+            gc.engage(0);
+            REQUIRE(gc.sliding(0)); // the cone cannot hold it: it slides at once
+            CHECK(gc.events().back().kind == contact_event3dp::slip);
+            for (int i = 0; i < 1000; ++i)
+                gc.step(1e-3);
+            vec3dp const P = pos(cl);
+            value_t const acc = g * (std::sin(th) - 0.3 * std::cos(th));
+            CHECK(std::abs(std::hypot(P.x, P.y, P.z) - 0.5 * acc) < 1e-13);
+            // downhill: along the slope's x axis turned by psi
+            CHECK(P.x * std::cos(psi) + P.y * std::sin(psi) > 0.0);
+        }
+        { // C
+            value_t const mu = 0.2, v0 = 2.0, ts = v0 / (mu * g),
+                          d = v0 * v0 / (2 * mu * g);
+            closed_loop_system3dp cl = build(vec3d{v0, 0.0, 0.0});
+            ground_contact3dp gc(cl, ground(0.0, 0.0));
+            gc.add({.frame = 1, .point_b = vec3dp{0.0, 0.0, 0.0, 1.0}, .mu = mu});
+            gc.engage(0);
+            CHECK(gc.sliding(0)); // moving along the ground: engaged sliding
+            for (int i = 0; i < 2000; ++i)
+                gc.step(1e-3);
+            CHECK(std::abs(first(gc, contact_event3dp::stick) - ts) < 1e-9);
+            CHECK(std::abs(pos(cl).x - d) < 1e-12);
+            CHECK(!gc.sliding(0));
+            CHECK(std::abs(cl.system().point_velocity(pos(cl), 1).x) < 1e-12);
+            fmt::println("  C: stuck at {:.9f} s (v0 / (mu g) = {:.9f}) after {:.9f} m",
+                         first(gc, contact_event3dp::stick), ts, pos(cl).x);
+        }
+        { // D: the force ends between two steps, so that no stage straddles its jump
+          // (inside a step it costs RK4 an error of the step's size: 4.2e-4 s on the
+          // stopping time at 1e-3)
+            value_t const mus = 0.5, mu = 0.4, k = 10.0, T = 1.0;
+            value_t const t1 = mus * m * g / k;
+            value_t const vT = k / (2 * m) * (T * T - t1 * t1) - mu * g * (T - t1);
+            value_t const t2 = T + vT / (mu * g);
+            closed_loop_system3dp cl = build(vec3d{});
+            cl.system().set_applied_wrench(1, [k](dynamic_system3dp const& q, value_t t) {
+                vec3dp const P = unitize(move3dp(O_3dp, q.get_pos_trafo(1, 0)));
+                return bivec3dp(wdg(P, vec3dp{k * t, 0.0, 0.0, 0.0}));
+            });
+            ground_contact3dp gc(cl, ground(0.0, 0.0));
+            gc.add({.frame = 1,
+                    .point_b = vec3dp{0.0, 0.0, 0.0, 1.0},
+                    .mu = mu,
+                    .mu_static = mus});
+            gc.engage(0);
+            for (int i = 0; i < 1000; ++i)
+                gc.step(1e-3);
+            cl.system().set_applied_wrench(1, dynamic_system3dp::wrench_fn{});
+            for (int i = 0; i < 2000; ++i)
+                gc.step(1e-3);
+            REQUIRE(gc.events().size() == 3);
+            CHECK(gc.events()[1].kind == contact_event3dp::slip);
+            CHECK(gc.events()[2].kind == contact_event3dp::stick);
+            CHECK(std::abs(gc.events()[1].t - t1) < 1e-9);
+            CHECK(std::abs(gc.events()[2].t - t2) < 1e-9);
+            CHECK(!gc.sliding(0));
+        }
+        fmt::println("");
+    }
+
+    TEST_CASE("pga3dp: ground_contact3dp - Painleve's paradox is refused")
+    {
+        // A uniform rod (mass m, length 2 l) leans at th on a rough floor, its lower end
+        // sliding at v along x. No acceleration is consistent with the end pressing, or
+        // two are, once mu > (1 + 3 cos^2 th) / (3 sin th cos th) for the end sliding
+        // away (-x, the rod rising toward +x) -- the bound 4/3 at tan th = 2. Measured:
+        // mu = 4/3 - 0.01 runs both ways, 4/3 + 0.01 is refused sliding -x only.
+        value_t const m = 1.0, l = 0.5, g = 9.81, th = std::atan(2.0);
+        auto slide = [&](value_t mu, value_t v) {
+            closed_loop_system3dp cl;
+            cl.system().set_gravity(vec3dp{0.0, 0.0, -g, 0.0});
+            cl.add_frame(static_frame3dp("W"));
+            // a turn about +y by -th takes the rod's x axis to (cos th, 0, sin th); the
+            // velocity in its own axes is (v, 0, 0) in the world
+            cl.add_body(static_frame3dp(
+                            "rod", vec3dp{l * std::cos(th), 0.0, l * std::sin(th), 1.0},
+                            vec3dp{0.0, -th, 0.0, 0.0}),
+                        make_cuboid_body(m, 2.0 * l, 0.01, 0.01),
+                        kin_state3dp{
+                            .vel = vec3dp{v * std::cos(th), 0.0, -v * std::sin(th), 0.0}},
+                        0);
+            ground_contact3dp gc(
+                cl, ground_contact3dp::ground_plane(vec3dp{0.0, 0.0, 0.0, 1.0},
+                                                    vec3dp{1.0, 0.0, 0.0, 1.0},
+                                                    vec3dp{0.0, 1.0, 0.0, 1.0}));
+            gc.add({.frame = 1, .point_b = vec3dp{-l, 0.0, 0.0, 1.0}, .mu = mu});
+            gc.engage(0);
+            for (int i = 0; i < 10; ++i)
+                gc.step(1e-3);
+        };
+        CHECK_NOTHROW(slide(4.0 / 3.0 - 0.01, 0.5));
+        CHECK_NOTHROW(slide(4.0 / 3.0 - 0.01, -0.5));
+        CHECK_NOTHROW(slide(4.0 / 3.0 + 0.01, 0.5));
+        CHECK_THROWS_WITH_AS(slide(4.0 / 3.0 + 0.01, -0.5),
+                             "closed_loop_system3dp: the sliding point of constraint 1 "
+                             "has no consistent acceleration: its friction is too large "
+                             "for the configuration (Painleve's paradox)",
+                             std::runtime_error);
+    }
+
     TEST_CASE("pga3dp: ground_contact3dp - a copy attached to a copied system")
     {
         fmt::println("pga3dp: ground_contact3dp - copying the layer with its system");

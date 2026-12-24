@@ -29,8 +29,13 @@ TEST_SUITE("PGA3DP mechanics formatting")
         CHECK(fmt::format("{}", constraint3dp::coincidence) == "coincidence");
         CHECK(fmt::format("{}", constraint3dp::distance) == "distance");
         CHECK(fmt::format("{}", constraint3dp::frame) == "frame");
+        CHECK(fmt::format("{}", constraint3dp::on_plane) == "on_plane");
         CHECK(fmt::format("{}", contact_kind3dp::point) == "point");
         CHECK(fmt::format("{}", contact_kind3dp::flat) == "flat");
+        CHECK(fmt::format("{}", contact_event3dp::touchdown) == "touchdown");
+        CHECK(fmt::format("{}", contact_event3dp::lift_off) == "lift_off");
+        CHECK(fmt::format("{}", contact_event3dp::slip) == "slip");
+        CHECK(fmt::format("{}", contact_event3dp::stick) == "stick");
         CHECK(fmt::format("{}", integrator_kind::rk4) == "rk4");
         CHECK(fmt::format("{}", integrator_kind::abm2) == "abm2");
 
