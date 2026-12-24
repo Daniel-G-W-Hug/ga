@@ -1725,3 +1725,19 @@
            pushed only slightly past its tipping point stays too. A step in which a
            contact pulls and none leaves alone costs more (a box on its four corners 92
            us, 65 before), any other the same. Gated in ga_appl3dp_lift_off_test.hpp.
+- 2026/12: a contact leaves the ground at 2e-4 m/s^2, a thousandth of the former limit of
+           0.2 m/s^2, in ground_contact{2,3}dp, alone or with others. The trial step that
+           decides it (1e-4 s without the contact's constraint) now reads the point's
+           SPEED away from the ground, which must exceed 2e-8 m/s, in the place of the
+           height gained (1e-9 m): the rounding of large coordinates disturbs a height
+           first. A box pushed past its tipping point tips from 1.00004 of its tipping
+           force on, 1.044 before, provided its contacts pull more than release_threshold,
+           which is unchanged (0.5 N) and now the setting that decides for a light body:
+           four corners under 2 kg leave at 1.10 as before, under 20 kg at 1.010, under
+           200 kg at 1.001; set_release_threshold lowers it. On the random bodies of the
+           entry above: boxes without friction 1000 of 1000 right (961 before), boxes
+           whose contacts stick 959 of 966 (888), chains of three links 999 of 1000 (948).
+           Everything that stood on the edge of the old limit moves a little: in a
+           consumer's output some contacts let go one step of 1 ms earlier. Gated in
+           ga_appl3dp_lift_off_test.hpp, whose random boxes and chains now carry ordinary
+           weights.

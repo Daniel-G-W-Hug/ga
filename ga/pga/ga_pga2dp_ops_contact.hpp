@@ -31,9 +31,9 @@
 //     round-off must not release it a thousand times) is released where it is
 //     (Selig's criterion, lambda_y -> 0) -- provided it would SEPARATE: the system,
 //     with the constraint removed, is stepped briefly and restored, and the contact is
-//     released only if its point moves away from the ground, by more than 1e-9 m in
-//     1e-4 s: at 0.2 m/s^2 (a contact that pulls but would sink straight back is a
-//     RESTING contact and stays; without this test a landed foot at zero load was
+//     released only if its point then moves away from the ground, faster than 2e-8 m/s
+//     after 1e-4 s: at 2e-4 m/s^2 (a contact that pulls but would sink straight back is
+//     a RESTING contact and stays; without this test a landed foot at zero load was
 //     released and re-landed every millisecond); it left with a velocity and may land
 //     again at once (a hop, with its impact and events). A contact released by hand
 //     (release()) that only sags lands again just the same: it is a resting contact, and
@@ -777,32 +777,35 @@ class ground_contact2dp {
         return c.active && c.spec.unilateral && c.normal_force <= -release_threshold_;
     }
 
-    // how far the contact points rise from the ground in a short trial step without their
+    // how fast the contact points leave the ground after a short trial step without their
     // constraints. A trial ON THE SYSTEM, which is restored afterwards -- as in step()'s
     // search, so that a law reading the system through a captured reference sees the
-    // trial's state, not a frozen one
-    std::vector<value_t> rises(std::vector<size_t> const& idxs)
+    // trial's state, not a frozen one. (The speed, not the height gained: a resting
+    // point's height carries the rounding of its coordinates, its speed next to none.)
+    std::vector<value_t> speeds_up(std::vector<size_t> const& idxs)
     {
         closed_loop_system2dp const saved = *cl_;
         // the point that must rise: the contact's; a pinned segment's pinned end; a flat
-        // segment's LOWER end (lifting one end only is a roll, not a lift-off)
-        auto low = [&](size_t idx) {
+        // segment's SLOWER end (lifting one end only is a roll, not a lift-off)
+        auto speed = [&](size_t idx) {
             contact const& c = contacts_[idx];
-            if (!c.spec.segment) return height(end_point(idx, 0));
-            if (c.pinned_end >= 0) return height(end_point(idx, size_t(c.pinned_end)));
-            return std::min(height(end_point(idx, 0)), height(end_point(idx, 1)));
+            auto of = [&](size_t end) {
+                return height_of(
+                    cl_->system().point_velocity(end_point(idx, end), c.spec.frame));
+            };
+            if (!c.spec.segment) return of(0);
+            if (c.pinned_end >= 0) return of(size_t(c.pinned_end));
+            return std::min(of(0), of(1));
         };
         try {
-            std::vector<value_t> h;
-            for (size_t const idx : idxs) {
+            for (size_t const idx : idxs)
                 deactivate(contacts_[idx]);
-                h.push_back(low(idx));
-            }
             cl_->step(separation_dt_);
-            for (size_t k = 0; k < idxs.size(); ++k)
-                h[k] = low(idxs[k]) - h[k];
+            std::vector<value_t> v;
+            for (size_t const idx : idxs)
+                v.push_back(speed(idx));
             *cl_ = saved;
-            return h;
+            return v;
         }
         catch (...) {
             *cl_ = saved;
@@ -811,7 +814,7 @@ class ground_contact2dp {
     }
     // the separation test of the lift-off rule: does the contact point move away from the
     // ground once its constraint is removed?
-    bool would_separate(size_t idx) { return rises({idx})[0] > separation_rise_; }
+    bool would_separate(size_t idx) { return speeds_up({idx})[0] > separation_speed_; }
 
     // THE CONTACTS THAT LEAVE TOGETHER, where one pulls and none would separate alone.
     // Two contacts can hold a body down between them, each kept by the other; and their
@@ -853,16 +856,16 @@ class ground_contact2dp {
                     continue;
                 }
                 if (up.size() < 2) return {}; // (one alone has been asked already)
-                std::vector<value_t> const h = rises(up);
-                auto const slowest = std::min_element(h.begin(), h.end());
+                std::vector<value_t> const v = speeds_up(up);
+                auto const slowest = std::min_element(v.begin(), v.end());
                 // (one next to the line the body turns about rises by little)
-                if (*slowest > value_t(1e-3) * separation_rise_) {
-                    if (*std::max_element(h.begin(), h.end()) > separation_rise_)
+                if (*slowest > value_t(1e-3) * separation_speed_) {
+                    if (*std::max_element(v.begin(), v.end()) > separation_speed_)
                         return up;
                     return {};
                 }
-                stays[up[size_t(slowest - h.begin())]] = 1;
-                up.erase(up.begin() + (slowest - h.begin()));
+                stays[up[size_t(slowest - v.begin())]] = 1;
+                up.erase(up.begin() + (slowest - v.begin()));
             }
         }
         catch (...) {
@@ -1573,7 +1576,7 @@ class ground_contact2dp {
     value_t release_threshold_{value_t(0.5)};
     value_t bounce_threshold_{value_t(1e-2)}; // a slower rebound stays (set_bounce_...)
     value_t separation_dt_{value_t(1e-4)};    // the trial step of would_separate
-    value_t separation_rise_{value_t(1e-9)};  // ... and the rise it asks for
+    value_t separation_speed_{value_t(2e-8)}; // ... and the speed it asks for
     value_t simultaneity_{value_t(1e-6)}; // contacts landing together (set_simultaneity)
     // the relative tolerance another split of the contact forces is accepted at
     static constexpr value_t split_tol_ =

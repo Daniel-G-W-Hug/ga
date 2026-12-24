@@ -201,11 +201,11 @@ TEST_SUITE("PGA2DP / PGA3DP: contacts that leave the ground together")
                     CAPTURE(n);
                     compare(tip3d(base, Fx, 0.0, s, 200),
                             tip3d({{a, -b}, {a, b}}, Fx, 0.0, s, 199), n - 2, 2);
-                    std::vector<std::array<value_t, 2>> far;
+                    std::vector<std::array<value_t, 2>> front;
                     for (auto const& p : base)
-                        if (p[1] < 0.0) far.push_back(p);
-                    compare(tip3d(base, 0.0, -Fy, s, 200), tip3d(far, 0.0, -Fy, s, 199),
-                            n - far.size(), far.size());
+                        if (p[1] < 0.0) front.push_back(p);
+                    compare(tip3d(base, 0.0, -Fy, s, 200), tip3d(front, 0.0, -Fy, s, 199),
+                            n - front.size(), front.size());
                     compare(tip3d(base, -Fx, Fy, s, 200),
                             tip3d({{-a, b}}, -Fx, Fy, s, 199), n - 1, 1);
                     stands(tip3d(base, 0.99 * limit, 0.0, s, 50), n);
@@ -231,11 +231,11 @@ TEST_SUITE("PGA2DP / PGA3DP: contacts that leave the ground together")
 
     TEST_CASE("ground contact - when several contacts leave")
     {
-        // They count as leaving when the fastest of them would rise at more than 0.2
-        // m/s^2 (1e-9 m in the trial step of 1e-4 s), as a single contact does. The rear
-        // edge of the box rises at 2 a (F h - m g a) / J, so the push at which it tips
-        // does not depend on how many points lie between; the slowest, next to the edge
-        // the box turns about, does not hold it.
+        // They count as leaving when the fastest of them would rise at more than 2e-4
+        // m/s^2 (2e-8 m/s after the trial step of 1e-4 s), as a single contact does. The
+        // rear edge of the box rises at 2 a (F h - m g a) / J, so the push at which it
+        // tips, 1.00004 of the limit, does not depend on how many points lie between;
+        // the slowest, next to the edge the box turns about, does not hold it.
         auto push = [](value_t rise) {
             return (m * grav * a + inertia * rise / (2.0 * a)) / h;
         };
@@ -243,15 +243,16 @@ TEST_SUITE("PGA2DP / PGA3DP: contacts that leave the ground together")
         for (auto const& xs : std::vector<std::vector<value_t>>{
                  {-a, a}, {-a, 0.0, a}, {-a, 0.0, 0.5 * a, 0.95 * a, a}}) {
             CAPTURE(xs.size());
-            CHECK(tip2d(xs, push(0.19), s, 5).lifted.empty());
-            CHECK(tip2d(xs, push(0.21), s, 5).lifted.size() == xs.size() - 1);
+            CHECK(tip2d(xs, push(1.9e-4), s, 5).lifted.empty());
+            CHECK(tip2d(xs, push(2.1e-4), s, 5).lifted.size() == xs.size() - 1);
             std::vector<std::array<value_t, 2>> base;
             for (value_t const x : xs)
                 for (value_t const y : {-b, b})
                     base.push_back({x, y});
-            CHECK(tip3d(base, push(0.19), 0.0, s, 5).lifted.empty());
-            CHECK(tip3d(base, push(0.21), 0.0, s, 5).lifted.size() == base.size() - 2);
+            CHECK(tip3d(base, push(1.9e-4), 0.0, s, 5).lifted.empty());
+            CHECK(tip3d(base, push(2.1e-4), 0.0, s, 5).lifted.size() == base.size() - 2);
         }
+        CHECK(push(2.1e-4) < 1.0001 * limit);
         // the release threshold is a contact's: two that pull with 0.6 of it each stay
         value_t const F = (m * grav * a + 2.0 * a * 1.2) / h;
         std::vector<std::array<value_t, 2>> const four{
@@ -270,10 +271,9 @@ TEST_SUITE("PGA2DP / PGA3DP: contacts that leave the ground together")
         // pushes, and none of the others sinks. Which division of the ground's force that
         // is does not follow from the box's motion, so what is checked is that there is
         // one -- bvls_solve() finds pushes with the sum and the moments the motion needs.
-        // (Loads of 100 g: the limit of the test above is out of the way.)
         fmt::println("ground contact - the contacts a resting box keeps");
         draws u(7);
-        value_t const g = 100.0 * grav, dt = 1e-5, W = m * g;
+        value_t const g = grav, dt = 1e-4, W = m * g;
         size_t const boxes = 300;
         size_t stand = 0, several = 0;
         value_t off = 0.0;
@@ -305,7 +305,7 @@ TEST_SUITE("PGA2DP / PGA3DP: contacts that leave the ground together")
             ground_contact3dp gc(
                 cl, ground_contact3dp::ground_plane(O_3dp, vec3dp{1.0, 0.0, 0.0, 1.0},
                                                     vec3dp{0.0, 1.0, 0.0, 1.0}));
-            gc.set_release_threshold(1e-4);
+            gc.set_release_threshold(1e-6);
             std::vector<size_t> all;
             for (auto const& p : pts)
                 all.push_back(gc.add({.frame = 1, .point_b = p, .mu = 0.0}));
@@ -375,7 +375,7 @@ TEST_SUITE("PGA2DP / PGA3DP: contacts that leave the ground together")
         // pulled by a random force. The reference holds every subset of the contacts for
         // good, until it has the one in which all of them push and no other point sinks.
         fmt::println("ground contact - the contacts a resting chain keeps");
-        value_t const g = 100.0 * grav;
+        value_t const g = grav;
         struct place {
             size_t link;
             value_t x;
@@ -391,7 +391,7 @@ TEST_SUITE("PGA2DP / PGA3DP: contacts that leave the ground together")
         };
         auto run = [&](std::vector<place> const& pts, std::array<load, 3> const& loads,
                        std::vector<size_t> const& held, bool for_good) {
-            value_t const dt = for_good ? 1e-6 : 1e-5;
+            value_t const dt = for_good ? 1e-6 : 1e-4;
             closed_loop_system2dp cl;
             auto& sys = cl.system();
             sys.set_gravity(vec2dp{0.0, -g, 0.0});
@@ -411,7 +411,7 @@ TEST_SUITE("PGA2DP / PGA3DP: contacts that leave the ground together")
                     });
             ground_contact2dp gc(
                 cl, ground_contact2dp::ground_line(O_2dp, vec2dp{1.0, 0.0, 1.0}));
-            gc.set_release_threshold(1e-4);
+            gc.set_release_threshold(1e-6);
             std::vector<size_t> all;
             for (size_t const i : held)
                 all.push_back(gc.add({.frame = pts[i].link + 1,
@@ -437,7 +437,7 @@ TEST_SUITE("PGA2DP / PGA3DP: contacts that leave the ground together")
             for (size_t i = 0; i < pts.size(); ++i)
                 r.acc[i] = (r.acc[i] - v0[i]) / dt;
             for (size_t const c : all) {
-                r.pushes = r.pushes && gc.normal_force(c) > -1e-4;
+                r.pushes = r.pushes && gc.normal_force(c) > -1e-6;
                 r.down += gc.active(c) ? 1 : 0;
             }
             return r;
@@ -461,7 +461,7 @@ TEST_SUITE("PGA2DP / PGA3DP: contacts that leave the ground together")
             }
             std::array<load, 3> loads;
             for (auto& l : loads) {
-                value_t const fx = u(-1000.0, 1000.0), fy = u(-1500.0, 1500.0);
+                value_t const fx = u(-10.0, 10.0), fy = u(-15.0, 15.0);
                 l = {vec2dp{fx, fy, 0.0}, u(-0.2, 0.2)};
             }
             std::vector<value_t> ref;
@@ -471,7 +471,7 @@ TEST_SUITE("PGA2DP / PGA3DP: contacts that leave the ground together")
                     if ((set >> i) & 1u) held.push_back(i);
                 outcome const r = run(pts, loads, held, true);
                 bool const above = std::all_of(r.acc.begin(), r.acc.end(),
-                                               [](value_t x) { return x > -1e-1; });
+                                               [](value_t x) { return x > -1e-3; });
                 if (r.pushes && above) ref = r.acc;
             }
             REQUIRE(!ref.empty());
@@ -484,7 +484,7 @@ TEST_SUITE("PGA2DP / PGA3DP: contacts that leave the ground together")
             stay += (r.down == pts.size()) ? 1 : 0;
             several += (pts.size() > r.down + 1) ? 1 : 0;
         }
-        CHECK(off < 2e-2);
+        CHECK(off < 1e-3);
         CHECK(stay > 10);
         CHECK(several > 40);
         fmt::println("  {} chains, {} keep all their contacts, {} lose several; the "
