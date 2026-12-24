@@ -1547,3 +1547,11 @@
            rolling with friction 13.7-14.4 -> 12.1, sliding 19.1-19.8 -> 15.0-15.1 (a
            wheel 20.1-21.0 -> 15.7-15.9); against a pin contact, sliding 1.65 instead
            of 2.14, sticking with friction 1.22 instead of 1.43.
+- 2026/12: deg2dms() and rad2dms() write, and dms2deg(), dms2rad() and to_geo_pos() read,
+           a decimal point in every locale. They went through snprintf and strtod, which
+           follow the program's locale: with a decimal comma (a Qt program on a German
+           system switches it on by itself) deg2dms() wrote 52°30'59,4"N, and dms2deg()
+           refused 52°30'59.4"N, 13.4E and -33.8688. Now fmt::format and std::from_chars.
+           Without such a locale every string and every parsed value is unchanged (a
+           million angles compared to the bit). A decimal comma is refused everywhere;
+           a hexadecimal number ("0x10"), which strtod read, is refused too.

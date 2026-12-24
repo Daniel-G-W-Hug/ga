@@ -3,20 +3,21 @@
 // Copyright 2024-2026, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include <algorithm> // std::max
-#include <array>     // std::array (transverse Mercator coefficients)
-#include <cctype>    // std::isspace, std::toupper
-#include <cmath>     // std::sin, std::cos, std::sqrt, std::atan2, std::abs
-#include <cstdio>    // std::snprintf (deg2dms)
-#include <cstdlib>   // std::strtod
-#include <stdexcept> // std::invalid_argument
-#include <string>    // std::string
-#include <utility>   // std::swap
-#include <vector>    // std::vector (densify)
+#include <algorithm>    // std::max
+#include <array>        // std::array (transverse Mercator coefficients)
+#include <cctype>       // std::isspace, std::toupper
+#include <charconv>     // std::from_chars (dms2deg)
+#include <cmath>        // std::sin, std::cos, std::sqrt, std::atan2, std::abs
+#include <stdexcept>    // std::invalid_argument
+#include <string>       // std::string
+#include <system_error> // std::errc
+#include <utility>      // std::swap
+#include <vector>       // std::vector (densify)
 
 #include "detail/ga_quadrature.hpp" // gauss_legendre12 (the geodesic integrals)
 #include "ega/ga_ega2d_ops.hpp"     // normalize, r_dual, ... for the 2D frame
 #include "ega/ga_ega3d_ops.hpp"     // wdg, dual, normalize, ... for the direction frame
+#include "fmt/format.h"             // fmt::format (deg2dms)
 #include "ga_usr_consts.hpp"        // e3_3d, I_3d, O_3dp, x_axis_3dp, z_axis_3dp, ...
 #include "ga_usr_types.hpp"         // vec3d, vec3dp, mvec3dp_e
 #include "ga_usr_utilities.hpp"     // deg2rad, rad2deg, pi
@@ -373,6 +374,10 @@ inline void skip_space(std::string const& s, size_t& i)
 //                appear in the order degrees, minutes, seconds; each at most once.
 //                Minutes and seconds must lie in [0, 60).
 //
+// - number     : digits with '.' as the decimal point, whatever the program's locale is
+//                (std::from_chars; strtod reads "59.4" as 59 where the locale's decimal
+//                point is a comma, as it is in a Qt program on a German system).
+//
 // - hemisphere : an optional trailing letter, upper or lower case
 //                   'N' / 'S'  for a latitude   (geo_angle::latitude)
 //                   'E' / 'W'  for a longitude  (geo_angle::longitude)
@@ -418,10 +423,10 @@ inline value_t dms2deg(std::string const& s, geo_angle which)
         if (i >= s.size()) break;
         if (!(std::isdigit(static_cast<unsigned char>(s[i])) || s[i] == '.')) break;
 
-        char const* first = s.c_str() + i;
-        char* last = nullptr;
-        value_t const val = std::strtod(first, &last);
-        if (last == first) {
+        value_t val = 0.0;
+        char const* const first = s.data() + i;
+        auto const [last, ec] = std::from_chars(first, s.data() + s.size(), val);
+        if (ec != std::errc{}) {
             throw std::invalid_argument("dms2deg: malformed number in '" + s + "'");
         }
         i += static_cast<size_t>(last - first);
@@ -566,10 +571,8 @@ inline std::string deg2dms(value_t deg, geo_angle which, int sec_decimals = 1)
 
     int const width = (sec_decimals > 0) ? sec_decimals + 3 : 2;
 
-    char buf[64];
-    std::snprintf(buf, sizeof(buf), "%d°%02d'%0*.*f\"%c", d, m, width, sec_decimals, s,
-                  hemi);
-    return std::string(buf);
+    // '.' in every locale, so that dms2deg() reads it back
+    return fmt::format("{}°{:02}'{:0{}.{}f}\"{}", d, m, s, width, sec_decimals, hemi);
 }
 
 // the same, from radians

@@ -8,6 +8,7 @@
 /////////////////////////////////////////////////////////////////////////////////////////
 
 #include <algorithm>
+#include <clocale>
 #include <cmath>
 #include <functional>
 #include <vector>
@@ -477,5 +478,52 @@ TEST_SUITE("PGA2DP mechanics API")
               doctest::Approx(dms2deg("52°31'12\"N", geo_angle::latitude)));
         CHECK(dms2deg("13° 24′ 36.5″ E", geo_angle::longitude) ==
               doctest::Approx(13.0 + 24.0 / 60.0 + 36.5 / 3600.0));
+    }
+
+    TEST_CASE("geodesics: angles are written and read alike in every locale")
+    {
+        // the C library's snprintf and strtod follow the program's locale: where its
+        // decimal point is a comma, deg2dms() wrote 52°30'59,4"N and dms2deg() refused
+        // 52°30'59.4"N, both until 2026-12-24. A Qt program switches the locale on.
+        struct locale_guard {
+            std::string const before{std::setlocale(LC_ALL, nullptr)};
+            ~locale_guard() { std::setlocale(LC_ALL, before.c_str()); }
+        } const guard;
+
+        bool comma = false;
+        for (char const* name : {"de_DE.UTF-8", "de_DE.utf8", "de_DE", "fr_FR.UTF-8",
+                                 "fr_FR.utf8", "de-DE", "German_Germany"}) {
+            if (std::setlocale(LC_ALL, name) &&
+                std::string(std::localeconv()->decimal_point) == ",") {
+                comma = true;
+                break;
+            }
+        }
+        if (!comma) MESSAGE("no locale with a decimal comma here: only '.' is tested");
+
+        CHECK(deg2dms(52.5165, geo_angle::latitude, 1) == "52°30'59.4\"N");
+        CHECK(deg2dms(-13.0, geo_angle::longitude, 3) == "13°00'00.000\"W");
+        CHECK(deg2dms(7.0025, geo_angle::latitude, 0) == "7°00'09\"N");
+        CHECK(dms2deg("52°30'59.4\"N", geo_angle::latitude) ==
+              doctest::Approx(52.5165).epsilon(1.0e-14));
+        CHECK(dms2deg("-33.8688", geo_angle::latitude) == value_t(-33.8688));
+        // an E right after the digits is the hemisphere, not an exponent
+        CHECK(dms2deg("13.4E", geo_angle::longitude) == value_t(13.4));
+        CHECK(dms2deg(".5W", geo_angle::longitude) == value_t(-0.5));
+        for (value_t const x : {0.0001, 8.541666, 48.137154, 89.999}) {
+            CHECK(dms2deg(deg2dms(x, geo_angle::latitude, 9), geo_angle::latitude) ==
+                  doctest::Approx(x).epsilon(1.0e-12));
+        }
+        // a decimal comma is refused in every locale, its own included
+        for (char const* s : {"52,5165N", "52°30'59,4\"N"}) {
+            CHECK_THROWS_AS((void)dms2deg(s, geo_angle::latitude), std::invalid_argument);
+        }
+        // the number itself, malformed or beyond the range of value_t
+        CHECK_THROWS_WITH_AS((void)dms2deg(".N", geo_angle::latitude),
+                             doctest::Contains("malformed number"),
+                             std::invalid_argument);
+        CHECK_THROWS_WITH_AS((void)dms2deg("1e999", geo_angle::latitude),
+                             doctest::Contains("malformed number"),
+                             std::invalid_argument);
     }
 }
