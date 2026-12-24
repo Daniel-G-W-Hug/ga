@@ -112,8 +112,10 @@ inline std::common_type_t<T, U> angle(Vec3d<T> const& v1, Vec3d<U> const& v2)
     ctype nrm_prod = nrm(v1) * nrm(v2);
     hd::ga::detail::check_nonzero(nrm_prod, "angle: operand");
 
-    // std::clamp must be used to take care of numerical inaccuracies
-    return std::acos(std::clamp(ctype(dot(v1, v2)) / nrm_prod, ctype(-1.0), ctype(1.0)));
+    // the sine and the cosine, both times nrm_prod: atan2 is accurate at every angle,
+    // where acos() of the cosine alone loses digits near 0 and pi (0 for every angle
+    // below 1e-8)
+    return std::atan2(ctype(nrm(wdg(v1, v2))), ctype(dot(v1, v2)));
 }
 
 
@@ -167,8 +169,9 @@ inline std::common_type_t<T, U> angle(BiVec3d<T> const& v1, BiVec3d<U> const& v2
     using ctype = std::common_type_t<T, U>;
     ctype nrm_prod = nrm(v1) * nrm(v2);
     hd::ga::detail::check_nonzero(nrm_prod, "angle: operand");
-    // std::clamp must be used to take care of numerical inaccuracies
-    return std::acos(std::clamp(ctype(dot(v1, v2)) / nrm_prod, ctype(-1.0), ctype(1.0)));
+    // the commutator's magnitude is the sine, dot() the cosine, both times nrm_prod:
+    // atan2 is accurate at every angle (see angle(Vec3d, Vec3d))
+    return std::atan2(ctype(nrm(cmt(v1, v2))), ctype(dot(v1, v2)));
 }
 
 

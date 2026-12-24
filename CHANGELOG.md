@@ -1455,3 +1455,13 @@
            forms; Painleve's rod bracketed at 4/3 +- 0.01; refusals with their messages.
            Python: contact_event3dp and the new enum value bound; Lua: on_plane added,
            contact_event3dp a decided skip (the contact layer is not bound).
+- 2026/12: angle() accurate at every angle, in every algebra: atan2 of the sine and the
+           cosine (the wedge or the commutator, the lines' regressive commutator, the
+           planes' meet) in the place of the arc cosine of the cosine alone, which lost
+           digits near 0 and pi and returned 0 for every angle below about 1e-8; ega2d's
+           signed angle, which took the arc sine, near +-pi/2; sta4ds rapidity() from the
+           hyperbolic sine, near 0. Same ranges, same refusals. fit_motor() refuses points
+           on one line, or coincident ones, in its own words. jacobian(f, joints) returns
+           every screw of a listed joint: of a joint with several degrees of freedom it
+           returned the first alone, without a message; one column per joint, as before,
+           where each has one.

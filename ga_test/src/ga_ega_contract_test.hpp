@@ -115,6 +115,51 @@ TEST_SUITE("EGA contracts")
         CHECK_FALSE(is_close(R, -R)); // the same rotation, but not the same value
     }
 
+    TEST_CASE("ega2d / ega3d: an angle is read to rounding at every size")
+    {
+        // Two directions in a plane in general position, t apart, of lengths 3 and 0.2.
+        // At t = sqrt(eps) / 10 the cosine rounds to 1: read off the cosine alone the
+        // angle was 0 or some 1e-8, and lost digits like eps / t above that (the forms
+        // before 2026-12-24, kept here as the falsifier). Every error is absolute.
+        value_t const eps1 = std::numeric_limits<value_t>::epsilon();
+        value_t const tiny = value_t(0.1) * std::sqrt(eps1);
+        value_t const tol = value_t(8.0) * eps1;
+        auto const acos_form = [](value_t c) {
+            return std::acos(std::clamp(c, value_t(-1.0), value_t(1.0)));
+        };
+        mvec3d_e const R = get_rotor(bivec3d{0.3, -0.5, 0.8}, value_t(1.1));
+        vec3d const f1 = rotate(e1_3d, R), f2 = rotate(e2_3d, R);
+        for (value_t const t : {tiny, value_t(1.0e-3), value_t(0.7), value_t(pi / 2.0),
+                                value_t(2.5), value_t(pi) - tiny}) {
+            CAPTURE(t);
+            vec3d const u = value_t(3.0) * f1;
+            vec3d const v = value_t(0.2) * (std::cos(t) * f1 + std::sin(t) * f2);
+            CHECK(std::abs(angle(u, v) - t) < tol);
+            CHECK(std::abs(angle(v, u) - t) < tol);
+            CHECK(std::abs(angle(dual(u), dual(v)) - t) < tol); // the planes across them
+        }
+        for (value_t const t : {tiny, value_t(pi) - tiny}) {
+            vec3d const v = std::cos(t) * f1 + std::sin(t) * f2;
+            CHECK(std::abs(acos_form(value_t(dot(f1, v)) / (nrm(f1) * nrm(v))) - t) >
+                  value_t(10.0) * tol);
+        }
+
+        // ega2d reads the angle signed, and read it off the sine alone: exact near 0 and
+        // pi, digits lost near +-pi/2
+        value_t const a0 = 0.3;
+        vec2d const a = value_t(3.0) * vec2d{std::cos(a0), std::sin(a0)};
+        value_t const h = value_t(pi / 2.0);
+        for (value_t const t : {tiny, h - tiny, h + tiny, value_t(2.5)}) {
+            CAPTURE(t);
+            vec2d const b{std::cos(a0 + t), std::sin(a0 + t)};
+            CHECK(std::abs(angle(a, b) - t) < tol);
+            CHECK(std::abs(angle(b, a) + t) < tol);
+        }
+        // opposite vectors: +pi, also where the wedge comes out as -0
+        CHECK(std::abs(angle(vec2d{1.0, 0.0}, vec2d{-1.0, 0.0}) - value_t(pi)) < tol);
+        CHECK(std::abs(angle(vec2d{-1.0, 0.0}, vec2d{1.0, 0.0}) - value_t(pi)) < tol);
+    }
+
     TEST_CASE("ega2d: exp of a bivector angle is the unit complex number")
     {
         // exp(I theta) = cos(theta) + I sin(theta); its square is the double angle

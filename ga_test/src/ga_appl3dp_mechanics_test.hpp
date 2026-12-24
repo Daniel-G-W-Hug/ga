@@ -1926,6 +1926,30 @@ TEST_SUITE("PGA3DP: dynamic_system3dp (M3)")
         auto const Jsub = sys.jacobian(hand, std::vector<size_t>{rj[1], rj[4]});
         CHECK(Jsub.size() == 12);
         CHECK(Jsub[3 * 2 + 1] == Js[4].mx);
+        // a motor joint contributes every screw (until 2026-12-24 its first alone,
+        // silently): a free body carrying a hinge, the free joint listed first, last and
+        // with a frame that has no dof joint, whose column is zero
+        {
+            dynamic_system3dp fl;
+            fl.add_frame(static_frame3dp("W"));
+            fl.add_body(static_frame3dp("base", vec3dp{0.3, -0.2, 0.5, 1.0}), seg);
+            size_t const base = fl.index_of("base");
+            fl.add_revolute_body(static_frame3dp("arm", vec3dp{0.6, 0.0, 0.0, 1.0}), seg,
+                                 vec3dp{-0.3, 0.0, 0.0, 1.0}, ez, 0.4, 0.0, base);
+            size_t const arm = fl.index_of("arm");
+            auto const all = fl.jacobian(arm);
+            REQUIRE(all.size() == 6 * 7);
+            CHECK(fl.jacobian(arm, std::vector<size_t>{base, arm}) == all);
+            auto const J3 =
+                fl.jacobian(arm, std::vector<size_t>{arm, fl.index_of("W"), base});
+            REQUIRE(J3.size() == 6 * 8);
+            for (size_t r = 0; r < 6; ++r) {
+                CHECK(J3[r * 8 + 0] == all[r * 7 + 6]);
+                CHECK(J3[r * 8 + 1] == 0.0);
+                for (size_t c = 0; c < 6; ++c)
+                    CHECK(J3[r * 8 + 2 + c] == all[r * 7 + c]);
+            }
+        }
         // a joint that is no ancestor of the queried frame has a zero column
         auto const J2 = sys.jacobian_columns(rj[2]);
         CHECK(std::abs(J2[5].vx) + std::abs(J2[5].mx) == 0.0);

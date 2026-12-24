@@ -2104,24 +2104,26 @@ class dynamic_system2dp : public kinematic_system2dp {
     }
 
     // flat 3 x k row-major Jacobian restricted to the joints `joints` (frame indices, in
-    // the given order)
+    // the given order): every screw of a listed joint is a column, so a motor joint takes
+    // several and k is the number of screws; a frame without a dof joint one zero column
     std::vector<value_t> jacobian(size_t f, std::vector<size_t> const& joints,
                                   bool body_form = false)
     {
         auto const rc = dof_coords();
         auto const cols = jacobian_columns(f, body_form);
-        size_t const k = joints.size();
+        size_t const none = rc.size();
+        std::vector<size_t> sel; // the selected coordinates, in the order of `joints`
+        for (size_t const jt : joints) {
+            size_t const before = sel.size();
+            for (size_t i = 0; i < rc.size(); ++i)
+                if (rc[i].frame == jt) sel.push_back(i);
+            if (sel.size() == before) sel.push_back(none); // not a dof joint: zero column
+        }
+        size_t const k = sel.size();
         std::vector<value_t> J(3 * k, 0.0);
         for (size_t c = 0; c < k; ++c) {
-            // the joint's FIRST coordinate (a 1-dof joint has only that one)
-            size_t ci = rc.size();
-            for (size_t i = 0; i < rc.size(); ++i)
-                if (rc[i].frame == joints[c] && rc[i].k == 0) {
-                    ci = i;
-                    break;
-                }
-            if (ci == rc.size()) continue; // not a dof joint: zero column
-            auto const& col = cols[ci];
+            if (sel[c] == none) continue;
+            auto const& col = cols[sel[c]];
             J[0 * k + c] = col.x;
             J[1 * k + c] = col.y;
             J[2 * k + c] = col.z;

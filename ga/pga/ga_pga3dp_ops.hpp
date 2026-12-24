@@ -84,8 +84,12 @@ inline std::common_type_t<T, U> angle(Vec3dp<T> const& v1, Vec3dp<U> const& v2)
 
     ctype nrm_prod = ctype(bulk_nrm(v1)) * ctype(bulk_nrm(v2));
     hd::ga::detail::check_nonzero(nrm_prod, "angle: operand");
-    // std::clamp must be used to take care of numerical inaccuracies
-    return std::acos(std::clamp(ctype(dot(v1, v2)) / nrm_prod, ctype(-1.0), ctype(1.0)));
+    // the sine and the cosine, both times nrm_prod: atan2 is accurate at every angle,
+    // where acos() of the cosine alone loses digits near 0 and pi (0 for every angle
+    // below 1e-8).
+    //
+    // The wedge's bulk is the wedge of the directions, whatever the weights are.
+    return std::atan2(ctype(bulk_nrm(wdg(v1, v2))), ctype(dot(v1, v2)));
 }
 
 // return the angle between two bivectors, i.e. lines
@@ -103,7 +107,9 @@ constexpr std::common_type_t<T, U> angle(BiVec3dp<T> const& B1, BiVec3dp<U> cons
     ctype const w2 = ctype(weight_nrm(B2));
     hd::ga::detail::check_unitization(w1, "angle: line");
     hd::ga::detail::check_unitization(w2, "angle: line");
-    return std::acos(std::clamp(contr / (w1 * w2), ctype(-1.0), ctype(1.0)));
+    // the regressive commutator's weight is the wedge of the two directions, the sine
+    // times w1 w2 like the contraction; atan2 is accurate at every angle
+    return std::atan2(ctype(weight_nrm(rcmt(B1, B2))), contr);
 }
 
 // return the signed angle between a trivector and a bivector, i.e. a plane and a line
@@ -164,7 +170,9 @@ constexpr std::common_type_t<T, U> angle(TriVec3dp<T> const& t1, TriVec3dp<U> co
     ctype const w2 = ctype(weight_nrm(t2));
     hd::ga::detail::check_unitization(w1, "angle: plane");
     hd::ga::detail::check_unitization(w2, "angle: plane");
-    return std::acos(std::clamp(contr / (w1 * w2), ctype(-1.0), ctype(1.0)));
+    // the weight of the planes' meet is the sine, times w1 w2 like the contraction; atan2
+    // is accurate at every angle
+    return std::atan2(ctype(weight_nrm(rwdg(t1, t2))), contr);
 }
 
 

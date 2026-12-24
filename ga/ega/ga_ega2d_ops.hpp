@@ -84,35 +84,15 @@ template <typename T, typename U>
 inline std::common_type_t<T, U> angle(Vec2d<T> const& v1, Vec2d<U> const& v2)
 {
     using ctype = std::common_type_t<T, U>;
-    using std::numbers::pi;
 
     ctype nrm_prod = nrm(v1) * nrm(v2);
     hd::ga::detail::check_nonzero(nrm_prod, "angle: operand");
 
-    // std::clamp must be used to take care of numerical inaccuracies
-    auto cos_angle = std::clamp(ctype(dot(v1, v2)) / nrm_prod, ctype(-1.0), ctype(1.0));
-    auto sin_angle = std::clamp(ctype(wdg(v1, v2)) / nrm_prod, ctype(-1.0), ctype(1.0));
-    // wdg() in 2d contains magnitude and orientation, but works this easy only in 2d,
-    // because it is already a scalar value
-    // (for 3d to be as effective, the 3d vectors would need to be transformed
-    //  to a plane, the angle measured w.r.t. to the pseudoscalar of the plane)
-
-    // fmt::println("   c = {: .4f}, s = {: .4f}, wdg = {: .4f}, nrm_wdg = {: .4f}",
-    //              cos_angle, sin_angle, wdg(v1, v2), nrm(wdg(v1, v2)));
-
-    if (cos_angle >= 0.0) {
-        // quadrant I or IV
-        return std::asin(sin_angle);
-    }
-    else if (cos_angle < 0.0 && sin_angle >= 0.0) {
-        // quadrant II
-        return pi - std::asin(sin_angle);
-    }
-    else {
-        // cos_angle < 0.0 && sin_angle < 0.0)
-        // quadrant III
-        return -pi - std::asin(sin_angle);
-    }
+    // wdg() is the signed sine and dot() the cosine, both times nrm_prod: atan2 needs no
+    // normalization and is accurate at every angle, where asin() of the sine alone loses
+    // digits near +-pi/2. Adding 0 turns a wdg() of -0 into +0, so opposite vectors give
+    // +pi and not -pi.
+    return std::atan2(ctype(wdg(v1, v2)) + ctype(0.0), ctype(dot(v1, v2)));
 }
 
 // MVec2d_E<T> is used to model complex numbers using multivectors from the

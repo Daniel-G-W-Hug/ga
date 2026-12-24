@@ -5015,6 +5015,30 @@ TEST_SUITE("PGA2DP: physics tests implementation")
         auto const Jsub = sys.jacobian(hand, std::vector<size_t>{rj[2]});
         CHECK(Jsub.size() == 3);
         CHECK(Jsub[1] == Js[2].y);
+        // a motor joint contributes every screw (until 2026-12-24 its first alone,
+        // silently)
+        {
+            auto const plate = make_plate_body(2.0, 0.6, 0.1);
+            dynamic_system2dp fl;
+            fl.add_frame(static_frame2dp("W"));
+            fl.add_body(static_frame2dp("base", vec2dp{0.3, -0.2, 1.0}, 0.5), plate);
+            size_t const base = fl.index_of("base");
+            fl.add_revolute_body(static_frame2dp("arm", vec2dp{0.6, 0.0, 1.0}, 0.0),
+                                 plate, vec2dp{-0.3, 0.0, 1.0}, 0.4, 0.0, base);
+            size_t const arm = fl.index_of("arm");
+            auto const all = fl.jacobian(arm);
+            REQUIRE(all.size() == 3 * 4);
+            CHECK(fl.jacobian(arm, std::vector<size_t>{base, arm}) == all);
+            auto const J3 =
+                fl.jacobian(arm, std::vector<size_t>{arm, fl.index_of("W"), base});
+            REQUIRE(J3.size() == 3 * 5);
+            for (size_t r = 0; r < 3; ++r) {
+                CHECK(J3[r * 5 + 0] == all[r * 4 + 3]);
+                CHECK(J3[r * 5 + 1] == 0.0);
+                for (size_t c = 0; c < 3; ++c)
+                    CHECK(J3[r * 5 + 2 + c] == all[r * 4 + c]);
+            }
+        }
         // every revolute column is a unit-rate rotation about its world pivot: its screw
         // axis is that pivot with angle 1
         for (size_t j = 0; j < 3; ++j) {

@@ -114,11 +114,19 @@ inline MVec3dp_E<T> fit_motor(std::vector<Vec3dp<T>> const& p,
     }
     cp = cp / wsum;
     cq = cq / wsum;
+    T scale = T(0.0); // the eigenvalues' scale, as in fit_rotor()
     for (size_t i = 0; i < pe.size(); ++i) {
         pe[i] = pe[i] - cp;
         qe[i] = qe[i] - cq;
+        scale += (w.empty() ? T(1.0) : w[i]) * T(ega::nrm(pe[i])) * T(ega::nrm(qe[i]));
     }
-    MVec3dp_E<T> const M_turn = hd::ga::detail::motor_of_rotor(ega::fit_rotor(pe, qe, w));
+    // fit_rotor()'s kernel and its test, refused in terms of the points
+    auto const fit = hd::ga::detail::ega3d_fit_rotor(pe, qe, w);
+    if (!(scale > T(0.0)) || !(fit.gap > T(eps_congruent) * scale)) {
+        throw std::invalid_argument("fit_motor: the points do not fix a turn (those of p "
+                                    "or of q coincide or lie on one line)");
+    }
+    MVec3dp_E<T> const M_turn = hd::ga::detail::motor_of_rotor(fit.R);
     // move cp to the origin, turn, move the origin to cq
     return rgpr(get_motor(Vec3dp<T>(cq.x, cq.y, cq.z, T(0.0))),
                 rgpr(M_turn, get_motor(Vec3dp<T>(-cp.x, -cp.y, -cp.z, T(0.0)))));

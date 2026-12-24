@@ -171,7 +171,14 @@ inline value_t cosine_law_angles(value_t x, value_t y, value_t z, value_t Z)
            (-std::cos(x) * std::cos(y) + std::sin(x) * std::sin(y) * std::cos(Z));
 }
 
-// a side read off BOTH parts of its rotor, u v = cos C + Ch sin C (A.5)
+// a side read off the scalar part of its rotor alone, as angle() did until 2026-12-24
+inline value_t cosine_angle(vec3d const& u, vec3d const& v)
+{
+    return std::acos(
+        std::clamp(value_t(dot(u, v)) / (nrm(u) * nrm(v)), value_t(-1.0), value_t(1.0)));
+}
+
+// a side read off BOTH parts of its rotor, u v = cos C + Ch sin C (A.5), as angle() does
 inline value_t two_part_angle(vec3d const& u, vec3d const& v)
 {
     return std::atan2(nrm(wdg(u, v)), value_t(dot(u, v)));
@@ -530,16 +537,12 @@ TEST_SUITE("EGA literature: spherical trigonometry")
         // sides as its vertices, dual(b ^ c) normalized on the side of a; its sides are
         // pi minus the angles and its angles pi minus the sides.
         //
-        // Eight random triangles, tolerance 1e-14, and three classic ones (the octant, a
-        // sliver, one enclosing nearly a hemisphere: angles near 0 and pi, which the arc
-        // cosine in angle() reads less accurately), tolerance 2e-13. Measured, random /
-        // classic: (A.5) 2.9e-15 / 2.2e-16, the side as nrm(log(a * b)) 3.1e-15 /
-        // 4.4e-16, (A.8) 3.0e-15 / 2.5e-16, (A.7) 5.0e-16 / 3.0e-14, (A.12) 4.3e-16 /
-        // 3.2e-14, the angle against the tangent vectors 8.9e-16 / 3.0e-14, both planes
-        // toward the vertex 4.4e-16 / 0, the supplement 2.2e-15 / 6.4e-14, dot and gr0
-        // 2.2e-16 / 2.2e-16, (A.10) 1.3e-15 / 2.2e-16, (A.14) 3.3e-16 / 1.1e-16, (A.15)
-        // 2.5e-15 / 2.3e-14, the polar triangle 4.1e-15 / 6.4e-14, the mirrored order
-        // 4.9e-16 / 5.2e-15.
+        // Eight random triangles and three classic ones (the octant, a sliver, one
+        // enclosing nearly a hemisphere: angles near 0 and pi), tolerance 1e-14 for all.
+        // Measured, the largest over both builds (with and without fused multiply-add):
+        // the polar triangle 2.4e-15, everything else below 9e-16. Until 2026-12-24
+        // angle() took the arc cosine of the scalar part and the classic ones needed
+        // 2e-13: 3.0e-14 for an angle, 6.4e-14 for its supplement.
         if constexpr (!value_t_is_double) {
             MESSAGE("skipped with value_t = float: the tolerances are placed in double's "
                     "units");
@@ -556,7 +559,7 @@ TEST_SUITE("EGA literature: spherical trigonometry")
         for (size_t k = 0; k < triangles.size(); ++k) {
             CAPTURE(k);
             bool const random = k < 8;
-            value_t const tol = random ? 1.0e-14 : 2.0e-13;
+            value_t const tol = 1.0e-14;
             auto const& [a, b, c, A, B, C, Ah, Bh, Ch, at_a, at_b, at_c] = triangles[k];
             REQUIRE(bracket(a, b, c) > 0.0);
             // (A.5) and (A.8): the side rotors and their product; a side is the angle of
@@ -648,24 +651,24 @@ TEST_SUITE("EGA literature: spherical trigonometry")
         // the holonomy of the sphere (Gauss-Bonnet). The octant has the area pi/2, the
         // triangle near a hemisphere nearly 2 pi. Measured: Girard against the solid
         // angle, relative, random 1.8e-15, the octant 0, near the hemisphere 9.2e-15,
-        // the sliver 5.0e-11 (its angles near 0 and pi, through the arc cosine); the
-        // carried vertex 3.0e-15, the composed turn 3.6e-15, its angle against the solid
-        // angle 1.5e-15 relative.
+        // the sliver 9.3e-14 (its area is a small part of the pi it is subtracted from);
+        // the carried vertex 3.0e-15, the composed turn 3.6e-15, its angle against the
+        // solid angle 1.5e-15 relative.
         //
         // A small triangle, legs 1e-3 and 5e-4 about a right angle, turned into a general
-        // position: angle() takes the arc cosine of a . b, whose rounding it divides by
-        // the sine of the side, and misses the leg 5e-4 by 6.2e-10 relative; both parts
-        // of the rotor, atan2(|a ^ b|, a . b), read it to 2.6e-14. The area 2.5e-7 is a
-        // small difference of the vertices' coordinates, and every reading loses digits
-        // against the exact tan(E / 2) = tan(1e-3 / 2) tan(5e-4 / 2): Girard's sum,
-        // which also cancels against pi, by 1.1e-7 relative, the solid angle by 4.6e-11,
-        // the rotors by 1.5e-10. Measured with multiply-add fused, the default on arm64;
-        // without it (-ffp-contract=off, x86-64's default) 1.7e-10, 1.2e-13, Girard
-        // 1.1e-10, 5.6e-11 and 2.1e-10 -- the bounds below hold both. A side 1e-6 short
-        // of a half turn: angle() misses by 6.7e-11 to 1.8e-10, both parts by 0. 1e-8
-        // short, both parts still read it, while nrm(log(a * b)), which reads a side
-        // outside that band to the rounding, returns the remainder 1e-8: the rotor lies
-        // within 64 eps of -1.
+        // position: the arc cosine of a . b divides its rounding by the sine of the side
+        // and misses the leg 5e-4 by 6.2e-10 relative; both parts of the rotor,
+        // atan2(|a ^ b|, a . b), which angle() reads, give it to 2.6e-14. The area 2.5e-7
+        // is a small difference of the vertices' coordinates, and every reading loses
+        // digits against the exact tan(E / 2) = tan(1e-3 / 2) tan(5e-4 / 2): Girard's
+        // sum, which also cancels against pi, by 1.1e-7 relative, the solid angle by
+        // 4.6e-11, the rotors by 1.5e-10. Measured with multiply-add fused, arm64's
+        // default; without it (-ffp-contract=off, x86-64's default) 1.7e-10, 1.2e-13,
+        // Girard 1.1e-10, 5.6e-11 and 2.1e-10 -- the bounds below hold both. A side 1e-6
+        // short of a half turn: the arc cosine misses by 6.7e-11 to 1.8e-10, both parts
+        // by 0. 1e-8 short, both parts still read it, while nrm(log(a * b)), which reads
+        // a side outside that band to the rounding, returns the remainder 1e-8: the rotor
+        // lies within 64 eps of -1.
         //
         // On a sphere the triangle of the north pole n and two places p1, p2 has the
         // great-circle distance as the side between the places, the difference of
@@ -693,7 +696,7 @@ TEST_SUITE("EGA literature: spherical trigonometry")
             auto const& [a, b, c, A, B, C, Ah, Bh, Ch, at_a, at_b, at_c] = triangles[k];
             value_t const area = solid_angle(a, b, c);
             value_t const excess = at_a + at_b + at_c - value_t(pi);
-            value_t const tol = (k == 9) ? 1.0e-9 : 5.0e-14; // 9: the sliver
+            value_t const tol = (k == 9) ? 5.0e-13 : 5.0e-14; // 9: the sliver
             CHECK(dist(excess, area) / area < tol);
             // the rotors along the sides, and the turn they compose to
             mvec3d_e const R_ab = get_rotor(wdg(a, b), C);
@@ -723,10 +726,11 @@ TEST_SUITE("EGA literature: spherical trigonometry")
             vec3d const c = rotate(vec3d{std::cos(d / 2), 0.0, std::sin(d / 2)}, R);
             CHECK(dist(two_part_angle(a, b), d) / d < 1.0e-12);
             CHECK(dist(two_part_angle(c, a), d / 2) / (d / 2) < 1.0e-12);
-            // FALSIFICATION: the arc cosine of angle() (measured at least 1.7e-10 for
-            // the leg 5e-4)
-            CHECK(std::max(dist(angle(a, b), d) / d, dist(angle(c, a), d / 2) / (d / 2)) >
-                  1.0e-12);
+            CHECK(dist(angle(a, b), d) / d < 1.0e-12);
+            CHECK(dist(angle(c, a), d / 2) / (d / 2) < 1.0e-12);
+            // FALSIFICATION: the arc cosine (measured at least 1.7e-10 for the leg 5e-4)
+            CHECK(std::max(dist(cosine_angle(a, b), d) / d,
+                           dist(cosine_angle(c, a), d / 2) / (d / 2)) > 1.0e-12);
             // the area of a right triangle with legs p and q: tan(E / 2) = tan(p / 2)
             // tan(q / 2)
             value_t const area =
@@ -743,8 +747,9 @@ TEST_SUITE("EGA literature: spherical trigonometry")
             vec3d const q = rotate(
                 vec3d{std::cos(value_t(pi) - e), std::sin(value_t(pi) - e), 0.0}, R);
             CHECK(dist(two_part_angle(a, q), value_t(pi) - e) < 1.0e-14);
-            // FALSIFICATION: angle() (measured at least 6.7e-11)
-            CHECK(dist(angle(a, q), value_t(pi) - e) > 1.0e-13);
+            CHECK(dist(angle(a, q), value_t(pi) - e) < 1.0e-14);
+            // FALSIFICATION: the arc cosine (measured at least 6.7e-11)
+            CHECK(dist(cosine_angle(a, q), value_t(pi) - e) > 1.0e-13);
             // 1e-8 short: the rotor a q lies within 64 eps of -1, where log() reads the
             // generator of -(a q), the remainder to a half turn (measured 4.1e-17
             // / 3.1e-17)

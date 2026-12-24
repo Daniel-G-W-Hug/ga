@@ -201,7 +201,8 @@ TEST_SUITE("PGA contracts")
 
     TEST_CASE("pga2dp / pga3dp: the angle between two vectors lies in [0, pi]")
     {
-        // an acos: never negative, the same in both argument orders, pi when antiparallel
+        // unsigned: never negative, the same in both argument orders, pi when
+        // antiparallel
         CHECK(angle(vec2dp(1.0, 0.0, 0.0), vec2dp(-1.0, 0.0, 0.0)) ==
               doctest::Approx(pi));
         CHECK(angle(vec2dp(0.0, 1.0, 0.0), vec2dp(1.0, 0.0, 0.0)) ==
@@ -212,6 +213,54 @@ TEST_SUITE("PGA contracts")
               doctest::Approx(pi));
         CHECK(angle(vec3dp(0.0, 1.0, 0.0, 0.0), vec3dp(1.0, 0.0, 0.0, 0.0)) ==
               doctest::Approx(pi / 2));
+    }
+
+    TEST_CASE("pga2dp / pga3dp: an angle is read to rounding at every size")
+    {
+        // Two directions in a plane in general position, t apart, of lengths 3 and 0.2.
+        // At t = sqrt(eps) / 10 the cosine rounds to 1: read off the cosine alone the
+        // angle was 0 or some 1e-8, and lost digits like eps / t above that (the forms
+        // before 2026-12-24, kept here as the falsifier). Every error is absolute.
+        value_t const eps1 = std::numeric_limits<value_t>::epsilon();
+        value_t const tiny = value_t(0.1) * std::sqrt(eps1);
+        value_t const tol = value_t(8.0) * eps1;
+        auto const acos_form = [](value_t c) {
+            return std::acos(std::clamp(c, value_t(-1.0), value_t(1.0)));
+        };
+        auto const R = ega::get_rotor(bivec3d{0.3, -0.5, 0.8}, value_t(1.1));
+        vec3d const f1 = ega::rotate(vec3d{1.0, 0.0, 0.0}, R),
+                    f2 = ega::rotate(vec3d{0.0, 1.0, 0.0}, R);
+        value_t const a0 = 0.3;
+        for (value_t const t : {tiny, value_t(1.0e-3), value_t(0.7), value_t(pi / 2.0),
+                                value_t(2.5), value_t(pi) - tiny}) {
+            CAPTURE(t);
+            vec3d const u = value_t(3.0) * f1;
+            vec3d const v = value_t(0.2) * (std::cos(t) * f1 + std::sin(t) * f2);
+            // directions; a point's weight does not enter
+            CHECK(std::abs(angle(vec3dp(u, 0.0), vec3dp(v, 0.0)) - t) < tol);
+            CHECK(std::abs(angle(vec3dp(u, 2.0), vec3dp(v, 0.0)) - t) < tol);
+            // lines through different points, and planes with those normals
+            auto const l1 = wdg(vec3dp{1.0, 2.0, 0.5, 1.0}, vec3dp(u, 0.0));
+            auto const l2 = wdg(vec3dp{-1.0, 0.0, 2.0, 1.0}, vec3dp(v, 0.0));
+            CHECK(std::abs(angle(l1, l2) - t) < tol);
+            CHECK(std::abs(angle(trivec3dp{u.x, u.y, u.z, 0.7},
+                                 trivec3dp{v.x, v.y, v.z, -1.5}) -
+                           t) < tol);
+            // the plane: directions and lines
+            vec2dp const p{std::cos(a0), std::sin(a0), 0.0};
+            vec2dp const q{value_t(0.2) * std::cos(a0 + t),
+                           value_t(0.2) * std::sin(a0 + t), 0.0};
+            CHECK(std::abs(angle(p, q) - t) < tol);
+            CHECK(std::abs(angle(wdg(vec2dp{1.0, 2.0, 1.0}, p),
+                                 wdg(vec2dp{-1.0, 0.5, 1.0}, q)) -
+                           t) < tol);
+        }
+        for (value_t const t : {tiny, value_t(pi) - tiny}) {
+            vec3d const v = std::cos(t) * f1 + std::sin(t) * f2;
+            CHECK(std::abs(
+                      acos_form(value_t(ega::dot(f1, v)) / (ega::nrm(f1) * ega::nrm(v))) -
+                      t) > value_t(10.0) * tol);
+        }
     }
 
     TEST_CASE("pga3dp: the angle between a line and a plane is signed, in [-pi/2, pi/2]")
@@ -1633,7 +1682,14 @@ TEST_SUITE("PGA contracts")
         std::vector<vec3dp> colq;
         for (auto const& x : col)
             colq.push_back(unitize(move3dp(x, Mt)));
-        CHECK_THROWS_AS(fit_motor(col, colq), std::invalid_argument);
+        CHECK_THROWS_WITH_AS(fit_motor(col, colq),
+                             doctest::Contains("fit_motor: the points do not fix a turn"),
+                             std::invalid_argument);
+        std::vector<vec3dp> const same(3,
+                                       vec3dp{1.0, 2.0, 3.0, 1.0}); // one point, thrice
+        CHECK_THROWS_WITH_AS(fit_motor(same, same),
+                             doctest::Contains("fit_motor: the points do not fix a turn"),
+                             std::invalid_argument);
         CHECK_THROWS_AS(get_motor_from_frame(vec3dp{1.0, 0.0, 0.0, 0.0},
                                              vec3d{1.0, 0.0, 0.0}, vec3d{0.0, 1.0, 0.0},
                                              vec3d{0.0, 0.0, 1.0}),

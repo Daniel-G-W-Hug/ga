@@ -610,7 +610,8 @@ inline BiVec4ds<T> log_shortest(MVec4ds_E<T> const& R)
 //
 // PRE: both v1, v2 spacelike (nrm_sq < 0). The result is only geometrically a true
 // angle when v1, v2 span a spacelike plane; if the plane they span is indefinite the
-// ratio can exceed 1 and is clamped (the angle then loses its literal meaning).
+// ratio can exceed 1 and the result is 0 or pi (the angle then loses its literal
+// meaning).
 template <typename T, typename U>
     requires(numeric_type<T> && numeric_type<U>)
 inline std::common_type_t<T, U> angle(Vec4ds<T> const& v1, Vec4ds<U> const& v2)
@@ -625,7 +626,11 @@ inline std::common_type_t<T, U> angle(Vec4ds<T> const& v1, Vec4ds<U> const& v2)
     hd::ga::detail::check_invertible(
         nrm_prod * nrm_prod, ctype(detail::coeff_sq(v1)) * ctype(detail::coeff_sq(v2)),
         "angle: operand");
-    return std::acos(std::clamp(-ctype(dot(v1, v2)) / nrm_prod, ctype(-1.0), ctype(1.0)));
+    // nrm_sq(wdg) = nrm_prod^2 - dot^2 is the sine squared, times nrm_prod^2: atan2 is
+    // accurate at every angle, where acos() loses digits near 0 and pi. Negative for an
+    // indefinite plane, where it is cut off at 0.
+    ctype const sin_sq = ctype(nrm_sq(wdg(v1, v2)));
+    return std::atan2(std::sqrt(std::max(sin_sq, ctype(0.0))), -ctype(dot(v1, v2)));
 }
 
 // Relative rapidity between two TIMELIKE vectors, range 0 <= rapidity < inf.
@@ -649,7 +654,11 @@ inline std::common_type_t<T, U> rapidity(Vec4ds<T> const& u1, Vec4ds<U> const& u
     hd::ga::detail::check_invertible(
         nrm_prod * nrm_prod, ctype(detail::coeff_sq(u1)) * ctype(detail::coeff_sq(u2)),
         "rapidity: operand");
-    return std::acosh(std::max(std::abs(ctype(dot(u1, u2))) / nrm_prod, ctype(1.0)));
+    // -nrm_sq(wdg) = dot^2 - nrm_prod^2 is the square of sinh(rapidity), times
+    // nrm_prod^2: accurate at every rapidity, where acosh() loses digits near 0 (0 below
+    // 1e-8)
+    ctype const sinh_sq = -ctype(nrm_sq(wdg(u1, u2)));
+    return std::asinh(std::sqrt(std::max(sinh_sq, ctype(0.0))) / nrm_prod);
 }
 
 
