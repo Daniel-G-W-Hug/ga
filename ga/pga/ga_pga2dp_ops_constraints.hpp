@@ -699,9 +699,10 @@ class closed_loop_system2dp {
     // e = 1 is the bounce of a perfectly rough elastic ball, which keeps its kinetic
     // energy, and 0 < e < 1 returns -e times the tangential velocity too. The overloads
     // below take a restitution per row, impact(e_rows), or the row velocities after the
-    // impact, impact_to(target): a contact that rebounds along its normal n and sticks
-    // along the ground prescribes -e (n . v) n on its rows (ground_contact2dp's
-    // restitution).
+    // impact, impact_to(target). Neither keeps the energy from rising in
+    // general: a contact whose tangential and normal directions the inertia couples can
+    // come out faster than it went in (ground_contact2dp's touchdown computes a target
+    // that cannot, detail::landing_rates()).
     //
     // This is distinct from the drift stabilisation of step(): that projection is the
     // Euclidean min-norm correction in coordinate space and is right for round-off, not

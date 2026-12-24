@@ -303,8 +303,9 @@ class closed_loop_system3dp {
     // pointed. With `held` the friction acts along slip_hint whatever the velocity: an
     // event search that must see a slip END holds it over the interval, since a direction
     // read from a velocity passing through zero flips inside the integrator's stages and
-    // the slip never crosses zero. Friction acts in the dynamics only: an impact changes
-    // the normal velocity alone. Refused for another kind and for a negative mu.
+    // the slip never crosses zero. It acts in the dynamics only: impact() knows no
+    // friction (a ground contact's touchdown does, detail::landing_rates()). Refused for
+    // another kind and for a negative mu.
     void set_loop_friction(size_t c, value_t mu, vec3dp const& slip_hint = vec3dp{},
                            bool held = false)
     {
@@ -800,9 +801,10 @@ class closed_loop_system3dp {
     // e = 1 is the bounce of a perfectly rough elastic ball, which keeps its kinetic
     // energy, and 0 < e < 1 returns -e times the tangential velocity too. The overloads
     // below take a restitution per row, impact(e_rows), or the row velocities after the
-    // impact, impact_to(target): a contact that rebounds along its normal n and sticks
-    // along the ground prescribes -e (n . v) n on its rows (ground_contact3dp's
-    // restitution).
+    // impact, impact_to(target). Neither keeps the energy from rising in
+    // general: a contact whose tangential and normal directions the inertia couples can
+    // come out faster than it went in (ground_contact3dp's touchdown computes a target
+    // that cannot, detail::landing_rates()).
     //
     // This is distinct from the drift stabilisation of step(): that projection is the
     // Euclidean min-norm correction in coordinate space and is right for round-off, not

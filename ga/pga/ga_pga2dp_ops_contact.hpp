@@ -15,11 +15,13 @@
 //     for each trial, so a law registered on it reads the state being stepped), the
 //     loop constraint is anchored at the crossing point
 //     projected onto the ground and switched on WITH THE IMPACT MAP
-//     (activate_loop_with_impact): the closing velocity is absorbed, plastically -- or,
-//     for a contact with a restitution e, returned along the normal times e while the
-//     velocity along the ground sticks (zero); a rebound faster than bounce_threshold()
-//     leaves the ground at once, a slower one stays (a ball's bounces would otherwise
-//     never end: infinitely many of them in a finite time);
+//     (activate_loop_with_impact): the closing velocity is absorbed, plastically. A
+//     contact with a restitution e rebounds: the ground gives back e^2 of the work its
+//     normal impulse took (Stronge's energetic restitution; for a ball or a disc the
+//     normal velocity times e), so an impact never adds energy. A rebound faster than
+//     bounce_threshold() leaves the ground at once, a slower one stays (a ball's bounces
+//     would otherwise never end: infinitely many of them in a finite time). Along the
+//     ground the contact sticks;
 //
 //   - lift-off: an active contact whose normal reaction turns to a pull of more than
 //     release_threshold (0.5 N: a foot at zero load neither pulls nor pushes, and
@@ -60,6 +62,7 @@
 // torso: a falling mechanism then lands on whatever touches first and lies on the
 // ground, instead of sinking through it.
 
+#include "../detail/ga_impact.hpp"       // hd::ga::detail::landing_rates
 #include "../ga_usr_consts.hpp"          // O_2dp
 #include "../ga_usr_types.hpp"           // value_t type aliases
 #include "../ga_value_t.hpp"             // value_t
@@ -109,9 +112,10 @@ class ground_contact2dp {
         // point_b (see the header); `kind` and `half_length` are not used by it
         bool segment{false};
         vec2dp end_b{0.0, 0.0, 1.0};
-        value_t restitution{0.0}; // the normal velocity returned at touchdown, 0 <= e
-                                  // <= 1: 0 plastic, 1 elastic; the velocity along
-                                  // the ground sticks either way
+        value_t restitution{0.0}; // 0 <= e <= 1, 0 plastic, 1 elastic: at touchdown the
+                                  // ground returns e^2 of the work of the normal
+                                  // impulse (Stronge) -- e times the normal velocity
+                                  // for a ball or a disc
     };
 
     struct event {
@@ -701,12 +705,11 @@ class ground_contact2dp {
     // A segment's end landing: a pin at that end while the segment is off the ground and
     // its other end is not landing with it; the WELD (at point_b) when the other end is
     // already pinned or lands in the same window. Without a restitution the map is
-    // plastic, impact(0); with one, every landing contact of restitution e returns -e
-    // times its closing velocity along the normal n and sticks along the ground,
-    // impact_to with -e (n . v) n on its two position rows, every other row at rest --
-    // and leaves the ground at once, recorded as a lift-off at the same time. A rebound
-    // not above bounce_threshold() is plastic instead: that contact stays engaged at
-    // rest.
+    // plastic, impact(0); with one, hd::ga::detail::landing_rates() gives the velocities
+    // after the impact -- the contact sticks along the ground, and the restitution is the
+    // energetic one (Stronge), so the energy never increases -- and impact_to() applies
+    // them. A contact that rebounds faster than bounce_threshold() leaves the ground at
+    // once, recorded as a lift-off at the same time; a slower one stays, at rest.
     void touchdown(std::vector<landing> const& lands)
     {
         std::vector<vec2dp> at;
@@ -756,26 +759,46 @@ class ground_contact2dp {
         std::vector<size_t> leaving;
         if (!any_restitution) Lam = cl_->impact(0.0);
         else {
-            std::vector<value_t> const Gv = cl_->constraint_rates();
-            std::vector<value_t> target(Gv.size(), 0.0);
+            std::vector<value_t> const G_in = cl_->constraint_jacobian();
+            std::vector<value_t> const Gv_in = cl_->constraint_rates();
+            std::vector<value_t> const M_in = cl_->system().mass_bias().first;
+            std::vector<double> G(G_in.begin(), G_in.end());
+            std::vector<double> Gv(Gv_in.begin(), Gv_in.end());
+            size_t const n = G.size() / Gv.size();
+            // the first two rows of a pin and a weld are the point's world velocity:
+            // turned into its components along the ground, (n.y, -n.x), and the normal
+            double const nx = n_.x, ny = n_.y;
+            std::vector<hd::ga::detail::landing> hits;
             std::vector<size_t> done; // a segment's two ends landing are one contact
             for (auto const& l : lands) {
-                contact const& c = contacts_[l.idx];
-                value_t const e = c.spec.restitution;
-                if (!(e > 0.0) ||
-                    std::find(done.begin(), done.end(), l.idx) != done.end())
-                    continue;
+                if (std::find(done.begin(), done.end(), l.idx) != done.end()) continue;
                 done.push_back(l.idx);
-                // the anchor's world velocity: the first two rows of a pin and a weld
-                size_t const r = cl_->constraint_row_offset(
-                    c.spec.kind == contact_kind2dp::flat ? c.weld : c.pin);
-                value_t const vn = n_.x * Gv[r] + n_.y * Gv[r + 1];
-                value_t const rebound = -e * vn; // vn < 0 when closing
-                // too slow to leave (or not closing): plastic, the contact stays
-                if (!(rebound > bounce_threshold_)) continue;
+                contact const& c = contacts_[l.idx];
+                size_t const loop = c.spec.kind == contact_kind2dp::flat ? c.weld : c.pin;
+                size_t const r = cl_->constraint_row_offset(loop);
+                auto turn = [nx, ny](double& x, double& y) {
+                    double const t = ny * x - nx * y;
+                    y = nx * x + ny * y;
+                    x = t;
+                };
+                turn(Gv[r], Gv[r + 1]);
+                for (size_t k = 0; k < n; ++k)
+                    turn(G[r * n + k], G[(r + 1) * n + k]);
+                hits.push_back({.first = r,
+                                .count = closed_loop_system2dp::rows_of(cl_->loop(loop)),
+                                .normal = r + 1,
+                                .e = double(c.spec.restitution)});
+            }
+            auto const after = hd::ga::detail::landing_rates(
+                std::vector<double>(M_in.begin(), M_in.end()), G, Gv, n, hits,
+                double(bounce_threshold_));
+            std::vector<value_t> target(after.rates.begin(), after.rates.end());
+            for (size_t k = 0; k < hits.size(); ++k) {
+                size_t const r = hits[k].first;
+                value_t const rebound = target[r + 1]; // it sticks along the ground
                 target[r] = rebound * n_.x;
                 target[r + 1] = rebound * n_.y;
-                leaving.push_back(l.idx);
+                if (after.leaves[k]) leaving.push_back(done[k]);
             }
             Lam = cl_->impact_to(target);
         }

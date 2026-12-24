@@ -1569,3 +1569,24 @@
            reaches is landed on as before. Gated in ga_stencil_test: of 400 seeded starts
            50 tol off three rows the solver before this left 280 answers that it would
            itself refuse, now none.
+- 2026/12: a ground contact's restitution is the energetic one, and friction acts during a
+           touchdown's impact. Fixed: with spec::restitution = e the contact returned -e
+           times its normal velocity (Newton's ratio), which can ADD energy where the
+           body's inertia couples the slip and the normal direction -- a uniform rod
+           landing on one end with e > 0.8 gains, 16 % in one case -- and could need a pulling
+           impulse; a ball or a disc has no such coupling, so its gates never showed it.
+           The ground now returns e^2 of the work its normal impulse took (Stronge), so no
+           impact adds energy; for a ball and a disc nothing changes. With a friction
+           coefficient (3D) the contact point slides, stops, sticks or turns back during
+           the impact, followed over the normal impulse (Routh) in closed form while the
+           slip keeps its direction and integrated where it turns; before, every impact
+           stuck. Contacts of one mechanism landing together stick through it, their
+           rebounds made ones the bodies can have and scaled down where different e would
+           add energy. New: detail/ga_impact.hpp (detail::stronge_impact,
+           detail::landing_rates). A contact with neither a restitution nor a friction
+           coefficient lands as before, bit for bit. Gated in
+           ga_appl3dp_impact_test.hpp: known answers of an independent implementation, a
+           turning slip against a fine integration in the impulse, the energy, the
+           friction cone and a pushing ground over 1500 random bodies, the rod in both
+           dimensions, a ball landing on both sides of mu = 2/7 v_t / ((1 + e) v_n), two
+           balls at one instant, a box on four corners with equal and different e.
