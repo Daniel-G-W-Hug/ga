@@ -1590,3 +1590,9 @@
            friction cone and a pushing ground over 1500 random bodies, the rod in both
            dimensions, a ball landing on both sides of mu = 2/7 v_t / ((1 + e) v_n), two
            balls at one instant, a box on four corners with equal and different e.
+- 2026/12: gate: a disc and a hoop rolling in a steady circle, leaning by b with the centre
+           at the radius r, at W^2 = g tan b / ((1 + k) r + k/2 a sin b) (k the axial
+           inertia over m a^2; r = 0: a coin spinning on the spot, 4 g / (a cos b)): one
+           turn to RK4's order (5.6e-7 of the radius at 1000 steps), leaving the circle at
+           1.01 W; through ground_contact3dp the ground's force, and rolling just above
+           the friction coefficient W^2 r / g, sliding just below.

@@ -3695,6 +3695,168 @@ TEST_SUITE("PGA3DP: dynamic_system3dp (M3)")
         fmt::println("");
     }
 
+    TEST_CASE("pga3dp: closed_loop_system3dp - a disc rolling in a steady circle")
+    {
+        fmt::println("pga3dp: closed_loop_system3dp - a disc rolling in a steady circle");
+
+        // A wheel (mass m, radius a, axial inertia k m a^2, transverse k/2 m a^2) leans
+        // by b toward the vertical axis its centre circles at the radius r, at the rate
+        // W. With e the horizontal direction outward to the contact point Q, t = z x e
+        // and the wheel's axis u = cos b e + sin b z, rolling asks for the spin -W (r + a
+        // sin b) / a about u on top of W z, and the balance about the centre,
+        //
+        //     W z x L = (Q - X) x f,     f = m (g z - W^2 r e),
+        //
+        // has the one component along t
+        //
+        //     W^2 = g tan b / ((1 + k) r + k/2 a sin b) .
+        //
+        // At r = 0 a disc (k = 1/2) spins on the spot at W^2 = 4 g / (a cos b), Euler's
+        // disc. The friction this takes is W^2 r / g of the weight.
+        value_t const g = 9.81, m = 1.3, a = 0.1;
+        struct circling {
+            closed_loop_system3dp cl;
+            value_t W;
+        };
+        // factor: the rate W times it, for the falsifier
+        auto start = [&](value_t k, value_t b, value_t r, value_t psi, value_t factor) {
+            value_t const W =
+                factor *
+                std::sqrt(g * std::tan(b) / ((1.0 + k) * r + 0.5 * k * a * std::sin(b)));
+            vec3d const e{std::cos(psi), std::sin(psi), 0.0};
+            vec3d const t{-std::sin(psi), std::cos(psi), 0.0};
+            value_t const th = pi / 2.0 - b; // the turn about t that takes z to u
+            // the frame's axes: a turn by th of the world's about t
+            auto turned = [&](vec3d const& x) {
+                vec3d const c{t.y * x.z - t.z * x.y, t.z * x.x - t.x * x.z,
+                              t.x * x.y - t.y * x.x};
+                value_t const d = t.x * x.x + t.y * x.y + t.z * x.z;
+                return vec3d{std::cos(th) * x + std::sin(th) * c +
+                             ((1.0 - std::cos(th)) * d) * t};
+            };
+            vec3d const u1 = turned(vec3d{1.0, 0.0, 0.0}),
+                        u2 = turned(vec3d{0.0, 1.0, 0.0}),
+                        u = turned(vec3d{0.0, 0.0, 1.0});
+            vec3d const w = W * vec3d{0.0, 0.0, 1.0} - (W * (r / a + std::sin(b))) * u;
+            vec3d const v = (W * r) * t;
+            auto own = [&](vec3d const& x) { // a world direction in the frame's axes
+                auto d = [&x](vec3d const& q) {
+                    return x.x * q.x + x.y * q.y + x.z * q.z;
+                };
+                return vec3dp{d(u1), d(u2), d(u), 0.0};
+            };
+            circling s{{}, W};
+            s.cl.system().set_gravity(vec3dp{0.0, 0.0, -g, 0.0});
+            s.cl.add_frame(static_frame3dp("W"));
+            s.cl.add_body(static_frame3dp("wheel",
+                                          vec3dp{r * e.x, r * e.y, a * std::cos(b), 1.0},
+                                          vec3dp{th * t.x, th * t.y, 0.0, 0.0}),
+                          make_body_from_inertia(m, 0.5 * k * m * a * a,
+                                                 0.5 * k * m * a * a, k * m * a * a),
+                          kin_state3dp{.vel = own(v), .omega = own(w)}, 0);
+            return s;
+        };
+        auto roll = [&](closed_loop_system3dp& cl) {
+            (void)cl.add_loop_constraint(
+                loop_constraint3dp{1, O_3dp, 0, O_3dp, constraint3dp::rolling_wheel, a});
+        };
+        struct state {
+            vec3dp X, u;
+        };
+        auto now = [](closed_loop_system3dp& cl) {
+            auto const M = cl.system().get_pos_trafo(1, 0);
+            return state{unitize(move3dp(O_3dp, M)),
+                         move3dp(vec3dp{0.0, 0.0, 1.0, 0.0}, M)};
+        };
+        // one turn: how far the centre and the axis are off the steady motion, at most
+        auto off = [&](value_t k, value_t b, value_t r, value_t psi, int steps,
+                       value_t factor = 1.0) {
+            auto s = start(k, b, r, psi, factor);
+            roll(s.cl);
+            value_t worst = 0.0;
+            for (value_t const x : s.cl.constraint_rates())
+                CHECK(std::abs(x) < 1e-14); // it starts rolling
+            for (int i = 1; i <= steps; ++i) {
+                s.cl.step(2.0 * pi / s.W / steps);
+                value_t const ph = psi + 2.0 * pi * i / steps;
+                auto const q = now(s.cl);
+                worst = std::max(
+                    {worst,
+                     std::hypot(q.X.x - r * std::cos(ph), q.X.y - r * std::sin(ph),
+                                q.X.z - a * std::cos(b)) /
+                         a,
+                     std::hypot(q.u.x - std::cos(b) * std::cos(ph),
+                                q.u.y - std::cos(b) * std::sin(ph),
+                                q.u.z - std::sin(b))});
+            }
+            return worst;
+        };
+        struct known {
+            char const* what;
+            value_t k, b, r;
+        };
+        for (known const& c :
+             {known{"disc", 0.5, 0.3, 0.5}, known{"disc", 0.5, 0.7, 0.2},
+              known{"hoop", 1.0, 0.3, 0.5}, known{"disc on the spot", 0.5, 1.2, 0.0}}) {
+            CAPTURE(c.what);
+            CAPTURE(c.b);
+            value_t const e1 = off(c.k, c.b, c.r, 0.0, 1000),
+                          e2 = off(c.k, c.b, c.r, 0.0, 2000);
+            // FALSIFICATION: 1 % off the rate, it does not stay on the circle
+            value_t const f = off(c.k, c.b, c.r, 0.0, 1000, 1.01);
+            CHECK(e1 < 2e-6); // of a: 5.6e-7 the largest
+            CHECK(e1 / e2 > 14.0);
+            CHECK(f > 1e-2);
+            fmt::println("  {}, lean {}, radius {} m: off by {:.1e} / {:.1e} of a in one "
+                         "turn of 1000 / 2000 steps; at 1.01 W by {:.1e}",
+                         c.what, c.b, c.r, e1, e2, f);
+        }
+        for (value_t const psi :
+             {value_t(pi / 2.0), value_t(pi), value_t(365.0 * pi / 180.0)}) {
+            CAPTURE(psi);
+            CHECK(off(0.5, 0.3, 0.5, psi, 1000) < 2e-6);
+        }
+        // through the contact layer: the ground's force is m g up and m W^2 r toward the
+        // circle's axis, so the disc rolls round with a friction coefficient just above
+        // W^2 r / g and slides out of the circle just below
+        {
+            value_t const b = 0.7, r = 0.2;
+            for (value_t const share : {value_t(1.01), value_t(0.99)}) {
+                CAPTURE(share);
+                auto s = start(0.5, b, r, 0.0, 1.0);
+                value_t const need = s.W * s.W * r / g;
+                ground_contact3dp gc(s.cl, ground_contact3dp::ground_plane(
+                                               O_3dp, vec3dp{1.0, 0.0, 0.0, 1.0},
+                                               vec3dp{0.0, 1.0, 0.0, 1.0}));
+                gc.add({.frame = 1,
+                        .kind = contact_kind3dp::wheel,
+                        .mu = share * need,
+                        .radius = a});
+                gc.engage(0);
+                CHECK(gc.sliding(0) == (share < 1.0));
+                if (share < 1.0) continue;
+                int const steps = 1000;
+                value_t worst = 0.0;
+                for (int i = 1; i <= steps; ++i) {
+                    gc.step(2.0 * pi / s.W / steps);
+                    value_t const ph = 2.0 * pi * i / steps;
+                    vec3dp const f = gc.force(0);
+                    worst = std::max(worst, std::hypot(f.x + m * g * need * std::cos(ph),
+                                                       f.y + m * g * need * std::sin(ph),
+                                                       f.z - m * g) /
+                                                (m * g));
+                }
+                CHECK(worst < 1e-6);
+                CHECK(gc.events().size() == 1); // engaged, and never left
+                CHECK(std::abs(now(s.cl).X.x - r) < 1e-6 * a);
+                fmt::println("  through the contact layer: needs mu {:.4f}, the ground's "
+                             "force off by {:.1e} of the weight",
+                             need, worst);
+            }
+        }
+        fmt::println("");
+    }
+
     TEST_CASE("pga3dp: ground_contact3dp - a copy attached to a copied system")
     {
         fmt::println("pga3dp: ground_contact3dp - copying the layer with its system");
