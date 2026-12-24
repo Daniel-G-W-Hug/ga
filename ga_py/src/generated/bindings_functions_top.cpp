@@ -38,10 +38,18 @@ void register_functions_top(nb::module_& m)
           [](vec3d const& a0, current_segment const& a1) { return A_segment(a0, a1); });
     m.def("Hz2radps", [](double a0) { return Hz2radps(a0); });
     m.def("aeqd_at", [](geo_pos const& a0) { return aeqd_at(a0); });
-    m.def("aeqd_forward", [](geo_pos const& a0, azimuthal_equidistant const& a1,
-                             ellipsoid const& a2) { return aeqd_forward(a0, a1, a2); });
-    m.def("aeqd_inverse", [](vec2d const& a0, azimuthal_equidistant const& a1,
-                             ellipsoid const& a2) { return aeqd_inverse(a0, a1, a2); });
+    m.def(
+        "aeqd_forward",
+        [](geo_pos const& a0, azimuthal_equidistant const& a1, ellipsoid const& a2) {
+            return aeqd_forward(a0, a1, a2);
+        },
+        nb::arg("p"), nb::arg("m"), nb::arg("el") = ellipsoid(wgs84));
+    m.def(
+        "aeqd_inverse",
+        [](vec2d const& a0, azimuthal_equidistant const& a1, ellipsoid const& a2) {
+            return aeqd_inverse(a0, a1, a2);
+        },
+        nb::arg("xy"), nb::arg("m"), nb::arg("el") = ellipsoid(wgs84));
     m.def("b_box",
           [](vec3d const& a0, magnetised_box const& a1) { return b_box(a0, a1); });
     m.def("b_dipole", [](vec3d const& a0, vec3d const& a1) { return b_dipole(a0, a1); });
@@ -57,8 +65,10 @@ void register_functions_top(nb::module_& m)
                             double a4) { return circle_loop(a0, a1, a2, a3, a4); });
     m.def("critical_damping",
           [](double a0, double a1) { return critical_damping(a0, a1); });
-    m.def("deg2dms",
-          [](double a0, geo_angle const& a1, int a2) { return deg2dms(a0, a1, a2); });
+    m.def(
+        "deg2dms",
+        [](double a0, geo_angle const& a1, int a2) { return deg2dms(a0, a1, a2); },
+        nb::arg("deg"), nb::arg("which"), nb::arg("sec_decimals") = int(1));
     m.def("deg2rad", [](double a0) { return deg2rad(a0); });
     m.def("densify", [](geo_pos const& a0, geo_pos const& a1, double a2) {
         return densify(a0, a1, a2);
@@ -78,47 +88,76 @@ void register_functions_top(nb::module_& m)
           });
     m.def("dipole_wrench", [](vec3d const& a0, vec3d const& a1, vec3d const& a2,
                               vec3d const& a3) { return dipole_wrench(a0, a1, a2, a3); });
-    m.def("distance_from_geocenter", [](geo_pos const& a0, ellipsoid const& a1) {
-        return distance_from_geocenter(a0, a1);
-    });
-    m.def("distance_from_geocenter", [](geo_pos2dp const& a0, ellipsoid const& a1) {
-        return distance_from_geocenter(a0, a1);
-    });
+    m.def(
+        "distance_from_geocenter",
+        [](geo_pos const& a0, ellipsoid const& a1) {
+            return distance_from_geocenter(a0, a1);
+        },
+        nb::arg("p"), nb::arg("el") = ellipsoid(wgs84));
+    m.def(
+        "distance_from_geocenter",
+        [](geo_pos2dp const& a0, ellipsoid const& a1) {
+            return distance_from_geocenter(a0, a1);
+        },
+        nb::arg("p"), nb::arg("el") = ellipsoid(wgs84));
     m.def("dms2deg",
           [](std::string const& a0, geo_angle const& a1) { return dms2deg(a0, a1); });
     m.def("dms2rad",
           [](std::string const& a0, geo_angle const& a1) { return dms2rad(a0, a1); });
     m.def("earth_rotation_angle", [](double a0) { return earth_rotation_angle(a0); });
-    m.def("ecef_rotor", [](double a0, double a1) { return ecef_rotor(a0, a1); });
-    m.def("electric_field",
-          [](bivec4ds const& a0, double a1) { return electric_field(a0, a1); });
-    m.def("elements_from_state",
-          [](orbit_state const& a0, double a1) { return elements_from_state(a0, a1); });
+    m.def(
+        "ecef_rotor", [](double a0, double a1) { return ecef_rotor(a0, a1); },
+        nb::arg("t"), nb::arg("theta0") = double(0.0));
+    m.def(
+        "electric_field",
+        [](bivec4ds const& a0, double a1) { return electric_field(a0, a1); },
+        nb::arg("F"), nb::arg("c") = double(speed_of_light));
+    m.def(
+        "elements_from_state",
+        [](orbit_state const& a0, double a1) { return elements_from_state(a0, a1); },
+        nb::arg("s"), nb::arg("gm") = double(earth_gm));
     m.def("etrs89_laea", []() { return etrs89_laea(); });
     m.def("fact", [](int a0) { return fact(a0); });
-    m.def("faraday_bivector", [](vec3d const& a0, vec3d const& a1, double a2) {
-        return faraday_bivector(a0, a1, a2);
-    });
-    m.def("fd_derivative",
-          [](std::vector<double> const& a0, std::vector<double> const& a1, int a2,
-             fd_kind const& a3, int a4) { return fd_derivative(a0, a1, a2, a3, a4); });
-    m.def("four_velocity",
-          [](vec3d const& a0, double a1) { return four_velocity(a0, a1); });
-    m.def("generalized_sym_eigen",
-          [](std::vector<double> const& a0, std::vector<double> const& a1, int a2,
-             int a3) { return generalized_sym_eigen(a0, a1, a2, a3); });
-    m.def("geodesic_direct",
-          [](geo_pos const& a0, double a1, double a2, ellipsoid const& a3) {
-              return geodesic_direct(a0, a1, a2, a3);
-          });
-    m.def("geodesic_inverse",
-          [](geo_pos const& a0, geo_pos const& a1, ellipsoid const& a2) {
-              return geodesic_inverse(a0, a1, a2);
-          });
-    m.def("geodesic_path",
-          [](geo_pos const& a0, geo_pos const& a1, double a2, ellipsoid const& a3) {
-              return geodesic_path(a0, a1, a2, a3);
-          });
+    m.def(
+        "faraday_bivector",
+        [](vec3d const& a0, vec3d const& a1, double a2) {
+            return faraday_bivector(a0, a1, a2);
+        },
+        nb::arg("E"), nb::arg("b"), nb::arg("c") = double(speed_of_light));
+    m.def(
+        "fd_derivative",
+        [](std::vector<double> const& a0, std::vector<double> const& a1, int a2,
+           fd_kind const& a3, int a4) { return fd_derivative(a0, a1, a2, a3, a4); },
+        nb::arg("x"), nb::arg("f"), nb::arg("deriv"),
+        nb::arg("kind") = fd_kind(fd_kind::explicit_fd), nb::arg("order") = int(2));
+    m.def(
+        "four_velocity", [](vec3d const& a0, double a1) { return four_velocity(a0, a1); },
+        nb::arg("v"), nb::arg("c") = double(speed_of_light));
+    m.def(
+        "generalized_sym_eigen",
+        [](std::vector<double> const& a0, std::vector<double> const& a1, int a2, int a3) {
+            return generalized_sym_eigen(a0, a1, a2, a3);
+        },
+        nb::arg("K"), nb::arg("M"), nb::arg("n"), nb::arg("max_sweeps") = int(50));
+    m.def(
+        "geodesic_direct",
+        [](geo_pos const& a0, double a1, double a2, ellipsoid const& a3) {
+            return geodesic_direct(a0, a1, a2, a3);
+        },
+        nb::arg("a"), nb::arg("azi1"), nb::arg("s12"), nb::arg("el") = ellipsoid(wgs84));
+    m.def(
+        "geodesic_inverse",
+        [](geo_pos const& a0, geo_pos const& a1, ellipsoid const& a2) {
+            return geodesic_inverse(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("el") = ellipsoid(wgs84));
+    m.def(
+        "geodesic_path",
+        [](geo_pos const& a0, geo_pos const& a1, double a2, ellipsoid const& a3) {
+            return geodesic_path(a0, a1, a2, a3);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("max_step"),
+        nb::arg("el") = ellipsoid(wgs84));
     m.def("gr", [](scalar2d const& a0) { return gr(a0); });
     m.def("gr", [](vec2d const& a0) { return gr(a0); });
     m.def("gr", [](pscalar2d const& a0) { return gr(a0); });
@@ -151,21 +190,40 @@ void register_functions_top(nb::module_& m)
     m.def("gr", [](trivec3dc const& a0) { return gr(a0); });
     m.def("gr", [](quadvec3dc const& a0) { return gr(a0); });
     m.def("gr", [](pscalar3dc const& a0) { return gr(a0); });
-    m.def("j2_acceleration", [](vec3d const& a0, double a1, double a2, double a3) {
-        return j2_acceleration(a0, a1, a2, a3);
-    });
-    m.def("ks_from_state",
-          [](orbit_state const& a0, double a1) { return ks_from_state(a0, a1); });
+    m.def(
+        "j2_acceleration",
+        [](vec3d const& a0, double a1, double a2, double a3) {
+            return j2_acceleration(a0, a1, a2, a3);
+        },
+        nb::arg("x"), nb::arg("gm") = double(earth_gm),
+        nb::arg("re") = double(wgs84.r_equator), nb::arg("j2") = double(earth_j2));
+    m.def(
+        "ks_from_state",
+        [](orbit_state const& a0, double a1) { return ks_from_state(a0, a1); },
+        nb::arg("s"), nb::arg("gm") = double(earth_gm));
     m.def("ks_to_state", [](ks_state const& a0) { return ks_to_state(a0); });
     m.def("laea_at", [](geo_pos const& a0) { return laea_at(a0); });
-    m.def("laea_forward", [](geo_pos const& a0, lambert_azimuthal const& a1,
-                             ellipsoid const& a2) { return laea_forward(a0, a1, a2); });
-    m.def("laea_inverse", [](vec2d const& a0, lambert_azimuthal const& a1,
-                             ellipsoid const& a2) { return laea_inverse(a0, a1, a2); });
+    m.def(
+        "laea_forward",
+        [](geo_pos const& a0, lambert_azimuthal const& a1, ellipsoid const& a2) {
+            return laea_forward(a0, a1, a2);
+        },
+        nb::arg("p"), nb::arg("m"), nb::arg("el") = ellipsoid(wgs84));
+    m.def(
+        "laea_inverse",
+        [](vec2d const& a0, lambert_azimuthal const& a1, ellipsoid const& a2) {
+            return laea_inverse(a0, a1, a2);
+        },
+        nb::arg("xy"), nb::arg("m"), nb::arg("el") = ellipsoid(wgs84));
     m.def("linear_step",
           [](double a0, double a1, double a2) { return linear_step(a0, a1, a2); });
-    m.def("look_angles", [](orbit_state const& a0, geo_pos const& a1, double a2,
-                            ellipsoid const& a3) { return look_angles(a0, a1, a2, a3); });
+    m.def(
+        "look_angles",
+        [](orbit_state const& a0, geo_pos const& a1, double a2, ellipsoid const& a3) {
+            return look_angles(a0, a1, a2, a3);
+        },
+        nb::arg("s"), nb::arg("station"), nb::arg("theta0") = double(0.0),
+        nb::arg("el") = ellipsoid(wgs84));
     m.def("lorentz_force",
           [](vec2d const& a0, pscalar2d const& a1) { return lorentz_force(a0, a1); });
     m.def("lorentz_force",
@@ -177,8 +235,11 @@ void register_functions_top(nb::module_& m)
           [](bivec4ds const& a0, mvec4ds_e const& a1, double a2, double a3) {
               return lorentz_rotor_rate(a0, a1, a2, a3);
           });
-    m.def("lstsq_solve", [](std::vector<double> const& a0, std::vector<double> const& a1,
-                            int a2, double a3) { return lstsq_solve(a0, a1, a2, a3); });
+    m.def(
+        "lstsq_solve",
+        [](std::vector<double> const& a0, std::vector<double> const& a1, int a2,
+           double a3) { return lstsq_solve(a0, a1, a2, a3); },
+        nb::arg("A"), nb::arg("b"), nb::arg("ncols"), nb::arg("damping") = double(0.0));
     m.def("lu_solve", [](std::vector<double> const& a0, std::vector<double> const& a1,
                          int a2) { return lu_solve(a0, a1, a2); });
     m.def("magnetic_field", [](bivec4ds const& a0) { return magnetic_field(a0); });
@@ -190,21 +251,36 @@ void register_functions_top(nb::module_& m)
           [](vec3d const& a0, double a1, vec3d const& a2, int a3, int a4) {
               return magnetised_sphere_currents(a0, a1, a2, a3, a4);
           });
-    m.def("make_quadrature",
-          [](double a0, double a1, std::vector<double> const& a2,
-             std::vector<double> const& a3) { return make_quadrature(a0, a1, a2, a3); });
-    m.def("matrix_rank", [](std::vector<double> const& a0, int a1, int a2, double a3) {
-        return matrix_rank(a0, a1, a2, a3);
-    });
-    m.def("max_explicit_stiffness", [](double a0, double a1, double a2) {
-        return max_explicit_stiffness(a0, a1, a2);
-    });
-    m.def("nullspace_project",
-          [](std::vector<double> const& a0, std::vector<double> const& a1, int a2, int a3,
-             double a4) { return nullspace_project(a0, a1, a2, a3, a4); });
+    m.def(
+        "make_quadrature",
+        [](double a0, double a1, std::vector<double> const& a2,
+           std::vector<double> const& a3) { return make_quadrature(a0, a1, a2, a3); },
+        nb::arg("a"), nb::arg("b"), nb::arg("nodes"),
+        nb::arg("d_nodes") = std::vector<double>{});
+    m.def(
+        "matrix_rank",
+        [](std::vector<double> const& a0, int a1, int a2, double a3) {
+            return matrix_rank(a0, a1, a2, a3);
+        },
+        nb::arg("A"), nb::arg("rows"), nb::arg("ncols"),
+        nb::arg("rtol") = double(1.0e-12));
+    m.def(
+        "max_explicit_stiffness",
+        [](double a0, double a1, double a2) {
+            return max_explicit_stiffness(a0, a1, a2);
+        },
+        nb::arg("I"), nb::arg("dt"), nb::arg("ratio") = double(1.0));
+    m.def(
+        "nullspace_project",
+        [](std::vector<double> const& a0, std::vector<double> const& a1, int a2, int a3,
+           double a4) { return nullspace_project(a0, a1, a2, a3, a4); },
+        nb::arg("A"), nb::arg("v"), nb::arg("rows"), nb::arg("ncols"),
+        nb::arg("damping") = double(0.0));
     m.def("rad2deg", [](double a0) { return rad2deg(a0); });
-    m.def("rad2dms",
-          [](double a0, geo_angle const& a1, int a2) { return rad2dms(a0, a1, a2); });
+    m.def(
+        "rad2dms",
+        [](double a0, geo_angle const& a1, int a2) { return rad2dms(a0, a1, a2); },
+        nb::arg("rad"), nb::arg("which"), nb::arg("sec_decimals") = int(1));
     m.def("radps2Hz", [](double a0) { return radps2Hz(a0); });
     m.def("radps2rpm", [](double a0) { return radps2rpm(a0); });
     m.def("rgr", [](scalar2dp const& a0) { return rgr(a0); });
@@ -239,34 +315,54 @@ void register_functions_top(nb::module_& m)
     m.def("sphere_surface", [](vec3d const& a0, double a1, int a2, int a3) {
         return sphere_surface(a0, a1, a2, a3);
     });
-    m.def("state_from_elements", [](kepler_elements const& a0, double a1, double a2) {
-        return state_from_elements(a0, a1, a2);
-    });
+    m.def(
+        "state_from_elements",
+        [](kepler_elements const& a0, double a1, double a2) {
+            return state_from_elements(a0, a1, a2);
+        },
+        nb::arg("el"), nb::arg("gm") = double(earth_gm), nb::arg("t") = double(0.0));
     m.def("stopping_accel_bound", [](double a0, double a1, double a2, double a3) {
         return stopping_accel_bound(a0, a1, a2, a3);
     });
-    m.def("subsatellite_point",
-          [](orbit_state const& a0, double a1, ellipsoid const& a2) {
-              return subsatellite_point(a0, a1, a2);
-          });
+    m.def(
+        "subsatellite_point",
+        [](orbit_state const& a0, double a1, ellipsoid const& a2) {
+            return subsatellite_point(a0, a1, a2);
+        },
+        nb::arg("s"), nb::arg("theta0") = double(0.0), nb::arg("el") = ellipsoid(wgs84));
     m.def("surface_current",
           [](vec2d const& a0, vec2d const& a1) { return surface_current(a0, a1); });
     m.def("surface_current",
           [](vec3d const& a0, vec3d const& a1) { return surface_current(a0, a1); });
-    m.def("tm_forward", [](geo_pos const& a0, transverse_mercator const& a1,
-                           ellipsoid const& a2) { return tm_forward(a0, a1, a2); });
-    m.def("tm_inverse", [](vec2d const& a0, transverse_mercator const& a1,
-                           ellipsoid const& a2) { return tm_inverse(a0, a1, a2); });
-    m.def("to_ecef", [](orbit_state const& a0, double a1) { return to_ecef(a0, a1); });
-    m.def("to_geo_pos",
-          [](geo_pos_dms const& a0, double a1) { return to_geo_pos(a0, a1); });
-    m.def("to_geo_pos",
-          [](geo_pos_dms2dp const& a0, double a1) { return to_geo_pos(a0, a1); });
+    m.def(
+        "tm_forward",
+        [](geo_pos const& a0, transverse_mercator const& a1, ellipsoid const& a2) {
+            return tm_forward(a0, a1, a2);
+        },
+        nb::arg("p"), nb::arg("tm"), nb::arg("el") = ellipsoid(wgs84));
+    m.def(
+        "tm_inverse",
+        [](vec2d const& a0, transverse_mercator const& a1, ellipsoid const& a2) {
+            return tm_inverse(a0, a1, a2);
+        },
+        nb::arg("en"), nb::arg("tm"), nb::arg("el") = ellipsoid(wgs84));
+    m.def(
+        "to_ecef", [](orbit_state const& a0, double a1) { return to_ecef(a0, a1); },
+        nb::arg("s"), nb::arg("theta0") = double(0.0));
+    m.def(
+        "to_geo_pos", [](geo_pos_dms const& a0, double a1) { return to_geo_pos(a0, a1); },
+        nb::arg("p"), nb::arg("geoid_undulation") = double(0.0));
+    m.def(
+        "to_geo_pos",
+        [](geo_pos_dms2dp const& a0, double a1) { return to_geo_pos(a0, a1); },
+        nb::arg("p"), nb::arg("geoid_undulation") = double(0.0));
     m.def("traction", [](vec2d const& a0, vec2d const& a1) { return traction(a0, a1); });
     m.def("traction", [](vec3d const& a0, vec3d const& a1) { return traction(a0, a1); });
     m.def("tridiag_solve",
           [](std::vector<double> const& a0, std::vector<double> const& a1,
              std::vector<double> const& a2,
              std::vector<double> const& a3) { return tridiag_solve(a0, a1, a2, a3); });
-    m.def("utm_zone", [](int a0, bool a1) { return utm_zone(a0, a1); });
+    m.def(
+        "utm_zone", [](int a0, bool a1) { return utm_zone(a0, a1); }, nb::arg("zone"),
+        nb::arg("north") = bool(true));
 }

@@ -241,9 +241,9 @@ def test_try_unitize_returns_the_flag():
 
 
 def test_is_simple_tolerance_defaults():
-    """The generator drops default arguments, so is_simple required its
-    tolerance explicitly. Both arities are available now, in both algebras that
-    have the predicate.
+    """Both arities, in both algebras that have the predicate: the tolerance
+    defaults to eps_congruent as in C++ (until 2026-12-24 by a hand-written
+    overload, since the generator dropped default arguments).
     """
     L = pga.wdg(pga.vec3dp(0.0, 0.0, 0.0, 1.0), pga.vec3dp(1.0, 2.0, 3.0, 1.0))
     assert pga.is_simple(L)

@@ -104,66 +104,124 @@ void register_functions_sta(nb::module_& m)
     m.def("inv", [](mvec4ds_e const& a0) { return inv(a0); });
     m.def("inv", [](mvec4ds_u const& a0) { return inv(a0); });
     m.def("inv", [](mvec4ds const& a0) { return inv(a0); });
-    m.def("is_close", [](scalar4ds const& a0, scalar4ds const& a1, double a2) {
-        return is_close(a0, a1, a2);
-    });
-    m.def("is_close", [](vec4ds const& a0, vec4ds const& a1, double a2) {
-        return is_close(a0, a1, a2);
-    });
-    m.def("is_close", [](bivec4ds const& a0, bivec4ds const& a1, double a2) {
-        return is_close(a0, a1, a2);
-    });
-    m.def("is_close", [](trivec4ds const& a0, trivec4ds const& a1, double a2) {
-        return is_close(a0, a1, a2);
-    });
-    m.def("is_close", [](pscalar4ds const& a0, pscalar4ds const& a1, double a2) {
-        return is_close(a0, a1, a2);
-    });
-    m.def("is_close", [](mvec4ds_e const& a0, mvec4ds_e const& a1, double a2) {
-        return is_close(a0, a1, a2);
-    });
-    m.def("is_close", [](mvec4ds_u const& a0, mvec4ds_u const& a1, double a2) {
-        return is_close(a0, a1, a2);
-    });
-    m.def("is_close", [](mvec4ds const& a0, mvec4ds const& a1, double a2) {
-        return is_close(a0, a1, a2);
-    });
-    m.def("is_congruent", [](scalar4ds const& a0, scalar4ds const& a1, double a2) {
-        return is_congruent(a0, a1, a2);
-    });
-    m.def("is_congruent", [](vec4ds const& a0, vec4ds const& a1, double a2) {
-        return is_congruent(a0, a1, a2);
-    });
-    m.def("is_congruent", [](bivec4ds const& a0, bivec4ds const& a1, double a2) {
-        return is_congruent(a0, a1, a2);
-    });
-    m.def("is_congruent", [](trivec4ds const& a0, trivec4ds const& a1, double a2) {
-        return is_congruent(a0, a1, a2);
-    });
-    m.def("is_congruent", [](pscalar4ds const& a0, pscalar4ds const& a1, double a2) {
-        return is_congruent(a0, a1, a2);
-    });
-    m.def("is_lightlike",
-          [](vec4ds const& a0, double a1) { return is_lightlike(a0, a1); });
-    m.def("is_lightlike",
-          [](bivec4ds const& a0, double a1) { return is_lightlike(a0, a1); });
-    m.def("is_lightlike",
-          [](trivec4ds const& a0, double a1) { return is_lightlike(a0, a1); });
-    m.def("is_same_transform", [](mvec4ds_e const& a0, mvec4ds_e const& a1, double a2) {
-        return is_same_transform(a0, a1, a2);
-    });
-    m.def("is_simple", [](bivec4ds const& a0, double a1) { return is_simple(a0, a1); });
-    m.def("is_spacelike",
-          [](vec4ds const& a0, double a1) { return is_spacelike(a0, a1); });
-    m.def("is_spacelike",
-          [](bivec4ds const& a0, double a1) { return is_spacelike(a0, a1); });
-    m.def("is_spacelike",
-          [](trivec4ds const& a0, double a1) { return is_spacelike(a0, a1); });
-    m.def("is_timelike", [](vec4ds const& a0, double a1) { return is_timelike(a0, a1); });
-    m.def("is_timelike",
-          [](bivec4ds const& a0, double a1) { return is_timelike(a0, a1); });
-    m.def("is_timelike",
-          [](trivec4ds const& a0, double a1) { return is_timelike(a0, a1); });
+    m.def(
+        "is_close",
+        [](scalar4ds const& a0, scalar4ds const& a1, double a2) {
+            return is_close(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_close",
+        [](vec4ds const& a0, vec4ds const& a1, double a2) {
+            return is_close(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_close",
+        [](bivec4ds const& a0, bivec4ds const& a1, double a2) {
+            return is_close(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_close",
+        [](trivec4ds const& a0, trivec4ds const& a1, double a2) {
+            return is_close(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_close",
+        [](pscalar4ds const& a0, pscalar4ds const& a1, double a2) {
+            return is_close(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_close",
+        [](mvec4ds_e const& a0, mvec4ds_e const& a1, double a2) {
+            return is_close(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_close",
+        [](mvec4ds_u const& a0, mvec4ds_u const& a1, double a2) {
+            return is_close(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_close",
+        [](mvec4ds const& a0, mvec4ds const& a1, double a2) {
+            return is_close(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_congruent",
+        [](scalar4ds const& a0, scalar4ds const& a1, double a2) {
+            return is_congruent(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("tolerance") = double(eps));
+    m.def(
+        "is_congruent",
+        [](vec4ds const& a0, vec4ds const& a1, double a2) {
+            return is_congruent(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("tolerance") = double(eps_congruent));
+    m.def(
+        "is_congruent",
+        [](bivec4ds const& a0, bivec4ds const& a1, double a2) {
+            return is_congruent(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("tolerance") = double(eps_congruent));
+    m.def(
+        "is_congruent",
+        [](trivec4ds const& a0, trivec4ds const& a1, double a2) {
+            return is_congruent(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("tolerance") = double(eps_congruent));
+    m.def(
+        "is_congruent",
+        [](pscalar4ds const& a0, pscalar4ds const& a1, double a2) {
+            return is_congruent(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("tolerance") = double(eps));
+    m.def(
+        "is_lightlike", [](vec4ds const& a0, double a1) { return is_lightlike(a0, a1); },
+        nb::arg("v"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_lightlike",
+        [](bivec4ds const& a0, double a1) { return is_lightlike(a0, a1); }, nb::arg("B"),
+        nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_lightlike",
+        [](trivec4ds const& a0, double a1) { return is_lightlike(a0, a1); }, nb::arg("t"),
+        nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_same_transform",
+        [](mvec4ds_e const& a0, mvec4ds_e const& a1, double a2) {
+            return is_same_transform(a0, a1, a2);
+        },
+        nb::arg("R1"), nb::arg("R2"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_simple", [](bivec4ds const& a0, double a1) { return is_simple(a0, a1); },
+        nb::arg("B"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_spacelike", [](vec4ds const& a0, double a1) { return is_spacelike(a0, a1); },
+        nb::arg("v"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_spacelike",
+        [](bivec4ds const& a0, double a1) { return is_spacelike(a0, a1); }, nb::arg("B"),
+        nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_spacelike",
+        [](trivec4ds const& a0, double a1) { return is_spacelike(a0, a1); }, nb::arg("t"),
+        nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_timelike", [](vec4ds const& a0, double a1) { return is_timelike(a0, a1); },
+        nb::arg("v"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_timelike", [](bivec4ds const& a0, double a1) { return is_timelike(a0, a1); },
+        nb::arg("B"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_timelike", [](trivec4ds const& a0, double a1) { return is_timelike(a0, a1); },
+        nb::arg("t"), nb::arg("rel_tol") = double(eps_congruent));
     m.def("l_cmpl", [](scalar4ds const& a0) { return l_cmpl(a0); });
     m.def("l_cmpl", [](vec4ds const& a0) { return l_cmpl(a0); });
     m.def("l_cmpl", [](bivec4ds const& a0) { return l_cmpl(a0); });

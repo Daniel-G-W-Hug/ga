@@ -48,6 +48,11 @@ class Overload:
     param_types: list[str]
     source_file: str
     source_line: int
+    # Only of an overload that HAS default arguments (left out of the JSON otherwise):
+    # every parameter's name ("" where the declaration gives none), and its default as
+    # C++ source text, None where it has none
+    param_names: list[str] = dc.field(default_factory=list)
+    param_defaults: list[str | None] = dc.field(default_factory=list)
 
 
 @dc.dataclass
@@ -98,7 +103,12 @@ class Manifest:
     enums: list[Enum] = dc.field(default_factory=list)
 
     def to_json(self) -> str:
-        return json.dumps(dc.asdict(self), indent=2)
+        d = dc.asdict(self)
+        for g in d["functions"] + d["operators"]:
+            for o in g["overloads"]:
+                if not o["param_defaults"]:
+                    del o["param_names"], o["param_defaults"]
+        return json.dumps(d, indent=2)
 
     @classmethod
     def from_json(cls, text: str) -> "Manifest":

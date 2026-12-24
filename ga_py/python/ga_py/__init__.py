@@ -17,8 +17,8 @@ contain NO Python math, and because the composition is what dispatches, they
 cover every grade pair the bound `rwdg` / `wdg` / `dual` accept.
 
 The generic templates that are NOT one-line compositions — the projection and
-antiprojection families, `dist*dp`, `try_unitize`, `is_simple`'s defaulted
-tolerance — are bound in C++ instead (`ga_py/src/bindings_projections.cpp`).
+antiprojection families, `dist*dp`, `try_unitize` — are bound in C++ instead
+(`ga_py/src/bindings_projections.cpp`).
 They carry thresholds, a blade-target guard and an `if constexpr` dispatch,
 which a Python wrapper can only reproduce by copying constants; when it did,
 it drifted. Do not move them back here, and do not move these ones there:

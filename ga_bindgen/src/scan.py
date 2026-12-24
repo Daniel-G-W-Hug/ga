@@ -376,6 +376,20 @@ def extract_data_struct(cursor: cx.Cursor) -> TypeAlias:
     )
 
 
+def default_text(param: cx.Cursor) -> str | None:
+    """The default argument of a PARM_DECL as C++ source text, None without one.
+
+    Read from the tokens: libclang has no accessor for a default argument, and its
+    expression is only one of the cursor's children beside the type's references.
+    """
+    tokens = [t.spelling for t in param.get_tokens()]
+    if "=" not in tokens:
+        return None
+    text = " ".join(tokens[tokens.index("=") + 1:])
+    text = re.sub(r"\s*(::|[(){}<>.])\s*", r"\1", text)
+    return re.sub(r"\s*,\s*", ", ", text)
+
+
 def extract_function(cursor: cx.Cursor) -> tuple[str, str, Overload]:
     """Return (namespace, short_name, Overload).
 
@@ -385,11 +399,10 @@ def extract_function(cursor: cx.Cursor) -> tuple[str, str, Overload]:
     ns = fq_namespace(cursor)
     name = cursor.spelling
     return_type = cursor.result_type.spelling
-    param_types = [
-        p.type.spelling
-        for p in cursor.get_children()
-        if p.kind == cx.CursorKind.PARM_DECL
-    ]
+    params = [p for p in cursor.get_children() if p.kind == cx.CursorKind.PARM_DECL]
+    param_types = [p.type.spelling for p in params]
+    defaults = [default_text(p) for p in params]
+    has_default = any(d is not None for d in defaults)
     src = cursor.location.file
     return (
         ns,
@@ -399,6 +412,8 @@ def extract_function(cursor: cx.Cursor) -> tuple[str, str, Overload]:
             param_types=param_types,
             source_file=_rel_source(src),
             source_line=cursor.location.line,
+            param_names=[p.spelling for p in params] if has_default else [],
+            param_defaults=defaults if has_default else [],
         ),
     )
 

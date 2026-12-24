@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-24T15:05:55+00:00",
+  "generated_at": "2026-12-24T15:45:26+00:00",
   "source_files": [
     "ga/ga_ega.hpp",
     "ga/ga_pga.hpp",
@@ -10055,7 +10055,17 @@
             "const ellipsoid &"
           ],
           "source_file": "ga/ga_usr_geodesics.hpp",
-          "source_line": 1439
+          "source_line": 1439,
+          "param_names": [
+            "p",
+            "m",
+            "el"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "wgs84"
+          ]
         }
       ]
     },
@@ -10071,7 +10081,17 @@
             "const ellipsoid &"
           ],
           "source_file": "ga/ga_usr_geodesics.hpp",
-          "source_line": 1449
+          "source_line": 1449,
+          "param_names": [
+            "xy",
+            "m",
+            "el"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "wgs84"
+          ]
         }
       ]
     },
@@ -10202,7 +10222,17 @@
             "size_t"
           ],
           "source_file": "ga/ga_usr_magnetostatics.hpp",
-          "source_line": 617
+          "source_line": 617,
+          "param_names": [
+            "b",
+            "box",
+            "panels"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "1"
+          ]
         }
       ]
     },
@@ -10222,7 +10252,25 @@
             "size_t"
           ],
           "source_file": "ga/detail/ga_solver.hpp",
-          "source_line": 978
+          "source_line": 978,
+          "param_names": [
+            "A",
+            "b",
+            "ncols",
+            "lo",
+            "hi",
+            "iters_out",
+            "max_iter"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            "nullptr",
+            "0"
+          ]
         }
       ]
     },
@@ -10237,7 +10285,15 @@
             "int"
           ],
           "source_file": "ga/ga_usr_fd.hpp",
-          "source_line": 213
+          "source_line": 213,
+          "param_names": [
+            "deriv",
+            "order"
+          ],
+          "param_defaults": [
+            null,
+            "2"
+          ]
         }
       ]
     },
@@ -10316,7 +10372,17 @@
             "int"
           ],
           "source_file": "ga/ga_usr_geodesics.hpp",
-          "source_line": 553
+          "source_line": 553,
+          "param_names": [
+            "deg",
+            "which",
+            "sec_decimals"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "1"
+          ]
         }
       ]
     },
@@ -10445,7 +10511,15 @@
             "const ellipsoid &"
           ],
           "source_file": "ga/ga_usr_geodesics.hpp",
-          "source_line": 657
+          "source_line": 657,
+          "param_names": [
+            "p",
+            "el"
+          ],
+          "param_defaults": [
+            null,
+            "wgs84"
+          ]
         },
         {
           "return_type": "value_t",
@@ -10454,7 +10528,15 @@
             "const ellipsoid &"
           ],
           "source_file": "ga/ga_usr_geodesics.hpp",
-          "source_line": 1494
+          "source_line": 1494,
+          "param_names": [
+            "p",
+            "el"
+          ],
+          "param_defaults": [
+            null,
+            "wgs84"
+          ]
         }
       ]
     },
@@ -10513,7 +10595,15 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_orbits.hpp",
-          "source_line": 171
+          "source_line": 171,
+          "param_names": [
+            "t",
+            "theta0"
+          ],
+          "param_defaults": [
+            null,
+            "0.0"
+          ]
         }
       ]
     },
@@ -10528,7 +10618,15 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_electrodynamics.hpp",
-          "source_line": 81
+          "source_line": 81,
+          "param_names": [
+            "F",
+            "c"
+          ],
+          "param_defaults": [
+            null,
+            "speed_of_light"
+          ]
         }
       ]
     },
@@ -10543,7 +10641,15 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_orbits.hpp",
-          "source_line": 115
+          "source_line": 115,
+          "param_names": [
+            "s",
+            "gm"
+          ],
+          "param_defaults": [
+            null,
+            "earth_gm"
+          ]
         }
       ]
     },
@@ -10619,7 +10725,17 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_electrodynamics.hpp",
-          "source_line": 66
+          "source_line": 66,
+          "param_names": [
+            "E",
+            "b",
+            "c"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "speed_of_light"
+          ]
         }
       ]
     },
@@ -10637,7 +10753,21 @@
             "int"
           ],
           "source_file": "ga/ga_usr_fd.hpp",
-          "source_line": 418
+          "source_line": 418,
+          "param_names": [
+            "x",
+            "f",
+            "deriv",
+            "kind",
+            "order"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            "fd_kind::explicit_fd",
+            "2"
+          ]
         }
       ]
     },
@@ -10683,7 +10813,15 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_electrodynamics.hpp",
-          "source_line": 100
+          "source_line": 100,
+          "param_names": [
+            "v",
+            "c"
+          ],
+          "param_defaults": [
+            null,
+            "speed_of_light"
+          ]
         }
       ]
     },
@@ -10700,7 +10838,19 @@
             "int"
           ],
           "source_file": "ga/detail/ga_solver.hpp",
-          "source_line": 2184
+          "source_line": 2184,
+          "param_names": [
+            "K",
+            "M",
+            "n",
+            "max_sweeps"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            "50"
+          ]
         }
       ]
     },
@@ -10717,7 +10867,19 @@
             "const ellipsoid &"
           ],
           "source_file": "ga/ga_usr_geodesics.hpp",
-          "source_line": 1331
+          "source_line": 1331,
+          "param_names": [
+            "a",
+            "azi1",
+            "s12",
+            "el"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            "wgs84"
+          ]
         }
       ]
     },
@@ -10733,7 +10895,17 @@
             "const ellipsoid &"
           ],
           "source_file": "ga/ga_usr_geodesics.hpp",
-          "source_line": 1246
+          "source_line": 1246,
+          "param_names": [
+            "a",
+            "b",
+            "el"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "wgs84"
+          ]
         }
       ]
     },
@@ -10750,7 +10922,19 @@
             "const ellipsoid &"
           ],
           "source_file": "ga/ga_usr_geodesics.hpp",
-          "source_line": 1376
+          "source_line": 1376,
+          "param_names": [
+            "a",
+            "b",
+            "max_step",
+            "el"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            "wgs84"
+          ]
         }
       ]
     },
@@ -11613,7 +11797,19 @@
             "int"
           ],
           "source_file": "ga/ga_usr_grid.hpp",
-          "source_line": 1050
+          "source_line": 1050,
+          "param_names": [
+            "g",
+            "axis",
+            "deriv",
+            "order"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            "2"
+          ]
         }
       ]
     },
@@ -11647,7 +11843,19 @@
             "int"
           ],
           "source_file": "ga/ga_usr_grid.hpp",
-          "source_line": 1904
+          "source_line": 1904,
+          "param_names": [
+            "f",
+            "lo",
+            "hi",
+            "order"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            "2"
+          ]
         },
         {
           "return_type": "T",
@@ -11703,7 +11911,19 @@
             "grid_solve_report *"
           ],
           "source_file": "ga/ga_usr_poisson.hpp",
-          "source_line": 1040
+          "source_line": 1040,
+          "param_names": [
+            "rho",
+            "data",
+            "opt",
+            "report_out"
+          ],
+          "param_defaults": [
+            null,
+            "{}",
+            "{}",
+            "nullptr"
+          ]
         }
       ]
     },
@@ -11869,7 +12089,19 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_orbits.hpp",
-          "source_line": 226
+          "source_line": 226,
+          "param_names": [
+            "x",
+            "gm",
+            "re",
+            "j2"
+          ],
+          "param_defaults": [
+            null,
+            "earth_gm",
+            "wgs84.r_equator",
+            "earth_j2"
+          ]
         }
       ]
     },
@@ -11887,7 +12119,21 @@
             "bool"
           ],
           "source_file": "ga/detail/ga_solver.hpp",
-          "source_line": 1885
+          "source_line": 1885,
+          "param_names": [
+            "M",
+            "G",
+            "n",
+            "m",
+            "multipliers"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            null,
+            "true"
+          ]
         }
       ]
     },
@@ -11908,7 +12154,27 @@
             "size_t *"
           ],
           "source_file": "ga/detail/ga_solver.hpp",
-          "source_line": 1949
+          "source_line": 1949,
+          "param_names": [
+            "M",
+            "G",
+            "f",
+            "g",
+            "n",
+            "m",
+            "lambda_out",
+            "rank_out"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            "nullptr",
+            "nullptr"
+          ]
         }
       ]
     },
@@ -11923,7 +12189,15 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_orbits.hpp",
-          "source_line": 268
+          "source_line": 268,
+          "param_names": [
+            "s",
+            "gm"
+          ],
+          "param_defaults": [
+            null,
+            "earth_gm"
+          ]
         }
       ]
     },
@@ -11967,7 +12241,17 @@
             "const ellipsoid &"
           ],
           "source_file": "ga/ga_usr_geodesics.hpp",
-          "source_line": 1014
+          "source_line": 1014,
+          "param_names": [
+            "p",
+            "m",
+            "el"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "wgs84"
+          ]
         }
       ]
     },
@@ -11983,7 +12267,17 @@
             "const ellipsoid &"
           ],
           "source_file": "ga/ga_usr_geodesics.hpp",
-          "source_line": 1039
+          "source_line": 1039,
+          "param_names": [
+            "xy",
+            "m",
+            "el"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "wgs84"
+          ]
         }
       ]
     },
@@ -12031,7 +12325,19 @@
             "const ellipsoid &"
           ],
           "source_file": "ga/ga_usr_orbits.hpp",
-          "source_line": 206
+          "source_line": 206,
+          "param_names": [
+            "s",
+            "station",
+            "theta0",
+            "el"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "0.0",
+            "wgs84"
+          ]
         }
       ]
     },
@@ -12099,7 +12405,19 @@
             "double"
           ],
           "source_file": "ga/detail/ga_solver.hpp",
-          "source_line": 886
+          "source_line": 886,
+          "param_names": [
+            "A",
+            "b",
+            "ncols",
+            "damping"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            "0.0"
+          ]
         }
       ]
     },
@@ -12212,7 +12530,19 @@
             "const std::vector<double> &"
           ],
           "source_file": "ga/ga_usr_fd.hpp",
-          "source_line": 545
+          "source_line": 545,
+          "param_names": [
+            "a",
+            "b",
+            "nodes",
+            "d_nodes"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            "{}"
+          ]
         }
       ]
     },
@@ -12230,7 +12560,21 @@
             "std::vector<double>"
           ],
           "source_file": "ga/ga_usr_fd.hpp",
-          "source_line": 133
+          "source_line": 133,
+          "param_names": [
+            "x0",
+            "deriv",
+            "nodes",
+            "lhs_nodes",
+            "aux_nodes"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            null,
+            "{}"
+          ]
         }
       ]
     },
@@ -12247,7 +12591,19 @@
             "double"
           ],
           "source_file": "ga/detail/ga_solver.hpp",
-          "source_line": 642
+          "source_line": 642,
+          "param_names": [
+            "A",
+            "rows",
+            "ncols",
+            "rtol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            "1.0e-12"
+          ]
         }
       ]
     },
@@ -12263,7 +12619,17 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_utilities.hpp",
-          "source_line": 111
+          "source_line": 111,
+          "param_names": [
+            "I",
+            "dt",
+            "ratio"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "1.0"
+          ]
         }
       ]
     },
@@ -12281,7 +12647,21 @@
             "double"
           ],
           "source_file": "ga/detail/ga_solver.hpp",
-          "source_line": 751
+          "source_line": 751,
+          "param_names": [
+            "A",
+            "b",
+            "ncols",
+            "rank_out",
+            "rtol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            "nullptr",
+            "1.0e-12"
+          ]
         }
       ]
     },
@@ -12329,7 +12709,21 @@
             "double"
           ],
           "source_file": "ga/detail/ga_solver.hpp",
-          "source_line": 832
+          "source_line": 832,
+          "param_names": [
+            "A",
+            "rows",
+            "ncols",
+            "rank_out",
+            "rtol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            "nullptr",
+            "1.0e-12"
+          ]
         }
       ]
     },
@@ -12347,7 +12741,21 @@
             "double"
           ],
           "source_file": "ga/detail/ga_solver.hpp",
-          "source_line": 1770
+          "source_line": 1770,
+          "param_names": [
+            "A",
+            "v",
+            "rows",
+            "ncols",
+            "damping"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            null,
+            "0.0"
+          ]
         }
       ]
     },
@@ -12366,7 +12774,23 @@
             "std::vector<T> *"
           ],
           "source_file": "ga/detail/ga_solver.hpp",
-          "source_line": 786
+          "source_line": 786,
+          "param_names": [
+            "A",
+            "rows",
+            "ncols",
+            "rank_out",
+            "rtol",
+            "nullspace_out"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            "nullptr",
+            "1.0e-12",
+            "nullptr"
+          ]
         }
       ]
     },
@@ -12394,7 +12818,41 @@
             "bool *"
           ],
           "source_file": "ga/detail/ga_solver.hpp",
-          "source_line": 1230
+          "source_line": 1230,
+          "param_names": [
+            "A",
+            "b",
+            "ncols",
+            "E",
+            "e",
+            "C",
+            "d",
+            "lo",
+            "hi",
+            "x",
+            "iters_out",
+            "max_iter",
+            "tol",
+            "null_E",
+            "certified_out"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            "nullptr",
+            "0",
+            "1.0e-10",
+            "nullptr",
+            "nullptr"
+          ]
         }
       ]
     },
@@ -12424,7 +12882,17 @@
             "int"
           ],
           "source_file": "ga/ga_usr_geodesics.hpp",
-          "source_line": 579
+          "source_line": 579,
+          "param_names": [
+            "rad",
+            "which",
+            "sec_decimals"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "1"
+          ]
         }
       ]
     },
@@ -12710,7 +13178,21 @@
             "int"
           ],
           "source_file": "ga/ga_usr_fd.hpp",
-          "source_line": 280
+          "source_line": 280,
+          "param_names": [
+            "x",
+            "i",
+            "deriv",
+            "kind",
+            "order"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            "fd_kind::explicit_fd",
+            "2"
+          ]
         }
       ]
     },
@@ -12872,7 +13354,15 @@
             "int"
           ],
           "source_file": "ga/ga_usr_fd.hpp",
-          "source_line": 237
+          "source_line": 237,
+          "param_names": [
+            "deriv",
+            "order"
+          ],
+          "param_defaults": [
+            null,
+            "2"
+          ]
         }
       ]
     },
@@ -12888,7 +13378,17 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_orbits.hpp",
-          "source_line": 85
+          "source_line": 85,
+          "param_names": [
+            "el",
+            "gm",
+            "t"
+          ],
+          "param_defaults": [
+            null,
+            "earth_gm",
+            "0.0"
+          ]
         }
       ]
     },
@@ -12986,7 +13486,25 @@
             "value_t *"
           ],
           "source_file": "ga/ga_usr_utilities.hpp",
-          "source_line": 778
+          "source_line": 778,
+          "param_names": [
+            "f",
+            "u",
+            "t",
+            "dt",
+            "atol",
+            "rtol",
+            "err_out"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            "nullptr"
+          ]
         }
       ]
     },
@@ -13062,7 +13580,17 @@
             "const ellipsoid &"
           ],
           "source_file": "ga/ga_usr_orbits.hpp",
-          "source_line": 190
+          "source_line": 190,
+          "param_names": [
+            "s",
+            "theta0",
+            "el"
+          ],
+          "param_defaults": [
+            null,
+            "0.0",
+            "wgs84"
+          ]
         }
       ]
     },
@@ -13246,7 +13774,17 @@
             "const ellipsoid &"
           ],
           "source_file": "ga/ga_usr_geodesics.hpp",
-          "source_line": 845
+          "source_line": 845,
+          "param_names": [
+            "p",
+            "tm",
+            "el"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "wgs84"
+          ]
         }
       ]
     },
@@ -13262,7 +13800,17 @@
             "const ellipsoid &"
           ],
           "source_file": "ga/ga_usr_geodesics.hpp",
-          "source_line": 869
+          "source_line": 869,
+          "param_names": [
+            "en",
+            "tm",
+            "el"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "wgs84"
+          ]
         }
       ]
     },
@@ -13277,7 +13825,15 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_orbits.hpp",
-          "source_line": 180
+          "source_line": 180,
+          "param_names": [
+            "s",
+            "theta0"
+          ],
+          "param_defaults": [
+            null,
+            "0.0"
+          ]
         }
       ]
     },
@@ -13292,7 +13848,15 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_geodesics.hpp",
-          "source_line": 683
+          "source_line": 683,
+          "param_names": [
+            "p",
+            "geoid_undulation"
+          ],
+          "param_defaults": [
+            null,
+            "0.0"
+          ]
         },
         {
           "return_type": "geo_pos2dp",
@@ -13301,7 +13865,15 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_geodesics.hpp",
-          "source_line": 1488
+          "source_line": 1488,
+          "param_names": [
+            "p",
+            "geoid_undulation"
+          ],
+          "param_defaults": [
+            null,
+            "0.0"
+          ]
         }
       ]
     },
@@ -13316,7 +13888,15 @@
             "int"
           ],
           "source_file": "ga/ga_usr_grid.hpp",
-          "source_line": 1826
+          "source_line": 1826,
+          "param_names": [
+            "s",
+            "order"
+          ],
+          "param_defaults": [
+            null,
+            "2"
+          ]
         }
       ]
     },
@@ -13331,7 +13911,15 @@
             "int"
           ],
           "source_file": "ga/ga_usr_grid.hpp",
-          "source_line": 1844
+          "source_line": 1844,
+          "param_names": [
+            "g",
+            "order"
+          ],
+          "param_defaults": [
+            null,
+            "2"
+          ]
         }
       ]
     },
@@ -13401,7 +13989,15 @@
             "bool"
           ],
           "source_file": "ga/ga_usr_geodesics.hpp",
-          "source_line": 756
+          "source_line": 756,
+          "param_names": [
+            "zone",
+            "north"
+          ],
+          "param_defaults": [
+            null,
+            "true"
+          ]
         }
       ]
     },
@@ -16164,7 +16760,17 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga2dc_ops.hpp",
-          "source_line": 1033
+          "source_line": 1033,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -16174,7 +16780,17 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga2dc_ops.hpp",
-          "source_line": 1040
+          "source_line": 1040,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -16184,7 +16800,17 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga2dc_ops.hpp",
-          "source_line": 1049
+          "source_line": 1049,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -16194,7 +16820,17 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga2dc_ops.hpp",
-          "source_line": 1060
+          "source_line": 1060,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -16204,7 +16840,17 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga2dc_ops.hpp",
-          "source_line": 1070
+          "source_line": 1070,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -16214,7 +16860,17 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga2dc_ops.hpp",
-          "source_line": 1077
+          "source_line": 1077,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -16224,7 +16880,17 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga2dc_ops.hpp",
-          "source_line": 1090
+          "source_line": 1090,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -16234,7 +16900,17 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga2dc_ops.hpp",
-          "source_line": 1103
+          "source_line": 1103,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -16244,7 +16920,17 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1317
+          "source_line": 1317,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -16254,7 +16940,17 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1324
+          "source_line": 1324,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -16264,7 +16960,17 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1333
+          "source_line": 1333,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -16274,7 +16980,17 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1345
+          "source_line": 1345,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -16284,7 +17000,17 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1358
+          "source_line": 1358,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -16294,7 +17020,17 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1368
+          "source_line": 1368,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -16304,7 +17040,17 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1375
+          "source_line": 1375,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -16314,7 +17060,17 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1392
+          "source_line": 1392,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -16324,7 +17080,17 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1409
+          "source_line": 1409,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         }
       ]
     },
@@ -16340,7 +17106,17 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga2dc_ops.hpp",
-          "source_line": 950
+          "source_line": 950,
+          "param_names": [
+            "a",
+            "b",
+            "tolerance"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps"
+          ]
         },
         {
           "return_type": "bool",
@@ -16350,7 +17126,17 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga2dc_ops.hpp",
-          "source_line": 967
+          "source_line": 967,
+          "param_names": [
+            "a",
+            "b",
+            "tolerance"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -16360,7 +17146,17 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga2dc_ops.hpp",
-          "source_line": 978
+          "source_line": 978,
+          "param_names": [
+            "a",
+            "b",
+            "tolerance"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -16370,7 +17166,17 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga2dc_ops.hpp",
-          "source_line": 991
+          "source_line": 991,
+          "param_names": [
+            "a",
+            "b",
+            "tolerance"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -16380,7 +17186,17 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga2dc_ops.hpp",
-          "source_line": 1002
+          "source_line": 1002,
+          "param_names": [
+            "a",
+            "b",
+            "tolerance"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps"
+          ]
         },
         {
           "return_type": "bool",
@@ -16390,7 +17206,17 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1221
+          "source_line": 1221,
+          "param_names": [
+            "a",
+            "b",
+            "tolerance"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps"
+          ]
         },
         {
           "return_type": "bool",
@@ -16400,7 +17226,17 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1238
+          "source_line": 1238,
+          "param_names": [
+            "a",
+            "b",
+            "tolerance"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -16410,7 +17246,17 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1250
+          "source_line": 1250,
+          "param_names": [
+            "a",
+            "b",
+            "tolerance"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -16420,7 +17266,17 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1264
+          "source_line": 1264,
+          "param_names": [
+            "a",
+            "b",
+            "tolerance"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -16430,7 +17286,17 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1278
+          "source_line": 1278,
+          "param_names": [
+            "a",
+            "b",
+            "tolerance"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -16440,7 +17306,17 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1290
+          "source_line": 1290,
+          "param_names": [
+            "a",
+            "b",
+            "tolerance"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps"
+          ]
         }
       ]
     },
@@ -16455,7 +17331,15 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga2dc_ops_basics.hpp",
-          "source_line": 1334
+          "source_line": 1334,
+          "param_names": [
+            "v",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -16464,7 +17348,15 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga2dc_ops_basics.hpp",
-          "source_line": 1344
+          "source_line": 1344,
+          "param_names": [
+            "B",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -16473,7 +17365,15 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga2dc_ops_basics.hpp",
-          "source_line": 1354
+          "source_line": 1354,
+          "param_names": [
+            "t",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -16482,7 +17382,15 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops_basics.hpp",
-          "source_line": 1257
+          "source_line": 1257,
+          "param_names": [
+            "v",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -16491,7 +17399,15 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops_basics.hpp",
-          "source_line": 1267
+          "source_line": 1267,
+          "param_names": [
+            "B",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -16500,7 +17416,15 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops_basics.hpp",
-          "source_line": 1277
+          "source_line": 1277,
+          "param_names": [
+            "t",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -16509,7 +17433,15 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops_basics.hpp",
-          "source_line": 1287
+          "source_line": 1287,
+          "param_names": [
+            "Q",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            "eps_congruent"
+          ]
         }
       ]
     },
@@ -16524,7 +17456,15 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga2dc_ops_basics.hpp",
-          "source_line": 1248
+          "source_line": 1248,
+          "param_names": [
+            "v",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -16533,7 +17473,15 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga2dc_ops_basics.hpp",
-          "source_line": 1258
+          "source_line": 1258,
+          "param_names": [
+            "B",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -16542,7 +17490,15 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga2dc_ops_basics.hpp",
-          "source_line": 1268
+          "source_line": 1268,
+          "param_names": [
+            "t",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -16551,7 +17507,15 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops_basics.hpp",
-          "source_line": 1154
+          "source_line": 1154,
+          "param_names": [
+            "v",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -16560,7 +17524,15 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops_basics.hpp",
-          "source_line": 1164
+          "source_line": 1164,
+          "param_names": [
+            "B",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -16569,7 +17541,15 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops_basics.hpp",
-          "source_line": 1174
+          "source_line": 1174,
+          "param_names": [
+            "t",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -16578,7 +17558,15 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops_basics.hpp",
-          "source_line": 1184
+          "source_line": 1184,
+          "param_names": [
+            "Q",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            "eps_congruent"
+          ]
         }
       ]
     },
@@ -16593,7 +17581,15 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga2dc_ops_basics.hpp",
-          "source_line": 1281
+          "source_line": 1281,
+          "param_names": [
+            "v",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -16602,7 +17598,15 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga2dc_ops_basics.hpp",
-          "source_line": 1288
+          "source_line": 1288,
+          "param_names": [
+            "B",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -16611,7 +17615,15 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga2dc_ops_basics.hpp",
-          "source_line": 1295
+          "source_line": 1295,
+          "param_names": [
+            "t",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -16620,7 +17632,15 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops_basics.hpp",
-          "source_line": 1197
+          "source_line": 1197,
+          "param_names": [
+            "v",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -16629,7 +17649,15 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops_basics.hpp",
-          "source_line": 1204
+          "source_line": 1204,
+          "param_names": [
+            "B",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -16638,7 +17666,15 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops_basics.hpp",
-          "source_line": 1211
+          "source_line": 1211,
+          "param_names": [
+            "t",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -16647,7 +17683,15 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops_basics.hpp",
-          "source_line": 1218
+          "source_line": 1218,
+          "param_names": [
+            "Q",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            "eps_congruent"
+          ]
         }
       ]
     },
@@ -16663,7 +17707,17 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga2dc_ops.hpp",
-          "source_line": 1126
+          "source_line": 1126,
+          "param_names": [
+            "M1",
+            "M2",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -16673,7 +17727,17 @@
             "value_t"
           ],
           "source_file": "ga/cga/ga_cga3dc_ops.hpp",
-          "source_line": 1438
+          "source_line": 1438,
+          "param_names": [
+            "M1",
+            "M2",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         }
       ]
     },
@@ -24523,7 +25587,21 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 274
+          "source_line": 274,
+          "param_names": [
+            "f",
+            "r",
+            "t",
+            "sc",
+            "h"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            null,
+            "value_t(0.0)"
+          ]
         },
         {
           "return_type": "auto",
@@ -24534,7 +25612,19 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 284
+          "source_line": 284,
+          "param_names": [
+            "f",
+            "r",
+            "t",
+            "h"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            "value_t(0.0)"
+          ]
         },
         {
           "return_type": "auto",
@@ -24546,7 +25636,21 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 319
+          "source_line": 319,
+          "param_names": [
+            "f",
+            "r",
+            "t",
+            "sc",
+            "h"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            null,
+            "value_t(0.0)"
+          ]
         },
         {
           "return_type": "auto",
@@ -24557,7 +25661,19 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 329
+          "source_line": 329,
+          "param_names": [
+            "f",
+            "r",
+            "t",
+            "h"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            "value_t(0.0)"
+          ]
         }
       ]
     },
@@ -24865,7 +25981,17 @@
             "const std::vector<T> &"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 1507
+          "source_line": 1507,
+          "param_names": [
+            "u",
+            "v",
+            "w"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "{}"
+          ]
         }
       ]
     },
@@ -24906,7 +26032,19 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 1363
+          "source_line": 1363,
+          "param_names": [
+            "f1",
+            "f2",
+            "f3",
+            "tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            "eps_congruent"
+          ]
         }
       ]
     },
@@ -24921,7 +26059,15 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 747
+          "source_line": 747,
+          "param_names": [
+            "m",
+            "tol"
+          ],
+          "param_defaults": [
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "MVec3d_E<T>",
@@ -24930,7 +26076,15 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 1409
+          "source_line": 1409,
+          "param_names": [
+            "m",
+            "tol"
+          ],
+          "param_defaults": [
+            null,
+            "eps_congruent"
+          ]
         }
       ]
     },
@@ -25063,7 +26217,19 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 450
+          "source_line": 450,
+          "param_names": [
+            "E",
+            "lo",
+            "hi",
+            "order"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            "2"
+          ]
         },
         {
           "return_type": "PScalar2d<value_t>",
@@ -25084,7 +26250,19 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 506
+          "source_line": 506,
+          "param_names": [
+            "E",
+            "lo",
+            "hi",
+            "order"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            "2"
+          ]
         },
         {
           "return_type": "PScalar3d<value_t>",
@@ -25111,7 +26289,19 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 532
+          "source_line": 532,
+          "param_names": [
+            "f",
+            "lo",
+            "hi",
+            "order"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            "2"
+          ]
         },
         {
           "return_type": "MVec3d<value_t>",
@@ -25122,7 +26312,19 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 615
+          "source_line": 615,
+          "param_names": [
+            "f",
+            "lo",
+            "hi",
+            "order"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            "2"
+          ]
         }
       ]
     },
@@ -25322,7 +26524,17 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 539
+          "source_line": 539,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -25332,7 +26544,17 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 546
+          "source_line": 546,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -25342,7 +26564,17 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 554
+          "source_line": 554,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -25352,7 +26584,17 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 561
+          "source_line": 561,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -25362,7 +26604,17 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 569
+          "source_line": 569,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -25372,7 +26624,17 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 1168
+          "source_line": 1168,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -25382,7 +26644,17 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 1175
+          "source_line": 1175,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -25392,7 +26664,17 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 1183
+          "source_line": 1183,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -25402,7 +26684,17 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 1191
+          "source_line": 1191,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -25412,7 +26704,17 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 1198
+          "source_line": 1198,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -25422,7 +26724,17 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 1207
+          "source_line": 1207,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -25432,7 +26744,17 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 1216
+          "source_line": 1216,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         }
       ]
     },
@@ -25448,7 +26770,17 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 484
+          "source_line": 484,
+          "param_names": [
+            "a",
+            "b",
+            "tolerance"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps"
+          ]
         },
         {
           "return_type": "bool",
@@ -25458,7 +26790,17 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 501
+          "source_line": 501,
+          "param_names": [
+            "a",
+            "b",
+            "tolerance"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -25468,7 +26810,17 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 510
+          "source_line": 510,
+          "param_names": [
+            "a",
+            "b",
+            "tolerance"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps"
+          ]
         },
         {
           "return_type": "bool",
@@ -25478,7 +26830,17 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 1101
+          "source_line": 1101,
+          "param_names": [
+            "a",
+            "b",
+            "tolerance"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps"
+          ]
         },
         {
           "return_type": "bool",
@@ -25488,7 +26850,17 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 1118
+          "source_line": 1118,
+          "param_names": [
+            "a",
+            "b",
+            "tolerance"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -25498,7 +26870,17 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 1128
+          "source_line": 1128,
+          "param_names": [
+            "a",
+            "b",
+            "tolerance"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -25508,7 +26890,17 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 1139
+          "source_line": 1139,
+          "param_names": [
+            "a",
+            "b",
+            "tolerance"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps"
+          ]
         }
       ]
     },
@@ -25524,7 +26916,17 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 598
+          "source_line": 598,
+          "param_names": [
+            "R1",
+            "R2",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -25534,7 +26936,17 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 1248
+          "source_line": 1248,
+          "param_names": [
+            "R1",
+            "R2",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         }
       ]
     },
@@ -25704,7 +27116,19 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 251
+          "source_line": 251,
+          "param_names": [
+            "f",
+            "r",
+            "sc",
+            "h"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            "value_t(0.0)"
+          ]
         },
         {
           "return_type": "auto",
@@ -25714,7 +27138,17 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 265
+          "source_line": 265,
+          "param_names": [
+            "f",
+            "r",
+            "h"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "value_t(0.0)"
+          ]
         },
         {
           "return_type": "grid_field<MVec2d<value_t>, 2>",
@@ -25724,7 +27158,17 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 378
+          "source_line": 378,
+          "param_names": [
+            "f",
+            "data",
+            "order"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "2"
+          ]
         },
         {
           "return_type": "grid_field<MVec2d<value_t>, 2>",
@@ -25733,7 +27177,15 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 390
+          "source_line": 390,
+          "param_names": [
+            "f",
+            "order"
+          ],
+          "param_defaults": [
+            null,
+            "2"
+          ]
         },
         {
           "return_type": "auto",
@@ -25744,7 +27196,19 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 297
+          "source_line": 297,
+          "param_names": [
+            "f",
+            "r",
+            "sc",
+            "h"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            "value_t(0.0)"
+          ]
         },
         {
           "return_type": "auto",
@@ -25754,7 +27218,17 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 311
+          "source_line": 311,
+          "param_names": [
+            "f",
+            "r",
+            "h"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "value_t(0.0)"
+          ]
         },
         {
           "return_type": "grid_field<MVec3d<value_t>, 3>",
@@ -25764,7 +27238,17 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 429
+          "source_line": 429,
+          "param_names": [
+            "f",
+            "data",
+            "order"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "2"
+          ]
         },
         {
           "return_type": "grid_field<MVec3d<value_t>, 3>",
@@ -25773,7 +27257,15 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 445
+          "source_line": 445,
+          "param_names": [
+            "f",
+            "order"
+          ],
+          "param_defaults": [
+            null,
+            "2"
+          ]
         }
       ]
     },
@@ -25859,7 +27351,17 @@
             "int"
           ],
           "source_file": "ga/ga_usr_maxwell.hpp",
-          "source_line": 812
+          "source_line": 812,
+          "param_names": [
+            "E",
+            "c",
+            "order"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "4"
+          ]
         },
         {
           "return_type": "value_t",
@@ -25870,7 +27372,19 @@
             "int"
           ],
           "source_file": "ga/ga_usr_maxwell.hpp",
-          "source_line": 828
+          "source_line": 828,
+          "param_names": [
+            "E",
+            "c",
+            "order",
+            "time_order"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "2",
+            "2"
+          ]
         }
       ]
     },
@@ -25901,7 +27415,21 @@
             "int"
           ],
           "source_file": "ga/ga_usr_maxwell.hpp",
-          "source_line": 759
+          "source_line": 759,
+          "param_names": [
+            "E",
+            "B",
+            "dt",
+            "c",
+            "order"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            null,
+            "4"
+          ]
         },
         {
           "return_type": "void",
@@ -25926,7 +27454,21 @@
             "int"
           ],
           "source_file": "ga/ga_usr_maxwell.hpp",
-          "source_line": 776
+          "source_line": 776,
+          "param_names": [
+            "E",
+            "B",
+            "dt",
+            "c",
+            "order"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            null,
+            "4"
+          ]
         },
         {
           "return_type": "void",
@@ -25969,7 +27511,23 @@
             "int"
           ],
           "source_file": "ga/ga_usr_maxwell.hpp",
-          "source_line": 866
+          "source_line": 866,
+          "param_names": [
+            "E",
+            "B",
+            "dt",
+            "c",
+            "order",
+            "time_order"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            null,
+            "2",
+            "2"
+          ]
         },
         {
           "return_type": "void",
@@ -25982,7 +27540,23 @@
             "int"
           ],
           "source_file": "ga/ga_usr_maxwell.hpp",
-          "source_line": 875
+          "source_line": 875,
+          "param_names": [
+            "E",
+            "B",
+            "dt",
+            "c",
+            "order",
+            "time_order"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            null,
+            "2",
+            "2"
+          ]
         },
         {
           "return_type": "void",
@@ -26029,7 +27603,19 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 176
+          "source_line": 176,
+          "param_names": [
+            "f",
+            "r",
+            "sc",
+            "h"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            "value_t(0.0)"
+          ]
         },
         {
           "return_type": "auto",
@@ -26039,7 +27625,17 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 191
+          "source_line": 191,
+          "param_names": [
+            "f",
+            "r",
+            "h"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "value_t(0.0)"
+          ]
         },
         {
           "return_type": "auto",
@@ -26060,7 +27656,17 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 303
+          "source_line": 303,
+          "param_names": [
+            "f",
+            "data",
+            "order"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "2"
+          ]
         },
         {
           "return_type": "grid_field<MVec2d<value_t>, 2>",
@@ -26069,7 +27675,15 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 321
+          "source_line": 321,
+          "param_names": [
+            "f",
+            "order"
+          ],
+          "param_defaults": [
+            null,
+            "2"
+          ]
         },
         {
           "return_type": "auto",
@@ -26080,7 +27694,19 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 214
+          "source_line": 214,
+          "param_names": [
+            "f",
+            "r",
+            "sc",
+            "h"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            "value_t(0.0)"
+          ]
         },
         {
           "return_type": "auto",
@@ -26090,7 +27716,17 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 229
+          "source_line": 229,
+          "param_names": [
+            "f",
+            "r",
+            "h"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "value_t(0.0)"
+          ]
         },
         {
           "return_type": "auto",
@@ -26111,7 +27747,17 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 347
+          "source_line": 347,
+          "param_names": [
+            "f",
+            "data",
+            "order"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "2"
+          ]
         },
         {
           "return_type": "grid_field<MVec3d<value_t>, 3>",
@@ -26120,7 +27766,15 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 366
+          "source_line": 366,
+          "param_names": [
+            "f",
+            "order"
+          ],
+          "param_defaults": [
+            null,
+            "2"
+          ]
         }
       ]
     },
@@ -26136,7 +27790,17 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 209
+          "source_line": 209,
+          "param_names": [
+            "f",
+            "r",
+            "h"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "value_t(0.0)"
+          ]
         },
         {
           "return_type": "auto",
@@ -26146,7 +27810,17 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 327
+          "source_line": 327,
+          "param_names": [
+            "f",
+            "data",
+            "order"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "2"
+          ]
         },
         {
           "return_type": "auto",
@@ -26155,7 +27829,15 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 346
+          "source_line": 346,
+          "param_names": [
+            "f",
+            "order"
+          ],
+          "param_defaults": [
+            null,
+            "2"
+          ]
         },
         {
           "return_type": "auto",
@@ -26164,7 +27846,15 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 424
+          "source_line": 424,
+          "param_names": [
+            "f",
+            "order"
+          ],
+          "param_defaults": [
+            null,
+            "2"
+          ]
         },
         {
           "return_type": "auto",
@@ -26174,7 +27864,17 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 249
+          "source_line": 249,
+          "param_names": [
+            "f",
+            "r",
+            "h"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "value_t(0.0)"
+          ]
         },
         {
           "return_type": "auto",
@@ -26184,7 +27884,17 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 372
+          "source_line": 372,
+          "param_names": [
+            "f",
+            "data",
+            "order"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "2"
+          ]
         },
         {
           "return_type": "auto",
@@ -26193,7 +27903,15 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 394
+          "source_line": 394,
+          "param_names": [
+            "f",
+            "order"
+          ],
+          "param_defaults": [
+            null,
+            "2"
+          ]
         },
         {
           "return_type": "auto",
@@ -26202,7 +27920,15 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 479
+          "source_line": 479,
+          "param_names": [
+            "f",
+            "order"
+          ],
+          "param_defaults": [
+            null,
+            "2"
+          ]
         }
       ]
     },
@@ -26218,7 +27944,17 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 230
+          "source_line": 230,
+          "param_names": [
+            "f",
+            "r",
+            "h"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "value_t(0.0)"
+          ]
         },
         {
           "return_type": "auto",
@@ -26228,7 +27964,17 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 352
+          "source_line": 352,
+          "param_names": [
+            "f",
+            "data",
+            "order"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "2"
+          ]
         },
         {
           "return_type": "auto",
@@ -26237,7 +27983,15 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 371
+          "source_line": 371,
+          "param_names": [
+            "f",
+            "order"
+          ],
+          "param_defaults": [
+            null,
+            "2"
+          ]
         },
         {
           "return_type": "auto",
@@ -26246,7 +28000,15 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega2d_ops_calculus.hpp",
-          "source_line": 412
+          "source_line": 412,
+          "param_names": [
+            "f",
+            "order"
+          ],
+          "param_defaults": [
+            null,
+            "2"
+          ]
         },
         {
           "return_type": "auto",
@@ -26256,7 +28018,17 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 273
+          "source_line": 273,
+          "param_names": [
+            "f",
+            "r",
+            "h"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "value_t(0.0)"
+          ]
         },
         {
           "return_type": "auto",
@@ -26266,7 +28038,17 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 400
+          "source_line": 400,
+          "param_names": [
+            "f",
+            "data",
+            "order"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "2"
+          ]
         },
         {
           "return_type": "auto",
@@ -26275,7 +28057,15 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 422
+          "source_line": 422,
+          "param_names": [
+            "f",
+            "order"
+          ],
+          "param_defaults": [
+            null,
+            "2"
+          ]
         },
         {
           "return_type": "auto",
@@ -26284,7 +28074,15 @@
             "int"
           ],
           "source_file": "ga/ega/ga_ega3d_ops_calculus.hpp",
-          "source_line": 467
+          "source_line": 467,
+          "param_names": [
+            "f",
+            "order"
+          ],
+          "param_defaults": [
+            null,
+            "2"
+          ]
         }
       ]
     },
@@ -26620,7 +28418,15 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega2d_ops.hpp",
-          "source_line": 778
+          "source_line": 778,
+          "param_names": [
+            "A",
+            "tol"
+          ],
+          "param_defaults": [
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "std::pair<MVec3d_E<T>, std::array<std::array<T, 3>, 3>>",
@@ -26629,7 +28435,15 @@
             "value_t"
           ],
           "source_file": "ga/ega/ga_ega3d_ops.hpp",
-          "source_line": 1560
+          "source_line": 1560,
+          "param_names": [
+            "A",
+            "tol"
+          ],
+          "param_defaults": [
+            null,
+            "eps_congruent"
+          ]
         }
       ]
     },
@@ -29200,7 +31014,17 @@
             "const Vec2dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 995
+          "source_line": 995,
+          "param_names": [
+            "dx",
+            "dy",
+            "centre"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "Vec2dp<T>(T(0.0), T(0.0), T(1.0))"
+          ]
         },
         {
           "return_type": "std::array<TriVec3dp<T>, 6>",
@@ -29211,7 +31035,19 @@
             "const Vec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1660
+          "source_line": 1660,
+          "param_names": [
+            "dx",
+            "dy",
+            "dz",
+            "centre"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            "Vec3dp<T>(T(0.0), T(0.0), T(0.0), T(1.0))"
+          ]
         }
       ]
     },
@@ -30500,7 +32336,17 @@
             "size_t *"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 944
+          "source_line": 944,
+          "param_names": [
+            "faces",
+            "P",
+            "face_out"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "nullptr"
+          ]
         },
         {
           "return_type": "T",
@@ -30512,7 +32358,21 @@
             "size_t *"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 964
+          "source_line": 964,
+          "param_names": [
+            "faces",
+            "A",
+            "B",
+            "t_out",
+            "face_out"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            "nullptr",
+            "nullptr"
+          ]
         },
         {
           "return_type": "T",
@@ -30522,7 +32382,17 @@
             "size_t *"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1607
+          "source_line": 1607,
+          "param_names": [
+            "faces",
+            "P",
+            "face_out"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "nullptr"
+          ]
         },
         {
           "return_type": "T",
@@ -30534,7 +32404,21 @@
             "size_t *"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1629
+          "source_line": 1629,
+          "param_names": [
+            "faces",
+            "A",
+            "B",
+            "t_out",
+            "face_out"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            "nullptr",
+            "nullptr"
+          ]
         }
       ]
     },
@@ -30742,7 +32626,15 @@
             "const ellipsoid &"
           ],
           "source_file": "ga/ga_usr_geodesics.hpp",
-          "source_line": 1532
+          "source_line": 1532,
+          "param_names": [
+            "P",
+            "el"
+          ],
+          "param_defaults": [
+            null,
+            "wgs84"
+          ]
         },
         {
           "return_type": "geo_pos2dp",
@@ -30751,7 +32643,15 @@
             "const ellipsoid &"
           ],
           "source_file": "ga/ga_usr_geodesics.hpp",
-          "source_line": 2293
+          "source_line": 2293,
+          "param_names": [
+            "P",
+            "el"
+          ],
+          "param_defaults": [
+            null,
+            "wgs84"
+          ]
         }
       ]
     },
@@ -30766,7 +32666,15 @@
             "const ellipsoid &"
           ],
           "source_file": "ga/ga_usr_geodesics.hpp",
-          "source_line": 1613
+          "source_line": 1613,
+          "param_names": [
+            "P",
+            "el"
+          ],
+          "param_defaults": [
+            null,
+            "wgs84"
+          ]
         },
         {
           "return_type": "enu_frame",
@@ -30775,7 +32683,15 @@
             "const ellipsoid &"
           ],
           "source_file": "ga/ga_usr_geodesics.hpp",
-          "source_line": 1651
+          "source_line": 1651,
+          "param_names": [
+            "p",
+            "el"
+          ],
+          "param_defaults": [
+            null,
+            "wgs84"
+          ]
         }
       ]
     },
@@ -30790,7 +32706,15 @@
             "const ellipsoid &"
           ],
           "source_file": "ga/ga_usr_geodesics.hpp",
-          "source_line": 1673
+          "source_line": 1673,
+          "param_names": [
+            "p",
+            "el"
+          ],
+          "param_defaults": [
+            null,
+            "wgs84"
+          ]
         }
       ]
     },
@@ -30805,7 +32729,15 @@
             "const ellipsoid &"
           ],
           "source_file": "ga/ga_usr_geodesics.hpp",
-          "source_line": 1724
+          "source_line": 1724,
+          "param_names": [
+            "P",
+            "el"
+          ],
+          "param_defaults": [
+            null,
+            "wgs84"
+          ]
         }
       ]
     },
@@ -30820,7 +32752,15 @@
             "const ellipsoid &"
           ],
           "source_file": "ga/ga_usr_geodesics.hpp",
-          "source_line": 1697
+          "source_line": 1697,
+          "param_names": [
+            "p",
+            "el"
+          ],
+          "param_defaults": [
+            null,
+            "wgs84"
+          ]
         }
       ]
     },
@@ -30878,7 +32818,17 @@
             "const std::vector<T> &"
           ],
           "source_file": "ga/ga_usr_frames.hpp",
-          "source_line": 81
+          "source_line": 81,
+          "param_names": [
+            "p",
+            "q",
+            "w"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "{}"
+          ]
         }
       ]
     },
@@ -30893,7 +32843,15 @@
             "const ellipsoid &"
           ],
           "source_file": "ga/ga_usr_geodesics.hpp",
-          "source_line": 1518
+          "source_line": 1518,
+          "param_names": [
+            "p",
+            "el"
+          ],
+          "param_defaults": [
+            null,
+            "wgs84"
+          ]
         },
         {
           "return_type": "vec2dp",
@@ -30902,7 +32860,15 @@
             "const ellipsoid &"
           ],
           "source_file": "ga/ga_usr_geodesics.hpp",
-          "source_line": 2277
+          "source_line": 2277,
+          "param_names": [
+            "p",
+            "el"
+          ],
+          "param_defaults": [
+            null,
+            "wgs84"
+          ]
         }
       ]
     },
@@ -31172,7 +33138,21 @@
             "const BiVec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-          "source_line": 386
+          "source_line": 386,
+          "param_names": [
+            "m",
+            "w",
+            "h",
+            "d",
+            "L_pivot"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            null,
+            "BiVec3dp<T>{}"
+          ]
         }
       ]
     },
@@ -31188,7 +33168,17 @@
             "const Vec2dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops_mechanics.hpp",
-          "source_line": 322
+          "source_line": 322,
+          "param_names": [
+            "m",
+            "r",
+            "P_pivot"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "Vec2dp<T>{T{0}, T{0}, T{1}}"
+          ]
         },
         {
           "return_type": "Inertia3dp<T>",
@@ -31199,7 +33189,19 @@
             "const BiVec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-          "source_line": 442
+          "source_line": 442,
+          "param_names": [
+            "m",
+            "r",
+            "t",
+            "L_pivot"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            "BiVec3dp<T>{}"
+          ]
         }
       ]
     },
@@ -31237,7 +33239,17 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-          "source_line": 1419
+          "source_line": 1419,
+          "param_names": [
+            "vertices",
+            "triangles",
+            "density"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "1.0"
+          ]
         }
       ]
     },
@@ -31321,7 +33333,21 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_frames.hpp",
-          "source_line": 65
+          "source_line": 65,
+          "param_names": [
+            "P",
+            "f1",
+            "f2",
+            "f3",
+            "tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            null,
+            "eps_congruent"
+          ]
         }
       ]
     },
@@ -31360,7 +33386,15 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_frames.hpp",
-          "source_line": 195
+          "source_line": 195,
+          "param_names": [
+            "m",
+            "tol"
+          ],
+          "param_defaults": [
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "MVec2dp_U<T>",
@@ -31369,7 +33403,15 @@
             "value_t"
           ],
           "source_file": "ga/ga_usr_frames.hpp",
-          "source_line": 230
+          "source_line": 230,
+          "param_names": [
+            "m",
+            "tol"
+          ],
+          "param_defaults": [
+            null,
+            "eps_congruent"
+          ]
         }
       ]
     },
@@ -31401,7 +33443,19 @@
             "const Vec2dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops_mechanics.hpp",
-          "source_line": 278
+          "source_line": 278,
+          "param_names": [
+            "m",
+            "w",
+            "h",
+            "P_pivot"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            "Vec2dp<T>{T{0}, T{0}, T{1}}"
+          ]
         }
       ]
     },
@@ -31912,7 +33966,17 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 1078
+          "source_line": 1078,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -31922,7 +33986,17 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 1085
+          "source_line": 1085,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -31932,7 +34006,17 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 1093
+          "source_line": 1093,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -31942,7 +34026,17 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 1101
+          "source_line": 1101,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -31952,7 +34046,17 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 1108
+          "source_line": 1108,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -31962,7 +34066,17 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 1118
+          "source_line": 1118,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -31972,7 +34086,17 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 1128
+          "source_line": 1128,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -31982,7 +34106,17 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 1140
+          "source_line": 1140,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -31992,7 +34126,17 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1792
+          "source_line": 1792,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -32002,7 +34146,17 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1799
+          "source_line": 1799,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -32012,7 +34166,17 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1808
+          "source_line": 1808,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -32022,7 +34186,17 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1819
+          "source_line": 1819,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -32032,7 +34206,17 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1829
+          "source_line": 1829,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -32042,7 +34226,17 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1836
+          "source_line": 1836,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -32052,7 +34246,17 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1849
+          "source_line": 1849,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -32062,7 +34266,17 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1862
+          "source_line": 1862,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -32072,7 +34286,17 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1878
+          "source_line": 1878,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         }
       ]
     },
@@ -32088,7 +34312,17 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 1011
+          "source_line": 1011,
+          "param_names": [
+            "a",
+            "b",
+            "tolerance"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps"
+          ]
         },
         {
           "return_type": "bool",
@@ -32098,7 +34332,17 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 1028
+          "source_line": 1028,
+          "param_names": [
+            "a",
+            "b",
+            "tolerance"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -32108,7 +34352,17 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 1039
+          "source_line": 1039,
+          "param_names": [
+            "a",
+            "b",
+            "tolerance"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -32118,7 +34372,17 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 1050
+          "source_line": 1050,
+          "param_names": [
+            "a",
+            "b",
+            "tolerance"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps"
+          ]
         },
         {
           "return_type": "bool",
@@ -32128,7 +34392,17 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1712
+          "source_line": 1712,
+          "param_names": [
+            "a",
+            "b",
+            "tolerance"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps"
+          ]
         },
         {
           "return_type": "bool",
@@ -32138,7 +34412,17 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1729
+          "source_line": 1729,
+          "param_names": [
+            "a",
+            "b",
+            "tolerance"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -32148,7 +34432,17 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1740
+          "source_line": 1740,
+          "param_names": [
+            "a",
+            "b",
+            "tolerance"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -32158,7 +34452,17 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1753
+          "source_line": 1753,
+          "param_names": [
+            "a",
+            "b",
+            "tolerance"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -32168,7 +34472,17 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1764
+          "source_line": 1764,
+          "param_names": [
+            "a",
+            "b",
+            "tolerance"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps"
+          ]
         }
       ]
     },
@@ -32199,7 +34513,17 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 1173
+          "source_line": 1173,
+          "param_names": [
+            "M1",
+            "M2",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -32209,7 +34533,17 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1911
+          "source_line": 1911,
+          "param_names": [
+            "M1",
+            "M2",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         }
       ]
     },
@@ -32224,7 +34558,15 @@
             "T"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1031
+          "source_line": 1031,
+          "param_names": [
+            "B",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            "T(eps_congruent)"
+          ]
         }
       ]
     },
@@ -32705,7 +35047,15 @@
             "size_t"
           ],
           "source_file": "ga/ga_usr_geodesics.hpp",
-          "source_line": 2227
+          "source_line": 2227,
+          "param_names": [
+            "m",
+            "n"
+          ],
+          "param_defaults": [
+            null,
+            "360"
+          ]
         }
       ]
     },
@@ -32742,7 +35092,15 @@
             "const linearize_options2dp &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops_mechanics.hpp",
-          "source_line": 3283
+          "source_line": 3283,
+          "param_names": [
+            "sys",
+            "options"
+          ],
+          "param_defaults": [
+            null,
+            "{}"
+          ]
         },
         {
           "return_type": "linearization3dp",
@@ -32751,7 +35109,15 @@
             "const linearize_options3dp &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-          "source_line": 4034
+          "source_line": 4034,
+          "param_names": [
+            "sys",
+            "options"
+          ],
+          "param_defaults": [
+            null,
+            "{}"
+          ]
         }
       ]
     },
@@ -32768,7 +35134,19 @@
             "const azimuthal_options &"
           ],
           "source_file": "ga/ga_usr_geodesics.hpp",
-          "source_line": 2070
+          "source_line": 2070,
+          "param_names": [
+            "station",
+            "kind",
+            "el",
+            "opt"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "wgs84",
+            "{}"
+          ]
         }
       ]
     },
@@ -32797,7 +35175,25 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-          "source_line": 1263
+          "source_line": 1263,
+          "param_names": [
+            "m",
+            "Ixx",
+            "Iyy",
+            "Izz",
+            "Ixy",
+            "Ixz",
+            "Iyz"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            null,
+            "0.0",
+            "0.0",
+            "0.0"
+          ]
         }
       ]
     },
@@ -32814,7 +35210,19 @@
             "mesh_mass_properties3dp *"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-          "source_line": 1492
+          "source_line": 1492,
+          "param_names": [
+            "vertices",
+            "triangles",
+            "density",
+            "properties_out"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "1.0",
+            "nullptr"
+          ]
         }
       ]
     },
@@ -33013,7 +35421,15 @@
             "const linearize_options2dp &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops_mechanics.hpp",
-          "source_line": 3428
+          "source_line": 3428,
+          "param_names": [
+            "sys",
+            "options"
+          ],
+          "param_defaults": [
+            null,
+            "{}"
+          ]
         },
         {
           "return_type": "modes3dp",
@@ -33022,7 +35438,15 @@
             "const linearize_options3dp &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-          "source_line": 4179
+          "source_line": 4179,
+          "param_names": [
+            "sys",
+            "options"
+          ],
+          "param_defaults": [
+            null,
+            "{}"
+          ]
         }
       ]
     },
@@ -37343,7 +39767,15 @@
             "double"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops_mechanics.hpp",
-          "source_line": 503
+          "source_line": 503,
+          "param_names": [
+            "screws",
+            "rtol"
+          ],
+          "param_defaults": [
+            null,
+            "1.0e-10"
+          ]
         },
         {
           "return_type": "screw_system3dp",
@@ -37352,7 +39784,15 @@
             "double"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_mechanics.hpp",
-          "source_line": 700
+          "source_line": 700,
+          "param_names": [
+            "screws",
+            "rtol"
+          ],
+          "param_defaults": [
+            null,
+            "1.0e-10"
+          ]
         }
       ]
     },
@@ -37556,7 +39996,15 @@
             "bool *"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops_basics.hpp",
-          "source_line": 1040
+          "source_line": 1040,
+          "param_names": [
+            "v",
+            "unitized_out"
+          ],
+          "param_defaults": [
+            null,
+            "nullptr"
+          ]
         },
         {
           "return_type": "BiVec2dp<T>",
@@ -37565,7 +40013,15 @@
             "bool *"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops_basics.hpp",
-          "source_line": 1052
+          "source_line": 1052,
+          "param_names": [
+            "B",
+            "unitized_out"
+          ],
+          "param_defaults": [
+            null,
+            "nullptr"
+          ]
         },
         {
           "return_type": "Point2dp<T>",
@@ -37574,7 +40030,15 @@
             "bool *"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops_basics.hpp",
-          "source_line": 1063
+          "source_line": 1063,
+          "param_names": [
+            "p",
+            "unitized_out"
+          ],
+          "param_defaults": [
+            null,
+            "nullptr"
+          ]
         },
         {
           "return_type": "Line2d<T>",
@@ -37583,7 +40047,15 @@
             "bool *"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops_basics.hpp",
-          "source_line": 1075
+          "source_line": 1075,
+          "param_names": [
+            "l",
+            "unitized_out"
+          ],
+          "param_defaults": [
+            null,
+            "nullptr"
+          ]
         },
         {
           "return_type": "Vec3dp<T>",
@@ -37592,7 +40064,15 @@
             "bool *"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_basics.hpp",
-          "source_line": 1293
+          "source_line": 1293,
+          "param_names": [
+            "v",
+            "unitized_out"
+          ],
+          "param_defaults": [
+            null,
+            "nullptr"
+          ]
         },
         {
           "return_type": "BiVec3dp<T>",
@@ -37601,7 +40081,15 @@
             "bool *"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_basics.hpp",
-          "source_line": 1305
+          "source_line": 1305,
+          "param_names": [
+            "B",
+            "unitized_out"
+          ],
+          "param_defaults": [
+            null,
+            "nullptr"
+          ]
         },
         {
           "return_type": "TriVec3dp<T>",
@@ -37610,7 +40098,15 @@
             "bool *"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_basics.hpp",
-          "source_line": 1316
+          "source_line": 1316,
+          "param_names": [
+            "t",
+            "unitized_out"
+          ],
+          "param_defaults": [
+            null,
+            "nullptr"
+          ]
         },
         {
           "return_type": "Point3dp<T>",
@@ -37619,7 +40115,15 @@
             "bool *"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_basics.hpp",
-          "source_line": 1327
+          "source_line": 1327,
+          "param_names": [
+            "p",
+            "unitized_out"
+          ],
+          "param_defaults": [
+            null,
+            "nullptr"
+          ]
         },
         {
           "return_type": "Line3d<T>",
@@ -37628,7 +40132,15 @@
             "bool *"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_basics.hpp",
-          "source_line": 1339
+          "source_line": 1339,
+          "param_names": [
+            "l",
+            "unitized_out"
+          ],
+          "param_defaults": [
+            null,
+            "nullptr"
+          ]
         },
         {
           "return_type": "Plane3d<T>",
@@ -37637,7 +40149,15 @@
             "bool *"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops_basics.hpp",
-          "source_line": 1350
+          "source_line": 1350,
+          "param_names": [
+            "p",
+            "unitized_out"
+          ],
+          "param_defaults": [
+            null,
+            "nullptr"
+          ]
         }
       ]
     },
@@ -37817,7 +40337,15 @@
             "const ellipsoid &"
           ],
           "source_file": "ga/ga_usr_geodesics.hpp",
-          "source_line": 2338
+          "source_line": 2338,
+          "param_names": [
+            "P",
+            "el"
+          ],
+          "param_defaults": [
+            null,
+            "wgs84"
+          ]
         },
         {
           "return_type": "un_frame",
@@ -37826,7 +40354,15 @@
             "const ellipsoid &"
           ],
           "source_file": "ga/ga_usr_geodesics.hpp",
-          "source_line": 2357
+          "source_line": 2357,
+          "param_names": [
+            "p",
+            "el"
+          ],
+          "param_defaults": [
+            null,
+            "wgs84"
+          ]
         }
       ]
     },
@@ -37841,7 +40377,15 @@
             "const ellipsoid &"
           ],
           "source_file": "ga/ga_usr_geodesics.hpp",
-          "source_line": 2365
+          "source_line": 2365,
+          "param_names": [
+            "p",
+            "el"
+          ],
+          "param_defaults": [
+            null,
+            "wgs84"
+          ]
         }
       ]
     },
@@ -37856,7 +40400,15 @@
             "const ellipsoid &"
           ],
           "source_file": "ga/ga_usr_geodesics.hpp",
-          "source_line": 2394
+          "source_line": 2394,
+          "param_names": [
+            "P",
+            "el"
+          ],
+          "param_defaults": [
+            null,
+            "wgs84"
+          ]
         }
       ]
     },
@@ -37871,7 +40423,15 @@
             "const ellipsoid &"
           ],
           "source_file": "ga/ga_usr_geodesics.hpp",
-          "source_line": 2383
+          "source_line": 2383,
+          "param_names": [
+            "p",
+            "el"
+          ],
+          "param_defaults": [
+            null,
+            "wgs84"
+          ]
         }
       ]
     },
@@ -38053,7 +40613,17 @@
             "bool *"
           ],
           "source_file": "ga/ga_usr_geodesics.hpp",
-          "source_line": 2185
+          "source_line": 2185,
+          "param_names": [
+            "m",
+            "x",
+            "hit_out"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "nullptr"
+          ]
         }
       ]
     },
@@ -39978,7 +42548,19 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops_calculus.hpp",
-          "source_line": 229
+          "source_line": 229,
+          "param_names": [
+            "f",
+            "x",
+            "sc",
+            "h"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            "value_t(0.0)"
+          ]
         },
         {
           "return_type": "auto",
@@ -39988,7 +42570,17 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops_calculus.hpp",
-          "source_line": 246
+          "source_line": 246,
+          "param_names": [
+            "f",
+            "x",
+            "h"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "value_t(0.0)"
+          ]
         }
       ]
     },
@@ -40274,7 +42866,17 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1304
+          "source_line": 1304,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -40284,7 +42886,17 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1311
+          "source_line": 1311,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -40294,7 +42906,17 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1320
+          "source_line": 1320,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -40304,7 +42926,17 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1331
+          "source_line": 1331,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -40314,7 +42946,17 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1341
+          "source_line": 1341,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -40324,7 +42966,17 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1348
+          "source_line": 1348,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -40334,7 +42986,17 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1361
+          "source_line": 1361,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -40344,7 +43006,17 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1374
+          "source_line": 1374,
+          "param_names": [
+            "a",
+            "b",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         }
       ]
     },
@@ -40360,7 +43032,17 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1223
+          "source_line": 1223,
+          "param_names": [
+            "a",
+            "b",
+            "tolerance"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps"
+          ]
         },
         {
           "return_type": "bool",
@@ -40370,7 +43052,17 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1240
+          "source_line": 1240,
+          "param_names": [
+            "a",
+            "b",
+            "tolerance"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -40380,7 +43072,17 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1251
+          "source_line": 1251,
+          "param_names": [
+            "a",
+            "b",
+            "tolerance"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -40390,7 +43092,17 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1264
+          "source_line": 1264,
+          "param_names": [
+            "a",
+            "b",
+            "tolerance"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         },
         {
           "return_type": "bool",
@@ -40400,7 +43112,17 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1275
+          "source_line": 1275,
+          "param_names": [
+            "a",
+            "b",
+            "tolerance"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps"
+          ]
         }
       ]
     },
@@ -40415,7 +43137,15 @@
             "T"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops_basics.hpp",
-          "source_line": 817
+          "source_line": 817,
+          "param_names": [
+            "v",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            "T(eps_congruent)"
+          ]
         },
         {
           "return_type": "bool",
@@ -40424,7 +43154,15 @@
             "T"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops_basics.hpp",
-          "source_line": 824
+          "source_line": 824,
+          "param_names": [
+            "B",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            "T(eps_congruent)"
+          ]
         },
         {
           "return_type": "bool",
@@ -40433,7 +43171,15 @@
             "T"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops_basics.hpp",
-          "source_line": 831
+          "source_line": 831,
+          "param_names": [
+            "t",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            "T(eps_congruent)"
+          ]
         }
       ]
     },
@@ -40449,7 +43195,17 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1414
+          "source_line": 1414,
+          "param_names": [
+            "R1",
+            "R2",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "eps_congruent"
+          ]
         }
       ]
     },
@@ -40464,7 +43220,15 @@
             "T"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 947
+          "source_line": 947,
+          "param_names": [
+            "B",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            "T(eps_congruent)"
+          ]
         }
       ]
     },
@@ -40479,7 +43243,15 @@
             "T"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops_basics.hpp",
-          "source_line": 795
+          "source_line": 795,
+          "param_names": [
+            "v",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            "T(eps_congruent)"
+          ]
         },
         {
           "return_type": "bool",
@@ -40488,7 +43260,15 @@
             "T"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops_basics.hpp",
-          "source_line": 802
+          "source_line": 802,
+          "param_names": [
+            "B",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            "T(eps_congruent)"
+          ]
         },
         {
           "return_type": "bool",
@@ -40497,7 +43277,15 @@
             "T"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops_basics.hpp",
-          "source_line": 809
+          "source_line": 809,
+          "param_names": [
+            "t",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            "T(eps_congruent)"
+          ]
         }
       ]
     },
@@ -40512,7 +43300,15 @@
             "T"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops_basics.hpp",
-          "source_line": 773
+          "source_line": 773,
+          "param_names": [
+            "v",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            "T(eps_congruent)"
+          ]
         },
         {
           "return_type": "bool",
@@ -40521,7 +43317,15 @@
             "T"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops_basics.hpp",
-          "source_line": 780
+          "source_line": 780,
+          "param_names": [
+            "B",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            "T(eps_congruent)"
+          ]
         },
         {
           "return_type": "bool",
@@ -40530,7 +43334,15 @@
             "T"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops_basics.hpp",
-          "source_line": 787
+          "source_line": 787,
+          "param_names": [
+            "t",
+            "rel_tol"
+          ],
+          "param_defaults": [
+            null,
+            "T(eps_congruent)"
+          ]
         }
       ]
     },
@@ -40800,7 +43612,19 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops_calculus.hpp",
-          "source_line": 145
+          "source_line": 145,
+          "param_names": [
+            "f",
+            "x",
+            "sc",
+            "h"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            null,
+            "value_t(0.0)"
+          ]
         },
         {
           "return_type": "auto",
@@ -40810,7 +43634,17 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops_calculus.hpp",
-          "source_line": 164
+          "source_line": 164,
+          "param_names": [
+            "f",
+            "x",
+            "h"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "value_t(0.0)"
+          ]
         }
       ]
     },
@@ -40826,7 +43660,17 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops_calculus.hpp",
-          "source_line": 175
+          "source_line": 175,
+          "param_names": [
+            "f",
+            "x",
+            "h"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "value_t(0.0)"
+          ]
         }
       ]
     },
@@ -40842,7 +43686,17 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops_calculus.hpp",
-          "source_line": 201
+          "source_line": 201,
+          "param_names": [
+            "f",
+            "x",
+            "h"
+          ],
+          "param_defaults": [
+            null,
+            null,
+            "value_t(0.0)"
+          ]
         }
       ]
     },

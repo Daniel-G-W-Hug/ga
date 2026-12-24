@@ -419,6 +419,24 @@ from ga_py import ega               # works (attribute access, not submodule imp
 
 If you want `ega` as a short name, use `from ga_py import ega` or `e = ga_py.ega`.
 
+### 4.5 Default arguments and keywords
+
+A function has the default arguments of its C++ declaration (since 2026-12-24), and an
+overload that has any takes its arguments by name as well:
+
+```python
+ega.is_close(a, b)                       # rel_tol = eps_congruent
+ega.is_close(a, b, rel_tol=1e-9)
+pga.geo_to_ecef(p)                       # el = wgs84
+ga_py.j2_acceleration(r, j2=0.0)         # gm and the radius at their defaults
+help(ega.is_close)                       # the names and the values
+```
+
+An overload without defaults takes its arguments by position only. The names are those of
+the C++ declaration. Functions with an output pointer as a defaulted parameter are not
+bound (`minnorm_solve`, `pseudo_inverse`, `qp_ls_solve`), or have a hand-written form that
+returns it (`try_unitize`, `unproject`).
+
 ## 5. For contributors
 
 This section covers everyday wrapper development, regenerating bindings after C++ changes,
@@ -924,7 +942,7 @@ C++ body is a one-line composition of already-bound primitives**:
 
 | | forward in `python/ga_py/__init__.py` | bind in `src/bindings_projections.cpp` |
 | --- | --- | --- |
-| which | the bulk/weight contractions and expansions (16 in PGA), `sta.l_expand4ds` / `r_expand4ds` | the projection / antiprojection families (8 in PGA + `ega.ortho_proj3d` + `sta.ortho_proj4ds`), `dist{2,3}dp`, `try_unitize`, `is_simple`'s defaulted tolerance |
+| which | the bulk/weight contractions and expansions (16 in PGA), `sta.l_expand4ds` / `r_expand4ds` | the projection / antiprojection families (8 in PGA + `ega.ortho_proj3d` + `sta.ortho_proj4ds`), `dist{2,3}dp`, `try_unitize` |
 | why | the Python wrapper IS the C++ body — `l_bulk_contract2dp(a, b)` is `rwdg(bulk_dual(a), b)` in both — so it cannot drift, and the bound `rwdg` / `wdg` / `dual` it composes cover every grade pair automatically | the body carries a threshold (`detail::by_weight_sq` divides only when `weight_nrm_sq > safe_epsilon²`), a guard (`is_simple` under `_HD_GA_EXTENDED_TEST_BLADE_TARGET`) or an `if constexpr` dispatch on the grade sum. A Python wrapper can only reproduce those by copying constants, and when it did, it drifted |
 | cost | typed loosely in the stub: `(a: Any, b: Any) -> Any` | the operand pairs are hand-kept, one `def` per meaningful grade combination |
 
@@ -944,8 +962,9 @@ for a canonical representative. In Python it returns `(object, unitized)`, and t
 primitives keep their own type (`point3dp` in, `point3dp` out), so the *derived* overloads
 are registered first: nanobind resolves in registration order, and a `vec3dp` overload
 registered earlier would upcast the point and hand back a `vec3dp`. **`is_simple`
-required its tolerance explicitly**, because the generator drops default arguments; the
-one-argument form is added beside the generated two-argument one.
+required its tolerance explicitly**, because the generator dropped default arguments;
+since 2026-12-24 it binds them (section 4.5), and the hand-written one-argument form is
+gone.
 
 Adding a pair is one line. A pair that is missing shows up as a `TypeError`, not as a
 wrong answer — which is the right failure direction, but it is a second place that has to

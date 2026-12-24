@@ -3,9 +3,8 @@
 The C++ suite gates the mathematics (ga_sta_test: "the Faraday bivector -- E/B convention
 pinned by the force law", "the rotor equation of motion", "electrodynamics in SI units");
 this file checks that the Python surface reaches the functions and returns the same
-physics. References are written out classically here. The generated bindings carry no
-C++ default arguments, so the speed of light is passed explicitly: ga_py.speed_of_light
-for SI, 1.0 for natural units.
+physics. References are written out classically here. The speed of light is passed
+explicitly, ga_py.speed_of_light (the default) for SI, 1.0 for natural units.
 """
 
 import math

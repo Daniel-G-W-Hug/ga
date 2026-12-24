@@ -3,7 +3,7 @@
 The C++ suite gates the mathematics (ga_stencil_test, "make_quadrature: the classical
 rules, their exactness and their orders"); this file checks that the Python surface
 reaches the function and the rule it returns. References are the textbook weights.
-The generated bindings carry no C++ default arguments, so d_nodes is passed explicitly.
+d_nodes is passed explicitly here (it defaults to none).
 """
 
 import math

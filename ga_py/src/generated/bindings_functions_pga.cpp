@@ -80,11 +80,20 @@ void register_functions_pga(nb::module_& m)
           [](camera3dp const& a0, vec2dp const& a1) { return back_project(a0, a1); });
     m.def("back_project",
           [](camera3dp const& a0, bivec2dp const& a1) { return back_project(a0, a1); });
-    m.def("box_faces",
-          [](double a0, double a1, vec2dp const& a2) { return box_faces(a0, a1, a2); });
-    m.def("box_faces", [](double a0, double a1, double a2, vec3dp const& a3) {
-        return box_faces(a0, a1, a2, a3);
-    });
+    m.def(
+        "box_faces",
+        [](double a0, double a1, vec2dp const& a2) { return box_faces(a0, a1, a2); },
+        nb::arg("dx"), nb::arg("dy"),
+        nb::arg("centre") =
+            vec2dp(Vec2dp<double>(double(0.0), double(0.0), double(1.0))));
+    m.def(
+        "box_faces",
+        [](double a0, double a1, double a2, vec3dp const& a3) {
+            return box_faces(a0, a1, a2, a3);
+        },
+        nb::arg("dx"), nb::arg("dy"), nb::arg("dz"),
+        nb::arg("centre") =
+            vec3dp(Vec3dp<double>(double(0.0), double(0.0), double(0.0), double(1.0))));
     m.def("bulk", [](scalar2dp const& a0) { return bulk(a0); });
     m.def("bulk", [](vec2dp const& a0) { return bulk(a0); });
     m.def("bulk", [](bivec2dp const& a0) { return bulk(a0); });
@@ -248,31 +257,49 @@ void register_functions_pga(nb::module_& m)
     m.def("dot", [](bivec3dp const& a0, bivec3dp const& a1) { return dot(a0, a1); });
     m.def("dot", [](vec3dp const& a0, vec3dp const& a1) { return dot(a0, a1); });
     m.def("dot", [](scalar3dp const& a0, scalar3dp const& a1) { return dot(a0, a1); });
-    m.def("ecef_to_geo",
-          [](vec3dp const& a0, ellipsoid const& a1) { return ecef_to_geo(a0, a1); });
-    m.def("ecef_to_geo",
-          [](vec2dp const& a0, ellipsoid const& a1) { return ecef_to_geo(a0, a1); });
-    m.def("enu_at", [](vec3dp const& a0, ellipsoid const& a1) { return enu_at(a0, a1); });
-    m.def("enu_at",
-          [](geo_pos const& a0, ellipsoid const& a1) { return enu_at(a0, a1); });
-    m.def("enu_basis_at",
-          [](geo_pos const& a0, ellipsoid const& a1) { return enu_basis_at(a0, a1); });
-    m.def("enu_motor_at",
-          [](vec3dp const& a0, ellipsoid const& a1) { return enu_motor_at(a0, a1); });
-    m.def("enu_to_ecef_motor", [](geo_pos const& a0, ellipsoid const& a1) {
-        return enu_to_ecef_motor(a0, a1);
-    });
+    m.def(
+        "ecef_to_geo",
+        [](vec3dp const& a0, ellipsoid const& a1) { return ecef_to_geo(a0, a1); },
+        nb::arg("P"), nb::arg("el") = ellipsoid(wgs84));
+    m.def(
+        "ecef_to_geo",
+        [](vec2dp const& a0, ellipsoid const& a1) { return ecef_to_geo(a0, a1); },
+        nb::arg("P"), nb::arg("el") = ellipsoid(wgs84));
+    m.def(
+        "enu_at", [](vec3dp const& a0, ellipsoid const& a1) { return enu_at(a0, a1); },
+        nb::arg("P"), nb::arg("el") = ellipsoid(wgs84));
+    m.def(
+        "enu_at", [](geo_pos const& a0, ellipsoid const& a1) { return enu_at(a0, a1); },
+        nb::arg("p"), nb::arg("el") = ellipsoid(wgs84));
+    m.def(
+        "enu_basis_at",
+        [](geo_pos const& a0, ellipsoid const& a1) { return enu_basis_at(a0, a1); },
+        nb::arg("p"), nb::arg("el") = ellipsoid(wgs84));
+    m.def(
+        "enu_motor_at",
+        [](vec3dp const& a0, ellipsoid const& a1) { return enu_motor_at(a0, a1); },
+        nb::arg("P"), nb::arg("el") = ellipsoid(wgs84));
+    m.def(
+        "enu_to_ecef_motor",
+        [](geo_pos const& a0, ellipsoid const& a1) { return enu_to_ecef_motor(a0, a1); },
+        nb::arg("p"), nb::arg("el") = ellipsoid(wgs84));
     m.def("expand", [](point2d const& a0, line2d const& a1) { return expand(a0, a1); });
     m.def("expand", [](point3d const& a0, plane3d const& a1) { return expand(a0, a1); });
     m.def("expand", [](point3d const& a0, line3d const& a1) { return expand(a0, a1); });
     m.def("expand", [](line3d const& a0, plane3d const& a1) { return expand(a0, a1); });
-    m.def("fit_motor",
-          [](std::vector<vec3dp> const& a0, std::vector<vec3dp> const& a1,
-             std::vector<double> const& a2) { return fit_motor(a0, a1, a2); });
-    m.def("geo_to_ecef",
-          [](geo_pos const& a0, ellipsoid const& a1) { return geo_to_ecef(a0, a1); });
-    m.def("geo_to_ecef",
-          [](geo_pos2dp const& a0, ellipsoid const& a1) { return geo_to_ecef(a0, a1); });
+    m.def(
+        "fit_motor",
+        [](std::vector<vec3dp> const& a0, std::vector<vec3dp> const& a1,
+           std::vector<double> const& a2) { return fit_motor(a0, a1, a2); },
+        nb::arg("p"), nb::arg("q"), nb::arg("w") = std::vector<double>{});
+    m.def(
+        "geo_to_ecef",
+        [](geo_pos const& a0, ellipsoid const& a1) { return geo_to_ecef(a0, a1); },
+        nb::arg("p"), nb::arg("el") = ellipsoid(wgs84));
+    m.def(
+        "geo_to_ecef",
+        [](geo_pos2dp const& a0, ellipsoid const& a1) { return geo_to_ecef(a0, a1); },
+        nb::arg("p"), nb::arg("el") = ellipsoid(wgs84));
     m.def("geom_nrm", [](scalar2dp const& a0) { return geom_nrm(a0); });
     m.def("geom_nrm", [](vec2dp const& a0) { return geom_nrm(a0); });
     m.def("geom_nrm", [](bivec2dp const& a0) { return geom_nrm(a0); });
@@ -303,16 +330,27 @@ void register_functions_pga(nb::module_& m)
     m.def("geom_nrm_sq", [](mvec3dp_e const& a0) { return geom_nrm_sq(a0); });
     m.def("geom_nrm_sq", [](mvec3dp_u const& a0) { return geom_nrm_sq(a0); });
     m.def("geom_nrm_sq", [](mvec3dp const& a0) { return geom_nrm_sq(a0); });
-    m.def("get_cuboid_inertia",
-          [](double a0, double a1, double a2, double a3, bivec3dp const& a4) {
-              return get_cuboid_inertia(a0, a1, a2, a3, a4);
-          });
-    m.def("get_disc_inertia", [](double a0, double a1, vec2dp const& a2) {
-        return get_disc_inertia(a0, a1, a2);
-    });
-    m.def("get_disc_inertia", [](double a0, double a1, double a2, bivec3dp const& a3) {
-        return get_disc_inertia(a0, a1, a2, a3);
-    });
+    m.def(
+        "get_cuboid_inertia",
+        [](double a0, double a1, double a2, double a3, bivec3dp const& a4) {
+            return get_cuboid_inertia(a0, a1, a2, a3, a4);
+        },
+        nb::arg("m"), nb::arg("w"), nb::arg("h"), nb::arg("d"),
+        nb::arg("L_pivot") = bivec3dp(BiVec3dp<double>{}));
+    m.def(
+        "get_disc_inertia",
+        [](double a0, double a1, vec2dp const& a2) {
+            return get_disc_inertia(a0, a1, a2);
+        },
+        nb::arg("m"), nb::arg("r"),
+        nb::arg("P_pivot") = vec2dp(Vec2dp<double>{double{0}, double{0}, double{1}}));
+    m.def(
+        "get_disc_inertia",
+        [](double a0, double a1, double a2, bivec3dp const& a3) {
+            return get_disc_inertia(a0, a1, a2, a3);
+        },
+        nb::arg("m"), nb::arg("r"), nb::arg("t"),
+        nb::arg("L_pivot") = bivec3dp(BiVec3dp<double>{}));
     m.def("get_inertia_inverse",
           [](inertia2dp const& a0) { return get_inertia_inverse(a0); });
     m.def("get_inertia_inverse",
@@ -325,29 +363,40 @@ void register_functions_pga(nb::module_& m)
     m.def("get_motor", [](vector3d const& a0) { return get_motor(a0); });
     m.def("get_motor",
           [](bivec3dp const& a0, double a1, double a2) { return get_motor(a0, a1, a2); });
-    m.def("get_motor_from_frame",
-          [](vec3dp const& a0, vec3d const& a1, vec3d const& a2, vec3d const& a3,
-             double a4) { return get_motor_from_frame(a0, a1, a2, a3, a4); });
+    m.def(
+        "get_motor_from_frame",
+        [](vec3dp const& a0, vec3d const& a1, vec3d const& a2, vec3d const& a3,
+           double a4) { return get_motor_from_frame(a0, a1, a2, a3, a4); },
+        nb::arg("P"), nb::arg("f1"), nb::arg("f2"), nb::arg("f3"),
+        nb::arg("tol") = double(eps_congruent));
     m.def("get_motor_from_lines", [](bivec2dp const& a0, bivec2dp const& a1) {
         return get_motor_from_lines(a0, a1);
     });
     m.def("get_motor_from_lines", [](bivec3dp const& a0, bivec3dp const& a1) {
         return get_motor_from_lines(a0, a1);
     });
-    m.def("get_motor_from_matrix",
-          [](std::array<std::array<double, 4>, 4> const& a0, double a1) {
-              return get_motor_from_matrix(a0, a1);
-          });
-    m.def("get_motor_from_matrix",
-          [](std::array<std::array<double, 3>, 3> const& a0, double a1) {
-              return get_motor_from_matrix(a0, a1);
-          });
+    m.def(
+        "get_motor_from_matrix",
+        [](std::array<std::array<double, 4>, 4> const& a0, double a1) {
+            return get_motor_from_matrix(a0, a1);
+        },
+        nb::arg("m"), nb::arg("tol") = double(eps_congruent));
+    m.def(
+        "get_motor_from_matrix",
+        [](std::array<std::array<double, 3>, 3> const& a0, double a1) {
+            return get_motor_from_matrix(a0, a1);
+        },
+        nb::arg("m"), nb::arg("tol") = double(eps_congruent));
     m.def("get_motor_from_planes", [](trivec3dp const& a0, trivec3dp const& a1) {
         return get_motor_from_planes(a0, a1);
     });
-    m.def("get_plate_inertia", [](double a0, double a1, double a2, vec2dp const& a3) {
-        return get_plate_inertia(a0, a1, a2, a3);
-    });
+    m.def(
+        "get_plate_inertia",
+        [](double a0, double a1, double a2, vec2dp const& a3) {
+            return get_plate_inertia(a0, a1, a2, a3);
+        },
+        nb::arg("m"), nb::arg("w"), nb::arg("h"),
+        nb::arg("P_pivot") = vec2dp(Vec2dp<double>{double{0}, double{0}, double{1}}));
     m.def("get_point_inertia",
           [](double a0, vec2dp const& a1) { return get_point_inertia(a0, a1); });
     m.def("get_point_inertia",
@@ -414,93 +463,179 @@ void register_functions_pga(nb::module_& m)
           [](bivec3dp const& a0, vec3dp const& a1) { return invert_on(a0, a1); });
     m.def("invert_on",
           [](trivec3dp const& a0, vec3dp const& a1) { return invert_on(a0, a1); });
-    m.def("is_close", [](scalar2dp const& a0, scalar2dp const& a1, double a2) {
-        return is_close(a0, a1, a2);
-    });
-    m.def("is_close", [](vec2dp const& a0, vec2dp const& a1, double a2) {
-        return is_close(a0, a1, a2);
-    });
-    m.def("is_close", [](bivec2dp const& a0, bivec2dp const& a1, double a2) {
-        return is_close(a0, a1, a2);
-    });
-    m.def("is_close", [](pscalar2dp const& a0, pscalar2dp const& a1, double a2) {
-        return is_close(a0, a1, a2);
-    });
-    m.def("is_close", [](mvec2dp_u const& a0, mvec2dp_u const& a1, double a2) {
-        return is_close(a0, a1, a2);
-    });
-    m.def("is_close", [](mvec2dp_e const& a0, mvec2dp_e const& a1, double a2) {
-        return is_close(a0, a1, a2);
-    });
-    m.def("is_close", [](mvec2dp const& a0, mvec2dp const& a1, double a2) {
-        return is_close(a0, a1, a2);
-    });
-    m.def("is_close", [](dualnum2dp const& a0, dualnum2dp const& a1, double a2) {
-        return is_close(a0, a1, a2);
-    });
-    m.def("is_close", [](scalar3dp const& a0, scalar3dp const& a1, double a2) {
-        return is_close(a0, a1, a2);
-    });
-    m.def("is_close", [](vec3dp const& a0, vec3dp const& a1, double a2) {
-        return is_close(a0, a1, a2);
-    });
-    m.def("is_close", [](bivec3dp const& a0, bivec3dp const& a1, double a2) {
-        return is_close(a0, a1, a2);
-    });
-    m.def("is_close", [](trivec3dp const& a0, trivec3dp const& a1, double a2) {
-        return is_close(a0, a1, a2);
-    });
-    m.def("is_close", [](pscalar3dp const& a0, pscalar3dp const& a1, double a2) {
-        return is_close(a0, a1, a2);
-    });
-    m.def("is_close", [](mvec3dp_e const& a0, mvec3dp_e const& a1, double a2) {
-        return is_close(a0, a1, a2);
-    });
-    m.def("is_close", [](mvec3dp_u const& a0, mvec3dp_u const& a1, double a2) {
-        return is_close(a0, a1, a2);
-    });
-    m.def("is_close", [](mvec3dp const& a0, mvec3dp const& a1, double a2) {
-        return is_close(a0, a1, a2);
-    });
-    m.def("is_close", [](dualnum3dp const& a0, dualnum3dp const& a1, double a2) {
-        return is_close(a0, a1, a2);
-    });
-    m.def("is_congruent", [](scalar2dp const& a0, scalar2dp const& a1, double a2) {
-        return is_congruent(a0, a1, a2);
-    });
-    m.def("is_congruent", [](vec2dp const& a0, vec2dp const& a1, double a2) {
-        return is_congruent(a0, a1, a2);
-    });
-    m.def("is_congruent", [](bivec2dp const& a0, bivec2dp const& a1, double a2) {
-        return is_congruent(a0, a1, a2);
-    });
-    m.def("is_congruent", [](pscalar2dp const& a0, pscalar2dp const& a1, double a2) {
-        return is_congruent(a0, a1, a2);
-    });
-    m.def("is_congruent", [](scalar3dp const& a0, scalar3dp const& a1, double a2) {
-        return is_congruent(a0, a1, a2);
-    });
-    m.def("is_congruent", [](vec3dp const& a0, vec3dp const& a1, double a2) {
-        return is_congruent(a0, a1, a2);
-    });
-    m.def("is_congruent", [](bivec3dp const& a0, bivec3dp const& a1, double a2) {
-        return is_congruent(a0, a1, a2);
-    });
-    m.def("is_congruent", [](trivec3dp const& a0, trivec3dp const& a1, double a2) {
-        return is_congruent(a0, a1, a2);
-    });
-    m.def("is_congruent", [](pscalar3dp const& a0, pscalar3dp const& a1, double a2) {
-        return is_congruent(a0, a1, a2);
-    });
+    m.def(
+        "is_close",
+        [](scalar2dp const& a0, scalar2dp const& a1, double a2) {
+            return is_close(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_close",
+        [](vec2dp const& a0, vec2dp const& a1, double a2) {
+            return is_close(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_close",
+        [](bivec2dp const& a0, bivec2dp const& a1, double a2) {
+            return is_close(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_close",
+        [](pscalar2dp const& a0, pscalar2dp const& a1, double a2) {
+            return is_close(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_close",
+        [](mvec2dp_u const& a0, mvec2dp_u const& a1, double a2) {
+            return is_close(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_close",
+        [](mvec2dp_e const& a0, mvec2dp_e const& a1, double a2) {
+            return is_close(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_close",
+        [](mvec2dp const& a0, mvec2dp const& a1, double a2) {
+            return is_close(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_close",
+        [](dualnum2dp const& a0, dualnum2dp const& a1, double a2) {
+            return is_close(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_close",
+        [](scalar3dp const& a0, scalar3dp const& a1, double a2) {
+            return is_close(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_close",
+        [](vec3dp const& a0, vec3dp const& a1, double a2) {
+            return is_close(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_close",
+        [](bivec3dp const& a0, bivec3dp const& a1, double a2) {
+            return is_close(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_close",
+        [](trivec3dp const& a0, trivec3dp const& a1, double a2) {
+            return is_close(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_close",
+        [](pscalar3dp const& a0, pscalar3dp const& a1, double a2) {
+            return is_close(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_close",
+        [](mvec3dp_e const& a0, mvec3dp_e const& a1, double a2) {
+            return is_close(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_close",
+        [](mvec3dp_u const& a0, mvec3dp_u const& a1, double a2) {
+            return is_close(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_close",
+        [](mvec3dp const& a0, mvec3dp const& a1, double a2) {
+            return is_close(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_close",
+        [](dualnum3dp const& a0, dualnum3dp const& a1, double a2) {
+            return is_close(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_congruent",
+        [](scalar2dp const& a0, scalar2dp const& a1, double a2) {
+            return is_congruent(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("tolerance") = double(eps));
+    m.def(
+        "is_congruent",
+        [](vec2dp const& a0, vec2dp const& a1, double a2) {
+            return is_congruent(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("tolerance") = double(eps_congruent));
+    m.def(
+        "is_congruent",
+        [](bivec2dp const& a0, bivec2dp const& a1, double a2) {
+            return is_congruent(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("tolerance") = double(eps_congruent));
+    m.def(
+        "is_congruent",
+        [](pscalar2dp const& a0, pscalar2dp const& a1, double a2) {
+            return is_congruent(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("tolerance") = double(eps));
+    m.def(
+        "is_congruent",
+        [](scalar3dp const& a0, scalar3dp const& a1, double a2) {
+            return is_congruent(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("tolerance") = double(eps));
+    m.def(
+        "is_congruent",
+        [](vec3dp const& a0, vec3dp const& a1, double a2) {
+            return is_congruent(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("tolerance") = double(eps_congruent));
+    m.def(
+        "is_congruent",
+        [](bivec3dp const& a0, bivec3dp const& a1, double a2) {
+            return is_congruent(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("tolerance") = double(eps_congruent));
+    m.def(
+        "is_congruent",
+        [](trivec3dp const& a0, trivec3dp const& a1, double a2) {
+            return is_congruent(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("tolerance") = double(eps_congruent));
+    m.def(
+        "is_congruent",
+        [](pscalar3dp const& a0, pscalar3dp const& a1, double a2) {
+            return is_congruent(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("tolerance") = double(eps));
     m.def("is_drawable",
           [](azimuthal_map const& a0, vec3dp const& a1) { return is_drawable(a0, a1); });
-    m.def("is_same_motion", [](mvec2dp_u const& a0, mvec2dp_u const& a1, double a2) {
-        return is_same_motion(a0, a1, a2);
-    });
-    m.def("is_same_motion", [](mvec3dp_e const& a0, mvec3dp_e const& a1, double a2) {
-        return is_same_motion(a0, a1, a2);
-    });
-    m.def("is_simple", [](bivec3dp const& a0, double a1) { return is_simple(a0, a1); });
+    m.def(
+        "is_same_motion",
+        [](mvec2dp_u const& a0, mvec2dp_u const& a1, double a2) {
+            return is_same_motion(a0, a1, a2);
+        },
+        nb::arg("M1"), nb::arg("M2"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_same_motion",
+        [](mvec3dp_e const& a0, mvec3dp_e const& a1, double a2) {
+            return is_same_motion(a0, a1, a2);
+        },
+        nb::arg("M1"), nb::arg("M2"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_simple", [](bivec3dp const& a0, double a1) { return is_simple(a0, a1); },
+        nb::arg("B"), nb::arg("rel_tol") = double(eps_congruent));
     m.def("is_unrestricted",
           [](joint_range2dp const& a0) { return is_unrestricted(a0); });
     m.def("is_unrestricted",
@@ -541,18 +676,28 @@ void register_functions_pga(nb::module_& m)
     m.def("l_weight_dual", [](mvec3dp_e const& a0) { return l_weight_dual(a0); });
     m.def("l_weight_dual", [](mvec3dp_u const& a0) { return l_weight_dual(a0); });
     m.def("l_weight_dual", [](mvec3dp const& a0) { return l_weight_dual(a0); });
-    m.def("limit_outline",
-          [](azimuthal_map const& a0, int a1) { return limit_outline(a0, a1); });
+    m.def(
+        "limit_outline",
+        [](azimuthal_map const& a0, int a1) { return limit_outline(a0, a1); },
+        nb::arg("m"), nb::arg("n") = int(360));
     m.def("line_matrix", [](mvec3dp_e const& a0) { return line_matrix(a0); });
     m.def("line_matrix", [](mvec2dp_u const& a0) { return line_matrix(a0); });
-    m.def("make_azimuthal_map",
-          [](geo_pos const& a0, azimuthal const& a1, ellipsoid const& a2,
-             azimuthal_options const& a3) { return make_azimuthal_map(a0, a1, a2, a3); });
+    m.def(
+        "make_azimuthal_map",
+        [](geo_pos const& a0, azimuthal const& a1, ellipsoid const& a2,
+           azimuthal_options const& a3) { return make_azimuthal_map(a0, a1, a2, a3); },
+        nb::arg("station"), nb::arg("kind"), nb::arg("el") = ellipsoid(wgs84),
+        nb::arg("opt") = azimuthal_options{});
     m.def("make_body_from_inertia",
           [](double a0, double a1) { return make_body_from_inertia(a0, a1); });
-    m.def("make_body_from_inertia",
-          [](double a0, double a1, double a2, double a3, double a4, double a5,
-             double a6) { return make_body_from_inertia(a0, a1, a2, a3, a4, a5, a6); });
+    m.def(
+        "make_body_from_inertia",
+        [](double a0, double a1, double a2, double a3, double a4, double a5, double a6) {
+            return make_body_from_inertia(a0, a1, a2, a3, a4, a5, a6);
+        },
+        nb::arg("m"), nb::arg("Ixx"), nb::arg("Iyy"), nb::arg("Izz"),
+        nb::arg("Ixy") = double(0.0), nb::arg("Ixz") = double(0.0),
+        nb::arg("Iyz") = double(0.0));
     m.def("make_cuboid_body", [](double a0, double a1, double a2, double a3) {
         return make_cuboid_body(a0, a1, a2, a3);
     });
@@ -1089,11 +1234,14 @@ void register_functions_pga(nb::module_& m)
     m.def("screw_axis", [](mvec2dp_u const& a0) { return screw_axis(a0); });
     m.def("screw_axis", [](bivec3dp const& a0) { return screw_axis(a0); });
     m.def("screw_axis", [](mvec3dp_e const& a0) { return screw_axis(a0); });
-    m.def("screw_system",
-          [](std::vector<vec2dp> const& a0, double a1) { return screw_system(a0, a1); });
-    m.def("screw_system", [](std::vector<bivec3dp> const& a0, double a1) {
-        return screw_system(a0, a1);
-    });
+    m.def(
+        "screw_system",
+        [](std::vector<vec2dp> const& a0, double a1) { return screw_system(a0, a1); },
+        nb::arg("screws"), nb::arg("rtol") = double(1.0e-10));
+    m.def(
+        "screw_system",
+        [](std::vector<bivec3dp> const& a0, double a1) { return screw_system(a0, a1); },
+        nb::arg("screws"), nb::arg("rtol") = double(1.0e-10));
     m.def("segment_distance",
           [](vec2dp const& a0, vec2dp const& a1, vec2dp const& a2, vec2dp const& a3) {
               return segment_distance(a0, a1, a2, a3);
@@ -1135,16 +1283,26 @@ void register_functions_pga(nb::module_& m)
     m.def("twdg1", [](bivec3dp const& a0, vec3dp const& a1) { return twdg1(a0, a1); });
     m.def("twdg1", [](vec3dp const& a0, bivec3dp const& a1) { return twdg1(a0, a1); });
     m.def("twdg1", [](vec3dp const& a0, vec3dp const& a1) { return twdg1(a0, a1); });
-    m.def("un_at", [](vec2dp const& a0, ellipsoid const& a1) { return un_at(a0, a1); });
-    m.def("un_at",
-          [](geo_pos2dp const& a0, ellipsoid const& a1) { return un_at(a0, a1); });
-    m.def("un_basis_at",
-          [](geo_pos2dp const& a0, ellipsoid const& a1) { return un_basis_at(a0, a1); });
-    m.def("un_motor_at",
-          [](vec2dp const& a0, ellipsoid const& a1) { return un_motor_at(a0, a1); });
-    m.def("un_to_ecef_motor", [](geo_pos2dp const& a0, ellipsoid const& a1) {
-        return un_to_ecef_motor(a0, a1);
-    });
+    m.def(
+        "un_at", [](vec2dp const& a0, ellipsoid const& a1) { return un_at(a0, a1); },
+        nb::arg("P"), nb::arg("el") = ellipsoid(wgs84));
+    m.def(
+        "un_at", [](geo_pos2dp const& a0, ellipsoid const& a1) { return un_at(a0, a1); },
+        nb::arg("p"), nb::arg("el") = ellipsoid(wgs84));
+    m.def(
+        "un_basis_at",
+        [](geo_pos2dp const& a0, ellipsoid const& a1) { return un_basis_at(a0, a1); },
+        nb::arg("p"), nb::arg("el") = ellipsoid(wgs84));
+    m.def(
+        "un_motor_at",
+        [](vec2dp const& a0, ellipsoid const& a1) { return un_motor_at(a0, a1); },
+        nb::arg("P"), nb::arg("el") = ellipsoid(wgs84));
+    m.def(
+        "un_to_ecef_motor",
+        [](geo_pos2dp const& a0, ellipsoid const& a1) {
+            return un_to_ecef_motor(a0, a1);
+        },
+        nb::arg("p"), nb::arg("el") = ellipsoid(wgs84));
     m.def("unitize", [](vec2dp const& a0) { return unitize(a0); });
     m.def("unitize", [](bivec2dp const& a0) { return unitize(a0); });
     m.def("unitize", [](pscalar2dp const& a0) { return unitize(a0); });

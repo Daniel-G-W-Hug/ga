@@ -15,7 +15,8 @@ import pytest
 
 from ga_py import cga
 
-# the bindings expose no default tolerance -- eps_congruent (C++ default) spelled out
+# eps_congruent, the C++ default, spelled out: both call forms stay covered (the default
+# itself: test_default_arguments.py)
 TOL = 4.5e3 * 2.220446049250313e-16
 
 

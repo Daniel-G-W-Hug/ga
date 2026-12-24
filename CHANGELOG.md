@@ -1596,3 +1596,13 @@
            turn to RK4's order (5.6e-7 of the radius at 1000 steps), leaving the circle at
            1.01 W; through ground_contact3dp the ground's force, and rolling just above
            the friction coefficient W^2 r / g, sliding just below.
+- 2026/12: ga_py: the C++ default arguments and keyword arguments. The scan records an
+           overload's parameter names and defaults (`param_names`, `param_defaults` in the
+           manifest), the emitter writes them as nb::arg("tol") = ..., so the C++ compiler
+           evaluates them: is_close(a, b), geo_to_ecef(p), j2_acceleration(r, j2=0.0). 194
+           overloads of the bound functions; until now a default was dropped and the
+           argument required. Every earlier call by position works as before. An overload
+           without defaults stays positional. The names of such an overload are Python API
+           from now on. ga_py/tests/test_default_arguments.py audits the built module
+           against the manifest; the stubs carry the names and values. is_simple's
+           hand-written one-argument form is gone.

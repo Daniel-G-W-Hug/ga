@@ -8,8 +8,8 @@ are closed forms, not values copied from the C++ output. ks_propagator, a statef
 class, is not bound (as the dynamic systems are not): a Python caller integrates the
 bound spinor or Newton's equations with an integrator of its own.
 
-The generated bindings carry no C++ default arguments: gm, theta0 and the ellipsoid are
-passed explicitly.
+gm, theta0 and the ellipsoid are passed explicitly here; their defaults are the subject of
+test_default_arguments.py.
 """
 
 import math

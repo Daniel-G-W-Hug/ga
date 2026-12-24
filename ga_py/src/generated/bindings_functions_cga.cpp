@@ -359,124 +359,256 @@ void register_functions_cga(nb::module_& m)
           [](trivec3dc const& a0, quadvec3dc const& a1) { return invert_on(a0, a1); });
     m.def("invert_on",
           [](quadvec3dc const& a0, quadvec3dc const& a1) { return invert_on(a0, a1); });
-    m.def("is_close", [](scalar2dc const& a0, scalar2dc const& a1, double a2) {
-        return is_close(a0, a1, a2);
-    });
-    m.def("is_close", [](vec2dc const& a0, vec2dc const& a1, double a2) {
-        return is_close(a0, a1, a2);
-    });
-    m.def("is_close", [](bivec2dc const& a0, bivec2dc const& a1, double a2) {
-        return is_close(a0, a1, a2);
-    });
-    m.def("is_close", [](trivec2dc const& a0, trivec2dc const& a1, double a2) {
-        return is_close(a0, a1, a2);
-    });
-    m.def("is_close", [](pscalar2dc const& a0, pscalar2dc const& a1, double a2) {
-        return is_close(a0, a1, a2);
-    });
-    m.def("is_close", [](mvec2dc_e const& a0, mvec2dc_e const& a1, double a2) {
-        return is_close(a0, a1, a2);
-    });
-    m.def("is_close", [](mvec2dc_u const& a0, mvec2dc_u const& a1, double a2) {
-        return is_close(a0, a1, a2);
-    });
-    m.def("is_close", [](mvec2dc const& a0, mvec2dc const& a1, double a2) {
-        return is_close(a0, a1, a2);
-    });
-    m.def("is_close", [](scalar3dc const& a0, scalar3dc const& a1, double a2) {
-        return is_close(a0, a1, a2);
-    });
-    m.def("is_close", [](vec3dc const& a0, vec3dc const& a1, double a2) {
-        return is_close(a0, a1, a2);
-    });
-    m.def("is_close", [](bivec3dc const& a0, bivec3dc const& a1, double a2) {
-        return is_close(a0, a1, a2);
-    });
-    m.def("is_close", [](trivec3dc const& a0, trivec3dc const& a1, double a2) {
-        return is_close(a0, a1, a2);
-    });
-    m.def("is_close", [](quadvec3dc const& a0, quadvec3dc const& a1, double a2) {
-        return is_close(a0, a1, a2);
-    });
-    m.def("is_close", [](pscalar3dc const& a0, pscalar3dc const& a1, double a2) {
-        return is_close(a0, a1, a2);
-    });
-    m.def("is_close", [](mvec3dc_e const& a0, mvec3dc_e const& a1, double a2) {
-        return is_close(a0, a1, a2);
-    });
-    m.def("is_close", [](mvec3dc_u const& a0, mvec3dc_u const& a1, double a2) {
-        return is_close(a0, a1, a2);
-    });
-    m.def("is_close", [](mvec3dc const& a0, mvec3dc const& a1, double a2) {
-        return is_close(a0, a1, a2);
-    });
-    m.def("is_congruent", [](scalar2dc const& a0, scalar2dc const& a1, double a2) {
-        return is_congruent(a0, a1, a2);
-    });
-    m.def("is_congruent", [](vec2dc const& a0, vec2dc const& a1, double a2) {
-        return is_congruent(a0, a1, a2);
-    });
-    m.def("is_congruent", [](bivec2dc const& a0, bivec2dc const& a1, double a2) {
-        return is_congruent(a0, a1, a2);
-    });
-    m.def("is_congruent", [](trivec2dc const& a0, trivec2dc const& a1, double a2) {
-        return is_congruent(a0, a1, a2);
-    });
-    m.def("is_congruent", [](pscalar2dc const& a0, pscalar2dc const& a1, double a2) {
-        return is_congruent(a0, a1, a2);
-    });
-    m.def("is_congruent", [](scalar3dc const& a0, scalar3dc const& a1, double a2) {
-        return is_congruent(a0, a1, a2);
-    });
-    m.def("is_congruent", [](vec3dc const& a0, vec3dc const& a1, double a2) {
-        return is_congruent(a0, a1, a2);
-    });
-    m.def("is_congruent", [](bivec3dc const& a0, bivec3dc const& a1, double a2) {
-        return is_congruent(a0, a1, a2);
-    });
-    m.def("is_congruent", [](trivec3dc const& a0, trivec3dc const& a1, double a2) {
-        return is_congruent(a0, a1, a2);
-    });
-    m.def("is_congruent", [](quadvec3dc const& a0, quadvec3dc const& a1, double a2) {
-        return is_congruent(a0, a1, a2);
-    });
-    m.def("is_congruent", [](pscalar3dc const& a0, pscalar3dc const& a1, double a2) {
-        return is_congruent(a0, a1, a2);
-    });
-    m.def("is_degenerate",
-          [](vec2dc const& a0, double a1) { return is_degenerate(a0, a1); });
-    m.def("is_degenerate",
-          [](bivec2dc const& a0, double a1) { return is_degenerate(a0, a1); });
-    m.def("is_degenerate",
-          [](trivec2dc const& a0, double a1) { return is_degenerate(a0, a1); });
-    m.def("is_degenerate",
-          [](vec3dc const& a0, double a1) { return is_degenerate(a0, a1); });
-    m.def("is_degenerate",
-          [](bivec3dc const& a0, double a1) { return is_degenerate(a0, a1); });
-    m.def("is_degenerate",
-          [](trivec3dc const& a0, double a1) { return is_degenerate(a0, a1); });
-    m.def("is_degenerate",
-          [](quadvec3dc const& a0, double a1) { return is_degenerate(a0, a1); });
-    m.def("is_flat", [](vec2dc const& a0, double a1) { return is_flat(a0, a1); });
-    m.def("is_flat", [](bivec2dc const& a0, double a1) { return is_flat(a0, a1); });
-    m.def("is_flat", [](trivec2dc const& a0, double a1) { return is_flat(a0, a1); });
-    m.def("is_flat", [](vec3dc const& a0, double a1) { return is_flat(a0, a1); });
-    m.def("is_flat", [](bivec3dc const& a0, double a1) { return is_flat(a0, a1); });
-    m.def("is_flat", [](trivec3dc const& a0, double a1) { return is_flat(a0, a1); });
-    m.def("is_flat", [](quadvec3dc const& a0, double a1) { return is_flat(a0, a1); });
-    m.def("is_round", [](vec2dc const& a0, double a1) { return is_round(a0, a1); });
-    m.def("is_round", [](bivec2dc const& a0, double a1) { return is_round(a0, a1); });
-    m.def("is_round", [](trivec2dc const& a0, double a1) { return is_round(a0, a1); });
-    m.def("is_round", [](vec3dc const& a0, double a1) { return is_round(a0, a1); });
-    m.def("is_round", [](bivec3dc const& a0, double a1) { return is_round(a0, a1); });
-    m.def("is_round", [](trivec3dc const& a0, double a1) { return is_round(a0, a1); });
-    m.def("is_round", [](quadvec3dc const& a0, double a1) { return is_round(a0, a1); });
-    m.def("is_same_transform", [](mvec2dc_e const& a0, mvec2dc_e const& a1, double a2) {
-        return is_same_transform(a0, a1, a2);
-    });
-    m.def("is_same_transform", [](mvec3dc_u const& a0, mvec3dc_u const& a1, double a2) {
-        return is_same_transform(a0, a1, a2);
-    });
+    m.def(
+        "is_close",
+        [](scalar2dc const& a0, scalar2dc const& a1, double a2) {
+            return is_close(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_close",
+        [](vec2dc const& a0, vec2dc const& a1, double a2) {
+            return is_close(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_close",
+        [](bivec2dc const& a0, bivec2dc const& a1, double a2) {
+            return is_close(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_close",
+        [](trivec2dc const& a0, trivec2dc const& a1, double a2) {
+            return is_close(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_close",
+        [](pscalar2dc const& a0, pscalar2dc const& a1, double a2) {
+            return is_close(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_close",
+        [](mvec2dc_e const& a0, mvec2dc_e const& a1, double a2) {
+            return is_close(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_close",
+        [](mvec2dc_u const& a0, mvec2dc_u const& a1, double a2) {
+            return is_close(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_close",
+        [](mvec2dc const& a0, mvec2dc const& a1, double a2) {
+            return is_close(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_close",
+        [](scalar3dc const& a0, scalar3dc const& a1, double a2) {
+            return is_close(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_close",
+        [](vec3dc const& a0, vec3dc const& a1, double a2) {
+            return is_close(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_close",
+        [](bivec3dc const& a0, bivec3dc const& a1, double a2) {
+            return is_close(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_close",
+        [](trivec3dc const& a0, trivec3dc const& a1, double a2) {
+            return is_close(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_close",
+        [](quadvec3dc const& a0, quadvec3dc const& a1, double a2) {
+            return is_close(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_close",
+        [](pscalar3dc const& a0, pscalar3dc const& a1, double a2) {
+            return is_close(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_close",
+        [](mvec3dc_e const& a0, mvec3dc_e const& a1, double a2) {
+            return is_close(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_close",
+        [](mvec3dc_u const& a0, mvec3dc_u const& a1, double a2) {
+            return is_close(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_close",
+        [](mvec3dc const& a0, mvec3dc const& a1, double a2) {
+            return is_close(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_congruent",
+        [](scalar2dc const& a0, scalar2dc const& a1, double a2) {
+            return is_congruent(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("tolerance") = double(eps));
+    m.def(
+        "is_congruent",
+        [](vec2dc const& a0, vec2dc const& a1, double a2) {
+            return is_congruent(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("tolerance") = double(eps_congruent));
+    m.def(
+        "is_congruent",
+        [](bivec2dc const& a0, bivec2dc const& a1, double a2) {
+            return is_congruent(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("tolerance") = double(eps_congruent));
+    m.def(
+        "is_congruent",
+        [](trivec2dc const& a0, trivec2dc const& a1, double a2) {
+            return is_congruent(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("tolerance") = double(eps_congruent));
+    m.def(
+        "is_congruent",
+        [](pscalar2dc const& a0, pscalar2dc const& a1, double a2) {
+            return is_congruent(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("tolerance") = double(eps));
+    m.def(
+        "is_congruent",
+        [](scalar3dc const& a0, scalar3dc const& a1, double a2) {
+            return is_congruent(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("tolerance") = double(eps));
+    m.def(
+        "is_congruent",
+        [](vec3dc const& a0, vec3dc const& a1, double a2) {
+            return is_congruent(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("tolerance") = double(eps_congruent));
+    m.def(
+        "is_congruent",
+        [](bivec3dc const& a0, bivec3dc const& a1, double a2) {
+            return is_congruent(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("tolerance") = double(eps_congruent));
+    m.def(
+        "is_congruent",
+        [](trivec3dc const& a0, trivec3dc const& a1, double a2) {
+            return is_congruent(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("tolerance") = double(eps_congruent));
+    m.def(
+        "is_congruent",
+        [](quadvec3dc const& a0, quadvec3dc const& a1, double a2) {
+            return is_congruent(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("tolerance") = double(eps_congruent));
+    m.def(
+        "is_congruent",
+        [](pscalar3dc const& a0, pscalar3dc const& a1, double a2) {
+            return is_congruent(a0, a1, a2);
+        },
+        nb::arg("a"), nb::arg("b"), nb::arg("tolerance") = double(eps));
+    m.def(
+        "is_degenerate",
+        [](vec2dc const& a0, double a1) { return is_degenerate(a0, a1); }, nb::arg("v"),
+        nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_degenerate",
+        [](bivec2dc const& a0, double a1) { return is_degenerate(a0, a1); }, nb::arg("B"),
+        nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_degenerate",
+        [](trivec2dc const& a0, double a1) { return is_degenerate(a0, a1); },
+        nb::arg("t"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_degenerate",
+        [](vec3dc const& a0, double a1) { return is_degenerate(a0, a1); }, nb::arg("v"),
+        nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_degenerate",
+        [](bivec3dc const& a0, double a1) { return is_degenerate(a0, a1); }, nb::arg("B"),
+        nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_degenerate",
+        [](trivec3dc const& a0, double a1) { return is_degenerate(a0, a1); },
+        nb::arg("t"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_degenerate",
+        [](quadvec3dc const& a0, double a1) { return is_degenerate(a0, a1); },
+        nb::arg("Q"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_flat", [](vec2dc const& a0, double a1) { return is_flat(a0, a1); },
+        nb::arg("v"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_flat", [](bivec2dc const& a0, double a1) { return is_flat(a0, a1); },
+        nb::arg("B"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_flat", [](trivec2dc const& a0, double a1) { return is_flat(a0, a1); },
+        nb::arg("t"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_flat", [](vec3dc const& a0, double a1) { return is_flat(a0, a1); },
+        nb::arg("v"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_flat", [](bivec3dc const& a0, double a1) { return is_flat(a0, a1); },
+        nb::arg("B"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_flat", [](trivec3dc const& a0, double a1) { return is_flat(a0, a1); },
+        nb::arg("t"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_flat", [](quadvec3dc const& a0, double a1) { return is_flat(a0, a1); },
+        nb::arg("Q"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_round", [](vec2dc const& a0, double a1) { return is_round(a0, a1); },
+        nb::arg("v"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_round", [](bivec2dc const& a0, double a1) { return is_round(a0, a1); },
+        nb::arg("B"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_round", [](trivec2dc const& a0, double a1) { return is_round(a0, a1); },
+        nb::arg("t"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_round", [](vec3dc const& a0, double a1) { return is_round(a0, a1); },
+        nb::arg("v"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_round", [](bivec3dc const& a0, double a1) { return is_round(a0, a1); },
+        nb::arg("B"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_round", [](trivec3dc const& a0, double a1) { return is_round(a0, a1); },
+        nb::arg("t"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_round", [](quadvec3dc const& a0, double a1) { return is_round(a0, a1); },
+        nb::arg("Q"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_same_transform",
+        [](mvec2dc_e const& a0, mvec2dc_e const& a1, double a2) {
+            return is_same_transform(a0, a1, a2);
+        },
+        nb::arg("M1"), nb::arg("M2"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def(
+        "is_same_transform",
+        [](mvec3dc_u const& a0, mvec3dc_u const& a1, double a2) {
+            return is_same_transform(a0, a1, a2);
+        },
+        nb::arg("M1"), nb::arg("M2"), nb::arg("rel_tol") = double(eps_congruent));
     m.def("l_antidual", [](scalar2dc const& a0) { return l_antidual(a0); });
     m.def("l_antidual", [](vec2dc const& a0) { return l_antidual(a0); });
     m.def("l_antidual", [](bivec2dc const& a0) { return l_antidual(a0); });

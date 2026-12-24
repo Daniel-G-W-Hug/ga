@@ -16,6 +16,7 @@ Usage:  python3 ga_bindgen/src/emit_nanobind.py --all
 from __future__ import annotations
 
 import argparse
+import keyword
 import re
 import shutil
 import subprocess
@@ -25,7 +26,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from clang_setup import PROJECT_ROOT
-from model import Enum, Manifest, TypeAlias
+from model import Enum, Manifest, Overload, TypeAlias
 
 GA_PY = PROJECT_ROOT / "ga_py"
 DEFAULT_MANIFEST = PROJECT_ROOT / "ga_bindgen" / "manifest.json"
@@ -462,18 +463,48 @@ SKIP_FREE_FN_NAMES = {
 }
 
 
+def default_expr(text: str, user_type: str) -> str:
+    """A scanned C++ default as the value of an `nb::arg(...) = ...`, of the type the
+    binding's lambda takes. `T` is the scalar the bindings instantiate; `{}` is the
+    parameter's own value-initialisation."""
+    text = re.sub(r"\bT\b", "double", text)
+    if text == "{}":
+        return f"{user_type}{{}}"
+    if re.fullmatch(rf"{re.escape(user_type)}\([^()]*\)", text):
+        return text  # already of that type: T(eps_congruent)
+    return f"{user_type}({text})"
+
+
+def arg_annotations(ov: Overload, params: list[str]) -> str:
+    """The `, nb::arg("a"), nb::arg("tol") = ...` of an overload with default arguments,
+    empty for one without.
+
+    nanobind wants every argument annotated once one is, so the names of such an
+    overload become its Python keywords. An overload without defaults stays positional.
+    """
+    if not ov.param_defaults:
+        return ""
+    out = []
+    for name, default, user in zip(ov.param_names, ov.param_defaults, params, strict=True):
+        name += "_" if keyword.iskeyword(name) else ""
+        arg = f'nb::arg("{name}")' if name else "nb::arg()"
+        out.append(arg if default is None else f"{arg} = {default_expr(default, user)}")
+    return ", " + ", ".join(out)
+
+
 def collect_free_functions(
     manifest: Manifest, type_map: dict[str, str], file_filter: set[str] | None
-) -> dict[str, dict[str, list[tuple[list[str], str]]]]:
+) -> dict[str, dict[str, list[tuple[list[str], str, str]]]]:
     """For each (submodule, function name), list bindable overloads.
 
-    Output: {submodule_name: {fn_name: [(param_user_types, return_user_type), ...]}}
+    Output: {submodule_name: {fn_name: [(param_user_types, return_user_type,
+    argument_annotations), ...]}}
     submodule_name is one of 'ega', 'pga', 'sta', 'top'.
 
     `file_filter` is a set of source-file basenames; only overloads declared
     in one of those files are emitted. None means no filter (emit everything).
     """
-    out: dict[str, dict[str, list[tuple[list[str], str]]]] = {
+    out: dict[str, dict[str, list[tuple[list[str], str, str]]]] = {
         "ega": defaultdict(list),
         "pga": defaultdict(list),
         "cga": defaultdict(list),
@@ -535,7 +566,7 @@ def collect_free_functions(
             if key in seen:
                 continue
             seen.add(key)
-            out[submod][grp.name].append((params, ret))
+            out[submod][grp.name].append((params, ret, arg_annotations(ov, params)))
 
     # Convert defaultdicts to plain dicts for JSON-friendly output.
     return {sm: dict(fns) for sm, fns in out.items()}
@@ -659,19 +690,19 @@ def emit_enums_module(submodule: str, enums: list[Enum]) -> str:
 
 
 def emit_function_module(
-    submodule: str, fn_groups: dict[str, list[tuple[list[str], str]]]
+    submodule: str, fn_groups: dict[str, list[tuple[list[str], str, str]]]
 ) -> str:
     """Emit a register_functions_<submodule>(nb::module_& m) translation unit
     binding all collected free-function overloads as `m.def(...)`.
     """
     lines: list[str] = []
     for fn_name in sorted(fn_groups):
-        for params, _ret in fn_groups[fn_name]:
+        for params, _ret, annotations in fn_groups[fn_name]:
             param_decls = ", ".join(_param_decl(p, i) for i, p in enumerate(params))
             arg_list = ", ".join(f"a{i}" for i in range(len(params)))
             lines.append(
                 f'    m.def("{fn_name}", []({param_decls}) {{ '
-                f"return {fn_name}({arg_list}); }});"
+                f"return {fn_name}({arg_list}); }}{annotations});"
             )
 
     body = (

@@ -1,6 +1,6 @@
 // Hand-written bindings for the generic two-argument templates: the projection /
-// antiprojection families, the euclidean distances, try_unitize, the defaulted
-// tolerance of is_simple, and convex_distance, whose faces are a std::span.
+// antiprojection families, the euclidean distances, try_unitize, and convex_distance,
+// whose faces are a std::span.
 //
 // Why hand-written: these are declared as fully generic forwarding templates,
 //
@@ -211,20 +211,6 @@ void bind_projections(nb::module_& m_ega, nb::module_& m_pga, nb::module_& m_sta
     bind_try_unitize<vec3dp>(m_pga, DOC_TRY_UNITIZE);
     bind_try_unitize<bivec3dp>(m_pga, DOC_TRY_UNITIZE);
     bind_try_unitize<trivec3dp>(m_pga, DOC_TRY_UNITIZE);
-
-    // is_simple's tolerance defaults to eps_congruent in C++; the generator drops
-    // default arguments, so the one-argument form is added here. Registered AFTER the
-    // generated two-argument overload, which keeps taking an explicit tolerance.
-    m_pga.def(
-        "is_simple", [](bivec3dp const& B) { return pga::is_simple(B); }, nb::arg("B"),
-        "Is this bivector a blade, i.e. does it represent a line? The Pluecker "
-        "condition wdg(B, B) == 0, measured relative to the sum of the squared "
-        "components. Tolerance defaults to eps_congruent.");
-    m_sta.def(
-        "is_simple", [](bivec4ds const& B) { return sta::is_simple(B); }, nb::arg("B"),
-        "Is this bivector a blade, i.e. does it represent a 2-plane? The Pluecker "
-        "condition wdg(B, B) == 0, measured relative to the sum of the squared "
-        "components. Tolerance defaults to eps_congruent.");
 
     // convex_distance takes its faces as a std::span, which the generator has no
     // mapping for (it would drop the overloads without a message): a Python list of
