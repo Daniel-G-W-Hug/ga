@@ -36,6 +36,7 @@
 #include "ga/ga_usr_utilities.hpp" // pi
 
 #include "ga_qp_crawl_instances.hpp"         // the two instances of the crawl gate
+#include "ga_qp_fixed_rows_instance.hpp"     // the one of the fixed-rows gate
 #include "ga_qp_pinned_stop_instance.hpp"    // the one of the certified-stop gate
 #include "ga_qp_zero_residual_instances.hpp" // the two of the zero-residual gate
 
@@ -2665,19 +2666,27 @@ TEST_SUITE("dense solver: lstsq_solve / nullspace_project")
         // below the optimum, and the builds without contraction failed against it.)
         // The second's optimum is the same on all sixteen builds to 14 digits (29 to
         // 131 iterations), so its band is 1e-9; its vertex is not certified.
+        //
+        // THE FIRST IS SOLVED AT tol = 1e-12 HERE (2026-12-24). Its vertex exists only
+        // for data exact to better than 3e-10, the nine rows' smallest singular value,
+        // and since then the working set's rank is judged at `tol`: at the default 1e-10
+        // the nine rows are eight, which is the next test case
         struct expect {
             qp_crawl::instance (*make)();
+            double tol;
             size_t max_iters; // 0: the default cap
             value_t optimum;
             value_t band;                    // |objective - optimum| <= band * optimum
             std::vector<size_t> vertex_rows; // rows of C active at the optimum
         };
         std::vector<expect> const cases{{qp_crawl::instance_1,
+                                         1.0e-12,
                                          0,
                                          value_t(1.0019017830709e+08),
                                          value_t(1.0e-4),
                                          {0, 36, 38, 40, 42, 48, 49, 50, 51}},
                                         {qp_crawl::instance_2,
+                                         1.0e-10,
                                          1000,
                                          value_t(1.3567088994387e+05),
                                          value_t(1.0e-9),
@@ -2692,7 +2701,7 @@ TEST_SUITE("dense solver: lstsq_solve / nullspace_project")
             bool threw = false;
             try {
                 qp_ls_solve(in.A, in.b, n, in.E, in.e, in.C, in.d, in.lo, in.hi, x, &it,
-                            0, 1.0e-10, &in.null_E);
+                            0, c.tol, &in.null_E);
             }
             catch (Solver_error const&) {
                 threw = true;
@@ -2753,6 +2762,198 @@ TEST_SUITE("dense solver: lstsq_solve / nullspace_project")
                 CHECK(off_vertex(in.x0) > 1.0); // measured 135
             }
         }
+    }
+
+    TEST_CASE("qp_ls_solve: tol says how exact the data is -- nine rows that are eight")
+    {
+        fmt::println("qp_ls_solve: a vertex that exists only below the tolerance");
+        // The first crept instance again, at the default tol = 1e-10. The nine rows of
+        // its certified vertex are dependent to 3e-10 of their size, and an error of
+        // 1e-10 in a right-hand side moves the optimum by its multipliers, up to 1.9e13,
+        // times that: at the tolerance the caller states, the program does not say which
+        // side of the ninth row it means. Until 2026-12-24 the working set's rank was
+        // judged at 1e-12 whatever `tol` was, and the solver crept to that vertex, 236 to
+        // 3350 iterations depending on the build's rounding, and could not certify it.
+        // Judged at `tol` it holds eight of the nine rows and leaves the ninth by an
+        // amount the test of a start allows, for an objective 60 % lower.
+        //
+        // The gate: a few iterations, the stop certified, every row within that test's
+        // 100 tol of |x|, and an objective below the vertex's -- the falsifier: with the
+        // rank at 1e-12 all but the third fail
+        auto const in = qp_crawl::instance_1();
+        size_t const n = in.n;
+        std::vector<value_t> x = in.x0;
+        size_t it = 0;
+        bool certified = false;
+        qp_ls_solve(in.A, in.b, n, in.E, in.e, in.C, in.d, in.lo, in.hi, x, &it, 0,
+                    1.0e-10, &in.null_E, &certified);
+        qp_gate::problem const P{n, in.A, in.b, in.E, in.e, in.C, in.d, in.lo, in.hi};
+        value_t const obj = qp_gate::resid2(P, x), vertex = value_t(1.0019017830709e+08);
+        value_t scale = 1.0;
+        for (auto v : x)
+            scale = std::max(scale, std::abs(v));
+        fmt::println("    {} iterations, certified {}, objective {:.4e} (the vertex "
+                     "{:.4e}), max|x| {:.4g}, rows within 1e-8 of it {}",
+                     it, certified, obj, vertex, scale,
+                     qp_gate::feasible(P, x, 1.0e-8 * scale));
+        CHECK(it <= 40); // measured 7
+        CHECK(certified);
+        CHECK(qp_gate::feasible(P, x, 1.0e-8 * scale));
+        CHECK(obj < 0.5 * vertex); // measured 0.403
+        fmt::println("");
+    }
+
+    TEST_CASE("qp_ls_solve: dependent rows as computed -- fixed by the equalities, or a "
+              "limit without room")
+    {
+        fmt::println("qp_ls_solve: rows dependent up to the rounding of their data");
+        // A row whose normal lies in the equalities' row space is constant on E x = e: it
+        // cannot block a step, and it cannot hold a multiplier. In floating point its
+        // part in the null space is not zero but E's rounding over E's smallest singular
+        // value, and until 2026-12-24 that remainder counted as a direction of its own
+        // in the working set. Judged at `tol`, the row stays active and counts for none.
+        // First the instance that showed it (ga_qp_fixed_rows_instance.hpp), at a cap
+        // 1000 times what it needs now; the point x_opt there is feasible with a zero
+        // objective, so the optimum is known. The solver before the rule threw at this
+        // cap, and with a cap it could not reach it stopped at |A x - b| = 139 after
+        // 93369 iterations
+        {
+            auto const in = qp_fixed_rows::instance_1();
+            size_t const n = in.n;
+            qp_gate::problem const P{n, in.A, in.b, in.E, in.e, in.C, in.d, in.lo, in.hi};
+            std::vector<value_t> x = in.x0;
+            size_t it = 0;
+            bool threw = false, certified = false;
+            try {
+                qp_ls_solve(in.A, in.b, n, in.E, in.e, in.C, in.d, in.lo, in.hi, x, &it,
+                            0, 1.0e-10, &in.null_E, &certified);
+            }
+            catch (Solver_error const&) {
+                threw = true;
+            }
+            value_t scale = 1.0;
+            for (auto v : x)
+                scale = std::max(scale, std::abs(v));
+            value_t const r0 = std::sqrt(qp_gate::resid2(P, in.x0)),
+                          r1 = std::sqrt(qp_gate::resid2(P, x)),
+                          ro = std::sqrt(qp_gate::resid2(P, in.x_opt));
+            fmt::println("    the instance: {} iterations{}, |A x - b| {:.4g} -> {:.1e} "
+                         "(the known optimum {:.1e}), max|x| {:.4g}, certified {}",
+                         it, threw ? " -- THREW" : "", r0, r1, ro, scale, certified);
+            CHECK(!threw);
+            CHECK(it <= 40); // measured 7
+            CHECK(certified);
+            CHECK(ro <= 1.0e-6); // (the reference: feasible, and nothing left)
+            CHECK(qp_gate::feasible(P, in.x_opt, 1.0e-8 * scale));
+            CHECK(r1 <= 1.0e-9 * r0); // measured 3e-13 of 228
+            CHECK(qp_gate::feasible(P, x, 1.0e-8 * scale));
+        }
+        // Then 600 seeded programs built that way, each AT a degenerate vertex: 8 to 11
+        // variables, 2 to 4 equalities, one of them weak (a thousandth of the others), 14
+        // to 21 rows of which most are tight at the start. Rows 0 and 3 are multiples of
+        // the weak equality, 1 and 2 the two faces of a limit that leaves no room, and
+        // those three relations hold to 3e-11 -- the noise a computed row carries. THE
+        // ORACLE IS THE EXACT PROGRAM: the same one with the relations exact, where rows
+        // 0 and 3 are constant and left out. The answer has to be an optimum of that, by
+        // the KKT certificate. The solver before the rule misses it on 157 of the 600 and
+        // cannot certify 73 of its stops
+        std::mt19937 rng(20261224u);
+        std::uniform_real_distribution<double> u(-2.0, 2.0);
+        std::uniform_int_distribution<int> ui(-2, 2);
+        size_t systems = 0, threw = 0, unproven = 0, infeasible = 0, wrong = 0,
+               max_iters = 0;
+        value_t worst_cert = 0.0;
+        for (size_t s = 0; s < 600; ++s) {
+            size_t const n = 8 + s % 4, q = 2 + (s / 3) % 3, p = 1 + (s / 9) % 3,
+                         r = 14 + (s / 18) % 8;
+            bool const ints = (s / 72) % 2; // small integers: many exact dependencies
+            auto rnd = [&]() { return value_t(ints ? double(ui(rng)) : u(rng)); };
+            auto noise = [&]() { return value_t(1.5e-11 * u(rng)); };
+            value_t const inf = std::numeric_limits<value_t>::infinity();
+            qp_gate::problem P; // the exact program
+            P.n = n;
+            P.A.resize(p * n);
+            P.b.resize(p);
+            P.E.resize(q * n);
+            P.e.assign(q, 0.0);
+            P.C.resize(r * n);
+            P.d.assign(r, 0.0);
+            P.lo.assign(n, -inf);
+            P.hi.assign(n, inf);
+            for (auto& v : P.A)
+                v = rnd();
+            for (auto& v : P.b)
+                v = value_t(5.0 * u(rng));
+            for (auto& v : P.E)
+                v = rnd();
+            for (auto& v : P.C)
+                v = rnd();
+            std::vector<value_t> xf(n);
+            for (auto& v : xf)
+                v = rnd();
+            for (size_t j = 0; j < n; ++j) {
+                P.E[j] *= value_t(1.0e-3);
+                P.C[j] = P.E[j] * value_t(1500.0);
+                P.C[3 * n + j] = P.E[j] * value_t(-900.0);
+                P.C[n + j] = -P.C[2 * n + j];
+            }
+            auto Q = P; // the program as computed: the relations to 3e-11
+            for (size_t j = 0; j < n; ++j) {
+                Q.C[j] += noise();
+                Q.C[3 * n + j] += noise();
+                Q.C[n + j] += noise();
+            }
+            for (size_t i = 0; i < q; ++i)
+                for (size_t j = 0; j < n; ++j)
+                    P.e[i] += P.E[i * n + j] * xf[j];
+            Q.e = P.e;
+            for (size_t i = 0; i < r; ++i) {
+                for (size_t j = 0; j < n; ++j) {
+                    P.d[i] += P.C[i * n + j] * xf[j];
+                    Q.d[i] += Q.C[i * n + j] * xf[j];
+                }
+                if (i == r - 1) { // (the last row has room)
+                    P.d[i] -= value_t(0.5);
+                    Q.d[i] -= value_t(0.5);
+                }
+            }
+            for (size_t i : {size_t(3), size_t(0)}) { // constant on E x = e
+                P.C.erase(P.C.begin() + std::ptrdiff_t(i * n),
+                          P.C.begin() + std::ptrdiff_t((i + 1) * n));
+                P.d.erase(P.d.begin() + std::ptrdiff_t(i));
+            }
+            std::vector<value_t> x = xf;
+            size_t it = 0;
+            bool certified = false;
+            ++systems;
+            try {
+                qp_ls_solve(Q.A, Q.b, n, Q.E, Q.e, Q.C, Q.d, Q.lo, Q.hi, x, &it, 0,
+                            1.0e-10, nullptr, &certified);
+            }
+            catch (Solver_error const&) {
+                ++threw;
+                continue;
+            }
+            max_iters = std::max(max_iters, it);
+            value_t scale = 1.0;
+            for (auto v : x)
+                scale = std::max(scale, std::abs(v));
+            if (!certified) ++unproven;
+            if (!qp_gate::feasible(P, x, 1.0e-8 * scale)) ++infeasible;
+            value_t const cert = qp_gate::kkt_residual(P, x);
+            worst_cert = std::max(worst_cert, cert);
+            if (cert > 1.0e-7) ++wrong;
+        }
+        fmt::println(
+            "    {} seeded programs: {} threw, {} not certified, {} infeasible, "
+            "{} not an optimum of the exact program (worst KKT residual {:.1e}), "
+            "at most {} iterations",
+            systems, threw, unproven, infeasible, wrong, worst_cert, max_iters);
+        CHECK(threw == 0);
+        CHECK(unproven == 0);
+        CHECK(infeasible == 0);
+        CHECK(wrong == 0);
+        fmt::println("");
     }
 
     TEST_CASE("qp_ls_solve: two instances that looped at a zero residual")
@@ -2861,24 +3062,28 @@ TEST_SUITE("dense solver: lstsq_solve / nullspace_project")
     TEST_CASE("qp_ls_solve: a stop it cannot certify is reported")
     {
         fmt::println("qp_ls_solve: whether the stop is certified by the multipliers");
-        // `certified_out` says whether the stop is one the solver's own test proves:
-        // the objective met, no inequality active, or every active inequality's
-        // multiplier non-negative. A row the anti-cycling rule has PINNED is passed over
-        // by that test whatever its multiplier, and a stop that passes over a negative
-        // one is reported as not certified. Three things are gated.
+        // `certified_out` says whether the stop is proven to be an optimum: the objective
+        // met, no inequality active, every active inequality's multiplier non-negative --
+        // or, where the anti-cycling rule has PINNED a row whose multiplier is negative
+        // and that test passes it over, other multipliers that prove the point. At a
+        // degenerate vertex they are not unique, and a non-negative least squares over
+        // all tight rows finds a set of them if there is one (2026-12-24; until then such
+        // a stop was reported as not proven whatever it was).
         //
-        // The instance of ga_qp_pinned_stop_instance.hpp ends so, after four
-        // iterations, and is an optimum all the same: the independent certificate (the
-        // KKT oracle) finds nothing left. So the flag says "not proven by the
-        // multipliers", not "wrong" -- the solver returns the point and does not throw.
-        // The two instances that stop at a met objective, and a program with no active
-        // inequality at its optimum, are certified. And a solve that runs into its cap
-        // sets the flag to false before it throws
+        // The instance of ga_qp_pinned_stop_instance.hpp ends so, after four iterations,
+        // and is an optimum: certified, and by the independent KKT oracle too. The
+        // falsifier is the instance of ga_qp_fixed_rows_instance.hpp solved at tol =
+        // 1e-13, an accuracy its data do not have: the noise in its rows then counts, it
+        // stops after 26 iterations at |A x - b| = 228 where 0 is feasible, and the flag
+        // has to say so -- the solver returns the point and does not throw. The two
+        // instances that stop at a met objective, and a program with no active inequality
+        // at its optimum, are certified. And a solve that runs into its cap sets the flag
+        // to false before it throws
         {
             auto const in = qp_pinned_stop::instance_1();
             std::vector<value_t> x = in.x0;
             size_t it = 0;
-            bool certified = true;
+            bool certified = false;
             qp_ls_solve(in.A, in.b, in.n, in.E, in.e, in.C, in.d, in.lo, in.hi, x, &it, 0,
                         1.0e-10, &in.null_E, &certified);
             qp_gate::problem const P{in.n, in.A, in.b,  in.E, in.e,
@@ -2887,14 +3092,31 @@ TEST_SUITE("dense solver: lstsq_solve / nullspace_project")
             fmt::println("    the pinned stop: {} iterations, certified {}, KKT residual "
                          "{:.1e}",
                          it, certified, cert);
-            CHECK(!certified);
+            CHECK(certified);
             CHECK(it <= 20);
-            CHECK(cert <= 1.0e-7); // measured 1.8e-9: an optimum the test did not prove
+            CHECK(cert <= 1.0e-7); // measured 1.8e-9
             // ... and without the output asked for, the same point, to the bit
             std::vector<value_t> x2 = in.x0;
             qp_ls_solve(in.A, in.b, in.n, in.E, in.e, in.C, in.d, in.lo, in.hi, x2,
                         nullptr, 0, 1.0e-10, &in.null_E);
             CHECK(x2 == x);
+        }
+        {
+            auto const in = qp_fixed_rows::instance_1();
+            std::vector<value_t> x = in.x0;
+            size_t it = 0;
+            bool certified = true;
+            qp_ls_solve(in.A, in.b, in.n, in.E, in.e, in.C, in.d, in.lo, in.hi, x, &it, 0,
+                        1.0e-13, &in.null_E, &certified);
+            qp_gate::problem const P{in.n, in.A, in.b,  in.E, in.e,
+                                     in.C, in.d, in.lo, in.hi};
+            value_t const r = std::sqrt(qp_gate::resid2(P, x));
+            fmt::println(
+                "    a stop short of the optimum: {} iterations, certified {}, |A "
+                "x - b| {:.4g} where 0 is feasible",
+                it, certified, r);
+            CHECK(!certified);
+            CHECK(r > 100.0); // measured 228
         }
         for (auto make : {qp_zero_residual::instance_1, qp_zero_residual::instance_2}) {
             auto const in = make();

@@ -1465,3 +1465,17 @@
            every screw of a listed joint: of a joint with several degrees of freedom it
            returned the first alone, without a message; one column per joint, as before,
            where each has one.
+- 2026/12: qp_ls_solve no longer stops short of the optimum, or creeps, on rows that are
+           dependent up to the rounding of their data. The working set's rank is judged at
+           `tol` (default 1e-10), like the equalities'; it was judged at 1e-12 whatever
+           `tol` was, so the two faces of a limit without room, or a row the equalities
+           already fix, counted as a direction of their own. A recorded instance that took
+           93369 iterations to |A x - b| = 139 reaches 0 in 7; of a consumer's 10 million
+           solves 9 end at a stop that is not proven, 119 before, each of the 9 optimal to
+           rounding by an independent check. The cost per solve is unchanged. `tol` now says
+           how exact the data is: a vertex that exists only below it is not resolved, a row
+           may be left violated by a few `tol` of the size of x, and a caller with better
+           data passes a smaller one. certified_out looks for other multipliers, by a
+           non-negative least squares over all tight rows, where the working set's prove
+           nothing; false means that none were found. Gated in ga_stencil_test by the
+           instance and by 600 seeded programs against their exact counterparts.

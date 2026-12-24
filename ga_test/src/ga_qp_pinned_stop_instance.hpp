@@ -1,14 +1,15 @@
 #pragma once
 
 // One instance a lexicographic consumer handed qp_ls_solve (2026-12-20) that ends at a
-// stop the solver cannot certify by its multipliers: after four iterations a row that
+// stop the multipliers of its working set do not prove: after four iterations a row that
 // was released and came back at zero step is pinned, its multiplier is negative, and the
 // test that every active row pushes the right way passes it over. The point is an
-// optimum all the same -- the independent certificate leaves 2e-9 of the gradient --
-// which is why the solver reports such a stop instead of refusing it. 15 variables, six
-// objective rows, 18 equality rows with their null space handed in, 52 general rows, a
-// box that is open. Gated in "qp_ls_solve: a stop it cannot certify is reported"
-// (ga_stencil_test.cpp). Data only: the solver's inputs, every number to 17 digits.
+// optimum all the same -- other multipliers over the tight rows prove it, which the
+// solver looks for since 2026-12-24, and the independent certificate leaves 2e-9 of the
+// gradient. 15 variables, six objective rows, 18 equality rows with their null space
+// handed in, 52 general rows, a box that is open. Gated in "qp_ls_solve: a stop it cannot
+// certify is reported" (ga_stencil_test.cpp). Data only: the solver's inputs, every
+// number to 17 digits.
 
 #include "ga/ga_value_t.hpp"
 

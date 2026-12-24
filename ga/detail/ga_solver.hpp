@@ -1183,26 +1183,37 @@ std::vector<T> bvls_solve(std::vector<T> const& A, std::vector<T> const& b, size
 // cycle detector alone: at a NEARLY degenerate vertex -- a released row almost tangent
 // to the direction its release frees, its multiplier a ratio of two small numbers --
 // the solve can creep, each step blocked a little way on by a row it just released.
-// Measured on a consumer's instance (15 variables, 15 equalities, 52 rows): 3344
-// iterations with FMA contraction (230 without), about 10 ms, from a start only
-// 1.3e-7 above the optimum; at 20 times the size, the default until 2026-12-12, it threw.
+// Measured on a consumer's instance (15 variables, 15 equalities, 52 rows): 3350
+// iterations with FMA contraction (236 without), about 10 ms, from a start only
+// 1.3e-7 above the optimum, at tol = 1e-12; its vertex is one of rows dependent to
+// 3e-10, and at the default tolerance it takes 7 iterations to a point past it (`tol`,
+// below).
 // AND IT STOPS WHERE THE OBJECTIVE IS MET (2026-12-20): an x at which every row of A x =
 // b holds to the rounding of its own terms is an optimum whatever the multipliers read,
 // and the iteration ends there -- before that it could loop without end at a zero
 // residual, on a gradient that was rounding noise (see the loop).
 //
-// `certified_out` (optional) REPORTS WHETHER THE STOP IS CERTIFIED BY THE MULTIPLIERS.
-// True where the objective is met, where no inequality is active, and where every
-// active inequality's multiplier is non-negative. False where the stop passed over a
-// PINNED row whose multiplier is negative: the anti-cycling rule keeps such a row from
-// being released again, so the test that every active row pushes the right way does
-// not see it. A stop like that may be an optimum -- at a degenerate vertex the
-// multipliers are not unique -- or may not: measured on a consumer's runs, about one
-// solve in 150000 ends so, half of them optimal to rounding by an independent
-// certificate and a few clearly short of it; and one recorded instance creeps for
-// 93000 iterations to such a stop, far from its optimum. Until the solver leaves a
-// degenerate vertex by a rule that needs no pins, this says where its answer is not
-// proven; it costs a pass over the working set at the stop, and nothing when not asked.
+// `tol` SAYS HOW EXACT THE DATA IS. Rows of the working set that are dependent to `tol`
+// of their size count as dependent, so a direction only their difference would fix stays
+// free (2026-12-24; at 1e-12 until then, whatever `tol` was). Data computed by a caller
+// carries such differences where the program means none: the two faces of a limit that
+// leaves no room, a row the equalities already fix. Taken at their word, they let one
+// instance creep for 93000 iterations and left about one solve in 80000 of a consumer's
+// runs at a stop it could not prove, some of them far short of the optimum. The price is
+// a row violated by a few `tol` of the size of x -- up to 5 of them measured, where the
+// test of a start allows 100, so an answer is a feasible start for the next solve. A
+// caller whose data is more exact than that says so with a smaller `tol`.
+//
+// `certified_out` (optional) REPORTS WHETHER THE STOP IS PROVEN TO BE AN OPTIMUM. True
+// where the objective is met, where no inequality is active, and where every active
+// inequality's multiplier is non-negative. Where the stop passed over a PINNED row whose
+// multiplier is negative -- the anti-cycling rule keeps such a row from being released
+// again -- these multipliers prove nothing, and others may, since at a degenerate vertex
+// they are not unique: then a non-negative least squares over all tight rows decides,
+// and false means that it found no proof. Such a point may still be an optimum, where the
+// tight rows are too nearly dependent for that solve. It costs a pass over the working
+// set at the stop, the least squares where a pinned row was passed over, and nothing when
+// not asked.
 //
 // WHAT IT DOES NOT DO: it is not a general QP with an arbitrary Hessian (the objective
 // is a least-squares residual, which is what every use here has), it does not scale
@@ -1339,6 +1350,59 @@ qp_ls_solve(std::vector<T> const& A, std::vector<T> const& b, size_t ncols,
         return q > 0 ? Z[j * k0 + c] : (j == c ? T(1) : T(0));
     };
 
+    // IS x AN OPTIMUM, whatever the working set (asked only by certified_out): are there
+    // multipliers >= 0 on ALL tight rows that make up the gradient g? A non-negative
+    // least squares in the equalities' null space, each row brought to unit length there;
+    // what it leaves of the gradient is the steepest feasible descent, zero at an
+    // optimum. A row with less than 100 tol of itself in that null space is constant on
+    // E x = e to what the test of the start allows: what is left of it is E's rounding,
+    // and a multiplier on it would prove anything
+    auto proven_at = [&](std::vector<T> const& g) {
+        auto restricted = [&](std::vector<T> const& a, std::vector<T>& az) {
+            az.assign(k0, T(0)); // Z^T a, returned with its squared length
+            for (size_t j = 0; j < n; ++j)
+                for (size_t k = 0; k < k0; ++k)
+                    az[k] += a[j] * Zat(j, k);
+            T zz = T(0);
+            for (T const v : az)
+                zz += v * v;
+            return zz;
+        };
+        T const tol_sq = T(1.0e4 * tol * tol);
+        std::vector<std::vector<T>> rows;
+        for (auto const& c : in) {
+            if (std::abs(dotx(c.a, x) - c.rhs) > T(tol) * scale()) continue;
+            std::vector<T> az;
+            T const zz = restricted(c.a, az);
+            if (zz <= tol_sq * dotx(c.a, c.a)) continue;
+            for (auto& v : az)
+                v /= std::sqrt(zz);
+            rows.push_back(std::move(az));
+        }
+        size_t const nt = rows.size();
+        if (nt == 0) return false;
+        std::vector<T> gz, W(k0 * nt);
+        T const gg = restricted(g, gz);
+        for (size_t k = 0; k < k0; ++k)
+            for (size_t t = 0; t < nt; ++t)
+                W[k * nt + t] = rows[t][k];
+        T rr = T(0);
+        try {
+            auto const y =
+                bvls_solve(W, gz, nt, std::vector<T>(nt, T(0)), std::vector<T>(nt, inf));
+            for (size_t k = 0; k < k0; ++k) {
+                T s = -gz[k];
+                for (size_t t = 0; t < nt; ++t)
+                    s += W[k * nt + t] * y[t];
+                rr += s * s;
+            }
+        }
+        catch (Solver_error const&) { // (no answer is no proof)
+            return false;
+        }
+        return rr <= tol_sq * gg;
+    };
+
     // ANTI-CYCLING AT A DEGENERATE VERTEX. A lexicographic level's objective
     // |A x - b|^2 is singular whenever it has fewer independent rows than the freedom
     // left -- the rule, not the exception -- and the active-set inference "a negative
@@ -1462,7 +1526,18 @@ qp_ls_solve(std::vector<T> const& A, std::vector<T> const& b, size_t ncols,
                     cc += WZ[w * k0 + c] * WZ[w * k0 + c];
                 swz = std::max(swz, cc);
             }
-            tol_wz = swz > T(0) ? rank_tol * std::sqrt(double(sfull / swz)) : rank_tol;
+            // And at `tol`, like E's (2026-12-24; rank_tol until then). Two rows that are
+            // opposite in exact arithmetic -- the two faces of a limit that leaves no
+            // room, restricted to a null space that carries E's rounding -- differ by
+            // 1e-11 to 1e-10 of their size. Counted as two, they fix a direction neither
+            // of them fixes, and their multipliers are the gradient over that difference,
+            // large and of opposite sign: released, blocked at zero step, pinned,
+            // stopped. Measured on such stops of a consumer's runs: |A x - b| 7082
+            // where 868 is reached, 3151 against 2617, 87 against 65. At 1e-8 one of them
+            // gains more by violating a row by 2e-7 of |x|, past what the test of the
+            // start allows
+            double const tol_w = std::max(rank_tol, tol);
+            tol_wz = swz > T(0) ? tol_w * std::sqrt(double(sfull / swz)) : tol_w;
             auto const Nz =
                 nullspace_basis(WZ, wi.size(), k0, &rw, tol_wz); // k0 x (k0 - rw)
             k = k0 - rw;
@@ -1590,14 +1665,13 @@ qp_ls_solve(std::vector<T> const& A, std::vector<T> const& b, size_t ncols,
             last_dropped = worst;
             if (worst == ni) {
                 // every active row the multipliers may release pushes the right way.
-                // A PINNED row is passed over whatever its multiplier: where one of
-                // them is negative the stop is not certified (certified_out)
-                if (certified_out)
-                    for (size_t w = 0; w < wi.size(); ++w)
-                        if (pinned[wi[w]] && lambda[q + w] < -T(tol) * gscale) {
-                            *certified_out = false;
-                            break;
-                        }
+                // A PINNED row is passed over whatever its multiplier. Where one of them
+                // is negative these multipliers prove nothing, and others may: at a
+                // degenerate vertex they are not unique (certified_out)
+                bool passed_over = false;
+                for (size_t w = 0; w < wi.size() && !passed_over; ++w)
+                    passed_over = pinned[wi[w]] && lambda[q + w] < -T(tol) * gscale;
+                if (certified_out && passed_over) *certified_out = proven_at(g);
                 break;
             }
             active[worst] = false;
