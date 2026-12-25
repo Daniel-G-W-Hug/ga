@@ -1197,6 +1197,9 @@ std::vector<T> bvls_solve(std::vector<T> const& A, std::vector<T> const& b, size
 // 1.3e-7 above the optimum, at tol = 1e-12; its vertex is one of rows dependent to
 // 3e-10, and at the default tolerance it takes 7 iterations to a point past it (`tol`,
 // below).
+// A CYCLE IS RECOGNIZED BY ITS WORKING SET (2026-12-25): one that recurs while x stands
+// still would recur for ever, so the row about to be released there is kept until x
+// moves (see the loop).
 // AND IT STOPS WHERE THE OBJECTIVE IS MET (2026-12-20): an x at which every row of A x =
 // b holds to the rounding of its own terms is an optimum whatever the multipliers read,
 // and the iteration ends there -- before that it could loop without end at a zero
@@ -1423,7 +1426,7 @@ qp_ls_solve(std::vector<T> const& A, std::vector<T> const& b, size_t ncols,
     // times. So a row that re-blocks at zero step right after its release is PINNED --
     // it re-enters and the multipliers may not release it -- until x moves, which
     // clears every pin. Each iteration then moves x (the objective strictly
-    // decreases), grows the working set, pins a row, or stops: all finite.
+    // decreases), grows the working set, releases a row, pins one, or stops.
     // (One gated instance stopped 23 % off its KKT with three rows pinned, and until
     // 2026-10-02 this note blamed the pins: "the descent needs two dependent rows
     // released together". It did not. The instance's E had rank 1 and was judged rank
@@ -1432,8 +1435,23 @@ qp_ls_solve(std::vector<T> const& A, std::vector<T> const& b, size_t ncols,
     // optimum in five iterations, pinning nothing. The remedy tried against the wrong
     // cause -- the KKT certificate's residual as a descent step from a pinned stop --
     // cycled elsewhere and stays out. All three gated instances certify.)
+    //
+    // THE PINS SEE ONE ROW COME BACK; A CYCLE CAN HAVE MORE (2026-12-25). Where the row
+    // that blocks is not the one just released, nothing was pinned, and the solve could
+    // go round over several rows. Measured on a consumer's instance: 19 tight rows in
+    // the 13 dimensions the equalities leave, seven of them exchanged at zero step
+    // length, for ever -- at the optimum, whose computed multipliers had negative
+    // entries while others prove it. So the working sets x was stationary on are kept
+    // until x moves or a row is pinned. With x and the pins unchanged the iteration
+    // depends on the set alone: one that recurs IS the cycle, and the row about to be
+    // released is pinned. Between two moves of x there are then finitely many pins, and
+    // between two pins finitely many sets. (x is unchanged to `tol`: a cycle could also
+    // end by itself, on what steps shorter than that add up to, at the same optimum.
+    // Ending the solve at the cycle where other multipliers prove the point was measured
+    // too: the same answers, some 4 iterations sooner, so it is not done.)
     std::vector<bool> pinned(ni, false);
     size_t last_dropped = ni;
+    std::vector<std::vector<bool>> seen; // the working sets, as said above
     size_t used = 0;
     // THE WORKING SET'S FACTORIZATION IS KEPT WHILE THE WORKING SET STANDS (2026-10-03).
     // Everything the step needs that does not depend on x -- N = Z null(W Z), A N, its
@@ -1685,6 +1703,13 @@ qp_ls_solve(std::vector<T> const& A, std::vector<T> const& b, size_t ncols,
                 if (certified_out && passed_over) *certified_out = proven_at(g);
                 break;
             }
+            if (std::find(seen.begin(), seen.end(), active) != seen.end()) { // a cycle
+                pinned[worst] = true;
+                last_dropped = ni;
+                seen.clear();
+                continue;
+            }
+            seen.push_back(active);
             active[worst] = false;
             continue;
         }
@@ -1722,9 +1747,11 @@ qp_ls_solve(std::vector<T> const& A, std::vector<T> const& b, size_t ncols,
         if (alpha * pn > T(tol) * scale()) { // x moves: every pin is released
             std::fill(pinned.begin(), pinned.end(), false);
             last_dropped = ni;
+            seen.clear();
         }
         else if (block < ni && block == last_dropped) {
             pinned[block] = true; // released, and back at zero step: not again
+            seen.clear();
         }
         for (size_t j = 0; j < n; ++j)
             x[j] += alpha * step[j];

@@ -35,10 +35,11 @@
 #include "ga/ga_usr_poisson.hpp"
 #include "ga/ga_usr_utilities.hpp" // pi
 
-#include "ga_qp_crawl_instances.hpp"         // the two instances of the crawl gate
-#include "ga_qp_fixed_rows_instance.hpp"     // the one of the fixed-rows gate
-#include "ga_qp_pinned_stop_instance.hpp"    // the one of the certified-stop gate
-#include "ga_qp_zero_residual_instances.hpp" // the two of the zero-residual gate
+#include "ga_qp_crawl_instances.hpp"            // the two instances of the crawl gate
+#include "ga_qp_degenerate_cycle_instances.hpp" // the two of the cycle gate
+#include "ga_qp_fixed_rows_instance.hpp"        // the one of the fixed-rows gate
+#include "ga_qp_pinned_stop_instance.hpp"       // the one of the certified-stop gate
+#include "ga_qp_zero_residual_instances.hpp"    // the two of the zero-residual gate
 
 using namespace hd::ga;
 using hd::ga::fact;
@@ -3333,6 +3334,102 @@ TEST_SUITE("dense solver: lstsq_solve / nullspace_project")
                             Solver_error);
             CHECK(!flag);
         }
+        fmt::println("");
+    }
+
+    TEST_CASE("qp_ls_solve: a cycle over several rows at a degenerate vertex")
+    {
+        fmt::println("qp_ls_solve: a cycle over several rows at a degenerate vertex");
+        // The anti-cycling rule pins a row that blocks at zero step right after its
+        // release. A cycle over several rows passes it by: each release is blocked by
+        // ANOTHER row, and the solve ran into any cap. Since 2026-12-25 a working set
+        // that recurs while x stands still is recognized as the cycle, and the row about
+        // to be released there is pinned. instance_1, a consumer's, went round at its
+        // optimum, which is its start; instance_2 at |A x - b| = 7.9 where 0 is feasible,
+        // so ending the solve at the cycle would be wrong. Data in
+        // ga_qp_degenerate_cycle_instances.hpp. The oracle is the KKT certificate
+        auto solve_and_check = [](qp_degenerate_cycle::instance const& in, size_t cap) {
+            value_t const inf = std::numeric_limits<value_t>::infinity();
+            std::vector<value_t> const lo(in.n, -inf), hi(in.n, inf);
+            std::vector<value_t> x = in.x0;
+            size_t it = 0;
+            bool certified = false;
+            CHECK_NOTHROW(qp_ls_solve(in.A, in.b, in.n, in.E, in.e, in.C, in.d, lo, hi, x,
+                                      &it, 0, 1.0e-10, nullptr, &certified));
+            qp_gate::problem const P{in.n, in.A, in.b, in.E, in.e, in.C, in.d, lo, hi};
+            value_t scale = 1.0;
+            for (auto v : x)
+                scale = std::max(scale, std::abs(v));
+            value_t const cert = qp_gate::kkt_residual(P, x);
+            value_t const r = std::sqrt(qp_gate::resid2(P, x));
+            fmt::println("    {} iterations, certified {}, |A x - b| {:.6g}, KKT "
+                         "residual {:.1e}",
+                         it, certified, r, cert);
+            CHECK(certified);
+            CHECK(it <= cap);
+            CHECK(qp_gate::feasible(P, x, 1.0e-8 * scale));
+            return std::pair{r, cert};
+        };
+        auto const first = qp_degenerate_cycle::instance_1();
+        CHECK(solve_and_check(first, 100).second <= 1.0e-7);
+        CHECK(solve_and_check(qp_degenerate_cycle::instance_2(), 300).first < 1.0e-9);
+
+        // Then 6000 seeded objectives on the first instance's rows and start: one to
+        // three rows with random coefficients, off their right-hand side by up to 10
+        std::mt19937 rng(20261225u);
+        std::uniform_real_distribution<double> u(-1.0, 1.0);
+        size_t const n = first.n;
+        size_t threw = 0, unproven = 0, infeasible = 0, wrong = 0, max_iters = 0;
+        size_t const systems = 6000;
+        value_t const inf = std::numeric_limits<value_t>::infinity();
+        value_t worst_cert = 0.0;
+        for (size_t s = 0; s < systems; ++s) {
+            size_t const p = 1 + s % 3;
+            qp_gate::problem P{n,
+                               std::vector<value_t>(p * n),
+                               std::vector<value_t>(p),
+                               first.E,
+                               first.e,
+                               first.C,
+                               first.d,
+                               std::vector<value_t>(n, -inf),
+                               std::vector<value_t>(n, inf)};
+            for (auto& v : P.A)
+                v = value_t(u(rng));
+            for (size_t i = 0; i < p; ++i) {
+                P.b[i] = value_t(10.0 * u(rng));
+                for (size_t j = 0; j < n; ++j)
+                    P.b[i] += P.A[i * n + j] * first.x0[j];
+            }
+            std::vector<value_t> x = first.x0;
+            size_t it = 0;
+            bool certified = false;
+            try {
+                qp_ls_solve(P.A, P.b, n, P.E, P.e, P.C, P.d, P.lo, P.hi, x, &it, 0,
+                            1.0e-10, nullptr, &certified);
+            }
+            catch (Solver_error const&) {
+                ++threw;
+                continue;
+            }
+            max_iters = std::max(max_iters, it);
+            value_t scale = 1.0;
+            for (auto v : x)
+                scale = std::max(scale, std::abs(v));
+            if (!certified) ++unproven;
+            if (!qp_gate::feasible(P, x, 1.0e-8 * scale)) ++infeasible;
+            value_t const cert = qp_gate::kkt_residual(P, x);
+            worst_cert = std::max(worst_cert, cert);
+            if (cert > 1.0e-7) ++wrong;
+        }
+        fmt::println("    {} seeded objectives: {} threw, {} not certified, {} "
+                     "infeasible, {} not an optimum (worst KKT residual {:.1e}), at most "
+                     "{} iterations",
+                     systems, threw, unproven, infeasible, wrong, worst_cert, max_iters);
+        CHECK(threw == 0);
+        CHECK(unproven == 0);
+        CHECK(infeasible == 0);
+        CHECK(wrong == 0);
         fmt::println("");
     }
 

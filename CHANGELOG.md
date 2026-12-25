@@ -1798,3 +1798,14 @@
            program is compiled and run by the build, target ga_tutorial, and its output
            compared with the printed one; the same program in Python is
            ga_py/demo/ga_tutorial.py.
+- 2026/12: qp_ls_solve no longer goes round for ever at a degenerate vertex. The
+           anti-cycling rule pinned a row that came back right after its release; where
+           each release was blocked by another row the solve exchanged several rows at
+           zero step length until the iteration cap, and threw (one instance of a
+           consumer, 23 variables with 19 tight rows, at its optimum). A working set that
+           comes back while x stands still is now recognized as the cycle, and the row
+           about to be released there stays until x moves. On 560000 random programs at
+           degenerate vertices 462 threw before and none does now; every answer is proven
+           optimal, and every program solved before keeps its optimum. Gated in
+           ga_stencil_test.cpp: the instance, one that went round short of its optimum,
+           and 6000 seeded objectives.
