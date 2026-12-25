@@ -143,7 +143,7 @@ cd ga_test && ./ga_ega_test && cd ..    # Tests for Euclidean GA
 cd ga_test && ./ga_pga_test && cd ..    # Tests for Projective GA
 ```
 
-**Runtime note (Debug builds):** `ga_appl3dp_test` (generic geometry/mechanics, 32468
+**Runtime note (Debug builds):** `ga_appl3dp_test` (generic geometry/mechanics, 32965
 assertions) is the long pole in a `Debug` build (the default `CMAKE_BUILD_TYPE`) — a
 2-minute command timeout may kill it mid-run. Give it a generous timeout (>=300 s) and run
 it on its own rather than chained behind the other suites. For a fast full-suite pass,

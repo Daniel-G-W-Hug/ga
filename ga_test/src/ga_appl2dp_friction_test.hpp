@@ -76,6 +76,71 @@ inline value_t first(ground_contact2dp const& gc, contact_event2dp k)
     return value_t(-1.0);
 }
 
+// The same scene in the plane and in space, for a test that runs on both layers: (x, y)
+// there is (x, 0, z) here, a turn by th a turn by -th about y, a disc a ball
+struct plane {
+    using system = closed_loop_system2dp;
+    using layer = ground_contact2dp;
+    using event = contact_event2dp;
+    static vec2dp at(value_t x, value_t y) { return vec2dp{x, y, 1.0}; }
+    static value_t along(vec2dp const& v) { return v.x; }
+    static value_t up(vec2dp const& v) { return v.y; }
+    static system empty()
+    {
+        system cl;
+        cl.system().set_gravity(vec2dp{0.0, -grav, 0.0});
+        cl.add_frame(static_frame2dp("W"));
+        return cl;
+    }
+    // a free body at rest, of the mass m and the moment J
+    static void add(system& cl, char const* name, vec2dp const& c, value_t th, value_t m,
+                    value_t J)
+    {
+        cl.add_body(static_frame2dp(name, c, th), make_body_from_inertia(m, J),
+                    kin_state2dp{}, 0);
+    }
+    static layer contacts(system& cl, value_t th) { return layer(cl, ground(th)); }
+    static vec2dp position(system& cl, size_t frame)
+    {
+        return unitize(move2dp(O_2dp, cl.system().get_pos_trafo(frame, 0)));
+    }
+    static constexpr auto round = contact_kind2dp::disc;
+    static constexpr auto rolling = constraint2dp::rolling_disc;
+};
+struct space {
+    using system = closed_loop_system3dp;
+    using layer = ground_contact3dp;
+    using event = contact_event3dp;
+    static vec3dp at(value_t x, value_t y) { return vec3dp{x, 0.0, y, 1.0}; }
+    static value_t along(vec3dp const& v) { return v.x; }
+    static value_t up(vec3dp const& v) { return v.z; }
+    static system empty()
+    {
+        system cl;
+        cl.system().set_gravity(vec3dp{0.0, 0.0, -grav, 0.0});
+        cl.add_frame(static_frame3dp("W"));
+        return cl;
+    }
+    static void add(system& cl, char const* name, vec3dp const& c, value_t th, value_t m,
+                    value_t J)
+    {
+        cl.add_body(static_frame3dp(name, c, vec3dp{0.0, -th, 0.0, 0.0}),
+                    make_body_from_inertia(m, J, J, J), kin_state3dp{}, 0);
+    }
+    static layer contacts(system& cl, value_t th)
+    {
+        return layer(cl, layer::ground_plane(O_3dp,
+                                             vec3dp{std::cos(th), 0.0, std::sin(th), 1.0},
+                                             vec3dp{0.0, 1.0, 0.0, 1.0}));
+    }
+    static vec3dp position(system& cl, size_t frame)
+    {
+        return unitize(move3dp(O_3dp, cl.system().get_pos_trafo(frame, 0)));
+    }
+    static constexpr auto round = contact_kind3dp::ball;
+    static constexpr auto rolling = constraint3dp::rolling_ball;
+};
+
 } // namespace friction2d
 
 TEST_SUITE("PGA2DP: friction and rolling")
@@ -1288,6 +1353,208 @@ TEST_SUITE("PGA2DP: friction and rolling")
                          s.name, kinds[0], kinds[1], kinds[2], kinds[3], off, t_off,
                          force_off);
         }
+        fmt::println("");
+    }
+
+    TEST_CASE("pga2dp / pga3dp: contacts placed one at a time")
+    {
+        fmt::println("pga2dp / pga3dp: contacts placed one at a time");
+
+        // A box set on the ground corner by corner, engage(i) after engage(i): held by
+        // one corner alone it would turn about it, which takes a friction force of
+        // b h / (J/m + h^2) times the normal force (b the corner's distance along the
+        // ground, h the centre's height, J the moment about the centre). Below that
+        // coefficient the first corner slides, until the second one, placed at the same
+        // instant, holds the box: this slip never happened and is no event. The events
+        // are then the touchdowns alone, as if the corners had been placed together.
+        value_t const b = 0.2, h = 0.05, m = 1.0, J = 0.0142;
+        value_t const limit = b * h / (J / m + h * h);
+        auto check = [&](auto dimension) {
+            using D = decltype(dimension);
+            using event = typename D::event;
+            auto box = [&](value_t th) {
+                typename D::system cl = D::empty();
+                D::add(cl, "b", D::at(-h * std::sin(th), h * std::cos(th)), th, m, J);
+                return cl;
+            };
+            auto corner = [&](value_t x, value_t mu) {
+                typename D::layer::spec s;
+                s.frame = 1;
+                s.point_b = D::at(x, -h);
+                s.mu = mu;
+                return s;
+            };
+            // the events in their order, as (kind, contact)
+            auto told = [](typename D::layer const& gc) {
+                std::vector<std::pair<event, size_t>> v;
+                for (auto const& e : gc.events())
+                    v.push_back({e.kind, e.contact});
+                return v;
+            };
+            using list = std::vector<std::pair<event, size_t>>;
+
+            for (value_t const mu :
+                 {value_t(0.3), value_t(limit * 0.999), value_t(limit * 1.001)})
+                for (size_t const one : {size_t(0), size_t(1)}) {
+                    CAPTURE(mu);
+                    CAPTURE(one);
+                    size_t const two = 1 - one;
+                    auto cl = box(0.0);
+                    auto gc = D::contacts(cl, 0.0);
+                    gc.add(corner(-b, mu));
+                    gc.add(corner(b, mu));
+                    gc.engage(one);
+                    bool const slides = mu < limit;
+                    CHECK(gc.sliding(one) == slides);
+                    CHECK(told(gc) ==
+                          (slides ? list{{event::touchdown, one}, {event::slip, one}}
+                                  : list{{event::touchdown, one}}));
+                    gc.engage(two);
+                    list const both{{event::touchdown, one}, {event::touchdown, two}};
+                    CHECK(told(gc) == both);
+                    CHECK(!gc.sliding(one));
+                    CHECK(!gc.sliding(two));
+                    for (int i = 0; i < 100; ++i)
+                        gc.step(1e-3);
+                    CHECK(told(gc) == both); // and it stands there
+                    auto const P = D::position(cl, 1);
+                    CHECK(std::abs(D::along(P)) < 1e-12);
+                    CHECK(std::abs(D::up(P) - h) < 1e-12);
+                }
+            { // On a slope both corners slide whatever the other does: each slip stays,
+              // and the box slides down with g (sin th - mu cos th).
+                value_t const th = 0.4, mu = 0.2, t = 0.1;
+                auto cl = box(th);
+                auto gc = D::contacts(cl, th);
+                gc.add(corner(-b, mu));
+                gc.add(corner(b, mu));
+                gc.engage(0);
+                gc.engage(1);
+                list const slips{{event::touchdown, 0},
+                                 {event::slip, 0},
+                                 {event::touchdown, 1},
+                                 {event::slip, 1}};
+                CHECK(told(gc) == slips);
+                auto const P0 = D::position(cl, 1);
+                for (int i = 0; i < 100; ++i)
+                    gc.step(1e-3);
+                CHECK(told(gc) == slips);
+                auto const P = D::position(cl, 1);
+                value_t const d = 0.5 * grav * (std::sin(th) - mu * std::cos(th)) * t * t;
+                CHECK(std::abs(D::along(P) - D::along(P0) + d * std::cos(th)) < 1e-12);
+                CHECK(std::abs(D::up(P) - D::up(P0) + d * std::sin(th)) < 1e-12);
+            }
+            { // A slip of an earlier instant did happen. The box slides on one corner for
+              // 10 ms and is set back, at rest, on both: the slip stays in the record,
+              // and the corner sticks now.
+                auto cl = box(0.0);
+                auto gc = D::contacts(cl, 0.0);
+                gc.add(corner(-b, 0.3));
+                auto const M0 = cl.system().joint_motor(1);
+                std::vector<value_t> const at_rest(cl.system().joint_rates(1).size());
+                gc.engage(0);
+                for (int i = 0; i < 10; ++i)
+                    gc.step(1e-3);
+                value_t const now = cl.system().time();
+                cl.system().set_joint_motor(1, M0);
+                cl.system().set_joint_rates(1, at_rest);
+                gc.add(corner(b, 0.3));
+                gc.engage(1);
+                CHECK(told(gc) == list{{event::touchdown, 0},
+                                       {event::slip, 0},
+                                       {event::touchdown, 1},
+                                       {event::stick, 0}});
+                CHECK(gc.events()[1].t == 0.0);
+                CHECK(gc.events().back().t == now);
+                CHECK(!gc.sliding(0));
+            }
+        };
+        check(plane{});
+        check(space{});
+        fmt::println("  one corner alone slides below mu = {:.6f}; with the other one "
+                     "placed too, two touchdowns and no slip",
+                     limit);
+        fmt::println("");
+    }
+
+    TEST_CASE("pga2dp / pga3dp: the rolling loop behind a disc or a ball")
+    {
+        fmt::println("pga2dp / pga3dp: the rolling loop behind a disc or a ball");
+
+        // roll_loop(i) is the constraint contact i rolls on. Its multipliers, found at
+        // constraint_row_offset(roll_loop(i)), are the negative contact force along the
+        // ground and along its normal: two bodies of different mass on a slope, each at
+        // its own rows. A body with J = k m a^2 rolling down from rest needs the friction
+        // m g sin th k / (1 + k), and presses with m g cos th.
+        value_t const a = 0.05, th = 0.3;
+        auto check = [&](auto dimension, value_t k, size_t rows) {
+            using D = decltype(dimension);
+            size_t constexpr none = size_t(-1);
+            std::array<value_t, 2> const mass{0.17, 0.4};
+            value_t const need = k / (1.0 + k) * std::tan(th);
+            for (value_t const mu : {std::numeric_limits<value_t>::infinity(),
+                                     value_t(need * 1.001), value_t(need * 0.999)}) {
+                CAPTURE(mu);
+                bool const rolls = mu > need;
+                typename D::system cl = D::empty();
+                for (size_t i = 0; i < 2; ++i)
+                    D::add(cl, i ? "second" : "first",
+                           D::at(value_t(i) * std::cos(th) - a * std::sin(th),
+                                 value_t(i) * std::sin(th) + a * std::cos(th)),
+                           0.0, mass[i], k * mass[i] * a * a);
+                auto gc = D::contacts(cl, th);
+                for (size_t i = 0; i < 2; ++i) {
+                    typename D::layer::spec s;
+                    s.frame = i + 1;
+                    s.kind = D::round;
+                    s.radius = a;
+                    s.mu = mu;
+                    gc.add(s);
+                }
+                // a point contact has no such loop (this one stays off the ground)
+                typename D::layer::spec corner;
+                corner.frame = 2;
+                corner.point_b = D::at(0.0, 2.0 * a);
+                gc.add(corner);
+                CHECK(gc.roll_loop(2) == none);
+                CHECK(gc.roll_loop(0) != gc.roll_loop(1));
+                for (size_t i = 0; i < 2; ++i) {
+                    size_t const loop = gc.roll_loop(i);
+                    REQUIRE(loop != none);
+                    CHECK(cl.loop(loop).type == D::rolling);
+                    CHECK(cl.loop(loop).frame_a == i + 1);
+                    CHECK(cl.loop(loop).length == a);
+                    CHECK(!cl.loop_active(loop));
+                }
+                gc.engage({0, 1});
+                std::vector<value_t> lambda;
+                cl.joint_accelerations(&lambda);
+                for (size_t i = 0; i < 2; ++i) {
+                    CAPTURE(i);
+                    CHECK(cl.loop_active(gc.roll_loop(i)) == rolls);
+                    CHECK(!cl.loop_active(gc.pin_loop(i))); // it rolls instead
+                    CHECK(gc.sliding(i) == !rolls);
+                    if (!rolls) continue;
+                    size_t const row = cl.constraint_row_offset(gc.roll_loop(i));
+                    CHECK(row == i * rows);
+                    REQUIRE(lambda.size() == 2 * rows);
+                    value_t const W = mass[i] * grav;
+                    CHECK(std::abs(lambda[row] + W * std::sin(th) * k / (1.0 + k)) <
+                          1e-12);
+                    CHECK(std::abs(lambda[row + rows - 1] + W * std::cos(th)) < 1e-12);
+                    if (rows == 3) // in space the second row is across the slope
+                        CHECK(std::abs(lambda[row + 1]) < 1e-12);
+                    // the force on the body is the negative of them
+                    auto const F = gc.force(i);
+                    CHECK(std::abs(D::along(F) + lambda[row] * std::cos(th) -
+                                   lambda[row + rows - 1] * std::sin(th)) < 1e-12);
+                    CHECK(std::abs(D::up(F) + lambda[row] * std::sin(th) +
+                                   lambda[row + rows - 1] * std::cos(th)) < 1e-12);
+                }
+            }
+        };
+        check(plane{}, 0.5, 2); // a disc
+        check(space{}, 0.4, 3); // a solid ball
         fmt::println("");
     }
 }

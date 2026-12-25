@@ -628,7 +628,10 @@ class ground_contact3dp {
     void set_release_threshold(value_t f) { release_threshold_ = f; }
     value_t release_threshold() const { return release_threshold_; }
     // the rebound speed (along the normal, in velocity units) above which a contact with
-    // a restitution leaves the ground at its touchdown; a slower rebound stays engaged
+    // a restitution leaves the ground at its touchdown; a slower rebound stays engaged.
+    // Keep it above 0: with a restitution below 1 the bounces, each shorter by that
+    // factor, would never end, though all of them together take a finite time, and step()
+    // throws when it gets there
     void set_bounce_threshold(value_t v) { bounce_threshold_ = v; }
     value_t bounce_threshold() const { return bounce_threshold_; }
 

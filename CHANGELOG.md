@@ -1763,3 +1763,12 @@
            the solver throw up to 1000 km. A contact without friction also counts as one
            direction of force instead of four equal ones. Gated in ga_stencil_test.cpp
            and, at 0 and 1000 m, in ga_appl3dp_lift_off_test.hpp.
+- 2026/12: tests for the functions of ground_contact{2,3}dp that had none, on the same
+           scenes in the plane and in space. set_bounce_threshold: how often a body
+           bounces, when and with which impulses, against the closed form, for thresholds
+           from 1 mm/s to 2 m/s. roll_loop: the multipliers of two rolling bodies on a
+           slope, each at its own rows, are the contact forces. Contacts placed one at a
+           time: a corner that would slide alone and is held once the next one is placed
+           at the same instant leaves no slip in the record, while a slip of an earlier
+           instant stays. None of them was wrong. A bounce threshold of 0 makes step()
+           throw where the bounces accumulate, which the setter's comment now says.

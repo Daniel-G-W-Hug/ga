@@ -7,6 +7,8 @@
 #include <array>
 #include <cmath>
 #include <random>
+#include <stdexcept>
+#include <type_traits> // std::remove_cvref_t
 #include <utility>
 #include <vector>
 
@@ -277,6 +279,125 @@ TEST_SUITE("PGA3DP: impacts with restitution and friction")
                 CHECK(gc2.events().size() == 2);
                 CHECK(std::abs(T0 - cl2.system().kinetic_energy() - want) < 1e-10);
             }
+    }
+
+    TEST_CASE("pga2dp / pga3dp: ground contact - how slow a rebound still leaves")
+    {
+        // A body dropped from the height H lands with v0 = sqrt(2 g H) and leaves with
+        // e v0, e^2 v0, ... after each landing, as long as that is faster than
+        // bounce_threshold(); the first slower one ends the bouncing, and the body stays.
+        // So the threshold sets how many bounces there are, their times and impulses do
+        // not depend on it: the k-th landing comes 2 e^k v0 / g after the one before,
+        // with m (1 + e) e^k v0, and the last one, plastic, with m e^k v0.
+        value_t const g = 9.81, H = 0.2, m = 0.17, e = 0.6, J = 2e-4, r = 0.05;
+        value_t const v0 = std::sqrt(2.0 * g * H);
+        auto check = [&](auto& cl, auto& gc, value_t threshold) {
+            CAPTURE(threshold);
+            using kind = std::remove_cvref_t<decltype(gc.events()[0].kind)>;
+            int bounces = 0;
+            for (value_t v = e * v0; v > threshold; v *= e)
+                ++bounces;
+            for (int i = 0; i < 1000; ++i)
+                gc.step(1e-3);
+            // the landings and lift-offs in turn, the last landing without a lift-off
+            REQUIRE(gc.events().size() == size_t(2 * bounces + 1));
+            value_t t = v0 / g, v = v0;
+            value_t t_off = 0.0, J_off = 0.0;
+            for (int k = 0; k <= bounces; ++k) {
+                auto const& land = gc.events()[size_t(2 * k)];
+                bool const leaves = k < bounces;
+                CHECK(land.kind == kind::touchdown);
+                t_off = std::max(t_off, std::abs(land.t - t));
+                J_off = std::max(J_off, std::abs(land.impulse.back() +
+                                                 m * (leaves ? 1.0 + e : 1.0) * v));
+                if (leaves) CHECK(gc.events()[size_t(2 * k + 1)].kind == kind::lift_off);
+                v *= e;
+                t += 2.0 * v / g;
+            }
+            CHECK(t_off < 1e-9);
+            CHECK(J_off < 1e-9);
+            CHECK(gc.active(0));
+            CHECK(std::abs(gc.normal_force(0) - m * g) < 1e-9);
+            CHECK(cl.system().kinetic_energy() < 1e-20);
+            return bounces;
+        };
+        auto plane = [&]() {
+            closed_loop_system2dp cl;
+            cl.system().set_gravity(vec2dp{0.0, -g, 0.0});
+            cl.add_frame(static_frame2dp("W"));
+            cl.add_body(static_frame2dp("b", vec2dp{0.0, r + H, 1.0}),
+                        make_body_from_inertia(m, J), kin_state2dp{}, 0);
+            return cl;
+        };
+        auto space = [&]() {
+            closed_loop_system3dp cl;
+            cl.system().set_gravity(vec3dp{0.0, 0.0, -g, 0.0});
+            cl.add_frame(static_frame3dp("W"));
+            cl.add_body(static_frame3dp("b", vec3dp{0.0, 0.0, r + H, 1.0}),
+                        make_body_from_inertia(m, J, J, J), kin_state3dp{}, 0);
+            return cl;
+        };
+        auto floor2 = [](closed_loop_system2dp& cl) {
+            return ground_contact2dp(
+                cl, ground_contact2dp::ground_line(O_2dp, vec2dp{1.0, 0.0, 1.0}));
+        };
+        auto floor3 = [](closed_loop_system3dp& cl) {
+            return ground_contact3dp(
+                cl, ground_contact3dp::ground_plane(O_3dp, vec3dp{1.0, 0.0, 0.0, 1.0},
+                                                    vec3dp{0.0, 1.0, 0.0, 1.0}));
+        };
+        ground_contact2dp::spec const foot2{
+            .frame = 1, .point_b = vec2dp{0.0, -r, 1.0}, .restitution = e};
+        ground_contact3dp::spec const foot3{
+            .frame = 1, .point_b = vec3dp{0.0, 0.0, -r, 1.0}, .restitution = e};
+
+        // from 1 cm/s, the default, over a slower and faster ones to none leaving at all;
+        // and both sides of the first rebound's speed
+        for (value_t const threshold :
+             {value_t(1e-2), value_t(1e-3), value_t(0.1), value_t(1.0), value_t(2.0),
+              value_t(e * v0 * (1.0 - 1e-6)), value_t(e * v0 * (1.0 + 1e-6))}) {
+            closed_loop_system2dp cl2 = plane();
+            ground_contact2dp gc2 = floor2(cl2);
+            gc2.add(foot2);
+            closed_loop_system3dp cl3 = space();
+            ground_contact3dp gc3 = floor3(cl3);
+            gc3.add(foot3);
+            CHECK(gc2.bounce_threshold() == value_t(1e-2));
+            CHECK(gc3.bounce_threshold() == value_t(1e-2));
+            gc2.set_bounce_threshold(threshold);
+            gc3.set_bounce_threshold(threshold);
+            CHECK(gc2.bounce_threshold() == threshold);
+            CHECK(gc3.bounce_threshold() == threshold);
+            // a layer copied onto a copied system keeps it
+            closed_loop_system2dp cl2c = cl2;
+            ground_contact2dp gc2c(gc2, cl2c);
+            closed_loop_system3dp cl3c = cl3;
+            ground_contact3dp gc3c(gc3, cl3c);
+            int const n2 = check(cl2, gc2, threshold);
+            int const n3 = check(cl3, gc3, threshold);
+            CHECK(n2 == n3);
+            CHECK(check(cl2c, gc2c, threshold) == n2);
+            CHECK(check(cl3c, gc3c, threshold) == n3);
+        }
+
+        // Without a threshold the bounces never end, but their times add up to
+        // (v0 / g) (1 + e) / (1 - e): there the step is refused, not cut short.
+        value_t const end = v0 / g * (1.0 + e) / (1.0 - e);
+        auto endless = [&](auto& cl, auto& gc) {
+            gc.set_bounce_threshold(0.0);
+            while (cl.system().time() < end - 2e-3)
+                gc.step(1e-3);
+            CHECK_THROWS_AS(gc.step(3e-3), std::runtime_error);
+            CHECK(std::abs(cl.system().time() - end) < 1e-6);
+        };
+        closed_loop_system2dp cl2 = plane();
+        ground_contact2dp gc2 = floor2(cl2);
+        gc2.add(foot2);
+        endless(cl2, gc2);
+        closed_loop_system3dp cl3 = space();
+        ground_contact3dp gc3 = floor3(cl3);
+        gc3.add(foot3);
+        endless(cl3, gc3);
     }
 
     TEST_CASE("pga3dp: ground_contact3dp - a ball landing with a slip")
