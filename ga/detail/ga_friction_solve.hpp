@@ -110,7 +110,8 @@ std::vector<size_t> loaded_rows(std::vector<T> const& A, std::vector<T> const& r
 // alone: whether a row repeats others must not depend on the friction, nor on the
 // rounding of A, whose rank may come out larger. A sliding row's own pivot, its entry of
 // G M^-1 W^T after the other rows, must be positive: otherwise no acceleration is
-// consistent with the contact pressing, or two are -- Painleve's paradox, refused. Where
+// consistent with the contact law, or two are, one pressing and one lifting off --
+// Painleve's paradox, refused. Where
 // rows of G repeat each other (a box on more corners than it needs) a repeated row has
 // the pivot zero with or without friction, so there the test runs within a largest set of
 // independent rows. `who` names the caller in the messages. `more` holds further

@@ -659,12 +659,15 @@ TEST_SUITE("EGA literature: spherical trigonometry")
         // position: the arc cosine of a . b divides its rounding by the sine of the side
         // and misses the leg 5e-4 by 6.2e-10 relative; both parts of the rotor,
         // atan2(|a ^ b|, a . b), which angle() reads, give it to 2.6e-14. The area 2.5e-7
-        // is a small difference of the vertices' coordinates, and every reading loses
-        // digits against the exact tan(E / 2) = tan(1e-3 / 2) tan(5e-4 / 2): Girard's
-        // sum, which also cancels against pi, by 1.1e-7 relative, the solid angle by
-        // 4.6e-11, the rotors by 1.5e-10. Measured with multiply-add fused, arm64's
-        // default; without it (-ffp-contract=off, x86-64's default) 1.7e-10, 1.2e-13,
-        // Girard 1.1e-10, 5.6e-11 and 2.1e-10 -- the bounds below hold both. A side 1e-6
+        // against the exact tan(E / 2) = tan(1e-3 / 2) tan(5e-4 / 2): Girard's sum, which
+        // cancels against pi, misses by 1.1e-7 relative, the solid angle by 4.6e-11, the
+        // rotors by 1.5e-10. Measured with multiply-add fused, arm64's default; without
+        // it (-ffp-contract=off, x86-64's default) 1.7e-10, 1.2e-13, Girard 1.1e-10,
+        // 5.6e-11 and 2.1e-10 -- the bounds below hold both. One position is one sample;
+        // the largest errors over 1000 stand at the loop below. The digits are lost in
+        // the form, not in the vertices' coordinates: a ^ b ^ c cancels products of size
+        // 1, while a ^ (b - a) ^ (c - a), the same trivector, multiplies the short edges
+        // and returns the area to the rounding of the coordinates. A side 1e-6
         // short of a half turn: the arc cosine misses by 6.7e-11 to 1.8e-10, both parts
         // by 0. 1e-8 short, both parts still read it, while nrm(log(a * b)), which reads
         // a side outside that band to the rounding, returns the remainder 1e-8: the rotor
@@ -742,6 +745,83 @@ TEST_SUITE("EGA literature: spherical trigonometry")
                                      get_rotor(wdg(b, c), two_part_angle(b, c)) *
                                      get_rotor(wdg(a, b), two_part_angle(a, b));
             CHECK(dist(value_t(2.0) * nrm(log(carried)), area) / area < 1.0e-9);
+
+            // The same triangle in 1000 positions, the largest relative errors measured
+            // with and without fused multiply-add, and over 100 000 positions:
+            //
+            //     the leg 5e-4 by angle()                4.3e-13 / 6.1e-13    7.3e-13
+            //     the leg by the arc cosine              1.5e-9  / 1.5e-9     1.9e-9
+            //     the area by a ^ (b - a) ^ (c - a)      4.5e-13 / 5.5e-13    7.3e-13
+            //     by a ^ b ^ c                           7.6e-11 / 8.2e-11    1.4e-10
+            //     by the rotors along the sides          2.8e-10 / 3.6e-10    5.3e-10
+            //     Girard, one bivector per side          1.7e-9  / 3.4e-9     3.4e-9
+            //     Girard, wdg(a, b) and wdg(b, a)        5.8e-7  / 3.4e-9     7.5e-7
+            //
+            // With a fused multiply-add wdg(a, b) and -wdg(b, a) round differently. One
+            // bivector per side enters the angles at the side's two ends with opposite
+            // signs, and its rounding drops out of the sum.
+            auto area_of = [](vec3d const& a0, vec3d const& b0, vec3d const& c0,
+                              pscalar3d t0) {
+                return value_t(2.0) *
+                       std::atan2(std::abs(value_t(t0)),
+                                  value_t(1.0) + value_t(dot(a0, b0)) +
+                                      value_t(dot(b0, c0)) + value_t(dot(c0, a0)));
+            };
+            coordinates gp{2026122508u};
+            value_t leg = 0.0, leg_acos = 0.0, edges = 0.0, vertices = 0.0, turned = 0.0,
+                    girard_one = 0.0, girard_two = 0.0;
+            for (int k = 0; k < 1000; ++k) {
+                mvec3d_e const Q = get_rotor(dual(normalize(gp.point())),
+                                             value_t(pi) * (value_t(1.0) + gp.next()));
+                vec3d const pa = rotate(vec3d{1.0, 0.0, 0.0}, Q);
+                vec3d const pb = rotate(vec3d{std::cos(d), std::sin(d), 0.0}, Q);
+                vec3d const pc = rotate(vec3d{std::cos(d / 2), 0.0, std::sin(d / 2)}, Q);
+                auto rel = [](value_t x, value_t y) { return dist(x, y) / y; };
+                leg = std::max(leg, rel(value_t(angle(pc, pa)), d / 2));
+                leg_acos = std::max(leg_acos, rel(cosine_angle(pc, pa), d / 2));
+                edges = std::max(
+                    edges,
+                    rel(area_of(pa, pb, pc, wdg(wdg(pa, pb - pa), pc - pa)), area));
+                vertices = std::max(vertices,
+                                    rel(area_of(pa, pb, pc, wdg(wdg(pa, pb), pc)), area));
+                mvec3d_e const round = get_rotor(wdg(pc, pa), angle(pc, pa)) *
+                                       get_rotor(wdg(pb, pc), angle(pb, pc)) *
+                                       get_rotor(wdg(pa, pb), angle(pa, pb));
+                turned = std::max(turned, rel(value_t(2.0) * nrm(log(round)), area));
+                bivec3d const ab = wdg(pa, pb), bc = wdg(pb, pc), ca = wdg(pc, pa);
+                girard_one = std::max(
+                    girard_one, rel(value_t(angle(ab, -ca)) + value_t(angle(bc, -ab)) +
+                                        value_t(angle(ca, -bc)) - value_t(pi),
+                                    area));
+                girard_two = std::max(girard_two,
+                                      rel(value_t(angle(wdg(pa, pb), wdg(pa, pc))) +
+                                              value_t(angle(wdg(pb, pc), wdg(pb, pa))) +
+                                              value_t(angle(wdg(pc, pa), wdg(pc, pb))) -
+                                              value_t(pi),
+                                          area));
+            }
+            CHECK(leg < 2.0e-12);
+            CHECK(edges < 2.0e-12);
+            CHECK(vertices < 1.0e-9);
+            CHECK(turned < 5.0e-9);
+            CHECK(girard_one < 2.0e-8);
+            CHECK(girard_two < 5.0e-6);
+            CHECK(leg_acos > 1.0e-10); // FALSIFICATION: the arc cosine
+            CHECK(vertices > 1.0e-11); // FALSIFICATION: the trivector of the vertices
+            // legs 2 s and s from 0.1 down to 1e-6: the edges' form errs by the rounding
+            // of the coordinates, some 1e-16 against the shorter leg
+            for (value_t const s : {5.0e-2, 5.0e-3, 5.0e-4, 5.0e-5, 5.0e-6, 5.0e-7}) {
+                CAPTURE(s);
+                vec3d const sa = rotate(vec3d{1.0, 0.0, 0.0}, R);
+                vec3d const sb = rotate(vec3d{std::cos(2 * s), std::sin(2 * s), 0.0}, R);
+                vec3d const sc = rotate(vec3d{std::cos(s), 0.0, std::sin(s)}, R);
+                value_t const exact =
+                    value_t(2.0) * std::atan(std::tan(s) * std::tan(s / 2));
+                CHECK(dist(area_of(sa, sb, sc, wdg(wdg(sa, sb - sa), sc - sa)), exact) /
+                          exact <
+                      1.0e-15 / s);
+            }
+
             // a side 1e-6 short of a half turn
             value_t const e = 1.0e-6;
             vec3d const q = rotate(

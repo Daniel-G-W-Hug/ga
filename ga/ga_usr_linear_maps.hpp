@@ -95,12 +95,13 @@
 // for the image's scalar 1 (the center, a point), an image point (its ray, a line) and an
 // image line (its plane), with no pseudo-inverse and no null-space solve. The camera
 // matrix is fixed up to a scale; its sign is chosen so that its left 3 x 3 block has a
-// positive determinant. Then a point in front has a positive image weight, the center a
-// positive weight, a ray of an image point of positive weight points from the center
-// into the scene (it is a positive multiple of wdg(center, X) for a point X in front),
-// and the plane of wdg(x1, x2) is a positive multiple of wdg(wdg(center, X1), X2).
-// Measured over 500 cameras with l_cmpl; r_cmpl reverses the center and the planes. An
-// affine camera, whose left block is singular, has an ideal center.
+// positive determinant. Then, for positive focal lengths (a map whose image has one axis
+// reversed gives the depths the other sign), a point in front has a positive image
+// weight, the center a positive weight, a ray of an image point of positive weight points
+// from the center into the scene (it is a positive multiple of wdg(center, X) for a point
+// X in front), and the plane of wdg(x1, x2) is a positive multiple of wdg(wdg(center,
+// X1), X2). Measured over 500 cameras with l_cmpl; r_cmpl reverses the center and the
+// planes. An affine camera, whose left block is singular, has an ideal center.
 //
 // line_matrix(M) and plane_matrix(M) are the matrices of a motor's map on lines (6 x 6,
 // components vx, vy, vz, mx, my, mz) and planes (4 x 4, components x, y, z, w);

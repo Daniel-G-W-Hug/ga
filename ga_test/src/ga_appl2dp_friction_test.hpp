@@ -458,9 +458,10 @@ TEST_SUITE("PGA2DP: friction and rolling")
     TEST_CASE("pga2dp: ground_contact2dp - Painleve's paradox is refused")
     {
         // A uniform rod (mass m, length 2 l) leans at th on a rough floor, its lower end
-        // sliding at v along x. No acceleration is consistent with the end pressing, or
-        // two are, once mu > (1 + 3 cos^2 th) / (3 sin th cos th) for the end sliding
-        // away (-x, the rod rising toward +x) -- the bound 4/3 at tan th = 2.
+        // sliding at v along x. No acceleration is consistent with the contact law, or
+        // two are, one pressing and one lifting off, once mu > (1 + 3 cos^2 th) / (3 sin
+        // th cos th) for the end sliding away (-x, the rod rising toward +x) -- the bound
+        // 4/3 at tan th = 2.
         value_t const m = 1.0, l = 0.5, th = std::atan(2.0);
         auto slide = [&](value_t mu, value_t v) {
             closed_loop_system2dp cl =

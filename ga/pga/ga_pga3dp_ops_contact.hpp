@@ -18,7 +18,9 @@
 //     (activate_loop_with_impact): the closing velocity is absorbed, plastically. A
 //     contact with a restitution e rebounds: the ground gives back e^2 of the work its
 //     normal impulse took (Stronge's energetic restitution; for a ball or a disc the
-//     normal velocity times e), so an impact never adds energy. A rebound faster than
+//     normal velocity times e). Contacts that feel each other's impulses rebound with
+//     e times the normal impulse each took (Poisson's), scaled down where that would add
+//     energy; so an impact never adds energy. A rebound faster than
 //     bounce_threshold() leaves the ground at once, a slower one stays (a ball's bounces
 //     would otherwise never end: infinitely many of them in a finite time). Along the
 //     ground the contact sticks; with a friction coefficient mu it slides, stops or
@@ -133,7 +135,9 @@ class ground_contact3dp {
         value_t restitution{0.0}; // 0 <= e <= 1, 0 plastic, 1 elastic: at touchdown the
                                   // ground returns e^2 of the work of the normal
                                   // impulse (Stronge) -- e times the normal velocity
-                                  // for a ball or a disc
+                                  // for a ball or a disc --, to a contact that feels
+                                  // another one's impulse e times its normal impulse
+                                  // (Poisson)
         // Coulomb friction of a point contact, a ball or a wheel: mu kinetic, mu_static
         // the limit of sticking (negative: mu). Infinite, the default: the contact
         // sticks (a ball and a wheel roll) whatever pulls along the ground. It acts
@@ -1189,8 +1193,10 @@ class ground_contact3dp {
 
     // Which of the contacts at rest stick and which start to slide, at the current
     // state; a change is recorded as an event. All of them stick at first; those that
-    // cannot hold (overloaded()) start to slide, against the reaction that held them,
-    // which loads the others, until every sticking one holds. One set sliding that the
+    // cannot hold (overloaded()) start to slide, which loads the others, until every
+    // sticking one holds. The direction is first taken against the reaction that held the
+    // contact, then solved for: the velocity its sliding friction leaves must grow along
+    // it (slip_ends()). One set sliding that the
     // others then push the other way sticks again. Returns whether the tree holds the
     // accelerations of the final configuration. While contacts are being placed one by
     // one (engage()), a slip that the next one undoes at the same time is no event.
@@ -1433,7 +1439,9 @@ class ground_contact3dp {
     // plastic and sticks, impact(0); otherwise detail::landing_rates() gives the impulses
     // and the velocities they leave, for the landed contacts and, with e = 0, those with
     // friction that are down already, and apply_impulse() applies them. The restitution
-    // is the energetic one (Stronge), so the energy never increases; with a coefficient
+    // is the energetic one (Stronge) for a contact on its own and the ratio of the normal
+    // impulses (Poisson) for contacts that feel each other, bounded so that the energy
+    // never increases; with a coefficient
     // mu a contact point slides, stops or turns back DURING the impact. A contact that
     // leaves faster than bounce_threshold() is released at once, recorded as a lift-off
     // at the same time; a slower one stays, at rest along the normal, and slides on if
