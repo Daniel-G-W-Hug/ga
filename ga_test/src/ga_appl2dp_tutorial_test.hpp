@@ -720,5 +720,67 @@ TEST_SUITE("the tutorial's rules")
         CHECK(is_close(l_cmpl(r_cmpl(M) * r_cmpl(C)), rgpr(M, C)));
         CHECK(is_close(r_cmpl(r_cmpl(M) * r_cmpl(C)), -rgpr(M, C)));
         CHECK(is_close(l_cmpl(r_cmpl(E) * r_cmpl(ground)), rgpr(E, ground)));
+        // the way back reverses the sign for points and planes, not for lines
+        CHECK(l_cmpl(C) == -r_cmpl(C));
+        CHECK(l_cmpl(E) == -r_cmpl(E));
+        CHECK(l_cmpl(axis) == r_cmpl(axis));
+        CHECK(is_close(wdg(P, unitize(E)), pscalar3dp(plane(3, 1, 1) / 9)));
+    }
+
+    TEST_CASE("tutorial rules: the motors of space")
+    {
+        using namespace hd::ga;
+        using namespace hd::ga::pga;
+        auto const at = [](vec3d const& p) { return vec3dp(p, 1.0); };
+        // Rodrigues' formula: x turned by theta about the axis through p with direction u
+        auto const turned = [](vec3d const& x, vec3d const& p, vec3d const& u,
+                               double th) {
+            vec3d const r = x - p;
+            vec3d const k{u.y * r.z - u.z * r.y, u.z * r.x - u.x * r.z,
+                          u.x * r.y - u.y * r.x};
+            double const h = u.x * r.x + u.y * r.y + u.z * r.z;
+            return p + std::cos(th) * r + std::sin(th) * k + (1 - std::cos(th)) * h * u;
+        };
+        std::array<vec3d, 4> const points{vec3d{0, 0, 0}, vec3d{3, 1, 1},
+                                          vec3d{-1, 5, -1}, vec3d{0.5, -2, 4}};
+        std::array<vec3d, 3> const dirs{vec3d{0, 0, 1}, vec3d{1.0 / 3, 2.0 / 3, 2.0 / 3},
+                                        vec3d{-0.6, 0, 0.8}};
+        vec3d const t{2, -3, 5};
+
+        // the shift
+        mvec3dp_e const T(scalar3dp(0.0),
+                          0.5 * (t.x * e23_3dp + t.y * e31_3dp + t.z * e12_3dp),
+                          pscalar3dp(1.0));
+        CHECK(is_close(get_motor(vec3dp(t, 0.0)), T));
+        for (auto const& x : points)
+            CHECK(is_close(move3dp(at(x), T), at(x + t)));
+
+        for (auto const& p : points) {
+            for (auto const& u : dirs) {
+                for (double const th : {-2.4, -0.5, 1.2, 2.9}) {
+                    // the turn
+                    auto const L = join(at(p), vec3dp(u, 0.0));
+                    mvec3dp_e const M(scalar3dp(0.0), std::sin(th / 2) * L,
+                                      pscalar3dp(std::cos(th / 2)));
+                    CHECK(is_close(get_motor(L, th), M));
+                    CHECK(is_close(unitize(gr2(M)), th > 0 ? L : -L));
+                    // turn and shift along the axis, in either order
+                    double const delta = 1.5;
+                    auto const S = get_motor(vec3dp(delta * u, 0.0));
+                    CHECK(is_close(get_motor(L, th, delta), rgpr(S, M)));
+                    CHECK(is_close(rgpr(S, M), rgpr(M, S)));
+                    // a turn and any shift: again a turn and a shift along one axis
+                    auto const any = rgpr(T, M);
+                    auto const s = screw_axis(any);
+                    CHECK(is_same_motion(get_motor(s.axis, s.angle, s.dist), any));
+                    for (auto const& x : points) {
+                        auto const x2 = turned(x, p, u, th);
+                        CHECK(is_close(move3dp(at(x), M), at(x2)));
+                        CHECK(is_close(move3dp(at(x), rgpr(S, M)), at(x2 + delta * u)));
+                        CHECK(is_close(move3dp(at(x), any), at(x2 + t)));
+                    }
+                }
+            }
+        }
     }
 }

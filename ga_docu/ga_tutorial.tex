@@ -788,24 +788,28 @@ parallel to $AB$ gives $(24, 12, 0, 0)$, the common direction and no point, the 
 \wedge B$ itself, which lies in the plane, gives $0$.
 
 \paragraph{From the plane to space:}
-The calls of the other sections carry over with the suffix \texttt{3d} or \texttt{3dp} in
-place of \texttt{2d} and \texttt{2dp}. What changes:
+The products are the same in space. What changes, for unitized objects (the calls, with
+the suffix \texttt{3d} or \texttt{3dp} in place of \texttt{2d} and \texttt{2dp}, are in
+section~\ref{section:formula_sheet}):
 \begin{center}
     \small
     \renewcommand{\arraystretch}{1.25}
     \setlength{\tabcolsep}{4pt}
-    \begin{tabular}{l|l}
-        in the plane & in space \\ \hline
-        two lines meet in a point & a line and a plane do, two planes meet in a line \\
-        a mirror is a line & a mirror is a plane \\
-        distance from a line & distance from a plane, \path{wdg(C, unitize(E))} \\
-        $\rcmpl{u}$, $\lcmpl{u}$: both \path{cmpl(u)}
-            & \path{r_cmpl(u)}, \path{l_cmpl(u)}, opposite for points, planes \\
-        area \path{double(wdg(a, b))} & area \path{nrm(wdg(a, b))} \\
-        \path{get_motor(P, theta)}: a center & \path{get_motor(axis, theta)}: an axis \\
-        center \path{unitize(gr1(M))} & axis \path{unitize(gr2(M))} \\
-        a turn or a shift & or both: \path{get_motor(axis, theta, delta)} \\
-        \path{move2dp(X, M)} & \path{move3dp(X, M)}, also for planes
+    \begin{tabular}{l|l|l}
+         & in the plane & in space \\ \hline
+        meet & $L_1 \vee L_2$, a point & $L \vee E$, a point; $E_1 \vee E_2$, a line \\
+        mirror & a line & a plane \\
+        distance & $C \wedge L$, from a line & $C \wedge E$, from a plane \\
+        complement & $u \wedge \rcmpl{u} = \bv{321}$ & $u \wedge \rcmpl{u} = \bv{1234}$ \\
+        way back & $\lcmpl{u} = \rcmpl{u}$
+            & $\lcmpl{u} = -\rcmpl{u}$ for points and planes \\
+        area & $a \wedge b$, one component & $|a \wedge b|$, from three components \\
+        turn about $P$, $L$ & $M = \cos\frac{\theta}{2}\,\bv{321} + \sin\frac{\theta}{2}\,P$
+            & $M = \cos\frac{\theta}{2}\,\bv{1234} + \sin\frac{\theta}{2}\,L$ \\
+        shift & $T = \bv{321} + \frac{1}{2}(t_x \bv{2} - t_y \bv{1})$
+            & $T = \bv{1234} + \frac{1}{2}(t_x \bv{23} + t_y \bv{31} + t_z \bv{12})$ \\
+        any motion & a turn or a shift & or both, $T \veedot M$, the shift along the axis \\
+        $M \veedot X \veedot \rrev{M}$ & moves points and lines & and planes
     \end{tabular}
 \end{center}
 
@@ -853,9 +857,9 @@ interior, outer, geometric'').
 \label{section:formula_sheet}
 
 \begin{center}
-    \small
+    \footnotesize
     \renewcommand{\arraystretch}{1.08}
-    \setlength{\tabcolsep}{3.5pt}
+    \setlength{\tabcolsep}{5.5pt}
     \begin{tabular}{l|l|l|l}
         symbol & meaning & call & example \\ \hline
         \multicolumn{4}{l}{\textbf{vectors, $EGA2D$}} \\
@@ -901,7 +905,18 @@ interior, outer, geometric'').
         $A \wedge B \wedge C$ & plane through three points
             & \path{join(join(A, B), C)} & $(3, -6, 6, 3)$ \\
         $L \vee E$ & a line through a plane & \path{meet(L, E)}
-            & $(96, 96, 24, 48)$
+            & $(96, 96, 24, 48)$ \\
+        $P \wedge E$ & distance, $P$, $E$ unitized & \path{wdg(P, unitize(E))}
+            & $1.333\,\bv{1234}$ \\
+        $\rcmpl{u}$, $\lcmpl{u}$ & complement, way back & \path{r_cmpl(u)}, \path{l_cmpl(u)}
+            & \\
+        $|a \wedge b|$ & area, $EGA3D$ & \path{nrm(wdg(a, b))} & \\
+        $M$ & motor, $\cos\frac{\theta}{2}\,\bv{1234} + \sin\frac{\theta}{2}\,L$
+            & \path{get_motor(L, theta)} & \\
+         & axis of the turn & \path{unitize(gr2(M))} & \\
+        $T \veedot M$ & turn about $L$, shift along $L$
+            & \path{get_motor(L, theta, delta)} & \\
+        $M \veedot X \veedot \rrev{M}$ & $X$ moved, also a plane & \path{move3dp(X, M)} &
     \end{tabular}
 \end{center}
 
@@ -916,9 +931,9 @@ direction of $x$. Where mistakes are made:
     \item A rotor and a motor contain half the angle; the calls take the full one.
     \item A meet is unitized before its coordinates are read. With the weight $0$, up to
     rounding, it is a direction or $0$, and \path{unitize} throws.
-    \item A counterclockwise area is positive in $EGA2D$, $6\,\bv{12}$, and negative in
-    $PGA2DP$, $-6\,\bv{321}$, because of the order in $\bv{321}$.
-    \item The rotor has a minus in front of its sine, the motor a plus; both turn
+    \item A counterclockwise area is $6\,\bv{12}$ in $EGA2D$, but $-6\,\bv{321}$ in
+    $PGA2DP$.
+    \item The rotor has a minus before its sine, the motor a plus; both turn
     counterclockwise for a positive angle.
     \item $\wedgedot$ turns vectors in $EGA$, $\veedot$ moves points and lines in $PGA$.
 \end{itemize}
