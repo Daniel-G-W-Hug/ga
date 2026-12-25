@@ -2758,4 +2758,53 @@ TEST_SUITE("PGA contracts")
         for (value_t const r : second)
             CHECK(std::abs(r - 8.0) < 0.5);
     }
+
+    TEST_CASE("pga2dp / pga3dp: a weight that is only rounding is no weight")
+    {
+        // The weight's floor is absolute (detail::check_unitization, has_weight). A plane
+        // met with itself, computed two ways, is rounding in every component, its weight
+        // not small against the rest: judged against the object's own size it would be a
+        // line, a different one each time. The same for a line met with itself in 2D.
+        auto const small_against_itself = [](auto const& x) {
+            value_t const e = hd::ga::detail::safe_epsilon<value_t>();
+            return !(value_t(weight_nrm_sq(x)) > e * e * hd::ga::detail::coeff_sq(x));
+        };
+        int lines = 0, points = 0, relative = 0;
+        for (int i = 1; i <= 500; ++i) {
+            value_t const c = std::cos(value_t(0.01) * i),
+                          s = std::sin(value_t(0.01) * i);
+            bool weighted = true;
+            trivec3dp const t{c, s, value_t(0.3), value_t(-1.7)};
+            bivec3dp const l = rwdg(unitize(t), unitize(value_t(i) * t));
+            CHECK(try_unitize(l, &weighted) == l);
+            lines += weighted;
+            relative += !small_against_itself(l);
+            bivec2dp const g{c, s, value_t(-1.7)};
+            vec2dp const p = rwdg(unitize(g), unitize(value_t(i) * g));
+            CHECK(try_unitize(p, &weighted) == p);
+            points += weighted;
+            relative += !small_against_itself(p);
+        }
+        CHECK(lines == 0);
+        CHECK(points == 0);
+        CHECK(relative > 0); // FALSIFICATION: the rule relative to the object's size
+
+        // a small triangle: the wedge of its points is refused, its normal rounding for
+        // the most part; from the edges, whose differences are exact, the plane is good
+        value_t const h =
+            value_t(0.03125) * std::sqrt(std::numeric_limits<value_t>::epsilon());
+        vec3dp const P{value_t(0.75), value_t(-0.5), value_t(0.625), 1};
+        vec3dp const Q{P.x + 5 * h, P.y + 3 * h, P.z - 2 * h, 1};
+        vec3dp const T{P.x - h, P.y + 4 * h, P.z + 6 * h, 1};
+        bool weighted = true;
+        (void)try_unitize(wdg(wdg(P, Q), T), &weighted);
+        CHECK_FALSE(weighted);
+        vec3dp const a = bulk_normalize(Q - P), b = bulk_normalize(T - P);
+        trivec3dp const plane = try_unitize(wdg(P, wdg(a, b)), &weighted);
+        CHECK(weighted);
+        vec3d const n = to_vec3d(plane);
+        CHECK(std::abs(value_t(ega::dot(n, to_vec3d(a)))) < scaled_tol(1.0e-15));
+        CHECK(std::abs(value_t(ega::dot(n, to_vec3d(b)))) < scaled_tol(1.0e-15));
+        CHECK(std::abs(value_t(wdg(P, plane))) < scaled_tol(1.0e-15));
+    }
 }

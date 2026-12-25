@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-24T23:13:59+00:00",
+  "generated_at": "2026-12-25T09:08:47+00:00",
   "source_files": [
     "ga/ga_ega.hpp",
     "ga/ga_pga.hpp",
@@ -31221,7 +31221,7 @@
             "const Vec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1668,
+          "source_line": 1672,
           "param_names": [
             "dx",
             "dy",
@@ -32568,7 +32568,7 @@
             "size_t *"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1615,
+          "source_line": 1619,
           "param_names": [
             "faces",
             "P",
@@ -32590,7 +32590,7 @@
             "size_t *"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1637,
+          "source_line": 1641,
           "param_names": [
             "faces",
             "A",
@@ -32626,7 +32626,7 @@
             "const BiVec3d<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1550
+          "source_line": 1554
         }
       ]
     },
@@ -32656,7 +32656,7 @@
             "arg2 &&"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1561
+          "source_line": 1565
         }
       ]
     },
@@ -34312,7 +34312,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1800,
+          "source_line": 1804,
           "param_names": [
             "a",
             "b",
@@ -34332,7 +34332,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1807,
+          "source_line": 1811,
           "param_names": [
             "a",
             "b",
@@ -34352,7 +34352,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1816,
+          "source_line": 1820,
           "param_names": [
             "a",
             "b",
@@ -34372,7 +34372,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1827,
+          "source_line": 1831,
           "param_names": [
             "a",
             "b",
@@ -34392,7 +34392,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1837,
+          "source_line": 1841,
           "param_names": [
             "a",
             "b",
@@ -34412,7 +34412,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1844,
+          "source_line": 1848,
           "param_names": [
             "a",
             "b",
@@ -34432,7 +34432,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1857,
+          "source_line": 1861,
           "param_names": [
             "a",
             "b",
@@ -34452,7 +34452,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1870,
+          "source_line": 1874,
           "param_names": [
             "a",
             "b",
@@ -34472,7 +34472,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1886,
+          "source_line": 1890,
           "param_names": [
             "a",
             "b",
@@ -34578,7 +34578,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1720,
+          "source_line": 1724,
           "param_names": [
             "a",
             "b",
@@ -34598,7 +34598,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1737,
+          "source_line": 1741,
           "param_names": [
             "a",
             "b",
@@ -34618,7 +34618,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1748,
+          "source_line": 1752,
           "param_names": [
             "a",
             "b",
@@ -34638,7 +34638,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1761,
+          "source_line": 1765,
           "param_names": [
             "a",
             "b",
@@ -34658,7 +34658,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1772,
+          "source_line": 1776,
           "param_names": [
             "a",
             "b",
@@ -34719,7 +34719,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1919,
+          "source_line": 1923,
           "param_names": [
             "M1",
             "M2",
@@ -40006,7 +40006,7 @@
             "const Vec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1585
+          "source_line": 1589
         }
       ]
     },
@@ -40050,7 +40050,7 @@
             "const BiVec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1515
+          "source_line": 1519
         }
       ]
     },
@@ -40093,7 +40093,7 @@
             "const TriVec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1529
+          "source_line": 1533
         }
       ]
     },
@@ -40129,7 +40129,7 @@
             "const Vec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1497
+          "source_line": 1501
         },
         {
           "return_type": "Vec3d<T>",
@@ -40137,7 +40137,7 @@
             "const BiVec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1508
+          "source_line": 1512
         },
         {
           "return_type": "Vec3d<T>",
@@ -40145,7 +40145,7 @@
             "const TriVec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1522
+          "source_line": 1526
         }
       ]
     },
@@ -40358,7 +40358,7 @@
             "const Vec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1700
+          "source_line": 1704
         }
       ]
     },

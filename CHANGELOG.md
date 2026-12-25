@@ -1772,3 +1772,12 @@
            at the same instant leaves no slip in the record, while a slip of an earlier
            instant stays. None of them was wrong. A bounce threshold of 0 makes step()
            throw where the bounces accumulate, which the setter's comment now says.
+- 2026/12: why the floor on a weight (unitize, try_unitize, to_vec3d, a projection's
+           target) stays absolute, at detail::check_unitization, and two gates. Lowering it
+           for an object that is small as a whole was tried: a plane met with itself then
+           came back as a line made of rounding in every case, and the vector between
+           nearby points of two bodies as a far point in two of three, where the floor
+           errs in 3 to 4 of 1000 -- subtract the positions, to_vec3d(Q) - to_vec3d(P). A
+           small plane is built from its unit edges. For CGA a gate shows that the
+           projection's form does not give the nearest point of a sphere, the reason there
+           is no project_onto.

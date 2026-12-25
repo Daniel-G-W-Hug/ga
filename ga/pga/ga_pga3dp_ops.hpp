@@ -1490,6 +1490,10 @@ constexpr TriVec3dp<T> att(PScalar3dp<T> ps)
 // detail::by_weight_sq, so the three never disagree about which objects carry weight.
 // A caller who already knows which kind it holds loses nothing: the branch is one
 // comparison, and for an ideal object there is no division to skip.
+//
+// For the vector between two points subtract their positions, to_vec3d(Q) - to_vec3d(P).
+// to_vec3d(Q - P) is the same only while both weights agree: the weight of Q - P is their
+// rounding otherwise, and above the floor it reads as a point's.
 ////////////////////////////////////////////////////////////////////////////////
 
 template <typename T>

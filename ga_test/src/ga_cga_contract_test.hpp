@@ -820,4 +820,33 @@ TEST_SUITE("CGA contracts")
         CHECK(transwedge::gpr_mismatches<mvec3dc, 5, twdg_cga3dc>(true) > 0);
         CHECK(transwedge::gpr_mismatches<mvec3dc, 5, twdg_cga3dc>(false, true) > 0);
     }
+
+    TEST_CASE("cga3dc: the orthogonal projection's form is not the nearest point of a "
+              "sphere")
+    {
+        // s v (a ^ antidual(s)), the form behind project_onto() in the other algebras.
+        // For a point at d radii from the center it is a round point at 2 d / (1 + d^2)
+        // radii, inside the sphere for every d but 1 and the same for d and 1 / d. The
+        // nearest point is one of the two in which the line through the center meets the
+        // sphere.
+        value_t const tol = scaled_tol(1.0e-13), r = 1.5;
+        vec3d const c{0.5, -0.25, 1.0},
+            n{value_t(2.0 / 3.0), value_t(-1.0 / 3.0), value_t(2.0 / 3.0)};
+        auto const s = sphere3dc(c, r);
+        for (double const f : {0.25, 0.5, 1.0, 2.0, 4.0}) {
+            CAPTURE(f);
+            value_t const d = value_t(f), at = 2 * d / (1 + d * d);
+            auto const a = round_point3dc(vec3d(c + d * r * n), value_t(0.0));
+            auto const p = rwdg(s, wdg(a, antidual(s)));
+            vec3d const off = position(p) - (c + at * r * n);
+            CHECK(std::abs(off.x) + std::abs(off.y) + std::abs(off.z) < tol);
+            CHECK(std::abs(radius_sq(p) - r * r * (1 - at * at)) < tol);
+            auto const [p1, p2] = dipole_points(rwdg(s, line3dc(c, n)));
+            auto const dist = [&](vec3dc const& q) {
+                vec3d const v = position(q) - position(a);
+                return std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+            };
+            CHECK(std::abs(std::min(dist(p1), dist(p2)) - r * std::abs(d - 1)) < tol);
+        }
+    }
 }

@@ -134,6 +134,17 @@ inline void check_normalization(T magnitude, char const* object_type = "vector")
 // negligible on the scale the coordinates are expressed in, i.e. an object that is
 // effectively ideal -- and no relative form separates "ideal" from "very far away", since
 // the two differ exactly by that absolute comparison of weight against bulk.
+//
+// Nor may the floor be lowered for an object that is small as a whole, by asking for a
+// weight that is also small against the object's own size. A weight that should be zero
+// is the rounding of the OPERANDS it was computed from, which the result no longer shows:
+// the meet of a plane with itself is rounding in every component, and the difference of
+// two nearby points carries a weight of some 1e-16 beside a short direction. Both would
+// pass as objects with a weight. What the floor refuses is mostly not worth keeping
+// either: P ^ Q ^ T of points about 1 from the origin falls below it where its normal is
+// already off by a degree, and by ever more below. A small plane is built from its edges,
+// whose differences are exact, wdg(P, wdg(bulk_normalize(Q - P), bulk_normalize(T - P))),
+// at full precision and with a weight of order one.
 template <typename T>
     requires(std::floating_point<T>)
 inline void check_unitization(T weight_norm, char const* object_type = "multivector")

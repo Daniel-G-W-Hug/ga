@@ -1575,7 +1575,7 @@ whether the result is a ratio**, not "does this divide?":
 | ------ | -------- | ---- |
 | `check_invertible(divisor, gauge)` | the divisor is a METRIC quantity — a squared norm, a Hitzer–Sangwine determinant, a regressive square — and the result is invariant under rescaling the operand | relative: `\|divisor\| > eps * gauge`, the gauge being `coeff_sq` raised to the divisor's own degree. The negated comparison also rejects NaN |
 | `check_nonzero(divisor)` | the divisor IS the object's own gauge — a Euclidean squared norm, a scalar, or a "the zero element is not an object" precondition | only zero (or an underflow) fails |
-| `check_unitization(weight)` | the WEIGHT divisions: `unitize()`, and the dehomogenizing accessors (`position()`) | absolute, deliberately — no relative form separates "ideal" from "very far away", since the two differ exactly by that comparison of weight against bulk |
+| `check_unitization(weight)` | the WEIGHT divisions: `unitize()`, and the dehomogenizing accessors (`position()`) | absolute, deliberately — no relative form separates "ideal" from "very far away", since the two differ exactly by that comparison of weight against bulk. Nor may it be lowered for an object that is small as a whole: a weight that should be zero is the rounding of the operands, which the result no longer shows (tried and refused 2026-12-25, the reasons at the function) |
 | `check_normalization(magnitude)` | the divisor is DIMENSIONLESS with natural scale one — a series coefficient, a dilation factor | absolute, and appropriate: the number is already a ratio |
 
 `detail::coeff_sq(x)` (one overload per storage template, in `detail/type_t/`) is the
