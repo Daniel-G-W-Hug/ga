@@ -8,12 +8,20 @@
   [`ga_py/README.md`](ga_py/README.md) for installation and usage
 - **ga_bindgen**: contributor tool that scans `ga/` headers with libclang and emits the
   `ga_py` bindings — see [`ga_bindgen/README.md`](ga_bindgen/README.md)
+- **ga_docu**: a short tutorial and the documentation, both as PDF
+
+Readers who do not know geometric algebra yet can start with the tutorial,
+[`ga_docu/ga_tutorial.pdf`](ga_docu/ga_tutorial.pdf): 15 pages on one triangle, from the
+area spanned by two vectors to motions and to a line through a plane in space. It assumes
+vectors and the dot product. The documentation,
+[`ga_docu/ga_docu.pdf`](ga_docu/ga_docu.pdf), continues from there.
 
 ## Repository structure
 
 This **public `ga` repository** holds the generic geometric-algebra library and its
 generic tooling: the header-only library, `ga_prdxpr`, `ga_lua`, `ga_py`/`ga_bindgen`, the
-test suite, and a generated documentation PDF (`ga_docu/ga_docu.pdf`).
+test suite, a generated documentation PDF (`ga_docu/ga_docu.pdf`), and the tutorial with
+its LaTeX sources (`ga_docu/ga_tutorial.*`).
 
 Application-specific cases are **not part of this repository**, and nothing here depends
 on them — this repo is self-contained. The build carries a generic overlay hook

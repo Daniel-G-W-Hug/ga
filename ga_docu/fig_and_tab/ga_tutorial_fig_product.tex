@@ -1,0 +1,34 @@
+% Section "One product with both": a b = 8 + 6 e12, the angle 36.87 degrees between a and b
+% and the length |a||b| = 10; beside it a turned by e12.
+\begin{tikzpicture}[>=Latex, font=\small]
+    \begin{scope}[scale=0.52]
+        \draw[gray!30, very thin] (-0.4,-0.4) grid (9.4,6.9);
+        \draw[->, gray] (-0.4,0) -- (9.8,0) node[below, black] {number};
+        \draw[->, gray] (0,-0.4) -- (0,7.2) node[right, black] {multiple of $\bv{12}$};
+        \fill[blue!10] (0,0) -- (8,0) -- (8,6) -- cycle;
+        \draw[very thick, blue!70!black] (0,0) -- (8,0)
+            node[midway, below] {$a \cdot b = 8$};
+        \draw[very thick, orange!85!black] (8,0) -- (8,6)
+            node[midway, right=2pt, fill=white, inner sep=1.5pt]
+            {$a \wedge b = 6\,\bv{12}$};
+        \draw[->, very thick, red!70!black] (0,0) -- (8,6);
+        \node[red!70!black, rotate=36.87, anchor=south] at (4,3)
+            {$\lvert a \rvert\, \lvert b \rvert = 10$};
+        \draw (1.9,0) arc[start angle=0, end angle=36.87, radius=1.9];
+        \node at (2.35,0.78) {$\theta$};
+        \node[red!70!black, anchor=south] at (8.1,6.0) {$a \wedgedot b$};
+    \end{scope}
+    \begin{scope}[shift={(9.1,0.75)}, scale=0.72]
+        \draw[gray!30, very thin] (-2.4,-1.4) grid (2.7,2.7);
+        \draw[->, gray] (-2.4,0) -- (2.9,0) node[right] {$x$};
+        \draw[->, gray] (0,-1.4) -- (0,2.9) node[above] {$y$};
+        \draw[->, very thick, blue!70!black] (0,0) -- (2,1) node[above left=-2pt] {$a$};
+        \draw[->, very thick, red!70!black] (0,0) -- (-1,2)
+            node[above left=-3pt, fill=white, inner sep=1pt] {$a \wedgedot \bv{12}$};
+        \draw[->, very thick, gray!80!black] (0,0) -- (-2,-1)
+            node[below right=0pt, fill=white, inner sep=1pt, yshift=-3pt]
+            {$a \wedgedot \bv{12} \wedgedot \bv{12} = -a$};
+        \draw (0.268,0.134) -- (0.134,0.402) -- (-0.134,0.268);
+        \fill (0,0) circle (1.6pt);
+    \end{scope}
+\end{tikzpicture}

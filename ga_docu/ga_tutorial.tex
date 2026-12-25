@@ -24,10 +24,14 @@
 \usepackage{lmodern}
 \usepackage[english]{babel}
 \usepackage{caption}
+\usepackage{verbatim}   % \verbatiminput: the program and its output, from their files
+\usepackage{multicol}   % the program's output, in two columns
 \usepackage{fancyhdr}
 \pagestyle{fancy}
 \fancyfoot{}
 \fancyfoot[R]{\thepage}
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[R]{\thepage}%
+    \renewcommand{\headrulewidth}{0pt}} % the first page: no header
 
 % --- mathematics -----------------------------------------------------------------------
 \usepackage{amsmath}
@@ -39,9 +43,11 @@
 \newcommand\bmmax{0}    % bm: reserve no bold math alphabets (pdfTeX has only 16)
 \newcommand\hmmax{0}
 \usepackage{bm}
+\usepackage{accents}    % \undertilde
 
 % --- figures and links -----------------------------------------------------------------
 \usepackage[table,dvipsnames]{xcolor}
+\usepackage{relsize, xspace}    % \Cpp
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta, calc}
 \usepackage{hyperref}
@@ -51,13 +57,10 @@
 % --- symbols, defined as in the documentation -------------------------------------------
 \newcommand{\bv}[1]{\ensuremath{\bm{e}_{#1}}}          % a basis vector or basis element
 \newcommand{\rcmpl}[1]{\ensuremath{\overline{#1}}}     % the (right) complement
-
-\title{Geometric algebra: a short tutorial}
-\author{Daniel Hug}
-\date{2025-2026}
-
-% a section that is not written yet: what it will introduce
-\newcommand{\planned}[1]{{\small\itshape Not written yet. #1}\par}
+\newcommand{\rev}[1]{\ensuremath{\widetilde{#1}}}      % the reverse
+\newcommand{\rrev}[1]{\ensuremath{\undertilde{#1}}}    % the regressive reverse
+\newcommand{\Rplus}{\protect\hspace{-.1em}\protect\raisebox{.35ex}{\smaller{\smaller\textbf{+}}}}
+\newcommand{\Cpp}{\mbox{C\Rplus\Rplus}\xspace}
 
 \begin{document}
 
@@ -73,64 +76,355 @@
     {1.6ex plus 0.6ex minus 0.2ex}{-1em}{\normalfont\normalsize\bfseries}}
 \makeatother
 
-\maketitle
+\thispagestyle{plain}
+\begin{center}
+    {\LARGE Geometric algebra: a short tutorial\par}
+    \vspace{6pt}
+    Daniel Hug, 2025-2026
+\end{center}
 
 \section*{What you will be able to do}
-\planned{The triangle with the corners $A = (1, 1)$, $B = (3, 2)$ and $C = (3, 5)$ and the
-questions the tutorial answers about it. Its edges are $a = B - A = (2, 1)$ and $b = C - A
-= (2, 4)$.}
+
+Geometric algebra calculates with the geometric objects themselves. The product of two
+vectors is an area, that of two points the line through them; two lines have a product
+that is their intersection; and a motion is an object that is multiplied onto everything
+it moves.
+
+\vspace{5pt}
+\noindent
+\begin{minipage}[c]{0.53\linewidth}
+    \setlength{\parskip}{4pt plus 1pt}
+    This tutorial shows how on one triangle, with numbers small enough to check by hand:
+    \begin{itemize}
+        \setlength{\itemsep}{1pt}
+        \setlength{\parskip}{0pt}
+        \raggedright
+        \item How large is it, and in which order do its corners run?
+        (section~\ref{section:two_vectors_span_an_area})
+        \item Where does the perpendicular from $C$ meet the line through $A$ and $B$, and
+        how long is it? (sections~\ref{section:split_mirror_turn},
+        \ref{section:distance_and_foot})
+        \item Where do its medians meet? (section~\ref{section:join_and_meet})
+        \item Where does it go when it is turned and then shifted, and does a single turn
+        lead there? (section~\ref{section:one_object_for_every_motion})
+        \item Tilted in space: where does a line pass through it?
+        (section~\ref{section:points_lines_planes_in_space})
+    \end{itemize}
+\end{minipage}
+\hfill
+\begin{minipage}[c]{0.43\linewidth}
+    \centering
+    \input{fig_and_tab/ga_tutorial_fig_triangle.tex}
+    \captionof{figure}{The triangle $A = (1, 1)$, $B = (3, 2)$, $C = (3, 5)$ with the
+    edges $a = B - A = (2, 1)$ and $b = C - A = (2, 4)$. Red: two of the answers.}
+    \label{fig:tutorial_triangle}
+\end{minipage}
+
+\vspace{5pt}
+You need vectors, the dot product, sine and cosine.
+Sections~\ref{section:two_vectors_span_an_area}
+to~\ref{section:one_object_for_every_motion} calculate their examples by hand and then
+name the call of the \Cpp library, with its result as a comment, rounded to four digits.
+Section~\ref{section:whole_example} is the whole example as a program,
+section~\ref{section:formula_sheet} a formula sheet. The documentation,
+\path{ga_docu.pdf}, uses the same symbols; each section ends with the titles under which
+it continues there.
+
+Sections~\ref{section:two_vectors_span_an_area} to~\ref{section:split_mirror_turn}
+calculate with vectors in the plane. The library calls this algebra $EGA2D$, for Euclidean
+geometric algebra. Sections~\ref{section:giving_vectors_a_place}
+to~\ref{section:one_object_for_every_motion} add points and lines ($PGA2DP$, projective
+geometric algebra), section~\ref{section:points_lines_planes_in_space} does the same in
+space ($PGA3DP$).
 
 \section{Two vectors span an area}
 \label{section:two_vectors_span_an_area}
-\planned{The outer product $a \wedge b = (a_x b_y - a_y b_x)\,\bv{12} = 6\,\bv{12}$: the
-area of the parallelogram, with a sign for the sense of rotation. $\bv{1} \wedge \bv{2} =
-\bv{12} = -\bv{2} \wedge \bv{1}$, and $a \wedge a = 0$.}
+
+How large is the triangle, and in which order do its corners run?
+
+The edges $a$ and $b$ span a parallelogram twice as large as the triangle. Their
+\emph{outer product} $a \wedge b$, read ``$a$ wedge $b$'', is this area together with its
+sense of rotation, from $a$ to $b$ (fig.~\ref{fig:tutorial_area}). The unit is the square
+spanned by the unit vectors $\bv{1}$ and $\bv{2}$ along $x$ and $y$, turning from $\bv{1}$
+to $\bv{2}$. It is written $\bv{12} = \bv{1} \wedge \bv{2}$.
+
+\begin{figure}[!htbp]
+    \centering
+    \input{fig_and_tab/ga_tutorial_fig_area.tex}
+    \caption{The outer product of $a = (2, 1)$ and $b = (2, 4)$. Swapping the factors
+    reverses the sense of rotation and with it the sign. Replacing $b$ by $b + a = (4, 5)$
+    shears the parallelogram (dashed: before); its area stays $6$. To scale.}
+    \label{fig:tutorial_area}
+\end{figure}
+
+Two rules are enough to calculate it. A vector spans no area with itself, and swapping the
+factors reverses the sense of rotation:
+\begin{equation}
+    \bv{1} \wedge \bv{1} = \bv{2} \wedge \bv{2} = 0, \qquad
+    \bv{2} \wedge \bv{1} = -\bv{1} \wedge \bv{2} = -\bv{12}
+    \label{eq:tutorial_outer_rules}
+\end{equation}
+With them the product is multiplied out like any other:
+\begin{align}
+    a \wedge b & = (2\,\bv{1} + \bv{2}) \wedge (2\,\bv{1} + 4\,\bv{2})
+    = 8\,\bv{1} \wedge \bv{2} + 2\,\bv{2} \wedge \bv{1} = 6\,\bv{12} \nonumber \\
+    \text{in general:} \quad a \wedge b & = (a_x b_y - a_y b_x)\,\bv{12}
+    \label{eq:tutorial_outer}
+\end{align}
+The triangle has the area $3$. The sign is positive, so the way from $a$ to $b$, and with
+it the order $A$, $B$, $C$, is counterclockwise.
+
+The result is neither a number nor a vector. A vector is a piece of a line with a length
+and a direction; $6\,\bv{12}$ is a piece of the plane with an area and a sense of
+rotation, a \emph{bivector}. Its shape is not part of it: $a \wedge (b + a) = a \wedge b +
+a \wedge a = 6\,\bv{12}$. Two vectors are parallel if their outer product is zero.
+\begin{verbatim}
+  vec2d const a{2, 1}, b{2, 4};
+  wdg(a, b)                 // PScalar2d(6)
+\end{verbatim}
+In the plane a bivector has one component only; the library's name for it,
+\texttt{PScalar2d}, stands for pseudoscalar. \path{double(wdg(a, b))} is the number $6$.
+
+\paragraph{Try it:}
+A triangle has the corners $(0, 0)$, $(1, 3)$ and $(4, 1)$. How large is it, and which way
+do its corners run? ($-11\,\bv{12}$: the area is $5.5$, clockwise.)
+
+\paragraph{In the documentation:}
+``Multivectors, blades and grades''; ``Product types -- inner, interior, outer,
+geometric''.
 
 \section{One product with both}
 \label{section:one_product_with_both}
-\planned{The geometric product $a \wedgedot b = a \cdot b + a \wedge b$.}
+
+Is there a product of two vectors that can be undone?
+
+The dot product $a \cdot b = 2 \cdot 2 + 1 \cdot 4 = 8$ measures how far two vectors point
+the same way, the outer product how far one points across the other. With the angle
+$\theta$ from $a$ to $b$ and the lengths $|a|$ and $|b|$ they are
+\begin{equation}
+    a \cdot b = |a|\,|b| \cos\theta, \qquad
+    a \wedge b = |a|\,|b| \sin\theta\;\bv{12}
+    \label{eq:tutorial_cos_sin}
+\end{equation}
+Neither can be undone alone: many vectors have the dot product $8$ with $a$. Their sum is
+the \emph{geometric product},
+\begin{equation}
+    a \wedgedot b = a \cdot b + a \wedge b = 8 + 6\,\bv{12}
+    \label{eq:tutorial_geometric_product}
+\end{equation}
+The number and the bivector are added like the two parts of a complex number, which stay
+side by side. The two parts are the legs of a right triangle
+(fig.~\ref{fig:tutorial_product}) with the hypotenuse $|a|\,|b| = \sqrt{5}\,\sqrt{20} =
+10$ and the angle $\theta = 36.87^\circ$.
+
+\begin{figure}[!htbp]
+    \centering
+    \input{fig_and_tab/ga_tutorial_fig_product.tex}
+    \caption{Left: the geometric product $a \wedgedot b = 8 + 6\,\bv{12}$; the dot product
+    is its cosine part, the outer product its sine part, $\theta = 36.87^\circ$. Right:
+    multiplied by $\bv{12}$ from the right, $a = (2, 1)$ turns by $90^\circ$ to $(-1, 2)$,
+    the second time to $-a$. To scale.}
+    \label{fig:tutorial_product}
+\end{figure}
+
+\paragraph{Calculating with it:}
+For the basis vectors eqn.~(\ref{eq:tutorial_geometric_product}) gives $\bv{1} \wedgedot
+\bv{1} = \bv{2} \wedgedot \bv{2} = 1$ and $\bv{1} \wedgedot \bv{2} = \bv{12} = -\bv{2}
+\wedgedot \bv{1}$. Products of more factors follow from these rules, since factors may be
+regrouped, but not swapped: $\bv{1} \wedgedot \bv{12} = \bv{1} \wedgedot \bv{1} \wedgedot
+\bv{2} = \bv{2}$. All products of the plane are
+\begin{center}
+    \renewcommand{\arraystretch}{1.15}
+    \begin{tabular}{c|cccc}
+        $\wedgedot$ & $1$ & $\bv{1}$ & $\bv{2}$ & $\bv{12}$ \\ \hline
+        $1$ & $1$ & $\bv{1}$ & $\bv{2}$ & $\bv{12}$ \\
+        $\bv{1}$ & $\bv{1}$ & $1$ & $\bv{12}$ & $\bv{2}$ \\
+        $\bv{2}$ & $\bv{2}$ & $-\bv{12}$ & $1$ & $-\bv{1}$ \\
+        $\bv{12}$ & $\bv{12}$ & $-\bv{2}$ & $\bv{1}$ & $-1$
+    \end{tabular}
+\end{center}
+with the left factor in the first column. The order matters: $b \wedgedot a = 8 -
+6\,\bv{12}$, since only the outer part changes its sign.
+
+\paragraph{The bivector turns:}
+$\bv{12} \wedgedot \bv{12} = -1$, as for the imaginary unit, and for the same reason:
+$a \wedgedot \bv{12} = 2\,\bv{2} - \bv{1} = (-1, 2)$ is $a$ turned by $90^\circ$
+counterclockwise, and two quarter turns reverse a vector.
+
+\paragraph{Division:}
+A vector times itself is a number, $a \wedgedot a = a \cdot a = 5$. So $a$ has the inverse
+$a^{-1} = a / 5 = (0.4, 0.2)$, with which the product is undone:
+\begin{equation}
+    a^{-1} \wedgedot (a \wedgedot b) = b
+    \label{eq:tutorial_division}
+\end{equation}
+\begin{verbatim}
+  a * b                     // MVec2d_E(8, 6)
+  inv(a) * (a * b)          // Vec2d(2, 4)
+\end{verbatim}
+A sum of parts such as $8 + 6\,\bv{12}$ is a \emph{multivector}, here
+\texttt{MVec2d\_E}: the first component is the number, the second that of $\bv{12}$
+(\texttt{E}: every part has an even number of basis vectors).
+
+\paragraph{Try it:}
+Show with the table that $\bv{12} \wedgedot a = (1, -2)$: from the left, $\bv{12}$ turns
+clockwise.
+
+\paragraph{In the documentation:}
+``Geometric products''; ``Reverse, conjugations and inverses''.
 
 \section{Split, mirror, turn}
 \label{section:split_mirror_turn}
-\planned{Projection, reflection, and the rotor as two reflections.}
+
+What follows from being able to divide by a vector?
+
+\paragraph{Split:}
+Multiplying $b$ by $a$ and dividing by $a$ again leaves $b$. In between the product has
+two parts, and each of them, divided by $a$, is a part of $b$:
+\begin{equation}
+    b = (b \wedgedot a) \wedgedot a^{-1}
+    = \underbrace{(b \cdot a)\,a^{-1}}_{b_\parallel = (3.2,\; 1.6)}
+    + \underbrace{(b \wedge a) \wedgedot a^{-1}}_{b_\perp = (-1.2,\; 2.4)}
+    \label{eq:tutorial_split}
+\end{equation}
+$b_\parallel$ lies along $a$, it is the \emph{projection} of $b$ onto $a$; $b_\perp$, the
+\emph{rejection}, is perpendicular to $a$ (fig.~\ref{fig:tutorial_mirrors}a). For the
+triangle, $b_\perp$ is its height on the side $a$.
+
+\begin{figure}[!htbp]
+    \centering
+    \input{fig_and_tab/ga_tutorial_fig_mirrors.tex}
+    \caption{(a) $b = (2, 4)$ split along $a$. (b) $a$ mirrored in the line of $b$: $a' =
+    (-0.4, 2.2)$. (c) $a$ mirrored in the line of $m_1$, $a' = (2, -1)$, then in that of
+    $m_2$, $a'' = (-1, 2)$. The mirrors are $45^\circ$ apart, $a$ has turned by
+    $90^\circ$. To scale.}
+    \label{fig:tutorial_mirrors}
+\end{figure}
+
+\paragraph{Mirror:}
+The mirror image of $a$ in the line along $b$ keeps the part of $a$ along $b$ and reverses
+the part across it. This is what $b \wedgedot a \wedgedot b^{-1}$ does: $b$ can be swapped
+with $a_\parallel$, where only the dot product contributes, and changes the sign when it
+is swapped with $a_\perp$, where only the outer product does. Then $b$ and $b^{-1}$
+cancel. The result is $a' = (-0.4, 2.2)$ (fig.~\ref{fig:tutorial_mirrors}b). For a mirror
+along a vector $m$ of length $1$, $m^{-1} = m$, and the image is $m \wedgedot a \wedgedot
+m$. The documentation gives a mirror by its normal $n$ instead, $-n \wedgedot a \wedgedot
+n$; two mirrors make the same turn either way.
+
+\paragraph{Turn:}
+Two reflections, first in $m_1$, then in $m_2$, give
+\begin{equation}
+    a'' = m_2 \wedgedot (m_1 \wedgedot a \wedgedot m_1) \wedgedot m_2
+    = R \wedgedot a \wedgedot \rev{R}, \qquad
+    R = m_2 \wedgedot m_1, \quad \rev{R} = m_1 \wedgedot m_2
+    \label{eq:tutorial_two_mirrors}
+\end{equation}
+Together they turn every vector by twice the angle between the mirrors
+(fig.~\ref{fig:tutorial_mirrors}c). $R$ is a \emph{rotor}, and $\rev{R}$ its
+\emph{reverse}, the same factors in the opposite order. For a turn by $\theta$ the mirrors
+are $\theta/2$ apart, and eqn.~(\ref{eq:tutorial_cos_sin}) gives
+\begin{equation}
+    R = \cos\tfrac{\theta}{2} - \sin\tfrac{\theta}{2}\;\bv{12}, \qquad
+    \rev{R} = \cos\tfrac{\theta}{2} + \sin\tfrac{\theta}{2}\;\bv{12}
+    \label{eq:tutorial_rotor}
+\end{equation}
+The minus sign comes from the order: $m_2$ stands on the left. The half angle is the angle
+between the mirrors. For $\theta = 90^\circ$ the rotor is $R = (1 - \bv{12})/\sqrt{2}$,
+and
+\begin{equation}
+    R \wedgedot a \wedgedot \rev{R}
+    = \tfrac{1}{2}\,(1 - \bv{12}) \wedgedot a \wedgedot (1 + \bv{12})
+    = \tfrac{1}{2}\,(\bv{1} + 3\,\bv{2}) \wedgedot (1 + \bv{12}) = -\bv{1} + 2\,\bv{2}
+    \label{eq:tutorial_turn_by_hand}
+\end{equation}
+
+Turns are chained by multiplying their rotors, the first one on the right: $R_{60}
+\wedgedot R_{30} = R_{90}$. In the plane this only adds the angles; in space, where the
+axes differ, the same product gives the axis and the angle of the combined turn.
+\begin{verbatim}
+  project_onto(b, a)        // Vec2d(3.2, 1.6)
+  reject_from(b, a)         // Vec2d(-1.2, 2.4)
+
+  auto const R = get_rotor(e12_2d, deg2rad(90));
+  R                         // MVec2d_E(0.7071, -0.7071)
+  rotate(a, R)              // Vec2d(-1, 2)
+\end{verbatim}
+
+\paragraph{Try it:}
+Which rotor turns by $180^\circ$, and what does it do to $a$? ($R = -\bv{12}$; $a$ becomes
+$-a$.)
+
+\paragraph{In the documentation:}
+``Projections and rejections''; ``Rotors and motors from reflections and the
+exponential''.
 
 \section{Giving vectors a place}
 \label{section:giving_vectors_a_place}
-\planned{Why one more axis is needed: every object of $EGA2D$ contains the origin. With
-the basis vector $\bv{3}$ the point $(x, y)$ is $x\,\bv{1} + y\,\bv{2} + \bv{3}$, a vector
-of weight $1$; a multiple of it is the same point. A vector of weight $0$ is a direction,
-such as $B - A = 2\,\bv{1} + \bv{2}$.}
 
-\newpage
+A vector has a length and a direction, but no place: the edge $a$ is the same wherever it
+is drawn. What is the point $A$, and what the line through $A$ and $B$?
+
+\paragraph{Objects that contain the origin:}
+As a geometric object, a vector $a$ of $EGA2D$ is the line through the origin in its
+direction, and a bivector is the plane around the origin. Every object of $EGA2D$ contains
+the origin. The line through $A$ and $B$ does not, so $EGA2D$ has no element for it. The
+same holds in space: $EGA3D$ has the lines and planes through the origin and no others.
+
+\paragraph{One axis more:}
+$PGA2DP$ adds a third basis vector $\bv{3}$, perpendicular to the plane, and draws at the
+height $1$ above the origin (fig.~\ref{fig:tutorial_points}). A point of the
+drawing is now the vector that leads to it from the origin:
+\begin{equation}
+    A = \bv{1} + \bv{2} + \bv{3}, \qquad
+    X = x\,\bv{1} + y\,\bv{2} + \bv{3}
+    \label{eq:tutorial_point}
+\end{equation}
+The objects of $PGA2DP$ still contain an origin, but it no longer lies in the drawing. An
+object is seen where it cuts the drawing plane, and there it can lie anywhere.
+
+\begin{figure}[!htbp]
+    \centering \input{fig_and_tab/ga_tutorial_fig_points.tex} \caption{Points are vectors
+    that reach the drawing plane at the height $1$: $A = (1, 1, 1)$ and $B = (3, 2, 1)$.
+    Their sum $(4, 3, 2)$ has the weight $2$ and stands for the midpoint $(2, 1.5)$, where
+    its line cuts the plane. The difference $B - A = (2, 1, 0)$ never reaches the plane: a
+    direction. Oblique view, heights enlarged.}
+    \label{fig:tutorial_points}
+\end{figure}
+
+\paragraph{Weight:}
+The third component is the \emph{weight}. All multiples of $A$ cut the drawing plane in
+the same place and are the same point, as $4/6$ and $2/3$ are the same number. To read the
+coordinates, the vector is \emph{unitized}, i.e. divided by its weight. A sum of points of
+weight $1$ is their mean: $A + B = (4, 3, 2)$ is the midpoint $(2, 1.5)$, and $A + B + C =
+(7, 8, 3)$ the centroid $(7/3, 8/3)$ of the triangle. The difference of two points has the
+weight $0$ and is a direction, $B - A = 2\,\bv{1} + \bv{2} = a$, the edge of the first
+sections.
+
+The new axis only serves to place objects; heights are no lengths in the drawing. This is
+expressed by a choice, $\bv{3} \wedgedot \bv{3} = 0$: in the dot product of two vectors
+the third components drop out.
+\begin{verbatim}
+  point2dp const A{1, 1, 1}, B{3, 2, 1}, C{3, 5, 1};
+  B - A                     // Vec2dp(2, 1, 0)
+  unitize(A + B + C)        // Vec2dp(2.333, 2.667, 1)
+\end{verbatim}
+
+\paragraph{Try it:}
+Where is the point $2A + B$? ($(5, 4, 3)$: at $(5/3, 4/3)$, on the side $AB$, a third of
+the way from $A$.)
+
+\paragraph{In the documentation:}
+``Basis vectors for each modeled algebra''; ``Choosing the algebra''.
+
 \section{Join and meet}
 \label{section:join_and_meet}
 
 Which line runs through the corners $A$ and $B$, and where do two such lines intersect?
 
-\paragraph{Objects that contain the origin:}
-A vector $a$ of $EGA2D$ stands for the line through the origin in the direction of $a$, a
-bivector for the plane around the origin. Every object of $EGA2D$ contains the origin. The
-line through $A$ and $B$ does not, so $EGA2D$ has no element for it.
-
-The objects of $PGA2DP$ contain an origin as well, but that of the space with the third
-axis $\bv{3}$. It lies one unit below the plane $\bv{3} = 1$ in which we draw
-(section~\ref{section:giving_vectors_a_place}). An object is seen where it cuts this
-plane, a vector in a point and a bivector in a line, and there both can lie anywhere
-(fig.~\ref{fig:tutorial_join}).
-
-\begin{figure}[!htbp]
-    \centering
-    \input{fig_and_tab/ga_tutorial_fig_join.tex}
-    \caption{Left: the lines $A \wedge B = (2, 1, -1)$ and $B \wedge C = (0, 3, 9)$ with
-    their directions $(2, 1)$ and $(0, 3)$ and their distances from the origin,
-    $1/\sqrt{5} = 0.447$ and $9/3 = 3$ (red). Right: the vectors $A$ and $B$ span a plane
-    through the origin (blue), which cuts the drawing plane $\bv{3} = 1$ in the line
-    through $A$ and $B$. To scale; right: oblique view.}
-    \label{fig:tutorial_join}
-\end{figure}
-
 \paragraph{Two points joined to a line:}
-The outer product of two points is the line through them, their \emph{join}. It is
+The vectors $A$ and $B$ span a plane through the origin, the bivector $A \wedge B$. It
+cuts the drawing plane in the line through $A$ and $B$ (fig.~\ref{fig:tutorial_join},
+right) and stands for it: the outer product of two points is their \emph{join}. It is
 multiplied out as in section~\ref{section:two_vectors_span_an_area}, with $\bv{31} =
 \bv{3} \wedge \bv{1}$ and $\bv{32} = \bv{3} \wedge \bv{2}$ for the new products:
 \begin{align}
@@ -141,12 +435,24 @@ multiplied out as in section~\ref{section:two_vectors_span_an_area}, with $\bv{3
     = 2\,\bv{31} + \bv{32} - \bv{12}
     \label{eq:tutorial_join}
 \end{align}
-The first two components are the direction from $A$ to $B$, the edge $a = (2, 1)$. The
-third is the area spanned by the arrows from the origin to $A$ and to $B$: the length
-$\sqrt{5}$ of the direction times the distance of the line from the origin. That distance
-is $-1/\sqrt{5} = -0.447$, negative because the origin lies to the right of the direction.
-The side $B \wedge C = 3\,\bv{32} + 9\,\bv{12}$ is vertical. The form $y = m x + c$ cannot
-describe it; here its first component is zero.
+
+\begin{figure}[!htbp]
+    \centering \input{fig_and_tab/ga_tutorial_fig_join.tex} \caption{Left: the lines $A
+    \wedge B = (2, 1, -1)$ and $B \wedge C = (0, 3, 9)$ with their directions $(2, 1)$ and
+    $(0, 3)$ and their distances from the origin, $1/\sqrt{5} = 0.447$ and $9/3 = 3$
+    (red). Right: the vectors $A$ and $B$ span a plane through the origin (blue), which
+    cuts the drawing plane in the line through $A$ and $B$. Left: to scale; right: oblique
+    view, heights enlarged.}
+    \label{fig:tutorial_join}
+\end{figure}
+
+As components, in the order $\bv{31}$, $\bv{32}$, $\bv{12}$, the line is $(2, 1, -1)$. The
+first two are the direction from $A$ to $B$, the edge $a = (2, 1)$. The third is the area
+spanned by the arrows from the drawing's origin $(0, 0)$ to $A$ and to $B$: the length
+$\sqrt{5}$ of the direction times the distance $1/\sqrt{5} = 0.447$ of the line from $(0,
+0)$. It is negative because the line passes $(0, 0)$ clockwise, with $(0, 0)$ on its
+right. The side $B \wedge C = 3\,\bv{32} + 9\,\bv{12}$ is vertical, which $y = m x + c$
+cannot describe; here its first component is zero.
 
 A point $X = x\,\bv{1} + y\,\bv{2} + \bv{3}$ lies on the line if it spans no area with $A$
 and $B$. This is the equation of the line:
@@ -154,8 +460,8 @@ and $B$. This is the equation of the line:
     X \wedge A \wedge B = (x - 2y + 1)\,\bv{321} = 0
     \label{eq:tutorial_line_equation}
 \end{equation}
-The basis element with all three basis vectors is written $\bv{321} = \bv{3} \wedge \bv{2}
-\wedge \bv{1}$ in the library. This order gives the triangle the value $A \wedge B
+The library orders the basis element with all three basis vectors as $\bv{321} = \bv{3}
+\wedge \bv{2} \wedge \bv{1}$. With this choice the triangle has the value $A \wedge B
 \wedge C = -6\,\bv{321}$, although its corners run counterclockwise.
 
 \paragraph{What an object is missing:}
@@ -178,14 +484,13 @@ A sum is treated term by term. The complement of the line $A \wedge B$ is the ve
     \label{eq:tutorial_line_complement}
 \end{equation}
 Its components $(1, -2, 1)$ are the coefficients of the line's
-equation~(\ref{eq:tutorial_line_equation}): what the line is missing is the condition that
-it imposes on its points.
+equation~(\ref{eq:tutorial_line_equation}): the complement of a line is the condition that
+the line imposes on its points.
 
 \paragraph{Two lines intersected in a point:}
-The intersection of two lines lies on both, so it fulfills both conditions: it is missing
-what the first line is missing and what the second line is missing. The outer product
-joins the two, and the complement leads back to the intersection, the \emph{meet} of the
-lines:
+The intersection of two lines lies on both, so it fulfills both conditions. The outer
+product joins the two conditions, and the complement leads from them back to the object
+that fulfills them, the \emph{meet} of the lines:
 \begin{equation}
     L_1 \vee L_2 = \rcmpl{\;\rcmpl{L_1} \wedge \rcmpl{L_2}\;}
     \label{eq:tutorial_meet}
@@ -199,15 +504,13 @@ The sides $A \wedge B$ and $B \wedge C$ have to meet in $B$. Their complements a
     & = -18\,\bv{1} - 12\,\bv{2} - 6\,\bv{3} = -6\,B
     \label{eq:tutorial_meet_in_b}
 \end{align}
-A multiple of $B$ is the point $B$ (section~\ref{section:giving_vectors_a_place}). To read
-its coordinates it is \emph{unitized}, i.e. divided by its weight $-6$: $(3, 2, 1)$.
+A multiple of $B$ is the point $B$ (section~\ref{section:giving_vectors_a_place}).
+Unitized, i.e. divided by its weight $-6$, it is $(3, 2, 1)$.
 
 In the library the join is \path{join(A, B)} and the meet \path{meet(L1, L2)}. The medians
 of the triangle, from a corner to the midpoint of the opposite side, meet in its centroid,
 the mean of the corners (fig.~\ref{fig:tutorial_meet}, left):
 \begin{verbatim}
-  point2dp const A{1, 1, 1}, B{3, 2, 1}, C{3, 5, 1};
-
   auto const L_A = join(A, B + C);    // B + C: midpoint, weight 2
   auto const L_B = join(B, C + A);
 
@@ -235,8 +538,9 @@ meet of the two is
     \label{eq:tutorial_parallels}
 \end{equation}
 Its weight is $0$: the lines have no point in common, and the result is the direction they
-share. The same call covers both cases, and the weight of its result says which one it is.
-The meet of a line with itself is $0$.
+share. The same call covers both cases, and the weight of its result says which one it is;
+with rounded coordinates it is compared with a small tolerance, and \path{unitize} throws
+an exception where it is $0$. The meet of a line with itself is $0$.
 
 \paragraph{Try it:}
 \path{join(B, e1_2dp)} is the horizontal line through $B$. Where does it meet the side
@@ -246,29 +550,367 @@ The meet of a line with itself is $0$.
 ``Basis vectors for each modeled algebra'' (points and lines) and ``The complement'',
 which also defines $\vee$, the regressive wedge product.
 
-\newpage
 \section{Distance and foot of a perpendicular}
 \label{section:distance_and_foot}
-\planned{On which side of a line a point lies, how far away, and its projection.}
+
+How far is $C$ from the line $AB$, and which point of the line is nearest to it?
+
+\vspace{8pt}
+\noindent
+\begin{minipage}[c]{0.57\linewidth}
+    \setlength{\parskip}{4pt plus 1pt}
+    \textbf{Side and distance:}\hspace{1em}The outer product \mbox{$C \wedge L$} of a point with
+    the line $L = A \wedge B$ is twice the area of the triangle, $-6\,\bv{321}$. This area
+    is the length $\sqrt{5}$ of the side $AB$ times the height
+    (fig.~\ref{fig:tutorial_foot}). The weight of a line is the length of its direction.
+    Divided by it, i.e. unitized, the line leaves the height:
+    \begin{equation}
+        C \wedge \frac{L}{\sqrt{5}} = -2.683\,\bv{321}
+        \label{eq:tutorial_distance}
+    \end{equation}
+    The sign tells the side: negative on the left of the line's direction, positive on the
+    right, zero on the line. For the origin $(0, 0)$, on the right, it is $+0.447$, the
+    reverse of the line's third component, since $\bv{3} \wedge \bv{12} = -\bv{321}$.
+\end{minipage}
+\hfill
+\begin{minipage}[c]{0.39\linewidth}
+    \centering
+    \input{fig_and_tab/ga_tutorial_fig_foot.tex}
+    \captionof{figure}{The distance of $C$ from $A \wedge B$ is $6/\sqrt{5} = 2.683$. The
+    perpendicular $C \wedge n$, $n = (1, -2, 0)$, meets the line in the foot $(4.2, 2.6)$.
+    The side marked $-$ has the negative products. To scale.}
+    \label{fig:tutorial_foot}
+\end{minipage}
+
+\paragraph{Foot of the perpendicular:}
+It is where the perpendicular through $C$ meets the line, one join and one meet. The
+direction perpendicular to $L$ is known: the coefficients of $x$ and $y$ in the line's
+equation $x - 2y + 1 = 0$, eqn.~(\ref{eq:tutorial_line_equation}), form the vector $n =
+(1, -2, 0)$. Then
+\begin{equation}
+    C \wedge n = (1, -2, -11), \qquad
+    L \vee (C \wedge n) = (21, 13, 5)
+    \label{eq:tutorial_foot}
+\end{equation}
+which is the point $(4.2, 2.6)$. This is the projection of
+section~\ref{section:split_mirror_turn}, now for a point and a line that lie anywhere, and
+the call has the same name:
+\begin{verbatim}
+  wdg(C, unitize(L))        // PScalar2dp(-2.683)
+  project_onto(C, L)        // Vec2dp(4.2, 2.6, 1)
+\end{verbatim}
+
+\paragraph{Try it:}
+Which point of the line through $B$ and $C$ is nearest to the origin \path{O_2dp}?
+($(3, 0)$, at the distance $3$.)
+
+\paragraph{In the documentation:}
+``Projections and rejections''; ``Construction tasks in $V\!A$, $EGA$, $PGA$ and $CGA$''.
 
 \section{One object for every motion}
 \label{section:one_object_for_every_motion}
-\planned{Turn and shift as two reflections; the motor.}
+
+The triangle is turned by $90^\circ$ about its corner $B$ and then shifted by $(2, 0)$.
+Where is it then, and which single motion leads there?
+
+\paragraph{Mirrors with a place:}
+In section~\ref{section:split_mirror_turn} two mirrors through the origin turned a vector
+about the origin. The lines of $PGA2DP$ are mirrors that can lie anywhere. Two that
+intersect turn by twice their angle about their intersection, two parallel ones shift by
+twice their distance, from the first toward the second (fig.~\ref{fig:tutorial_motion}a,
+b).
+
+\begin{figure}[!htbp]
+    \centering \input{fig_and_tab/ga_tutorial_fig_motion.tex} \caption{(a) The mirrors
+    $L_1$ and $L_2$ meet in $B$ at $45^\circ$: together they turn the triangle (blue) by
+    $90^\circ$ about $B$ (red); dashed, after the first mirror. (b) The parallel mirrors
+    $L_3$ and $L_4$ at the distance $1$ shift the turned triangle by $2$. (c) Both motions
+    together are one turn by $90^\circ$ about $(4, 3)$; $A$, $B$, $C$ go to $(6, 0)$, $(5,
+    2)$, $(2, 2)$. To scale.}
+    \label{fig:tutorial_motion}
+\end{figure}
+
+\paragraph{The product of two mirrors:}
+The rotor was the geometric product of the mirrors' directions. For two lines a product is
+needed that knows their angle and their intersection. The meet got the intersection from
+what the lines are missing: complement, outer product, complement,
+eqn.~(\ref{eq:tutorial_meet}). The same with the geometric product in the middle is the
+\emph{regressive geometric product},
+\begin{equation}
+    u \veedot v = \rcmpl{\;\rcmpl{u} \wedgedot \rcmpl{v}\;}
+    \label{eq:tutorial_regressive}
+\end{equation}
+For unitized lines its outer part is the meet, its dot part the cosine of their angle.
+Take the horizontal line
+$L_1$ through $B$ and the line $L_2$ through $B$ at $45^\circ$. Their
+complements are the coefficients of their equations $-y + 2 = 0$ and $(x - y -
+1)/\sqrt{2} = 0$, so that
+\begin{align}
+    \rcmpl{L_2} \wedgedot \rcmpl{L_1}
+    & = \tfrac{1}{\sqrt{2}}\,(\bv{1} - \bv{2} - \bv{3}) \wedgedot (-\bv{2} + 2\,\bv{3})
+    = \tfrac{1}{\sqrt{2}}\,(1 - 2\,\bv{31} + 3\,\bv{32} - \bv{12}) \nonumber \\
+    D = L_2 \veedot L_1
+    & = \tfrac{1}{\sqrt{2}}\,(\bv{321} + 3\,\bv{1} + 2\,\bv{2} + \bv{3})
+    = \tfrac{1}{\sqrt{2}}\,(\bv{321} + B)
+    \label{eq:tutorial_motor_by_hand}
+\end{align}
+The number $1$ is missing all three basis vectors, so its complement is $\bv{321}$. $D$ is
+a \emph{motor}. As with the rotor the first mirror stands on the right, and the half angle
+is the angle between the mirrors:
+\begin{equation}
+    M = \cos\tfrac{\theta}{2}\;\bv{321} + \sin\tfrac{\theta}{2}\;P
+    \label{eq:tutorial_motor}
+\end{equation}
+is the turn by $\theta$ about the unitized point $P$; the motor of a turn contains its
+center. About the origin, $P = \bv{3}$, it is the complement of the
+rotor~(\ref{eq:tutorial_rotor}): $\bv{321}$ takes the place of $1$, and since the
+complement of $\bv{12}$ is $-\bv{3}$, the sine gets a plus.
+
+For the shift the mirrors are parallel: the angle is $0$, and they meet in their common
+direction $\bv{2}$, multiplied by their distance $1$: $T = \bv{321} + \bv{2}$. The shift
+by $(t_x, t_y)$ is $\bv{321} + \tfrac{1}{2}\,(t_x\,\bv{2} - t_y\,\bv{1})$.
+
+\paragraph{Moving:}
+The motor is applied like the rotor, with the new product and the \emph{regressive
+reverse} $\rrev{M}$, which changes the sign of the point part of $M$:
+\begin{equation}
+    X' = M \veedot X \veedot \rrev{M}
+    \label{eq:tutorial_sandwich}
+\end{equation}
+By hand it is calculated with the complements. For $T$ and $A$ they are $1 - \bv{31}$ and
+$\bv{32} - \bv{31} - \bv{12}$; the products containing $\bv{3}$ twice are $0$:
+\begin{equation}
+    (1 - \bv{31}) \wedgedot (\bv{32} - \bv{31} - \bv{12}) \wedgedot (1 + \bv{31})
+    = 3\,\bv{32} - \bv{31} - \bv{12}
+    \label{eq:tutorial_shift_by_hand}
+\end{equation}
+This is the complement of $(3, 1, 1)$, the point $A$ shifted by $(2, 0)$. The same formula
+moves directions and lines. In the library the motors come from the center and the angle
+or from the shift, without constructing mirrors:
+\begin{verbatim}
+  auto const D = get_motor(B, deg2rad(90));   // turn about B
+  auto const T = get_motor(vec2dp{2, 0, 0});  // shift by (2, 0)
+  auto const M = rgpr(T, D);                  // first D, then T
+  move2dp(C, M)                               // Vec2dp(2, 2, 1)
+  move2dp(join(A, B), M)                      // BiVec2dp(-1, 2, 12)
+\end{verbatim}
+The last line is the line through the moved corners $(6, 0)$ and $(5, 2)$.
+
+\paragraph{Chaining:}
+Motions are chained by multiplying their motors, the first one on the right:
+\begin{equation}
+    M = T \veedot D = \tfrac{1}{\sqrt{2}}\,(\bv{321} + 4\,\bv{1} + 3\,\bv{2} + \bv{3})
+    \label{eq:tutorial_chain}
+\end{equation}
+Compared with eqn.~(\ref{eq:tutorial_motor}) this is again a turn by $90^\circ$, about the
+point $(4, 3)$, in the library \path{unitize(gr1(M))} (fig.~\ref{fig:tutorial_motion}c).
+In the other order, $D \veedot T$, the center is $(2, 3)$.
+
+\paragraph{Try it:}
+Turn by $180^\circ$ about $A$, then by $180^\circ$ about $B$. Which motion is it? ($M =
+-\bv{321} + \bv{1} - 2\,\bv{2}$. The point part has the weight $0$: a shift. $M$ stands
+twice in eqn.~(\ref{eq:tutorial_sandwich}), so $-M$ is the same motion, the shift by $(4,
+2)$.)
+
+\paragraph{In the documentation:}
+``Rotors and motors from reflections and the exponential''; ``Motion in $PGA$''.
 
 \section{Points, lines and planes in space}
 \label{section:points_lines_planes_in_space}
-\planned{Points joined to lines and planes, a line intersected with a plane.}
 
-\section{The whole example as a program}
-\label{section:whole_example}
-\planned{}
+Lift the corner $C$ to the height $3$: with $A = (1, 1, 0)$, $B = (3, 2, 0)$ and $C = (3,
+5, 3)$ the triangle spans a tilted plane. Where does the line through $P = (3, 1, 1)$ and
+$Q = (-1, 5, -1)$ pass through it?
 
-\section{Formula sheet}
-\label{section:formula_sheet}
-\planned{}
+\paragraph{Points joined to lines and planes:}
+Space has the basis vectors $\bv{1}$, $\bv{2}$, $\bv{3}$, so the additional axis is now
+$\bv{4}$, and a point is $X = x\,\bv{1} + y\,\bv{2} + z\,\bv{3} + \bv{4}$. The outer
+product of two points is their line, and with a third point the plane, multiplied out as
+before with $\bv{423} = \bv{4} \wedge \bv{2} \wedge \bv{3}$ and so on:
+\begin{equation}
+    L = P \wedge Q, \qquad
+    E = A \wedge B \wedge C = 3\,\bv{423} - 6\,\bv{431} + 6\,\bv{412} + 3\,\bv{321}
+    \label{eq:tutorial_plane}
+\end{equation}
+The four components of the plane are the coefficients of its equation $3x - 6y + 6z + 3 =
+0$. The first three are its normal; their length $9$ is twice the area of the triangle. A
+line and a point are joined to the same plane, $(A \wedge B) \wedge C$
+(fig.~\ref{fig:tutorial_space}, left). A line in space has six components, three for its
+direction ($\bv{41}$, $\bv{42}$, $\bv{43}$) and three for its position ($\bv{23}$,
+$\bv{31}$, $\bv{12}$): $A \wedge B$ is \path{BiVec3dp(2, 1, 0, 0, 0, -1)}, the line of
+section~\ref{section:join_and_meet} with zeros for what is new.
+
+\begin{figure}[!htbp]
+    \centering \input{fig_and_tab/ga_tutorial_fig_space.tex} \caption{Left: the line $A
+    \wedge B$ and the point $C$ span the plane $x - 2y + 2z + 1 = 0$; red, the direction
+    of its normal $n$. Right: the line through $P = (3, 1, 1)$ and $Q = (-1, 5, -1)$
+    passes through the triangle in $S = (2, 2, 0.5)$; dashed, behind the plane. The grid
+    is the ground $z = 0$. To scale; oblique view.}
+    \label{fig:tutorial_space}
+\end{figure}
+
+\paragraph{A line intersected with a plane:}
+The plane imposes one condition on a point, the line two. All three leave one point, the
+meet:
+\begin{equation}
+    S = L \vee E = (96, 96, 24, 48), \qquad \text{unitized } (2, 2, 0.5)
+    \label{eq:tutorial_line_plane}
+\end{equation}
+Beside the classical calculation:
+\begin{center}
+    \small
+    \renewcommand{\arraystretch}{1.25}
+    \setlength{\tabcolsep}{5pt}
+    \begin{tabular}{l|l|l}
+         & vectors & $PGA3DP$ \\ \hline
+        plane & $n = (B - A) \times (C - A)$, \ $d = -n \cdot A$
+            & \path{E = join(join(A, B), C)} \\
+        line & $X = P + t\,(Q - P)$ & \path{L = join(P, Q)} \\
+        intersection & $t = -(n \cdot P + d) / (n \cdot (Q - P)) = 1/4$, then $X$
+            & \path{S = meet(L, E)} \\
+        parallel line & $n \cdot (Q - P) = 0$: to be tested before
+            & weight of $S$ is $0$ \\
+        line in the plane & $0/0$: to be tested before & $S = 0$
+    \end{tabular}
+\end{center}
+The meet does not save arithmetic: with the unitizing it takes $15$ multiplications and a
+division, the classical way $9$ and a division. It saves the case distinction: $S$ exists
+in every case, and only the division by its weight needs a test. The line through $P$
+parallel to $AB$ gives $(24, 12, 0, 0)$, the common direction and no point, the line $A
+\wedge B$ itself, which lies in the plane, gives $0$.
+
+\paragraph{From the plane to space:}
+The calls of the other sections carry over with the suffix \texttt{3d} or \texttt{3dp} in
+place of \texttt{2d} and \texttt{2dp}. What changes:
+\begin{center}
+    \small
+    \renewcommand{\arraystretch}{1.25}
+    \setlength{\tabcolsep}{4pt}
+    \begin{tabular}{l|l}
+        in the plane & in space \\ \hline
+        two lines meet in a point & a line and a plane do, two planes meet in a line \\
+        a mirror is a line & a mirror is a plane \\
+        distance from a line & distance from a plane, \path{wdg(C, unitize(E))} \\
+        \path{cmpl(u)} & \path{r_cmpl(u)}, \path{l_cmpl(u)}, opposite for points, planes \\
+        area \path{double(wdg(a, b))} & area \path{nrm(wdg(a, b))} \\
+        \path{get_motor(P, theta)}: a center & \path{get_motor(axis, theta)}: an axis \\
+        center \path{unitize(gr1(M))} & axis \path{unitize(gr2(M))} \\
+        a turn or a shift & or both: \path{get_motor(axis, theta, delta)} \\
+        \path{move2dp(X, M)} & \path{move3dp(X, M)}, also for planes
+    \end{tabular}
+\end{center}
+
+\paragraph{Try it:}
+Where does the vertical line through $(2, 2, 0)$ pass through the plane? Its direction is
+\path{e3_3dp}. ($(-12, -12, -3, -6)$: again in $(2, 2, 0.5)$.)
+
+\paragraph{In the documentation:}
+``Basis vectors for each modeled algebra''; ``Motion in $PGA$''; ``The roles of a
+bivector in $PGA3DP$''.
 
 \section{Where to go next}
 \label{section:where_to_go_next}
-\planned{}
+
+How to build the library is described in \path{BUILD_USAGE.md}, how a program links it in
+the documentation, \path{ga_docu.pdf}, under ``Using the library''. The documentation
+continues with ``Reading an angle off a motor''; ``Modeling force and torque'', where a
+force is a line; ``Mechanics''
+and ``Robotics''. Its ``Glossary'' explains the terms. The library also has conformal
+geometric algebra ($CGA$), whose objects include circles and spheres, and spacetime
+algebra ($STA$).
+
+Where only vectors are involved, the classical tools are as good: a dot product stays a
+dot product, and a matrix turns a list of vectors at least as fast as a rotor. The algebra
+is useful where objects have a place, where different kinds of objects move together, and
+where motions are chained.
+
+Other texts on $PGA$ describe a line of the plane, or a plane in space, by a vector; there
+the outer product is the meet. The results are the same (``Product types -- inner,
+interior, outer, geometric'').
+
+\clearpage
+\section{The whole example as a program}
+\label{section:whole_example}
+
+{\footnotesize\verbatiminput{ga_tutorial.cpp}} This is \path{ga_docu/ga_tutorial.cpp}; the same in Python is
+\path{ga_py/demo/ga_tutorial.py}. Both print
+\begin{multicols}{2}
+    \footnotesize\verbatiminput{ga_tutorial_output.txt}
+\end{multicols}
+
+
+\clearpage
+\section{Formula sheet}
+\label{section:formula_sheet}
+
+\begin{center}
+    \small
+    \renewcommand{\arraystretch}{1.08}
+    \setlength{\tabcolsep}{3.5pt}
+    \begin{tabular}{l|l|l|l}
+        symbol & meaning & call & example \\ \hline
+        \multicolumn{4}{l}{\textbf{vectors, $EGA2D$}} \\
+        $a \cdot b$ & dot product & \path{dot(a, b)} & $8$ \\
+        $a \wedge b$ & outer product: the area & \path{wdg(a, b)}
+            & $6\,\bv{12}$ \\
+        $a \wedgedot b$ & geometric product: the sum & \path{a * b}
+            & $8 + 6\,\bv{12}$ \\
+        $a^{-1}$ & inverse, $a / (a \cdot a)$ & \path{inv(a)} & $(0.4, 0.2)$ \\
+        $b_\parallel$ & projection: along $a$ & \path{project_onto(b, a)}
+            & $(3.2, 1.6)$ \\
+        $b_\perp$ & rejection: across $a$ & \path{reject_from(b, a)}
+            & $(-1.2, 2.4)$ \\
+        $R$ & rotor, $\cos\frac{\theta}{2} - \sin\frac{\theta}{2}\,\bv{12}$
+            & \path{get_rotor(e12_2d, theta)} & $(1 - \bv{12})/\sqrt{2}$ \\
+        $R \wedgedot a \wedgedot \rev{R}$ & $a$ turned by $\theta$ & \path{rotate(a, R)}
+            & $(-1, 2)$ \\
+        $R_2 \wedgedot R_1$ & first $R_1$, then $R_2$ & \path{R2 * R1} & \\ \hline
+        \multicolumn{4}{l}{\textbf{points and lines, $PGA2DP$}} \\
+        $A$ & point, weight $1$ & \path{point2dp{1, 1, 1}} & \\
+        $a$ & direction, weight $0$ & \path{vec2dp{2, 1, 0}} & $B - A$ \\
+        $A \wedge B$ & join: the line through both & \path{join(A, B)}
+            & $(2, 1, -1)$ \\
+        $L_1 \vee L_2$ & meet: the lines' intersection & \path{meet(L1, L2)}
+            & $-6\,B$ \\
+         & divided by its weight & \path{unitize(X)} & $(3, 2, 1)$ \\
+        $C \wedge L$ & distance, $C$, $L$ unitized & \path{wdg(C, unitize(L))}
+            & $-2.683\,\bv{321}$ \\
+         & foot on the line & \path{project_onto(C, L)} & $(4.2, 2.6, 1)$ \\
+        $\rcmpl{u}$ & complement of $u$ & \path{cmpl(u)}
+            & $\rcmpl{L} = (1, -2, 1)$ \\ \hline
+        \multicolumn{4}{l}{\textbf{motions, $PGA2DP$}} \\
+        $M$ & motor, $\cos\frac{\theta}{2}\,\bv{321} + \sin\frac{\theta}{2}\,P$
+            & \path{get_motor(P, theta)} & $(\bv{321} + B)/\sqrt{2}$ \\
+         & center of the turn & \path{unitize(gr1(M))} & $(4, 3, 1)$ \\
+        $T$ & shift, $\bv{321} + \frac{1}{2}(t_x \bv{2} - t_y \bv{1})$
+            & \path{get_motor(vec2dp{2, 0, 0})} & $\bv{321} + \bv{2}$ \\
+        $M \veedot X \veedot \rrev{M}$ & $X$ moved
+            & \path{move2dp(X, M)} & $C' = (2, 2, 1)$ \\
+        $M_2 \veedot M_1$ & first $M_1$, then $M_2$ & \path{rgpr(M2, M1)} & \\ \hline
+        \multicolumn{4}{l}{\textbf{space, $PGA3DP$}} \\
+        $A \wedge B \wedge C$ & plane through three points
+            & \path{join(join(A, B), C)} & $(3, -6, 6, 3)$ \\
+        $L \vee E$ & a line through a plane & \path{meet(L, E)}
+            & $(96, 96, 24, 48)$
+    \end{tabular}
+\end{center}
+
+A point's components are \path{X.x}, \path{X.y} and the weight \path{X.z};
+\path{double(F)} is the number of an area, \path{O_2dp} the origin, \path{e1_2dp} the
+direction of $x$. Where mistakes are made:
+\begin{itemize}
+    \setlength{\itemsep}{0pt}
+    \setlength{\parskip}{0pt}
+    \item The order counts: $b \wedgedot a$ is not $a \wedgedot b$, and the first motion
+    stands on the right.
+    \item A rotor and a motor contain half the angle; the calls take the full one.
+    \item A meet is unitized before its coordinates are read. With the weight $0$, up to
+    rounding, it is a direction or $0$, and \path{unitize} throws.
+    \item A counterclockwise area is positive in $EGA2D$, $6\,\bv{12}$, and negative in
+    $PGA2DP$, $-6\,\bv{321}$, because of the order in $\bv{321}$.
+    \item The rotor has a minus in front of its sine, the motor a plus; both turn
+    counterclockwise for a positive angle.
+    \item $\wedgedot$ turns vectors in $EGA$, $\veedot$ moves points and lines in $PGA$.
+\end{itemize}
 
 \end{document}

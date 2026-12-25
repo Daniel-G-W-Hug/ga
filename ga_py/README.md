@@ -218,6 +218,10 @@ line = BiVec2dp(3,4,-2)
 If this runs without `ImportError` and the `gr0`/`gr2` values match `dot`/`wdg`, the
 install is good.
 
+[`ga_py/demo/ga_tutorial.py`](demo/ga_tutorial.py) is the program of the tutorial for
+readers new to geometric algebra (`ga_docu/ga_tutorial.pdf`) in Python; it prints the same
+lines as the C++ program there.
+
 ### 3.5 Verify with the test suite
 
 With `PYTHONPATH` set per §3.3, from the project root:
@@ -227,7 +231,7 @@ ga_py/.venv/bin/pytest ga_py/tests/            # macOS / Linux
 ga_py\.venv\Scripts\pytest ga_py\tests\        # Windows
 ```
 
-972 tests, ~3 s. They cover constants, grade lookup, EGA/PGA algebraic identities (via
+1105 tests, ~3 s. They cover constants, grade lookup, EGA/PGA algebraic identities (via
 `hypothesis`), the CGA objects and conformal versors, numpy interop, `rk4_step`
 integration, and a JSON cross-check against the C++ reference outputs.
 

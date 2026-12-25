@@ -1,0 +1,46 @@
+% Section "Points, lines and planes in space": A(1,1,0), B(3,2,0), C(3,5,3) span the plane
+% x - 2y + 2z + 1 = 0, normal (1,-2,2)/3; the line through P(3,1,1) and Q(-1,5,-1) passes
+% through it in S(2,2,0.5), inside the triangle. Q lies behind the plane.
+\begin{tikzpicture}[>=Latex, font=\small]
+    \tikzset{space/.style={x={(0.92cm,-0.12cm)}, y={(0.50cm,0.36cm)}, z={(0cm,0.95cm)}}}
+    \begin{scope}[space]
+        % the ground, with the axes
+        \draw[gray!35, very thin] (0,0,0) -- (4,0,0) (0,1,0) -- (4,1,0) (0,2,0) -- (4,2,0)
+            (0,3,0) -- (4,3,0) (0,4,0) -- (4,4,0) (0,5,0) -- (4,5,0);
+        \draw[gray!35, very thin] (0,0,0) -- (0,5,0) (1,0,0) -- (1,5,0) (2,0,0) -- (2,5,0)
+            (3,0,0) -- (3,5,0) (4,0,0) -- (4,5,0);
+        \draw[->, gray] (0,0,0) -- (4.6,0,0) node[right] {$x$};
+        \draw[->, gray] (0,0,0) -- (0,5.5,0) node[above left=-2pt] {$y$};
+        \draw[->, gray] (0,0,0) -- (0,0,2.2) node[above] {$z$};
+        \draw[dashed, gray] (3,5,0) -- (3,5,3);
+        \fill[blue!20, opacity=0.75] (1,1,0) -- (3,2,0) -- (3,5,3) -- cycle;
+        \draw[blue!70!black] (3,2,0) -- (3,5,3) -- (1,1,0);
+        % the line A ^ B, extended
+        \draw[green!45!black, very thick] (-0.4,0.3,0) -- (4.4,2.7,0);
+        \node[green!45!black, anchor=north west] at (3.9,2.45,0) {$A \wedge B$};
+        % the normal at the centroid (7/3, 8/3, 1), length 1.5
+        \draw[->, thick, red!70!black] (2.3333,2.6667,1) -- (2.8333,1.6667,2)
+            node[right=-1pt] {$n$};
+        \fill (1,1,0) circle (1.6pt) node[below=1pt] {$A$};
+        \fill (3,2,0) circle (1.6pt) node[below=1pt] {$B$};
+        \fill (3,5,3) circle (1.6pt) node[right=1pt] {$C$};
+    \end{scope}
+    \begin{scope}[shift={(7.6,0)}, space]
+        \draw[gray!35, very thin] (0,0,0) -- (4,0,0) (0,1,0) -- (4,1,0) (0,2,0) -- (4,2,0)
+            (0,3,0) -- (4,3,0) (0,4,0) -- (4,4,0) (0,5,0) -- (4,5,0);
+        \draw[gray!35, very thin] (0,0,0) -- (0,5,0) (1,0,0) -- (1,5,0) (2,0,0) -- (2,5,0)
+            (3,0,0) -- (3,5,0) (4,0,0) -- (4,5,0);
+        % the line behind the plane
+        \draw[thick, dashed, green!45!black] (2,2,0.5) -- (-1,5,-1);
+        \fill[blue!20, opacity=0.75] (1,1,0) -- (3,2,0) -- (3,5,3) -- cycle;
+        \draw[blue!70!black] (1,1,0) -- (3,2,0) -- (3,5,3) -- cycle;
+        \draw[thick, green!45!black] (4.6,-0.6,1.8) -- (2,2,0.5);
+        \fill (3,1,1) circle (1.6pt) node[above=1pt] {$P$};
+        \fill (-1,5,-1) circle (1.6pt) node[left=1pt] {$Q$};
+        \fill[red!70!black] (2,2,0.5) circle (2.2pt);
+        \node[red!70!black, below=2pt] at (2,2,0.5) {$S$};
+        \fill (1,1,0) circle (1.6pt) node[below=1pt] {$A$};
+        \fill (3,2,0) circle (1.6pt) node[below=1pt] {$B$};
+        \fill (3,5,3) circle (1.6pt) node[right=1pt] {$C$};
+    \end{scope}
+\end{tikzpicture}

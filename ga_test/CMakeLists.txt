@@ -112,6 +112,23 @@ link_fmt_to_target(${EXEC_NAME7})
 link_fmt_to_target(${EXEC_NAME8})
 
 # ----------------------------------------------------------------------------
+# The tutorial's program (ga_docu/ga_tutorial.cpp). ga_docu/ga_tutorial.pdf prints it
+# together with its output, so both are kept true by the build: the program is compiled
+# with the library's warnings, run once after each link, and its output compared with
+# ga_docu/ga_tutorial_output.txt. A difference fails the build.
+# ----------------------------------------------------------------------------
+add_executable(ga_tutorial ${GA_ROOT}/ga_docu/ga_tutorial.cpp) #dep: fmt, ga
+target_link_libraries(ga_tutorial PRIVATE ga)
+link_fmt_to_target(ga_tutorial)
+if(NOT CMAKE_CROSSCOMPILING)
+    add_custom_command(TARGET ga_tutorial POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -DPROGRAM=$<TARGET_FILE:ga_tutorial>
+                -DEXPECTED=${GA_ROOT}/ga_docu/ga_tutorial_output.txt
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/utilities/check_program_output.cmake
+        VERBATIM)
+endif()
+
+# ----------------------------------------------------------------------------
 # value_t = float (_HD_GA_VALUE_T_FLOAT, see ga/ga_value_t.hpp).
 #
 # The four base suites a second time with the library's scalar type switched to float,

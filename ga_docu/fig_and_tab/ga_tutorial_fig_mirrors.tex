@@ -1,0 +1,51 @@
+% Section "Split, mirror, turn": b split along a = (2,1) into (3.2,1.6) and (-1.2,2.4); a
+% mirrored in the line of b, (-0.4,2.2); a mirrored in m1 = (1,0), then in m2 at 45
+% degrees: (2,-1), then (-1,2).
+\begin{tikzpicture}[>=Latex, font=\small, scale=0.74]
+    \begin{scope}
+        \draw[gray!30, very thin] (-0.4,-0.4) grid (4.4,4.6);
+        \draw[gray, thin] (-0.4,-0.2) -- (4.4,2.2);
+        \draw[->, very thick, orange!85!black] (0,0) -- (2,4)
+            node[midway, above left=-2pt] {$b$};
+        \draw[->, very thick, red!70!black] (0,0) -- (3.2,1.6);
+        \node[red!70!black, fill=white, inner sep=1pt, anchor=north west] at (2.2,0.95)
+            {$b_\parallel$};
+        \draw[->, very thick, green!45!black] (3.2,1.6) -- (2,4)
+            node[midway, above right=-2pt] {$b_\perp$};
+        \draw[->, very thick, blue!70!black] (0,0) -- (2,1);
+        \node[blue!70!black, fill=white, inner sep=1pt, anchor=north west]
+            at (0.95,0.32) {$a$};
+        \draw (3.066,1.868) -- (2.798,1.734) -- (2.932,1.466);
+        \fill (0,0) circle (1.6pt);
+        \node[anchor=north] at (2,-0.55) {(a)};
+    \end{scope}
+    \begin{scope}[shift={(6.6,0)}]
+        \draw[gray!30, very thin] (-1.4,-0.4) grid (2.6,4.6);
+        \draw[thick] (-0.2,-0.4) -- (2.25,4.5);
+        \draw[->, very thick, orange!85!black] (0,0) -- (2,4)
+            node[pos=0.8, right=1pt] {$b$};
+        \draw[->, very thick, blue!70!black] (0,0) -- (2,1) node[below] {$a$};
+        \draw[->, very thick, red!70!black] (0,0) -- (-0.4,2.2) node[above] {$a'$};
+        \draw[dashed, gray] (2,1) -- (-0.4,2.2);
+        \draw (0.93,1.535) -- (1.02,1.714) -- (0.89,1.779);
+        \fill (0,0) circle (1.6pt);
+        \node[anchor=north] at (0.6,-0.55) {(b)};
+    \end{scope}
+    \begin{scope}[shift={(13.0,1.4)}]
+        \draw[gray!30, very thin] (-1.4,-1.8) grid (3.4,3.2);
+        \draw[thick] (-1.4,0) -- (3.4,0) node[pos=0, above right=-1pt] {$m_1$};
+        \draw[thick] (-1.4,-1.4) -- (3.1,3.1) node[below right=-2pt] {$m_2$};
+        \draw (3.0,0) arc[start angle=0, end angle=45, radius=3.0];
+        \node[anchor=west] at (2.85,0.95) {$45^\circ$};
+        \draw[->, very thick, blue!70!black] (0,0) -- (2,1)
+            node[right=-1pt] {$a$};
+        \draw[->, thick, gray] (0,0) -- (2,-1) node[right] {$a'$};
+        \draw[->, very thick, red!70!black] (0,0) -- (-1,2)
+            node[left=-1pt] {$a''$};
+        \draw[->, red!70!black] ([shift={(33:2.236)}]0,0)
+            arc[start angle=33, end angle=111, radius=2.236];
+        \node[red!70!black, anchor=south west] at (0.55,2.15) {$90^\circ$};
+        \fill (0,0) circle (1.6pt);
+        \node[anchor=north] at (1,-1.95) {(c)};
+    \end{scope}
+\end{tikzpicture}

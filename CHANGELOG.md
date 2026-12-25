@@ -1790,3 +1790,11 @@
            array of rows, to the last bit. A float matrix in a program whose value_t is
            double needs a tolerance of its own, 1e-6 say. In Python the three functions
            took a NumPy array of any layout already; now a test holds it.
+- 2026/12: ga_docu/ga_tutorial.pdf, a tutorial of 15 pages for readers who do not know
+           geometric algebra, on one triangle in the plane and in space: the products of
+           two vectors, projections, mirrors and rotors (ega2d), points, join and meet,
+           distances and motors (pga2dp), a line through a plane (pga3dp), a formula
+           sheet. Every number in it is a test (ga_appl2dp_tutorial_test.hpp). Its
+           program is compiled and run by the build, target ga_tutorial, and its output
+           compared with the printed one; the same program in Python is
+           ga_py/demo/ga_tutorial.py.
