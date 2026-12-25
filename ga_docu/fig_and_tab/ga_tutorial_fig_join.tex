@@ -1,0 +1,57 @@
+% Section "Join and meet": two sides of the triangle as lines, in the drawing plane and as
+% bivectors of the space with the third axis e3. Corners A(1,1), B(3,2), C(3,5).
+\begin{tikzpicture}[>=Latex, font=\small]
+    % left: the drawing plane
+    \begin{scope}[scale=0.66]
+        \draw[gray!30, very thin] (-1.4,-0.9) grid (4.7,5.7);
+        \draw[->, gray] (-1.4,0) -- (5.0,0) node[right] {$x$};
+        \draw[->, gray] (0,-0.9) -- (0,6.0) node[above] {$y$};
+        \fill[gray!25, opacity=0.6] (1,1) -- (3,2) -- (3,5) -- cycle;
+        \draw[gray] (3,5) -- (1,1);
+        % the line A ^ B: direction (2,1), the origin 0.447 to its right
+        \draw[blue!70!black, thick] (-1.4,-0.2) -- (4.7,2.85);
+        \draw[->, very thick, blue!70!black] (1,1) -- (3,2);
+        \node[blue!70!black, fill=white, inner sep=1pt, anchor=south] at (4.15,2.85)
+            {$A \wedge B$};
+        % the line B ^ C: vertical, the origin 3 to its left
+        \draw[green!45!black, thick] (3,-0.9) -- (3,5.7);
+        \draw[->, very thick, green!45!black] (3,2) -- (3,5);
+        \node[green!45!black, fill=white, inner sep=1pt, anchor=west] at (3.12,3.7)
+            {$B \wedge C$};
+        % the distances of the origin
+        \draw[thick, red!70!black] (0,0) -- (-0.2,0.4);
+        \node[red!70!black, fill=white, inner sep=1pt, anchor=east] at (-0.3,0.62)
+            {$0.447$};
+        \draw[<->, thick, red!70!black] (0,-0.45) -- (3,-0.45)
+            node[midway, fill=white, inner sep=1pt] {$3$};
+        \fill (0,0) circle (1.8pt);
+        \fill (1,1) circle (1.8pt) node[below right=-1pt] {$A$};
+        \fill (3,2) circle (1.8pt) node[below right=-1pt] {$B$};
+        \fill (3,5) circle (1.8pt) node[right=1pt] {$C$};
+    \end{scope}
+    % right: the space with the axis e3; the drawing plane is e3 = 1
+    \begin{scope}[shift={(6.3,-0.3)}, x={(0.86cm,0cm)}, y={(0.36cm,0.24cm)},
+        z={(0cm,1.8cm)}]
+        % the plane of the bivector A ^ B, below the drawing plane
+        \fill[blue!25] (0,0,0) -- (-0.8,0.1,1) -- (4.4,2.7,1) -- cycle;
+        \draw[->, thick] (0,0,0) -- (1,1,1);
+        \draw[->, thick] (0,0,0) -- (3,2,1);
+        \draw[->] (0,0,0) -- (1.6,0,0) node[right] {$\bv{1}$};
+        \draw[->] (0,0,0) -- (0,2.4,0) node[below right=-2pt] {$\bv{2}$};
+        \draw (0,0,0) -- (0,0,1);
+        % the drawing plane, translucent
+        \fill[gray!22, opacity=0.72] (-1.2,-0.8,1) -- (4.6,-0.8,1) -- (4.6,5.7,1)
+            -- (-1.2,5.7,1) -- cycle;
+        \draw[gray] (-1.2,-0.8,1) -- (4.6,-0.8,1) -- (4.6,5.7,1)
+            -- (-1.2,5.7,1) -- cycle;
+        \node[anchor=north west] at (4.6,-0.8,1) {$\bv{3} = 1$};
+        \draw[gray] (1,1,1) -- (3,2,1) -- (3,5,1) -- cycle;
+        \draw[thick, blue!70!black] (-0.8,0.1,1) -- (4.4,2.7,1);
+        \draw[->, gray] (0,0,1) -- (0,0,1.75) node[left, black] {$\bv{3}$};
+        \fill (1,1,1) circle (1.6pt) node[above left=-1pt] {$A$};
+        \fill (3,2,1) circle (1.6pt) node[below right=-1pt] {$B$};
+        \fill (3,5,1) circle (1.6pt) node[right=1pt] {$C$};
+        \node[blue!70!black, anchor=east] at (-0.55,0,0.5) {$A \wedge B$};
+        \fill (0,0,0) circle (1.8pt) node[below=1pt] {origin};
+    \end{scope}
+\end{tikzpicture}

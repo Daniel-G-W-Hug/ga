@@ -1,6 +1,14 @@
 # Build output
 build/
 
+# LaTeX intermediates of the tutorial (ga_docu/ga_tutorial.tex); the PDFs are tracked
+ga_docu/*.aux
+ga_docu/*.fdb_latexmk
+ga_docu/*.fls
+ga_docu/*.log
+ga_docu/*.out
+ga_docu/*.synctex.gz
+
 # Python virtual environments (ga_bindgen/.venv and ga_py/.venv)
 .venv/
 .venv_*/

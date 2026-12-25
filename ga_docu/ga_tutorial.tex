@@ -1,0 +1,274 @@
+\documentclass[12pt,oneside,a4paper]{article}
+% A short tutorial: geometric algebra for readers who do not know it yet, on one triangle.
+% At most 15 pages. Every number in it is computed with the library.
+%
+% Build:  latexmk -pdf -interaction=nonstopmode ga_tutorial.tex
+%
+% The symbols are those of the documentation (ga_docu.pdf).
+
+% the same sources give the same PDF, byte for byte
+\pdfinfoomitdate=1
+\pdftrailerid{}
+
+% --- page layout -----------------------------------------------------------------------
+\usepackage[a4paper,margin=3cm,headheight=15pt]{geometry} % text block 15 x 23.7 cm
+\setlength{\emergencystretch}{1.5em} % let a line loosen rather than overrun
+% a float page only when it is nearly full; a float up to 85 % of a page may stand at the
+% top of a text page
+\renewcommand{\topfraction}{0.85}
+\renewcommand{\bottomfraction}{0.7}
+\renewcommand{\textfraction}{0.1}
+\renewcommand{\floatpagefraction}{0.8}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[english]{babel}
+\usepackage{caption}
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyfoot{}
+\fancyfoot[R]{\thepage}
+
+% --- mathematics -----------------------------------------------------------------------
+\usepackage{amsmath}
+\numberwithin{equation}{section}
+\counterwithin{figure}{section}
+\counterwithin{table}{section}
+\usepackage{amssymb}
+\usepackage{MnSymbol}   % \wedgedot, the geometric product; \veedot, the regressive one
+\newcommand\bmmax{0}    % bm: reserve no bold math alphabets (pdfTeX has only 16)
+\newcommand\hmmax{0}
+\usepackage{bm}
+
+% --- figures and links -----------------------------------------------------------------
+\usepackage[table,dvipsnames]{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, calc}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true, linkcolor=blue, filecolor=magenta, urlcolor=cyan,
+    pdftitle={Geometric algebra: a short tutorial}}
+
+% --- symbols, defined as in the documentation -------------------------------------------
+\newcommand{\bv}[1]{\ensuremath{\bm{e}_{#1}}}          % a basis vector or basis element
+\newcommand{\rcmpl}[1]{\ensuremath{\overline{#1}}}     % the (right) complement
+
+\title{Geometric algebra: a short tutorial}
+\author{Daniel Hug}
+\date{2025-2026}
+
+% a section that is not written yet: what it will introduce
+\newcommand{\planned}[1]{{\small\itshape Not written yet. #1}\par}
+
+\begin{document}
+
+% no paragraph indentation on first line; a small gap between paragraphs instead
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt plus 1pt}
+\captionsetup{font=small, skip=6pt}
+% more compact than the documentation: less space above a run-in title and around a figure
+\setlength{\intextsep}{8pt plus 2pt minus 2pt}
+\setlength{\textfloatsep}{10pt plus 2pt minus 2pt}
+\makeatletter
+\renewcommand{\paragraph}{\@startsection{paragraph}{4}{\z@}%
+    {1.6ex plus 0.6ex minus 0.2ex}{-1em}{\normalfont\normalsize\bfseries}}
+\makeatother
+
+\maketitle
+
+\section*{What you will be able to do}
+\planned{The triangle with the corners $A = (1, 1)$, $B = (3, 2)$ and $C = (3, 5)$ and the
+questions the tutorial answers about it. Its edges are $a = B - A = (2, 1)$ and $b = C - A
+= (2, 4)$.}
+
+\section{Two vectors span an area}
+\label{section:two_vectors_span_an_area}
+\planned{The outer product $a \wedge b = (a_x b_y - a_y b_x)\,\bv{12} = 6\,\bv{12}$: the
+area of the parallelogram, with a sign for the sense of rotation. $\bv{1} \wedge \bv{2} =
+\bv{12} = -\bv{2} \wedge \bv{1}$, and $a \wedge a = 0$.}
+
+\section{One product with both}
+\label{section:one_product_with_both}
+\planned{The geometric product $a \wedgedot b = a \cdot b + a \wedge b$.}
+
+\section{Split, mirror, turn}
+\label{section:split_mirror_turn}
+\planned{Projection, reflection, and the rotor as two reflections.}
+
+\section{Giving vectors a place}
+\label{section:giving_vectors_a_place}
+\planned{Why one more axis is needed: every object of $EGA2D$ contains the origin. With
+the basis vector $\bv{3}$ the point $(x, y)$ is $x\,\bv{1} + y\,\bv{2} + \bv{3}$, a vector
+of weight $1$; a multiple of it is the same point. A vector of weight $0$ is a direction,
+such as $B - A = 2\,\bv{1} + \bv{2}$.}
+
+\newpage
+\section{Join and meet}
+\label{section:join_and_meet}
+
+Which line runs through the corners $A$ and $B$, and where do two such lines intersect?
+
+\paragraph{Objects that contain the origin:}
+A vector $a$ of $EGA2D$ stands for the line through the origin in the direction of $a$, a
+bivector for the plane around the origin. Every object of $EGA2D$ contains the origin. The
+line through $A$ and $B$ does not, so $EGA2D$ has no element for it.
+
+The objects of $PGA2DP$ contain an origin as well, but that of the space with the third
+axis $\bv{3}$. It lies one unit below the plane $\bv{3} = 1$ in which we draw
+(section~\ref{section:giving_vectors_a_place}). An object is seen where it cuts this
+plane, a vector in a point and a bivector in a line, and there both can lie anywhere
+(fig.~\ref{fig:tutorial_join}).
+
+\begin{figure}[!htbp]
+    \centering
+    \input{fig_and_tab/ga_tutorial_fig_join.tex}
+    \caption{Left: the lines $A \wedge B = (2, 1, -1)$ and $B \wedge C = (0, 3, 9)$ with
+    their directions $(2, 1)$ and $(0, 3)$ and their distances from the origin,
+    $1/\sqrt{5} = 0.447$ and $9/3 = 3$ (red). Right: the vectors $A$ and $B$ span a plane
+    through the origin (blue), which cuts the drawing plane $\bv{3} = 1$ in the line
+    through $A$ and $B$. To scale; right: oblique view.}
+    \label{fig:tutorial_join}
+\end{figure}
+
+\paragraph{Two points joined to a line:}
+The outer product of two points is the line through them, their \emph{join}. It is
+multiplied out as in section~\ref{section:two_vectors_span_an_area}, with $\bv{31} =
+\bv{3} \wedge \bv{1}$ and $\bv{32} = \bv{3} \wedge \bv{2}$ for the new products:
+\begin{align}
+    A \wedge B & = (\bv{1} + \bv{2} + \bv{3}) \wedge (3\,\bv{1} + 2\,\bv{2} + \bv{3})
+    \nonumber \\
+    & = \underbrace{(3 - 1)\,\bv{31} + (2 - 1)\,\bv{32}}_{direction}
+    + \underbrace{(1 \cdot 2 - 1 \cdot 3)\,\bv{12}}_{position}
+    = 2\,\bv{31} + \bv{32} - \bv{12}
+    \label{eq:tutorial_join}
+\end{align}
+The first two components are the direction from $A$ to $B$, the edge $a = (2, 1)$. The
+third is the area spanned by the arrows from the origin to $A$ and to $B$: the length
+$\sqrt{5}$ of the direction times the distance of the line from the origin. That distance
+is $-1/\sqrt{5} = -0.447$, negative because the origin lies to the right of the direction.
+The side $B \wedge C = 3\,\bv{32} + 9\,\bv{12}$ is vertical. The form $y = m x + c$ cannot
+describe it; here its first component is zero.
+
+A point $X = x\,\bv{1} + y\,\bv{2} + \bv{3}$ lies on the line if it spans no area with $A$
+and $B$. This is the equation of the line:
+\begin{equation}
+    X \wedge A \wedge B = (x - 2y + 1)\,\bv{321} = 0
+    \label{eq:tutorial_line_equation}
+\end{equation}
+The basis element with all three basis vectors is written $\bv{321} = \bv{3} \wedge \bv{2}
+\wedge \bv{1}$ in the library. This order gives the triangle the value $A \wedge B
+\wedge C = -6\,\bv{321}$, although its corners run counterclockwise.
+
+\paragraph{What an object is missing:}
+A basis element contains some of the three basis vectors and is missing the others. The
+missing ones form its \emph{complement}, written with a bar, with the sign for which both
+together fill the space, $u \wedge \rcmpl{u} = \bv{321}$:
+\begin{center}
+    \renewcommand{\arraystretch}{1.2}
+    \begin{tabular}{l|cccccc}
+        $u$         & $\bv{1}$  & $\bv{2}$   & $\bv{3}$   & $\bv{31}$ & $\bv{32}$
+                    & $\bv{12}$ \\ \hline
+        $\rcmpl{u}$ & $\bv{32}$ & $-\bv{31}$ & $-\bv{12}$ & $-\bv{2}$ & $\bv{1}$
+                    & $-\bv{3}$
+    \end{tabular}
+\end{center}
+A sum is treated term by term. The complement of the line $A \wedge B$ is the vector
+\begin{equation}
+    \rcmpl{A \wedge B} = \rcmpl{2\,\bv{31} + \bv{32} - \bv{12}}
+    = \bv{1} - 2\,\bv{2} + \bv{3}
+    \label{eq:tutorial_line_complement}
+\end{equation}
+Its components $(1, -2, 1)$ are the coefficients of the line's
+equation~(\ref{eq:tutorial_line_equation}): what the line is missing is the condition that
+it imposes on its points.
+
+\paragraph{Two lines intersected in a point:}
+The intersection of two lines lies on both, so it fulfills both conditions: it is missing
+what the first line is missing and what the second line is missing. The outer product
+joins the two, and the complement leads back to the intersection, the \emph{meet} of the
+lines:
+\begin{equation}
+    L_1 \vee L_2 = \rcmpl{\;\rcmpl{L_1} \wedge \rcmpl{L_2}\;}
+    \label{eq:tutorial_meet}
+\end{equation}
+The sides $A \wedge B$ and $B \wedge C$ have to meet in $B$. Their complements are $(1,
+-2, 1)$ and $(3, 0, -9)$, which gives
+\begin{align}
+    (\bv{1} - 2\,\bv{2} + \bv{3}) \wedge (3\,\bv{1} - 9\,\bv{3})
+    & = 12\,\bv{31} - 18\,\bv{32} + 6\,\bv{12} \nonumber \\
+    (A \wedge B) \vee (B \wedge C)
+    & = -18\,\bv{1} - 12\,\bv{2} - 6\,\bv{3} = -6\,B
+    \label{eq:tutorial_meet_in_b}
+\end{align}
+A multiple of $B$ is the point $B$ (section~\ref{section:giving_vectors_a_place}). To read
+its coordinates it is \emph{unitized}, i.e. divided by its weight $-6$: $(3, 2, 1)$.
+
+In the library the join is \path{join(A, B)} and the meet \path{meet(L1, L2)}. The medians
+of the triangle, from a corner to the midpoint of the opposite side, meet in its centroid,
+the mean of the corners (fig.~\ref{fig:tutorial_meet}, left):
+\begin{verbatim}
+  point2dp const A{1, 1, 1}, B{3, 2, 1}, C{3, 5, 1};
+
+  auto const L_A = join(A, B + C);    // B + C: midpoint, weight 2
+  auto const L_B = join(B, C + A);
+
+  meet(L_A, L_B);                     // (-42, -48, -18)
+  unitize(meet(L_A, L_B));            // (2.333, 2.667, 1)
+  unitize(A + B + C);                 // (2.333, 2.667, 1)
+\end{verbatim}
+
+\begin{figure}[!htbp]
+    \centering
+    \input{fig_and_tab/ga_tutorial_fig_meet.tex}
+    \caption{Left: the medians $L_A = A \wedge (B + C) = (4, 5, 1)$ and $L_B = B \wedge (C
+    + A) = (-2, 2, 10)$ meet in $(-42, -48, -18)$, the point $(7/3, 8/3)$. Right: the line
+    $A \wedge B = (2, 1, -1)$ and its parallel through $C$, $C \wedge a = (2, 1, -7)$,
+    meet in $(12, 6, 0)$, their common direction (red). To scale.}
+    \label{fig:tutorial_meet}
+\end{figure}
+
+\paragraph{Parallel lines:}
+A point and a direction are joined like two points. The line through $C$ parallel to $A
+\wedge B$ is $C \wedge a = (2, 1, -7)$, with the edge $a = B - A$ as its direction. The
+meet of the two is
+\begin{equation}
+    (A \wedge B) \vee (C \wedge a) = 12\,\bv{1} + 6\,\bv{2} = 6\,a
+    \label{eq:tutorial_parallels}
+\end{equation}
+Its weight is $0$: the lines have no point in common, and the result is the direction they
+share. The same call covers both cases, and the weight of its result says which one it is.
+The meet of a line with itself is $0$.
+
+\paragraph{Try it:}
+\path{join(B, e1_2dp)} is the horizontal line through $B$. Where does it meet the side
+\path{join(C, A)}? (In $(6, 8, 4)$, the point $(1.5, 2)$.)
+
+\paragraph{In the documentation:}
+``Basis vectors for each modeled algebra'' (points and lines) and ``The complement'',
+which also defines $\vee$, the regressive wedge product.
+
+\newpage
+\section{Distance and foot of a perpendicular}
+\label{section:distance_and_foot}
+\planned{On which side of a line a point lies, how far away, and its projection.}
+
+\section{One object for every motion}
+\label{section:one_object_for_every_motion}
+\planned{Turn and shift as two reflections; the motor.}
+
+\section{Points, lines and planes in space}
+\label{section:points_lines_planes_in_space}
+\planned{Points joined to lines and planes, a line intersected with a plane.}
+
+\section{The whole example as a program}
+\label{section:whole_example}
+\planned{}
+
+\section{Formula sheet}
+\label{section:formula_sheet}
+\planned{}
+
+\section{Where to go next}
+\label{section:where_to_go_next}
+\planned{}
+
+\end{document}
