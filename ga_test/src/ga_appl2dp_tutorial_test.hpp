@@ -309,7 +309,14 @@ TEST_SUITE("the tutorial's numbers")
         CHECK(l_cmpl(P) == -r_cmpl(P));
         CHECK(l_cmpl(E) == -r_cmpl(E));
         CHECK(l_cmpl(L) == r_cmpl(L));
+        // the way back is the left complement; a second right one reverses the sign
         CHECK(meet(L, E) == l_cmpl(wdg(r_cmpl(L), r_cmpl(E))));
+        CHECK(meet(L, E) == -r_cmpl(wdg(r_cmpl(L), r_cmpl(E))));
+        CHECK(l_cmpl(r_cmpl(P)) == P);
+        CHECK(l_cmpl(r_cmpl(L)) == L);
+        CHECK(l_cmpl(r_cmpl(E)) == E);
+        CHECK(wdg(P, r_cmpl(e4_3dp)) == I_3dp); // P has the weight 1
+        CHECK(wdg(l_cmpl(e4_3dp), P) == I_3dp);
         // a screw about the z axis: a quarter turn and a shift by 2 along it
         auto const axis = join(O_3dp, e3_3dp);
         CHECK(move3dp(P, get_motor(axis, deg2rad(90), 2.0)) == point3dp{-1, 3, 3, 1});
@@ -486,11 +493,18 @@ TEST_SUITE("the tutorial's rules")
         CHECK(wdg(e3_2dp, e1_2dp) == e31_2dp);
         CHECK(wdg(e3_2dp, e2_2dp) == e32_2dp);
         CHECK(wdg(e1_2dp, e2_2dp) == e12_2dp);
-        // u ^ cmpl(u) = e321, for all six elements of the table
-        for (auto const& u : {e1_2dp, e2_2dp, e3_2dp})
+        // for all six elements of the table u ^ cmpl(u) = e321, and in the plane the
+        // complement from the other side, cmpl(u) ^ u = e321, is the same and leads back
+        for (auto const& u : {e1_2dp, e2_2dp, e3_2dp}) {
             CHECK(wdg(u, cmpl(u)) == I_2dp);
-        for (auto const& u : {e31_2dp, e32_2dp, e12_2dp})
+            CHECK(wdg(cmpl(u), u) == I_2dp);
+            CHECK(cmpl(cmpl(u)) == u);
+        }
+        for (auto const& u : {e31_2dp, e32_2dp, e12_2dp}) {
             CHECK(wdg(u, cmpl(u)) == I_2dp);
+            CHECK(wdg(cmpl(u), u) == I_2dp);
+            CHECK(cmpl(cmpl(u)) == u);
+        }
 
         for (auto const& [ax, ay] : samples) {
             for (auto const& [bx, by] : samples) {
@@ -700,5 +714,11 @@ TEST_SUITE("the tutorial's rules")
                        join(join(move3dp(A, M), move3dp(B, M)), move3dp(C, M))));
         CHECK(is_close(unitize(meet(join(P, vec3dp{nx, ny, nz, 0}), E)),
                        project_onto(P, E)));
+
+        // the regressive product: right complements in, the left one back; with a second
+        // right one the product of a motor and a point has the wrong sign
+        CHECK(is_close(l_cmpl(r_cmpl(M) * r_cmpl(C)), rgpr(M, C)));
+        CHECK(is_close(r_cmpl(r_cmpl(M) * r_cmpl(C)), -rgpr(M, C)));
+        CHECK(is_close(l_cmpl(r_cmpl(E) * r_cmpl(ground)), rgpr(E, ground)));
     }
 }

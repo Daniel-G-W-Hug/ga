@@ -29,29 +29,37 @@
         \fill (3,2) circle (1.8pt) node[below right=-1pt] {$B$};
         \fill (3,5) circle (1.8pt) node[right=1pt] {$C$};
     \end{scope}
-    % right: the space with the axis e3; the drawing plane is e3 = 1
-    \begin{scope}[shift={(6.3,-0.3)}, x={(0.86cm,0cm)}, y={(0.42cm,0.17cm)},
-        z={(0cm,1.8cm)}]
+    % right: the space with the vector e3; the drawing plane is e3 = 1
+    \begin{scope}[shift={(7.3,0.2)}, x={(1.15cm,0cm)}, y={(-0.42cm,0.30cm)},
+        z={(0cm,1.15cm)}]
         % the plane of the bivector A ^ B, below the drawing plane
         \fill[blue!25] (0,0,0) -- (-0.8,0.1,1) -- (4.4,2.7,1) -- cycle;
         \draw[->, thick] (0,0,0) -- (1,1,1);
         \draw[->, thick] (0,0,0) -- (3,2,1);
-        \draw[->] (0,0,0) -- (1.6,0,0) node[right] {$\bv{1}$};
-        \draw[->] (0,0,0) -- (0,2.4,0) node[below right=-2pt] {$\bv{2}$};
-        \draw (0,0,0) -- (0,0,1);
-        % the drawing plane, translucent
-        \fill[gray!22, opacity=0.72] (-1.2,-0.8,1) -- (4.6,-0.8,1) -- (4.6,5.7,1)
-            -- (-1.2,5.7,1) -- cycle;
-        \draw[gray] (-1.2,-0.8,1) -- (4.6,-0.8,1) -- (4.6,5.7,1)
-            -- (-1.2,5.7,1) -- cycle;
-        \node[anchor=north west] at (4.6,-0.8,1) {height $1$};
+        % the basis vectors, of length 1: e3 ends in the drawing plane
+        \draw[->, very thick, teal!80!black] (0,0,0) -- (1,0,0)
+            node[below=1pt] {$\bv{1}$};
+        \draw[->, very thick, teal!80!black] (0,0,0) -- (0,1,0)
+            node[left=-1pt] {$\bv{2}$};
+        \draw[->, very thick, teal!80!black] (0,0,0) -- (0,0,1);
+        \node[teal!80!black, anchor=east, inner sep=2pt] at (0,0,0.55) {$\bv{3}$};
+        % the drawing plane, translucent, with the grid of the flat drawing
+        \fill[gray!22, opacity=0.72] (-1.2,-0.4,1) -- (4.6,-0.4,1) -- (4.6,5.6,1)
+            -- (-1.2,5.6,1) -- cycle;
+        \draw[gray!55, very thin] (-1,-0.4,1) -- (-1,5.6,1) (0,-0.4,1) -- (0,5.6,1)
+            (1,-0.4,1) -- (1,5.6,1) (2,-0.4,1) -- (2,5.6,1) (3,-0.4,1) -- (3,5.6,1)
+            (4,-0.4,1) -- (4,5.6,1) (-1.2,0,1) -- (4.6,0,1) (-1.2,1,1) -- (4.6,1,1)
+            (-1.2,2,1) -- (4.6,2,1) (-1.2,3,1) -- (4.6,3,1) (-1.2,4,1) -- (4.6,4,1)
+            (-1.2,5,1) -- (4.6,5,1);
+        \draw[gray] (-1.2,-0.4,1) -- (4.6,-0.4,1) -- (4.6,5.6,1)
+            -- (-1.2,5.6,1) -- cycle;
+        \node[anchor=north east] at (4.6,-0.4,1) {height $1$};
         \draw[gray] (1,1,1) -- (3,2,1) -- (3,5,1) -- cycle;
         \draw[thick, blue!70!black] (-0.8,0.1,1) -- (4.4,2.7,1);
-        \draw[->, gray] (0,0,1) -- (0,0,1.75) node[left, black] {$\bv{3}$};
         \fill (1,1,1) circle (1.6pt) node[above left=-1pt] {$A$};
         \fill (3,2,1) circle (1.6pt) node[below right=-1pt] {$B$};
         \fill (3,5,1) circle (1.6pt) node[right=1pt] {$C$};
-        \node[blue!70!black, anchor=east] at (-0.55,0,0.5) {$A \wedge B$};
+        \node[blue!70!black, anchor=west] at (1.5,0,0.45) {$A \wedge B$};
         \fill (0,0,0) circle (1.8pt) node[below=1pt] {origin};
     \end{scope}
 \end{tikzpicture}

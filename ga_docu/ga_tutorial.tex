@@ -57,6 +57,7 @@
 % --- symbols, defined as in the documentation -------------------------------------------
 \newcommand{\bv}[1]{\ensuremath{\bm{e}_{#1}}}          % a basis vector or basis element
 \newcommand{\rcmpl}[1]{\ensuremath{\overline{#1}}}     % the (right) complement
+\newcommand{\lcmpl}[1]{\ensuremath{\underline{#1}}}    % the left complement: the way back
 \newcommand{\rev}[1]{\ensuremath{\widetilde{#1}}}      % the reverse
 \newcommand{\rrev}[1]{\ensuremath{\undertilde{#1}}}    % the regressive reverse
 \newcommand{\Rplus}{\protect\hspace{-.1em}\protect\raisebox{.35ex}{\smaller{\smaller\textbf{+}}}}
@@ -370,7 +371,8 @@ is drawn. What is the point $A$, and what the line through $A$ and $B$?
 As a geometric object, a vector $a$ of $EGA2D$ is the line through the origin in its
 direction, and a bivector is the plane around the origin. Every object of $EGA2D$ contains
 the origin. The line through $A$ and $B$ does not, so $EGA2D$ has no element for it. The
-same holds in space: $EGA3D$ has the lines and planes through the origin and no others.
+same holds in space: $EGA3D$ has the lines and planes through the origin and no others, at
+least not as algebraic objects directly represented in the algebra.
 
 \paragraph{One axis more:}
 $PGA2DP$ adds a third basis vector $\bv{3}$, perpendicular to the plane, and draws at the
@@ -386,10 +388,11 @@ object is seen where it cuts the drawing plane, and there it can lie anywhere.
 
 \begin{figure}[!htbp]
     \centering \input{fig_and_tab/ga_tutorial_fig_points.tex} \caption{Points are vectors
-    that reach the drawing plane at the height $1$: $A = (1, 1, 1)$ and $B = (3, 2, 1)$.
+    that reach the drawing plane at the height $1$, where $\bv{3}$ ends: $A = (1, 1, 1)$
+    and $B = (3, 2, 1)$.
     Their sum $(4, 3, 2)$ has the weight $2$ and stands for the midpoint $(2, 1.5)$, where
     its line cuts the plane. The difference $B - A = (2, 1, 0)$ never reaches the plane: a
-    direction. Oblique view, heights enlarged.}
+    direction. Oblique view.}
     \label{fig:tutorial_points}
 \end{figure}
 
@@ -444,7 +447,7 @@ multiplied out as in section~\ref{section:two_vectors_span_an_area}, with $\bv{3
     $(0, 3)$ and their distances from the origin, $1/\sqrt{5} = 0.447$ and $9/3 = 3$
     (red). Right: the vectors $A$ and $B$ span a plane through the origin (blue), which
     cuts the drawing plane in the line through $A$ and $B$. Left: to scale; right: oblique
-    view, heights enlarged.}
+    view.}
     \label{fig:tutorial_join}
 \end{figure}
 
@@ -468,8 +471,8 @@ The library orders the basis element with all three basis vectors as $\bv{321} =
 
 \paragraph{What an object is missing:}
 A basis element contains some of the three basis vectors and is missing the others. The
-missing ones form its \emph{complement}, written with a bar, with the sign for which both
-together fill the space, $u \wedge \rcmpl{u} = \bv{321}$:
+missing ones form its \emph{complement}, written with a bar above, with the sign for which
+both together fill the space, $u \wedge \rcmpl{u} = \bv{321}$:
 \begin{center}
     \renewcommand{\arraystretch}{1.2}
     \begin{tabular}{l|cccccc}
@@ -479,7 +482,10 @@ together fill the space, $u \wedge \rcmpl{u} = \bv{321}$:
                     & $-\bv{3}$
     \end{tabular}
 \end{center}
-A sum is treated term by term. The complement of the line $A \wedge B$ is the vector
+A sum is treated term by term. The way back, $\lcmpl{\rcmpl{u}} = u$, is the complement
+from the other side, $\lcmpl{u} \wedge u = \bv{321}$, written with a bar below. In the
+plane it has the same values, and \path{cmpl(u)} is the call for both. The complement of
+$A \wedge B$ is the vector
 \begin{equation}
     \rcmpl{A \wedge B} = \rcmpl{2\,\bv{31} + \bv{32} - \bv{12}}
     = \bv{1} - 2\,\bv{2} + \bv{3}
@@ -491,10 +497,10 @@ the line imposes on its points.
 
 \paragraph{Two lines intersected in a point:}
 The intersection of two lines lies on both, so it fulfills both conditions. The outer
-product joins the two conditions, and the complement leads from them back to the object
-that fulfills them, the \emph{meet} of the lines:
+product joins the two conditions, and the bar below leads back to the object that fulfills
+them, the \emph{meet} of the lines:
 \begin{equation}
-    L_1 \vee L_2 = \rcmpl{\;\rcmpl{L_1} \wedge \rcmpl{L_2}\;}
+    L_1 \vee L_2 = \lcmpl{\;\rcmpl{L_1} \wedge \rcmpl{L_2}\;}
     \label{eq:tutorial_meet}
 \end{equation}
 The sides $A \wedge B$ and $B \wedge C$ have to meet in $B$. Their complements are $(1,
@@ -635,11 +641,11 @@ b).
 \paragraph{The product of two mirrors:}
 The rotor was the geometric product of the mirrors' directions. For two lines a product is
 needed that knows their angle and their intersection. The meet got the intersection from
-what the lines are missing: complement, outer product, complement,
+what the lines are missing: complement, outer product and the way back,
 eqn.~(\ref{eq:tutorial_meet}). The same with the geometric product in the middle is the
 \emph{regressive geometric product},
 \begin{equation}
-    u \veedot v = \rcmpl{\;\rcmpl{u} \wedgedot \rcmpl{v}\;}
+    u \veedot v = \lcmpl{\;\rcmpl{u} \wedgedot \rcmpl{v}\;}
     \label{eq:tutorial_regressive}
 \end{equation}
 For unitized lines its outer part is the meet, its dot part the cosine of their angle.
@@ -758,7 +764,7 @@ meet:
     S = L \vee E = (96, 96, 24, 48), \qquad \text{unitized } (2, 2, 0.5)
     \label{eq:tutorial_line_plane}
 \end{equation}
-Beside the classical calculation:
+Beside the classical calculation (the calls are in section~\ref{section:formula_sheet}):
 \begin{center}
     \small
     \renewcommand{\arraystretch}{1.25}
@@ -766,10 +772,10 @@ Beside the classical calculation:
     \begin{tabular}{l|l|l}
          & vectors & $PGA3DP$ \\ \hline
         plane & $n = (B - A) \times (C - A)$, \ $d = -n \cdot A$
-            & \path{E = join(join(A, B), C)} \\
-        line & $X = P + t\,(Q - P)$ & \path{L = join(P, Q)} \\
+            & $E = A \wedge B \wedge C$ \\
+        line & $X = P + t\,(Q - P)$ & $L = P \wedge Q$ \\
         intersection & $t = -(n \cdot P + d) / (n \cdot (Q - P)) = 1/4$, then $X$
-            & \path{S = meet(L, E)} \\
+            & $S = L \vee E$, unitized \\
         parallel line & $n \cdot (Q - P) = 0$: to be tested before
             & weight of $S$ is $0$ \\
         line in the plane & $0/0$: to be tested before & $S = 0$
@@ -793,7 +799,8 @@ place of \texttt{2d} and \texttt{2dp}. What changes:
         two lines meet in a point & a line and a plane do, two planes meet in a line \\
         a mirror is a line & a mirror is a plane \\
         distance from a line & distance from a plane, \path{wdg(C, unitize(E))} \\
-        \path{cmpl(u)} & \path{r_cmpl(u)}, \path{l_cmpl(u)}, opposite for points, planes \\
+        $\rcmpl{u}$, $\lcmpl{u}$: both \path{cmpl(u)}
+            & \path{r_cmpl(u)}, \path{l_cmpl(u)}, opposite for points, planes \\
         area \path{double(wdg(a, b))} & area \path{nrm(wdg(a, b))} \\
         \path{get_motor(P, theta)}: a center & \path{get_motor(axis, theta)}: an axis \\
         center \path{unitize(gr1(M))} & axis \path{unitize(gr2(M))} \\
@@ -878,7 +885,7 @@ interior, outer, geometric'').
         $C \wedge L$ & distance, $C$, $L$ unitized & \path{wdg(C, unitize(L))}
             & $-2.683\,\bv{321}$ \\
          & foot on the line & \path{project_onto(C, L)} & $(4.2, 2.6, 1)$ \\
-        $\rcmpl{u}$ & complement of $u$ & \path{cmpl(u)}
+        $\rcmpl{u}$, $\lcmpl{u}$ & complement, way back & \path{cmpl(u)}
             & $\rcmpl{L} = (1, -2, 1)$ \\ \hline
         \multicolumn{4}{l}{\textbf{motions, $PGA2DP$}} \\
         $M$ & motor, $\cos\frac{\theta}{2}\,\bv{321} + \sin\frac{\theta}{2}\,P$
@@ -890,6 +897,7 @@ interior, outer, geometric'').
             & \path{move2dp(X, M)} & $C' = (2, 2, 1)$ \\
         $M_2 \veedot M_1$ & first $M_1$, then $M_2$ & \path{rgpr(M2, M1)} & \\ \hline
         \multicolumn{4}{l}{\textbf{space, $PGA3DP$}} \\
+        $P \wedge Q$ & line through two points & \path{join(P, Q)} & \\
         $A \wedge B \wedge C$ & plane through three points
             & \path{join(join(A, B), C)} & $(3, -6, 6, 3)$ \\
         $L \vee E$ & a line through a plane & \path{meet(L, E)}
