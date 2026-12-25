@@ -2,6 +2,7 @@
 // Licensed under the terms specified in LICENSE.txt file.
 
 #include "ga_test_arith_check.hpp"
+#include "ga_test_matrix_views.hpp"
 #include "ga_test_transwedge.hpp"
 
 #include <algorithm>
@@ -16,6 +17,12 @@
 // ga_ega{2,3}d_ops*.hpp that the topical tests did not reach, each pinned against an
 // independently known answer
 /////////////////////////////////////////////////////////////////////////////////////////
+
+// what the overloads for a matrix in foreign memory accept, asked of the compiler
+template <typename View>
+concept rotor_from_view = requires(View const v) { get_rotor_from_matrix(v); };
+template <typename View>
+concept polar_from_view = requires(View const v) { polar_decomposition(v); };
 
 TEST_SUITE("EGA contracts")
 {
@@ -440,6 +447,148 @@ TEST_SUITE("EGA contracts")
         // FALSIFICATION: read by columns, the block is the transposed matrix -- the
         // opposite turn, its entry at the same flat position -1 where the rows hold +1
         CHECK(std::abs(flat[3 * 1 + 0] - m[0][1]) > 1.0);
+    }
+
+    TEST_CASE("ega2d / ega3d: a matrix read where it lies - by rows or by columns")
+    {
+        // get_rotor_from_matrix() and polar_decomposition() take a std::mdspan as well:
+        // whatever the layout of the memory, the result is the one of the array of rows,
+        // to the last bit
+        using m2 = std::array<std::array<value_t, 2>, 2>;
+        using m3 = std::array<std::array<value_t, 3>, 3>;
+        auto same2 = [](mvec2d_e const& a, mvec2d_e const& b) {
+            return a.c0 == b.c0 && a.c1 == b.c1;
+        };
+        auto same3 = [](mvec3d_e const& a, mvec3d_e const& b) {
+            return a.c0 == b.c0 && a.c1 == b.c1 && a.c2 == b.c2 && a.c3 == b.c3;
+        };
+
+        int views = 0;
+        for (value_t const angle : {0.0, 0.3, 2.0, 3.0, -1.2}) {
+            m2 const m = rotation_matrix(get_rotor(I_2d, angle));
+            mvec2d_e const want = get_rotor_from_matrix(m);
+            views += matrix_views::for_each(m, [&](auto const& view) {
+                static_assert(
+                    std::is_same_v<decltype(get_rotor_from_matrix(view)), mvec2d_e>);
+                CHECK(same2(get_rotor_from_matrix(view), want));
+            });
+        }
+        for (value_t const angle :
+             {value_t(0.0), value_t(0.3), value_t(2.0), value_t(pi), value_t(-1.2)}) {
+            m3 const m = rotation_matrix(get_rotor(bivec3d{0.2, 0.5, -0.7}, angle));
+            mvec3d_e const want = get_rotor_from_matrix(m);
+            views += matrix_views::for_each(m, [&](auto const& view) {
+                static_assert(
+                    std::is_same_v<decltype(get_rotor_from_matrix(view)), mvec3d_e>);
+                CHECK(same3(get_rotor_from_matrix(view), want));
+            });
+        }
+        // a linear map, not symmetric: the turn and the stretch
+        m2 const A2{{{2.0, 0.3}, {-0.4, 1.5}}};
+        auto const want2 = polar_decomposition(A2);
+        views += matrix_views::for_each(A2, [&](auto const& view) {
+            auto const [R, S] = polar_decomposition(view);
+            CHECK(same2(R, want2.first));
+            CHECK(S == want2.second);
+        });
+        m3 const A3{{{2.0, 0.3, -0.1}, {-0.4, 1.5, 0.6}, {0.2, -0.3, 0.8}}};
+        auto const want3 = polar_decomposition(A3);
+        views += matrix_views::for_each(A3, [&](auto const& view) {
+            auto const [R, S] = polar_decomposition(view);
+            CHECK(same3(R, want3.first));
+            CHECK(S == want3.second);
+        });
+        CHECK(views == 12 * 8);
+
+        // the layout decides: a buffer stored by columns and read by rows is the
+        // transposed matrix, the opposite turn
+        m3 const m = rotation_matrix(get_rotor(e12_3d, value_t(0.5)));
+        std::array<value_t, 9> cols{};
+        for (size_t i = 0; i < 3; ++i)
+            for (size_t j = 0; j < 3; ++j)
+                cols[3 * j + i] = m[i][j];
+        using ext3 = matrix_views::square<3>;
+        mvec3d_e const right = get_rotor_from_matrix(
+            std::mdspan<value_t const, ext3, std::layout_left>(cols.data()));
+        mvec3d_e const wrong =
+            get_rotor_from_matrix(std::mdspan<value_t const, ext3>(cols.data()));
+        CHECK(is_close(right, get_rotor(e12_3d, value_t(0.5))));
+        CHECK(is_close(wrong, get_rotor(e12_3d, value_t(-0.5))));
+        CHECK(!is_close(wrong, right));
+
+        // the tolerance and the refusals come through: a matrix 1 % off is refused by the
+        // default tolerance and read with one of 10 %
+        m3 off = m;
+        off[2][2] = 1.01;
+        matrix_views::for_each(off, [&](auto const& view) {
+            CHECK_THROWS_WITH_AS(get_rotor_from_matrix(view),
+                                 doctest::Contains("not orthonormal"),
+                                 std::invalid_argument);
+            CHECK(is_close(get_rotor_from_matrix(view, 0.1), right, 0.01));
+        });
+        m2 off_2d = rotation_matrix(get_rotor(I_2d, value_t(0.5)));
+        off_2d[1][1] *= 1.01;
+        matrix_views::for_each(off_2d, [&](auto const& view) {
+            CHECK_THROWS_WITH_AS(get_rotor_from_matrix(view),
+                                 doctest::Contains("not orthonormal"),
+                                 std::invalid_argument);
+            CHECK(is_close(get_rotor_from_matrix(view, 0.1),
+                           get_rotor(I_2d, value_t(0.5)), 0.01));
+        });
+        // det A = -0.01, half a percent of its bound |a1| |a2|: a flip, or a rounded rank
+        // of one, as the tolerance says
+        m2 const flat{{{1.0, 1.0}, {1.0, 0.99}}};
+        matrix_views::for_each(flat, [&](auto const& view) {
+            CHECK_THROWS_WITH_AS(polar_decomposition(view), doctest::Contains("det A"),
+                                 std::invalid_argument);
+            CHECK(is_close(polar_decomposition(view, 0.1).first, mvec2d_e(1.0, 0.0)));
+        });
+        m3 const flat3{{{1.0, 1.0, 0.0}, {1.0, 0.99, 0.0}, {0.0, 0.0, 1.0}}};
+        matrix_views::for_each(flat3, [&](auto const& view) {
+            CHECK_THROWS_WITH_AS(polar_decomposition(view), doctest::Contains("det A"),
+                                 std::invalid_argument);
+            CHECK_NOTHROW(polar_decomposition(view, 0.01));
+        });
+    }
+
+    TEST_CASE("ega2d / ega3d: what a view of a matrix must say")
+    {
+        // the size is part of the view's type, since it decides between the algebras; the
+        // entries are floating-point numbers, and their type is the result's
+        using namespace matrix_views;
+        static_assert(rotor_from_view<std::mdspan<double, square<2>>>);
+        static_assert(rotor_from_view<std::mdspan<double const, square<3>>>);
+        static_assert(polar_from_view<std::mdspan<double, square<2>>>);
+        static_assert(polar_from_view<std::mdspan<double const, square<3>>>);
+        static_assert(!rotor_from_view<std::mdspan<double, std::dextents<int, 2>>>);
+        static_assert(!polar_from_view<std::mdspan<double, std::dextents<int, 2>>>);
+        static_assert(!rotor_from_view<std::mdspan<double, std::extents<int, 3, 2>>>);
+        static_assert(!rotor_from_view<std::mdspan<double, square<4>>>);
+        static_assert(!rotor_from_view<std::mdspan<double, std::extents<int, 9>>>);
+        static_assert(!rotor_from_view<std::mdspan<int, square<3>>>);
+        static_assert(!polar_from_view<std::mdspan<int, square<3>>>);
+
+        // float and double side by side, whatever value_t is: a quarter turn, exact in
+        // both
+        std::array<float, 9> const f{0.0f, -1.0f, 0.0f, 1.0f, 0.0f,
+                                     0.0f, 0.0f,  0.0f, 1.0f};
+        std::array<double, 9> const d{0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0};
+        auto const Rf =
+            get_rotor_from_matrix(std::mdspan<float const, square<3>>(f.data()));
+        auto const Rd =
+            get_rotor_from_matrix(std::mdspan<double const, square<3>>(d.data()));
+        static_assert(std::is_same_v<decltype(Rf), MVec3d_E<float> const>);
+        static_assert(std::is_same_v<decltype(Rd), MVec3d_E<double> const>);
+        CHECK(std::abs(double(Rf.c3) - Rd.c3) < 1.0e-6);
+        CHECK(std::abs(Rd.c3 + std::sqrt(0.5)) < 1.0e-6); // cos - sin e12 of half of 90°
+
+        // a float matrix of another turn is orthonormal to float's precision only: with
+        // value_t = double the default tolerance refuses it, 1e-6 reads it
+        float const c = std::cos(0.3f), s = std::sin(0.3f);
+        std::array<float, 9> const g{1.0f, 0.0f, 0.0f, 0.0f, c, -s, 0.0f, s, c};
+        std::mdspan<float const, square<3>> const turn(g.data());
+        CHECK(std::abs(get_rotor_from_matrix(turn, 1.0e-6).c1 + std::sin(0.15f)) <
+              1.0e-6f);
     }
 
     TEST_CASE("ega2d: the rotor of a rotation matrix, and back")

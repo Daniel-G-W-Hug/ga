@@ -3,15 +3,18 @@
 // Copyright 2024-2026, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include "../detail/ga_solver.hpp"   // detail::sym_eigen (fit_rotor)
-#include "../ga_usr_consts.hpp"      // named basis-blade constants
-#include "ga_ega3d_ops_basics.hpp"   // ega3d ops basics
-#include "ga_ega3d_ops_products.hpp" // ega3d ops products
+#include "../detail/ga_matrix_view.hpp" // detail::matrix_rows (matrices as views)
+#include "../detail/ga_solver.hpp"      // detail::sym_eigen (fit_rotor)
+#include "../ga_usr_consts.hpp"         // named basis-blade constants
+#include "ga_ega3d_ops_basics.hpp"      // ega3d ops basics
+#include "ga_ega3d_ops_products.hpp"    // ega3d ops products
 
-#include <array>   // std::array (reciprocal_frame, the Euler angles)
-#include <complex> // std::complex (the centre span{1, I_3d} of ega3d)
-#include <limits>  // std::numeric_limits (the Euler angles' gimbal lock)
-#include <utility> // std::forward, std::pair (polar_decomposition)
+#include <array>       // std::array (reciprocal_frame, the Euler angles)
+#include <complex>     // std::complex (the centre span{1, I_3d} of ega3d)
+#include <limits>      // std::numeric_limits (the Euler angles' gimbal lock)
+#include <mdspan>      // std::mdspan (matrices as views)
+#include <type_traits> // std::remove_cv_t
+#include <utility>     // std::forward, std::pair (polar_decomposition)
 #include <vector>
 
 /////////////////////////////////////////////////////////////////////////////////////////
@@ -33,7 +36,9 @@
 // - euler_zyx(), rotor_from_euler_zyx()
 //                                   -> yaw, pitch, roll of a rotor, and back
 // - get_rotor_from_frame(), get_rotor_from_matrix()
-//                                   -> the rotor of a frame / of a rotation matrix
+//                                   -> the rotor of a frame / of a rotation matrix (an
+//                                      array of rows or a std::mdspan,
+//                                      detail/ga_matrix_view.hpp)
 // - rotation_matrix()               -> the rotation matrix of a rotor
 // - fit_rotor()                     -> the rotor best mapping directions onto others
 // - polar_decomposition()           -> a linear map as a stretch, then a turn: A = R S
@@ -1414,6 +1419,17 @@ inline MVec3d_E<T> get_rotor_from_matrix(std::array<std::array<T, 3>, 3> const& 
                                 Vec3d<T>{m[0][2], m[1][2], m[2][2]}, tol);
 }
 
+// the same for a matrix in foreign memory, by rows, by columns or with a stride
+// (detail/ga_matrix_view.hpp)
+template <typename E, typename Extents, typename Layout, typename Accessor>
+    requires(hd::ga::detail::matrix_view<E, Extents, 3, 3>)
+inline MVec3d_E<std::remove_cv_t<E>>
+get_rotor_from_matrix(std::mdspan<E, Extents, Layout, Accessor> const& m,
+                      value_t tol = eps_congruent)
+{
+    return get_rotor_from_matrix(hd::ga::detail::matrix_rows(m), tol);
+}
+
 template <typename T>
     requires(numeric_type<T>)
 inline std::array<std::array<T, 3>, 3> rotation_matrix(MVec3d_E<T> const& R)
@@ -1593,6 +1609,18 @@ polar_decomposition(std::array<std::array<T, 3>, 3> const& A, value_t tol = eps_
         }
     }
     return {fit.R, S};
+}
+
+// the same for a matrix in foreign memory, by rows, by columns or with a stride
+// (detail/ga_matrix_view.hpp)
+template <typename E, typename Extents, typename Layout, typename Accessor>
+    requires(hd::ga::detail::matrix_view<E, Extents, 3, 3>)
+inline std::pair<MVec3d_E<std::remove_cv_t<E>>,
+                 std::array<std::array<std::remove_cv_t<E>, 3>, 3>>
+polar_decomposition(std::mdspan<E, Extents, Layout, Accessor> const& A,
+                    value_t tol = eps_congruent)
+{
+    return polar_decomposition(hd::ga::detail::matrix_rows(A), tol);
 }
 
 } // namespace hd::ga::ega

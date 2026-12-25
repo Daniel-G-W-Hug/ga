@@ -3,6 +3,7 @@
 
 #include "ga_test_arith_check.hpp"
 #include "ga_test_equivariance.hpp"
+#include "ga_test_matrix_views.hpp"
 #include "ga_test_transwedge.hpp"
 
 #include <algorithm>
@@ -18,6 +19,10 @@
 // did not reach -- each pinned against an independently known answer or a documented
 // identity
 /////////////////////////////////////////////////////////////////////////////////////////
+
+// what the overloads for a matrix in foreign memory accept, asked of the compiler
+template <typename View>
+concept motor_from_view = requires(View const v) { get_motor_from_matrix(v); };
 
 TEST_SUITE("PGA contracts")
 {
@@ -2136,6 +2141,89 @@ TEST_SUITE("PGA contracts")
         CHECK(fit_reflections == 0);
         CHECK(worst_R < 1.0e-10);
         CHECK(worst_t < 1.0e-10);
+    }
+
+    TEST_CASE("pga2dp / pga3dp: a homogeneous matrix read where it lies")
+    {
+        // get_motor_from_matrix() takes a std::mdspan as well: whatever the layout of the
+        // memory, the motor is the one of the array of rows, to the last bit
+        using m3 = std::array<std::array<value_t, 3>, 3>;
+        using m4 = std::array<std::array<value_t, 4>, 4>;
+        auto same = [](auto const& a, auto const& b) {
+            return xcheck::coeffs(a) == xcheck::coeffs(b);
+        };
+        auto scaled = [](auto m, value_t s) { // the same motion
+            for (auto& row : m)
+                for (value_t& x : row)
+                    x *= s;
+            return m;
+        };
+
+        int views = 0;
+        bivec3dp const axis =
+            wdg(vec3dp{1.0, -2.0, 0.5, 1.0}, vec3dp{0.3, 0.9, 0.4, 0.0});
+        for (value_t const angle : {value_t(0.0), value_t(0.7), value_t(pi)}) {
+            mvec3dp_e const M =
+                rgpr(get_motor(vec3dp{0.4, -0.3, 2.0, 0.0}), get_motor(axis, angle));
+            for (value_t const s : {1.0, -2.0}) {
+                m4 const m = scaled(motion_matrix(M), s);
+                mvec3dp_e const want = get_motor_from_matrix(m);
+                views += matrix_views::for_each(m, [&](auto const& view) {
+                    static_assert(
+                        std::is_same_v<decltype(get_motor_from_matrix(view)), mvec3dp_e>);
+                    CHECK(same(get_motor_from_matrix(view), want));
+                });
+            }
+        }
+        for (value_t const angle : {value_t(0.0), value_t(0.7), value_t(3.0)}) {
+            mvec2dp_u const M = get_motor(vec2dp{1.5, -0.5, 1.0}, angle);
+            for (value_t const s : {1.0, -2.0}) {
+                m3 const m = scaled(motion_matrix(M), s);
+                mvec2dp_u const want = get_motor_from_matrix(m);
+                views += matrix_views::for_each(m, [&](auto const& view) {
+                    static_assert(
+                        std::is_same_v<decltype(get_motor_from_matrix(view)), mvec2dp_u>);
+                    CHECK(same(get_motor_from_matrix(view), want));
+                });
+            }
+        }
+        CHECK(views == 12 * 8);
+
+        // read in the wrong order the translation stands in the bottom row: refused, not
+        // misread
+        m4 const m = motion_matrix(get_motor(vec3dp{0.4, -0.3, 2.0, 0.0}));
+        std::array<value_t, 16> cols{};
+        for (size_t i = 0; i < 4; ++i)
+            for (size_t j = 0; j < 4; ++j)
+                cols[4 * j + i] = m[i][j];
+        CHECK_THROWS_WITH_AS(
+            get_motor_from_matrix(
+                std::mdspan<value_t const, matrix_views::square<4>>(cols.data())),
+            doctest::Contains("bottom row"), std::invalid_argument);
+
+        // the tolerance comes through: a bottom row 1 % off
+        m4 off = m;
+        off[3][1] = 0.01;
+        matrix_views::for_each(off, [&](auto const& view) {
+            CHECK_THROWS_AS(get_motor_from_matrix(view), std::invalid_argument);
+            CHECK(same(get_motor_from_matrix(view, 0.1), get_motor_from_matrix(m)));
+        });
+        m3 off2 = motion_matrix(get_motor(vec2dp{1.5, -0.5, 0.0}));
+        mvec2dp_u const want2 = get_motor_from_matrix(off2);
+        off2[2][0] = 0.01;
+        matrix_views::for_each(off2, [&](auto const& view) {
+            CHECK_THROWS_AS(get_motor_from_matrix(view), std::invalid_argument);
+            CHECK(same(get_motor_from_matrix(view, 0.1), want2));
+        });
+
+        // the size is part of the view's type, since it decides between the algebras
+        using namespace matrix_views;
+        static_assert(motor_from_view<std::mdspan<double, square<4>>>);
+        static_assert(motor_from_view<std::mdspan<float const, square<3>>>);
+        static_assert(!motor_from_view<std::mdspan<double, std::dextents<int, 2>>>);
+        static_assert(!motor_from_view<std::mdspan<double, std::extents<int, 3, 4>>>);
+        static_assert(!motor_from_view<std::mdspan<double, square<2>>>);
+        static_assert(!motor_from_view<std::mdspan<int, square<4>>>);
     }
 
     TEST_CASE("pga2dp / pga3dp: a motor as a homogeneous matrix, and back")

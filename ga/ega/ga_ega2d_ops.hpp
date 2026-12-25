@@ -3,12 +3,15 @@
 // Copyright 2024-2026, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include "../ga_usr_consts.hpp"      // named basis-blade constants
-#include "ga_ega2d_ops_basics.hpp"   // ega2d ops basics
-#include "ga_ega2d_ops_products.hpp" // ega2d ops products
+#include "../detail/ga_matrix_view.hpp" // detail::matrix_rows (matrices as views)
+#include "../ga_usr_consts.hpp"         // named basis-blade constants
+#include "ga_ega2d_ops_basics.hpp"      // ega2d ops basics
+#include "ga_ega2d_ops_products.hpp"    // ega2d ops products
 
-#include <array>   // std::array (reciprocal_frame, the rotation matrices)
-#include <utility> // std::pair (polar_decomposition)
+#include <array>       // std::array (reciprocal_frame, the rotation matrices)
+#include <mdspan>      // std::mdspan (matrices as views)
+#include <type_traits> // std::remove_cv_t
+#include <utility>     // std::pair (polar_decomposition)
 #include <vector>
 
 /////////////////////////////////////////////////////////////////////////////////////////
@@ -21,7 +24,8 @@
 // - log_shortest(rotor) -> bivec    -> generator of the shorter representative
 // - sqrt(rotor) -> rotor            -> sqrt function (w.r.t. gpr) halves the rot. angle
 // - get_rotor()                     -> provide a rotor
-// - get_rotor_from_matrix()         -> the rotor of a rotation matrix
+// - get_rotor_from_matrix()         -> the rotor of a rotation matrix (an array of rows
+//                                      or a std::mdspan, detail/ga_matrix_view.hpp)
 // - rotation_matrix()               -> the rotation matrix of a rotor
 // - polar_decomposition()           -> a linear map as a stretch, then a turn: A = R S
 // - rotate(), rotate_opt()          -> rotate object with rotor (sandwich + optimized)
@@ -762,6 +766,17 @@ inline MVec2d_E<T> get_rotor_from_matrix(std::array<std::array<T, 2>, 2> const& 
     return detail::ega2d_turn_rotor(T(f1.x + f2.y), T(f1.y - f2.x), T(2.0));
 }
 
+// the same for a matrix in foreign memory, by rows, by columns or with a stride
+// (detail/ga_matrix_view.hpp)
+template <typename E, typename Extents, typename Layout, typename Accessor>
+    requires(hd::ga::detail::matrix_view<E, Extents, 2, 2>)
+inline MVec2d_E<std::remove_cv_t<E>>
+get_rotor_from_matrix(std::mdspan<E, Extents, Layout, Accessor> const& m,
+                      value_t tol = eps_congruent)
+{
+    return get_rotor_from_matrix(hd::ga::detail::matrix_rows(m), tol);
+}
+
 template <typename T>
     requires(numeric_type<T>)
 inline std::array<std::array<T, 2>, 2> rotation_matrix(MVec2d_E<T> const& R)
@@ -806,6 +821,18 @@ polar_decomposition(std::array<std::array<T, 2>, 2> const& A, value_t tol = eps_
     S[0][1] = m;
     S[1][0] = m;
     return {R, S};
+}
+
+// the same for a matrix in foreign memory, by rows, by columns or with a stride
+// (detail/ga_matrix_view.hpp)
+template <typename E, typename Extents, typename Layout, typename Accessor>
+    requires(hd::ga::detail::matrix_view<E, Extents, 2, 2>)
+inline std::pair<MVec2d_E<std::remove_cv_t<E>>,
+                 std::array<std::array<std::remove_cv_t<E>, 2>, 2>>
+polar_decomposition(std::mdspan<E, Extents, Layout, Accessor> const& A,
+                    value_t tol = eps_congruent)
+{
+    return polar_decomposition(hd::ga::detail::matrix_rows(A), tol);
 }
 
 } // namespace hd::ga::ega

@@ -715,6 +715,9 @@ np.stack([np.array(v) for v in vs])      # (N, 3) batch
   things Just Work.
 - **Ergonomics.** `np.array(v)` is one expression instead of three field reads, with
   no risk of getting the field order wrong.
+- **Matrices.** `get_rotor_from_matrix`, `get_motor_from_matrix` and
+  `polar_decomposition` take an array of any memory layout; a `float32` one needs a
+  tolerance of its own, `tol=1e-6`.
 - **Memoryview / PEP 3118 downstream paths.** `cffi`, `np.frombuffer`, etc.
 - **Tier 2 prerequisite.** A future batch API (`vec3d.from_array(arr_2d)`) would build
   on the same protocol.

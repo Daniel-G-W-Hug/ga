@@ -1781,3 +1781,12 @@
            small plane is built from its unit edges. For CGA a gate shows that the
            projection's form does not give the nearest point of a sphere, the reason there
            is no project_onto.
+- 2026/12: get_rotor_from_matrix, polar_decomposition (ega2d, ega3d) and
+           get_motor_from_matrix (pga2dp, pga3dp) also take a std::mdspan: a matrix is
+           read where it lies, by rows, by columns (Eigen's default) or as a block of a
+           larger one (ga/detail/ga_matrix_view.hpp). Both extents are part of the
+           view's type, since the size decides between the algebras; a view of dynamic
+           extents, or of integers, does not compile. The result is the one of the
+           array of rows, to the last bit. A float matrix in a program whose value_t is
+           double needs a tolerance of its own, 1e-6 say. In Python the three functions
+           took a NumPy array of any layout already; now a test holds it.

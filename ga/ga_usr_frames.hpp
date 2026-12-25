@@ -3,17 +3,20 @@
 // Copyright 2024-2026, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include <array>     // std::array (the homogeneous matrices)
-#include <cmath>     // std::abs
-#include <stdexcept> // std::invalid_argument
-#include <vector>    // std::vector
+#include <array>       // std::array (the homogeneous matrices)
+#include <cmath>       // std::abs
+#include <mdspan>      // std::mdspan (matrices as views)
+#include <stdexcept>   // std::invalid_argument
+#include <type_traits> // std::remove_cv_t
+#include <vector>      // std::vector
 
-#include "ega/ga_ega2d_ops.hpp"  // dot, wdg of the 2D columns, the turn's rotor
-#include "ega/ga_ega3d_ops.hpp"  // get_rotor_from_frame, fit_rotor
-#include "ga_usr_types.hpp"      // vec3d, vec3dp, mvec3dp_e
-#include "ga_value_t.hpp"        // value_t, eps_congruent
-#include "pga/ga_pga2dp_ops.hpp" // get_motor, move2dp, rgpr, unitize
-#include "pga/ga_pga3dp_ops.hpp" // get_motor, move3dp, rgpr, to_vec3d, unitize
+#include "detail/ga_matrix_view.hpp" // detail::matrix_rows (matrices as views)
+#include "ega/ga_ega2d_ops.hpp"      // dot, wdg of the 2D columns, the turn's rotor
+#include "ega/ga_ega3d_ops.hpp"      // get_rotor_from_frame, fit_rotor
+#include "ga_usr_types.hpp"          // vec3d, vec3dp, mvec3dp_e
+#include "ga_value_t.hpp"            // value_t, eps_congruent
+#include "pga/ga_pga2dp_ops.hpp"     // get_motor, move2dp, rgpr, unitize
+#include "pga/ga_pga3dp_ops.hpp"     // get_motor, move3dp, rgpr, to_vec3d, unitize
 
 // provides pga operations that take a frame, point pairs or a homogeneous matrix, built
 // on the ega rotor of the directions (the header joins both families, like
@@ -23,7 +26,8 @@
 // - fit_motor()             -> the pga3dp motor that best maps points onto other points
 // - motion_matrix()         -> the homogeneous matrix of a motor: 4 x 4 (pga3dp),
 //                              3 x 3 (pga2dp), acting on points
-// - get_motor_from_matrix() -> the motor of a homogeneous matrix, pga3dp and pga2dp
+// - get_motor_from_matrix() -> the motor of a homogeneous matrix, pga3dp and pga2dp (an
+//                              array of rows or a std::mdspan, detail/ga_matrix_view.hpp)
 
 namespace hd::ga::detail {
 
@@ -208,6 +212,17 @@ inline MVec3dp_E<T> get_motor_from_matrix(std::array<std::array<T, 4>, 4> const&
                                 Vec3d<T>{m[0][2] / s, m[1][2] / s, m[2][2] / s}, tol);
 }
 
+// the same for a matrix in foreign memory, by rows, by columns or with a stride
+// (detail/ga_matrix_view.hpp)
+template <typename E, typename Extents, typename Layout, typename Accessor>
+    requires(hd::ga::detail::matrix_view<E, Extents, 4, 4>)
+inline MVec3dp_E<std::remove_cv_t<E>>
+get_motor_from_matrix(std::mdspan<E, Extents, Layout, Accessor> const& m,
+                      value_t tol = eps_congruent)
+{
+    return get_motor_from_matrix(hd::ga::detail::matrix_rows(m), tol);
+}
+
 template <typename T>
     requires(numeric_type<T>)
 inline std::array<std::array<T, 3>, 3> motion_matrix(MVec2dp_U<T> const& M)
@@ -255,6 +270,17 @@ inline MVec2dp_U<T> get_motor_from_matrix(std::array<std::array<T, 3>, 3> const&
     // the turn about the origin, then the translation (get_motor(P, theta)'s form)
     MVec2dp_U<T> const M_turn(Vec2dp<T>(0.0, 0.0, -R.c1), PScalar2dp<T>(R.c0));
     return rgpr(get_motor(Vec2dp<T>(m[0][2] / s, m[1][2] / s, 0.0)), M_turn);
+}
+
+// the same for a matrix in foreign memory, by rows, by columns or with a stride
+// (detail/ga_matrix_view.hpp)
+template <typename E, typename Extents, typename Layout, typename Accessor>
+    requires(hd::ga::detail::matrix_view<E, Extents, 3, 3>)
+inline MVec2dp_U<std::remove_cv_t<E>>
+get_motor_from_matrix(std::mdspan<E, Extents, Layout, Accessor> const& m,
+                      value_t tol = eps_congruent)
+{
+    return get_motor_from_matrix(hd::ga::detail::matrix_rows(m), tol);
 }
 
 } // namespace hd::ga::pga
