@@ -1875,3 +1875,16 @@
            BEHAVIOR: a contact without a friction coefficient or a restitution can leave
            the ground when another one lands; a model that relied on it staying sets the
            new switch. A step costs the same. Gated in ga_appl3dp_rocking_test.hpp.
+- 2026/12: modal_analysis (2D and 3D) refuses a state with gyroscopic coupling. K phi =
+           omega^2 M phi leaves the matrix G out, and where a driven joint spins a rotor
+           below hinges at rest G is not zero: a gimbal around such a rotor read 29.7
+           rad/s twice where the motion has 12.3 and 71.7, and a bead on a spun rod read
+           as unstable that stays at the axis. BEHAVIOR: std::invalid_argument where |G|
+           exceeds 1e-6 of sqrt(|K| |M|); linearize() gives the matrices, and
+           generalized_sym_eigen(K, M, n) the former answer. G is exactly zero without a
+           driven joint and without a force law that reads the rates, so other models
+           are not affected. Gated by the motions themselves. set_hold_in_impacts(true)
+           now holds a contact that lands without a restitution or friction also when
+           another contact of the system, on another body even, has a friction
+           coefficient; until now that one sent every impact through the solution in
+           which each contact only pushes, and the landing contact could leave.

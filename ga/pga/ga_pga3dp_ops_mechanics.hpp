@@ -4234,7 +4234,15 @@ inline linearization3dp linearize(dynamic_system3dp& sys,
 // zero; refused otherwise); a driven joint may move -- it is the base, and its
 // centrifugal stiffness is part of K. omega_sq comes ascending and SIGNED: negative, an
 // unstable mode (it grows as cosh); about zero, a rigid-body mode that no force resists.
-// The modes are undamped: D and G belong to linearize().
+// The modes are undamped: D belongs to linearize().
+//
+// GYROSCOPIC COUPLING IS REFUSED, |G|_F above 1e-6 of sqrt(|K|_F |M|_F). With it the
+// motion is that of M q_dd + G q_d + K q = 0, whose frequencies are not those of K and M
+// alone: a gimbal around a driven rotor has 12.3 and 71.7 rad/s where K and M give 29.7
+// twice, and a bead on a spun rod stays at the axis where they give omega^2 < 0. G is
+// exactly zero without a driven joint and without a force law that reads the rates.
+// linearize() returns the matrices; generalized_sym_eigen(K, M, n) gives the modes of K
+// and M alone where they are wanted.
 //
 // A state that is not an equilibrium has no modes in this sense. Its dr/dq picks up
 // dM/dq q_dd0, and on a motor joint the generalized forces through the chart's bracket,
@@ -4259,14 +4267,24 @@ inline modes3dp modal_analysis(dynamic_system3dp& sys,
     size_t const n = lin.n;
     value_t k_sq = 0.0;
     value_t n_sq = 0.0;
+    value_t g_sq = 0.0;
+    value_t m_sq = 0.0;
     for (size_t i = 0; i < n * n; ++i) {
         k_sq += lin.K[i] * lin.K[i];
         n_sq += lin.N[i] * lin.N[i];
+        g_sq += lin.G[i] * lin.G[i];
+        m_sq += lin.M[i] * lin.M[i];
     }
     if (n_sq > value_t(1.0e-12) * k_sq)
         throw std::invalid_argument(
             "modal_analysis: not an equilibrium -- the stiffness has a skew part N "
             "above 1e-6 of K (linearize() gives the matrices and q_dd0 there)");
+    if (g_sq > value_t(1.0e-12) * std::sqrt(k_sq * m_sq))
+        throw std::invalid_argument(
+            "modal_analysis: gyroscopic coupling -- G is above 1e-6 of sqrt(|K| |M|), "
+            "and "
+            "the motion's frequencies are not those of K and M alone (linearize() gives "
+            "the matrices)");
     auto [omega_sq, shapes] = generalized_sym_eigen(lin.K, lin.M, n);
     modes3dp md;
     md.n = n;

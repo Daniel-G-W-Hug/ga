@@ -385,9 +385,11 @@ TEST_SUITE("PGA2DP / PGA3DP: a contact that is down only pushes in an impact")
         auto check = [&](auto& gc, value_t vt, size_t t_row, size_t n_row,
                          auto velocity) {
             CAPTURE(vt);
-            gc.step(2e-8); // (the end starts 1e-8 above the ground)
-            REQUIRE(!gc.events().empty());
-            auto const& P = gc.events()[0].impulse;
+            gc.step(2e-8);             // (the end starts 1e-8 above the ground)
+            auto of_rod = gc.events(); // (a box beside it has events of its own)
+            std::erase_if(of_rod, [](auto const& e) { return e.contact != 0; });
+            REQUIRE(!of_rod.empty());
+            auto const& P = of_rod[0].impulse; // (its rows come first)
             value_t const up = vn - Stn / Stt * vt;
             std::array<value_t, 2> const v = velocity();
             CHECK(std::abs(v[0]) < 1e-5);
@@ -398,7 +400,7 @@ TEST_SUITE("PGA2DP / PGA3DP: a contact that is down only pushes in an impact")
             }
             bool const skips = up > 1e-2; // bounce_threshold()
             CHECK(gc.active(0) == !skips);
-            CHECK(gc.events().size() == (skips ? 2 : 1));
+            CHECK(of_rod.size() == (skips ? 2 : 1));
             CHECK(std::abs(v[1] - (skips ? up : 0.0)) < 1e-5);
             if (skips) {
                 CHECK(std::abs(-P[t_row] + vt / Stt) < 1e-5);
@@ -407,7 +409,14 @@ TEST_SUITE("PGA2DP / PGA3DP: a contact that is down only pushes in an impact")
             else if (up < 0.0) CHECK(-P[n_row] > 0.0);
             return up;
         };
-        for (bool const holds : {false, true})
+        // Each also with a box that rests 5 m away on contacts WITH friction: every
+        // impact is then solved with friction, and the rod's end has to do what it does
+        // alone.
+        struct setting {
+            bool holds, beside;
+        };
+        for (auto const [holds, beside] : {setting{false, false}, setting{true, false},
+                                           setting{false, true}, setting{true, true}})
             for (value_t const share :
                  {value_t(-1.0), value_t(0.0), value_t(0.9), value_t(1.005), value_t(1.1),
                   value_t(2.0), value_t(5.0)}) {
@@ -430,6 +439,13 @@ TEST_SUITE("PGA2DP / PGA3DP: a contact that is down only pushes in an impact")
                     cl2, ground_contact2dp::ground_line(O_2dp, vec2dp{1.0, 0.0, 1.0}));
                 gc2.set_hold_in_impacts(holds);
                 gc2.add({.frame = 1, .point_b = vec2dp{0.0, -L, 1.0}});
+                if (beside) {
+                    cl2.add_body(static_frame2dp("box", vec2dp{5.0, 0.1, 1.0}),
+                                 make_plate_body(1.0, 0.2, 0.2), kin_state2dp{}, 0);
+                    for (value_t const x : {-0.1, 0.1})
+                        gc2.engage(gc2.add(
+                            {.frame = 2, .point_b = vec2dp{x, -0.1, 1.0}, .mu = 0.5}));
+                }
                 auto v2 = [&] {
                     vec2dp const v = cl2.system().point_velocity(gc2.contact_point(0), 1);
                     return std::array<value_t, 2>{v.x, v.y};
@@ -459,6 +475,15 @@ TEST_SUITE("PGA2DP / PGA3DP: a contact that is down only pushes in an impact")
                                                vec3dp{0.0, 1.0, 0.0, 1.0}));
                 gc3.set_hold_in_impacts(holds);
                 gc3.add({.frame = 1, .point_b = vec3dp{0.0, 0.0, -L, 1.0}});
+                if (beside) {
+                    cl3.add_body(static_frame3dp("box", vec3dp{5.0, 0.0, 0.1, 1.0}),
+                                 make_cuboid_body(1.0, 0.2, 0.2, 0.2), kin_state3dp{}, 0);
+                    for (value_t const x : {-0.1, 0.1})
+                        for (value_t const y : {-0.1, 0.1})
+                            gc3.engage(gc3.add({.frame = 2,
+                                                .point_b = vec3dp{x, y, -0.1, 1.0},
+                                                .mu = 0.5}));
+                }
                 auto v3 = [&] {
                     vec3dp const v = cl3.system().point_velocity(gc3.contact_point(0), 1);
                     return std::array<value_t, 2>{v.x, v.z};
@@ -466,7 +491,7 @@ TEST_SUITE("PGA2DP / PGA3DP: a contact that is down only pushes in an impact")
                 CHECK(std::abs(v3()[0] - vt) < 1e-12);
                 CHECK(std::abs(v3()[1] - vn) < 1e-12);
                 (void)check(gc3, vt, 0, 2, v3);
-                if (holds) continue;
+                if (holds || beside) continue;
                 fmt::println(
                     "    along the ground at {:6.3f} m/s: the end would {} {:.4f} "
                     "m/s; it {}",

@@ -7471,9 +7471,12 @@ TEST_SUITE("PGA2DP: small oscillations -- linearize and modal_analysis")
         //
         //     M = m Id,   K = (k - m Omega^2) Id,   G = 2 m Omega [[0, -1], [1, 0]],
         //
-        // the centrifugal softening and the Coriolis coupling, both from the moving base;
-        // the undamped modes k / m - Omega^2 (twice) turn NEGATIVE past the critical
-        // speed sqrt(k / m): the bead leaves the axis.
+        // the centrifugal softening and the Coriolis coupling, both from the moving base.
+        // K and M alone give k / m - Omega^2, twice, negative past Omega = sqrt(k / m) --
+        // and the bead stays at the axis all the same: the springs turn with the rod but
+        // pull alike in both directions, so in the world it is an ordinary oscillator at
+        // sqrt(k / m), stable at every speed. The Coriolis coupling is what holds it, so
+        // modal_analysis refuses the state.
         value_t const m = 0.5, k = 20.0;
         auto rod = [&](value_t om) {
             dynamic_system2dp s;
@@ -7490,7 +7493,7 @@ TEST_SUITE("PGA2DP: small oscillations -- linearize and modal_analysis")
             s.set_joint_spring_damper(s.index_of("bead"), k, 0.0);
             return s;
         };
-        value_t e_m = 0.0, e_k = 0.0, e_g = 0.0, e_w = 0.0;
+        value_t e_m = 0.0, e_k = 0.0, e_g = 0.0, e_w = 0.0, r_max = 0.0;
         for (value_t const om : {3.0, 9.0}) { // below and above sqrt(k / m) = 6.32
             auto s = rod(om);
             auto const lin = linearize(s, {});
@@ -7502,11 +7505,28 @@ TEST_SUITE("PGA2DP: small oscillations -- linearize and modal_analysis")
                             std::abs(lin.K[1]) / k});
             e_g = std::max(e_g, std::abs(std::abs(lin.G[1]) - 2.0 * m * om) / (m * om));
             CHECK(lin.G[2] == -lin.G[1]);
-            auto const md = modal_analysis(s);
+            CHECK_THROWS_WITH_AS((void)modal_analysis(s),
+                                 "modal_analysis: gyroscopic coupling -- G is above 1e-6 "
+                                 "of sqrt(|K| |M|), "
+                                 "and the motion's frequencies are not those of K and M "
+                                 "alone (linearize() "
+                                 "gives the matrices)",
+                                 std::invalid_argument);
+            auto const [w_sq, w_shapes] = generalized_sym_eigen(lin.K, lin.M, 2);
             for (size_t i = 0; i < 2; ++i)
-                e_w = std::max(e_w, std::abs(md.omega_sq[i] - kc / m) / (k / m));
-            CHECK((md.omega_sq[0] < 0.0) == (om * om > k / m));
+                e_w = std::max(e_w, std::abs(w_sq[i] - kc / m) / (k / m));
+            CHECK((w_sq[0] < 0.0) == (om * om > k / m));
+            // the motion: let go 1 mm off the axis, at rest on the rod, for 10 s
+            size_t const jx = s.index_of("carrier"), jy = s.index_of("bead");
+            s.set_joint(jx, 1.0e-3);
+            for (int i = 0; i < 10000; ++i) {
+                s.step(1.0e-3);
+                r_max = std::max(r_max, std::hypot(s.joint_phi(jx), s.joint_phi(jy)));
+            }
         }
+        // in the world it starts at the speed 1 mm x Omega: at most Omega / sqrt(k / m)
+        // mm
+        CHECK(r_max < 1.0e-3 * 9.0 / std::sqrt(k / m) * 1.0001);
         // measured: M and G exact, K and the modes to 1.8e-16
         CHECK(e_m < 1.0e-14);
         CHECK(e_k < 1.0e-11);
@@ -7532,9 +7552,11 @@ TEST_SUITE("PGA2DP: small oscillations -- linearize and modal_analysis")
         CHECK(r.mass_matrix()[0] == 0.0);
         fmt::println(
             "  the bead: M to {:.1e}, K = k - m Omega^2 to {:.1e}, G = 2 m Omega "
-            "to {:.1e}, modes to {:.1e}, negative above the critical speed; the "
-            "rotor on its slider: omega^2 = {:.6f} (k / m = {:.6f})",
-            e_m, e_k, e_g, e_w, mr.omega_sq[0], k / m);
+            "to {:.1e}, the modes of K and M to {:.1e}, negative above sqrt(k / m), "
+            "where "
+            "the bead let go at 1 mm stays within {:.3f} mm; the rotor on its slider: "
+            "omega^2 = {:.6f} (k / m = {:.6f})",
+            e_m, e_k, e_g, e_w, 1.0e3 * r_max, mr.omega_sq[0], k / m);
         fmt::println("");
     }
 

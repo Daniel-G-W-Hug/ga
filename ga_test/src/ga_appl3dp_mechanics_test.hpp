@@ -6165,8 +6165,10 @@ TEST_SUITE("PGA3DP: small oscillations -- linearize and modal_analysis")
         //
         //     M = I_t Id,   K = k Id,   D = 0,   G = J Omega [[0, 1], [-1, 0]]
         //
-        // and the undamped modes are k / I_t, twice; G is the gyroscopic coupling that
-        // splits them, and it comes from linearize().
+        // K and M alone give k / I_t, twice. The motion has two other frequencies: with z
+        // = q_x + i q_y the equation is I_t z_dd - i J Omega z_d + k z = 0, and z = exp(i
+        // w t) turns in a circle at w = (J Omega +- sqrt((J Omega)^2 + 4 I_t k)) / (2
+        // I_t). So modal_analysis refuses this state.
         value_t const m = 2.0, r = 0.3, th = 0.05, k = 40.0, om = 30.0;
         auto const carrier = make_cuboid_body(0.0, 0.1, 0.1, 0.1);
         dynamic_system3dp s;
@@ -6196,7 +6198,42 @@ TEST_SUITE("PGA3DP: small oscillations -- linearize and modal_analysis")
         for (value_t const d : lin.D)
             d_max = std::max(d_max, std::abs(d));
         CHECK(d_max < 1.0e-12 * jz * om); // measured 0
-        auto const md = modal_analysis(s);
+        CHECK_THROWS_WITH_AS(
+            (void)modal_analysis(s),
+            "modal_analysis: gyroscopic coupling -- G is above 1e-6 of sqrt(|K| |M|), "
+            "and "
+            "the motion's frequencies are not those of K and M alone (linearize() gives "
+            "the matrices)",
+            std::invalid_argument);
+        auto const [w_sq, w_shapes] = generalized_sym_eigen(lin.K, lin.M, 2);
+        CHECK(std::abs(w_sq[0] - k / it) < 1.0e-12 * k / it);
+        CHECK(std::abs(w_sq[1] - k / it) < 1.0e-12 * k / it);
+        // THE MOTION ITSELF: started on a circle of 1e-5 rad at each of the two rates, it
+        // is back where it began after one turn; at sqrt(k / I_t) it is not
+        value_t const g = jz * om, root = std::sqrt(g * g + 4.0 * it * k);
+        auto after_a_turn = [&](value_t w) {
+            dynamic_system3dp q = s;
+            value_t const a = 1.0e-5;
+            q.set_joint(q.index_of("gx"), a);
+            q.set_joint_rate(q.index_of("gx"), 0.0);
+            q.set_joint_rate(q.index_of("gy"), a * w);
+            int const n = 4000;
+            for (int i = 0; i < n; ++i)
+                q.step(2.0 * pi / std::abs(w) / n);
+            return std::hypot(q.joint_phi(q.index_of("gx")) - a,
+                              q.joint_phi(q.index_of("gy"))) /
+                   a;
+        };
+        value_t const w_fast = (g + root) / (2.0 * it), w_slow = (g - root) / (2.0 * it);
+        value_t const e_fast = after_a_turn(w_fast), e_slow = after_a_turn(w_slow);
+        value_t const e_km = after_a_turn(std::sqrt(k / it));
+        CHECK(e_fast < 1.0e-6);
+        CHECK(e_slow < 1.0e-6);
+        CHECK(e_km > 0.5);
+        // the same gimbal with its rotor at rest: no coupling, and K and M give its modes
+        dynamic_system3dp rest = s;
+        rest.set_driven_rate(rest.index_of("rotor"), 0.0);
+        auto const md = modal_analysis(rest);
         CHECK(std::abs(md.omega_sq[0] - k / it) < 1.0e-12 * k / it);
         CHECK(std::abs(md.omega_sq[1] - k / it) < 1.0e-12 * k / it);
         // the matrix that leaves the driven rotor out: zero here, and refused
@@ -6208,9 +6245,14 @@ TEST_SUITE("PGA3DP: small oscillations -- linearize and modal_analysis")
         CHECK_THROWS_WITH_AS((void)generalized_sym_eigen(md.K, mm, 2),
                              "hd::ga::generalized_sym_eigen: M is not positive definite",
                              Solver_error);
-        fmt::println("  M = {:.6f} Id (I_t {:.6f}), G = {:.6f} (J Omega {:.6f}), modes "
-                     "{:.6f} twice (k / I_t {:.6f}); mass_matrix() is zero here",
-                     lin.M[0], it, lin.G[1], jz * om, md.omega_sq[0], k / it);
+        fmt::println("  M = {:.6f} Id (I_t {:.6f}), G = {:.6f} (J Omega {:.6f}); "
+                     "mass_matrix() is zero here",
+                     lin.M[0], it, lin.G[1], jz * om);
+        fmt::println(
+            "  the motion turns at {:.3f} and {:.3f} rad/s (back after a turn to "
+            "{:.1e} and {:.1e}); K and M alone give {:.3f} twice (off by {:.2f}), "
+            "right with the rotor at rest",
+            w_slow, w_fast, e_slow, e_fast, std::sqrt(k / it), e_km);
         fmt::println("");
     }
 

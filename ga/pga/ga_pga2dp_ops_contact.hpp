@@ -1638,10 +1638,14 @@ class ground_contact2dp {
     // contacts and, with e = 0, those that are down already
     impact_outcome landing_impact(std::vector<landing> const& lands)
     {
+        // (one that neither slides nor rebounds holds instead, through its rows, where it
+        // is bilateral or hold_in_impacts() is on -- as hold_for_impact() has it for
+        // those that are down)
         std::vector<size_t> parts; // (a segment's two ends landing are one contact)
         for (auto const& l : lands)
             if (std::find(parts.begin(), parts.end(), l.idx) == parts.end() &&
-                (contacts_[l.idx].spec.unilateral || contacts_[l.idx].slide != npos ||
+                ((contacts_[l.idx].spec.unilateral && !hold_in_impacts_) ||
+                 contacts_[l.idx].slide != npos ||
                  contacts_[l.idx].spec.restitution > 0.0))
                 parts.push_back(l.idx);
         hold_for_impact(parts);

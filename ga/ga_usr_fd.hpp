@@ -549,8 +549,9 @@ inline double fd_step(fd_scheme const& sc, double scale)
 // a scan, where the field rounds its argument (L = 1e-3 and 1e3, |r| up to 1e6, measured
 // 2026-12-24): within a factor of 2.4 for a first derivative, mostly 2 and up to 12 for a
 // second one. A field that does not round it can do better at a step chosen by hand.
-// L need not be known to better than its order of magnitude: twice the length costs 2^p
-// times the truncation error. For d_dt() it is the time over which the field changes.
+// L need not be known to better than its order of magnitude: twice the length costs at
+// most 2^p times the truncation error. For d_dt() it is the time over which the field
+// changes.
 struct field_length {
     explicit field_length(double L) : length(L)
     {
