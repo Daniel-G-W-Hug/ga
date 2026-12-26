@@ -19,6 +19,7 @@
 #include "ega/ga_ega3d_ops.hpp"     // wdg, dual, normalize, ... for the direction frame
 #include "fmt/format.h"             // fmt::format (deg2dms)
 #include "ga_usr_consts.hpp"        // e3_3d, I_3d, O_3dp, x_axis_3dp, z_axis_3dp, ...
+#include "ga_usr_linear_maps.hpp"   // linear_map3dp, camera3dp (the prepared maps)
 #include "ga_usr_types.hpp"         // vec3d, vec3dp, mvec3dp_e
 #include "ga_usr_utilities.hpp"     // deg2rad, rad2deg, pi
 #include "ga_value_t.hpp"           // value_t
@@ -120,6 +121,7 @@
 //                          its motor built once: helmert_transform_position_vector() /
 //                          helmert_transform_coordinate_frame(), applied by
 //                          helmert_apply() / helmert_apply_inverse()
+// - to_linear_map(t)     : the prepared set as one linear map, for very many points
 // - azimuthal            : the projections onto the tangent plane -- orthographic,
 //                          gnomonic, stereographic, perspective (what each preserves and
 //                          what it is used for is stated at the enum)
@@ -130,6 +132,7 @@
 // kinds)
 // - project()            : local point (or geo_pos) -> map coordinates [m], the meet of
 //                          the line from the projection centre with the tangent plane
+// - to_camera(m)         : the map as a camera, ECEF -> map, for very many points
 // - clip_at()            : where a segment crosses a plane -- cutting an outline at the
 //                          map's limit
 // - unproject()          : map coordinates -> the position on the ellipsoid
@@ -1810,6 +1813,13 @@ inline helmert7 make_helmert7(value_t tx, value_t ty, value_t tz, value_t rx_arc
 //
 // The prepared form carries the convention, so it cannot be applied in the other one.
 // The four per-call functions are exactly this, prepared and applied in one go.
+//
+// helmert_apply() moves each point by the motor's sandwich, about three times the work of
+// a matrix. For very many points, take the transformation once more as a linear map,
+// which costs what the matrix costs and carries lines and planes as well:
+//
+//     auto const f = to_linear_map(t);                         // inverse(f) goes back
+//     for (auto& X : points) X = apply(f, X);
 
 // a parameter set prepared in one convention: the rigid part as one motor and the scale
 struct helmert_transform {
@@ -1854,6 +1864,20 @@ inline vec3dp helmert_apply_inverse(vec3dp const& X, helmert_transform const& t)
 {
     auto const Y = move3dp(X, rrev(t.M));
     return unitize(vec3dp{Y.x, Y.y, Y.z, Y.w * t.scale});
+}
+
+// the prepared transformation as one linear map: x' = (1 + ds) R x + T w, w' = w. It
+// agrees with helmert_apply() to the rounding of the coordinates and keeps a point's
+// weight; its inverse is inverse(f)
+inline linear_map3dp to_linear_map(helmert_transform const& t)
+{
+    auto const m = motion_matrix(t.M);
+    std::array<vec3dp, 4> image{};
+    for (size_t j = 0; j < 4; ++j) {
+        value_t const s = (j < 3) ? t.scale : value_t(1.0);
+        image[j] = vec3dp{s * m[0][j], s * m[1][j], s * m[2][j], m[3][j]};
+    }
+    return linear_map3dp(image);
 }
 
 // position vector convention (EPSG 1033, PROJ towgs84): ECEF point -> ECEF point
@@ -1915,6 +1939,17 @@ inline vec3dp helmert_coordinate_frame_inverse(vec3dp const& X, helmert7 const& 
 // needs the local point twice -- to decide whether it is drawable, and to project it --
 // and because an outline that leaves the drawable region is cut there with clip_at(),
 // which needs the local points too.
+//
+// The projection from C onto a plane is a pinhole camera's: linear, up to the division by
+// the image point's weight. to_camera(m) returns it, prepared from ECEF to the map, so
+// that a point costs one 3 x 4 matrix product and a division where to_local() and
+// project() take a sandwich, a join and a meet:
+//
+//     auto const cam = to_camera(m);
+//     for (auto const& P : points) map.push_back(to_vec2d(project(cam, P)));
+//
+// It projects lines too, and back_project() gives a map point's ray. Whether a point is
+// drawable it does not say: in ECEF that is wdg(P, move3dp(m.limit, m.M)) > 0.
 
 // which projection: where the centre C sits, and what that gives the map
 enum class azimuthal {
@@ -2154,6 +2189,27 @@ inline vec2d project(azimuthal_map const& m, vec3dp const& P_local)
 {
     auto const X = unitize(rwdg(wdg(m.C, P_local), xy_3dp));
     return vec2d{X.x, X.y};
+}
+
+// The map as a camera, from ECEF points to map points. In the local frame the line from
+// C = (cx, cy, cz, cw) to P meets the plane U = 0 in
+//
+//     (cz px - cx pz, cz py - cy pz, cz pw - cw pz),
+//
+// linear in P; the pose's matrix comes first. For the orthographic map C is a direction
+// (cw = 0) and the camera an affine one.
+inline camera3dp to_camera(azimuthal_map const& m)
+{
+    auto const& c = m.C;
+    std::array<std::array<value_t, 4>, 3> const local{
+        {{c.z, 0.0, -c.x, 0.0}, {0.0, c.z, -c.y, 0.0}, {0.0, 0.0, -c.w, c.z}}};
+    auto const pose = motion_matrix(rrev(m.M));
+    std::array<std::array<value_t, 4>, 3> P{};
+    for (size_t i = 0; i < 3; ++i)
+        for (size_t j = 0; j < 4; ++j)
+            for (size_t k = 0; k < 4; ++k)
+                P[i][j] += local[i][k] * pose[k][j];
+    return camera3dp(P);
 }
 
 // The same for a geodetic position, for single points (labels, markers). A pipeline

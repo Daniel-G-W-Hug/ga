@@ -638,4 +638,201 @@ TEST_SUITE("PGA3DP: mass properties of a closed mesh")
                   std::cos(value_t(31.4) * std::numbers::pi_v<value_t> / value_t(180)));
         }
     }
+
+    TEST_CASE("mass properties: a mesh is closed when every edge has its one partner")
+    {
+        // detail::is_closed_mesh, which decides, against the definition written out:
+        // count every directed edge (i, j) in a map, and require each once together with
+        // (j, i) once. On an icosphere, on a double fan whose two apexes meet 24
+        // triangles each (longer lists, sorted instead of compared), and on both damaged
+        // in every way a file is: a triangle flipped, missing, twice, with a wrong vertex
+        // or index, the whole mesh twice, two triangles back to back added (two pairs at
+        // one edge), the order shuffled. What it refuses, check_closed_mesh explains,
+        // never the contrary.
+        using hd::ga::detail::check_closed_mesh, hd::ga::detail::is_closed_mesh;
+        auto counted = [](mesh const& M) {
+            std::map<std::pair<uint32_t, uint32_t>, int> n;
+            for (auto const& t : M.f) {
+                if (t[0] == t[1] || t[1] == t[2] || t[2] == t[0]) return false;
+                for (size_t k = 0; k < 3; ++k) {
+                    if (t[k] >= M.v.size()) return false;
+                    ++n[{t[k], t[(k + 1) % 3]}];
+                }
+            }
+            return std::all_of(n.begin(), n.end(), [&](auto const& e) {
+                auto const p = n.find({e.first.second, e.first.first});
+                return e.second == 1 && p != n.end() && p->second == 1;
+            });
+        };
+        mesh fans;
+        uint32_t const rim = 24;
+        fans.v.assign(rim + 2, vec3d{});
+        for (uint32_t k = 0; k < rim; ++k) {
+            uint32_t const a = 2 + k, b = 2 + (k + 1) % rim;
+            fans.f.push_back({0, a, b});
+            fans.f.push_back({1, b, a});
+        }
+        uint32_t seed = 0x51ed;
+        auto below = [&](size_t n) { // a small generator, the same on every platform
+            seed = seed * 1664525u + 1013904223u;
+            return size_t(seed >> 8) % n;
+        };
+        int wrong = 0, unexplained = 0, closed = 0, refused = 0, one_sided = 0;
+        for (mesh const& whole : {icosphere(1), fans}) {
+            CHECK(is_closed_mesh(whole.f, whole.v.size()));
+            for (int n = 0; n < 600; ++n) {
+                mesh M = whole;
+                size_t const i = below(M.f.size()), j = below(M.f.size());
+                switch (n % 9) {
+                    case 0:
+                        std::swap(M.f[i][0], M.f[i][1]);
+                        break;
+                    case 1:
+                        M.f.erase(M.f.begin() + std::ptrdiff_t(i));
+                        break;
+                    case 2:
+                        M.f.push_back(M.f[i]);
+                        break;
+                    case 3:
+                        M.f[i][1] = M.f[j][1];
+                        break;
+                    case 4:
+                        M.f[i][2] = uint32_t(M.v.size() + below(2));
+                        break;
+                    case 5:
+                        M.f.insert(M.f.end(), whole.f.begin(), whole.f.end());
+                        break;
+                    case 6:
+                        M.f.push_back(M.f[i]);
+                        M.f.push_back({M.f[i][1], M.f[i][0], M.f[i][2]});
+                        break;
+                    case 7:
+                        std::swap(M.f[i], M.f[j]);
+                        break;
+                    default:
+                        std::rotate(M.f[i].begin(), M.f[i].begin() + 1, M.f[i].end());
+                }
+                bool const expected = counted(M);
+                (expected ? closed : refused) += 1;
+                wrong += is_closed_mesh(M.f, M.v.size()) != expected;
+                bool explained = false;
+                try {
+                    check_closed_mesh(M.f, M.v.size());
+                }
+                catch (std::invalid_argument const&) {
+                    explained = true;
+                }
+                unexplained += explained == expected;
+                // FALSIFICATION: as many edges each way at every vertex, unmatched
+                std::vector<int> balance(M.v.size() + 2, 0);
+                for (auto const& t : M.f)
+                    for (size_t k = 0; k < 3; ++k) {
+                        uint32_t const a = t[k], b = t[(k + 1) % 3];
+                        balance[std::min(a, b)] += a < b ? 1 : -1;
+                    }
+                one_sided += (std::count(balance.begin(), balance.end(), 0) ==
+                              std::ptrdiff_t(balance.size())) != expected;
+            }
+        }
+        CHECK(wrong == 0);
+        CHECK(unexplained == 0);
+        CHECK(closed > 200);
+        CHECK(refused > 800);
+        CHECK(one_sided > 100);
+    }
+
+    TEST_CASE("inertia: the complement of the momentum is the classical symmetric matrix")
+    {
+        // The inertia map returns the momentum, whose weight is the linear and whose bulk
+        // the angular part, so its matrix has the block rows of the classical spatial
+        // inertia exchanged. -r_cmpl(I[Omega]) (2D: -cmpl) exchanges them back, without a
+        // metric: entry by entry the classical matrix [J, m [c x]; m [c x]^T, m Id] on
+        // (omega, v), symmetric, and 2 T = Omega^T (that matrix) Omega. 2D alike, on
+        // (-v_y, v_x, omega). Bodies summed from point masses. FALSIFICATION: the map's
+        // own matrix is not symmetric.
+        using namespace hd::ga;
+        using namespace hd::ga::pga;
+        uint32_t seed = 0x1e47;
+        auto next = [&] { // in [-1, 1)
+            seed = seed * 1664525u + 1013904223u;
+            return value_t(seed >> 8) / value_t(1u << 23) - value_t(1.0);
+        };
+        value_t w3(0.0), sym3(0.0), energy(0.0), w2(0.0), sym2(0.0), own(0.0);
+        for (int n = 0; n < 50; ++n) {
+            std::array<std::array<value_t, 6>, 6> S{}, P{}; // -r_cmpl(I), I
+            std::array<std::array<value_t, 6>, 6> C{};      // the classical matrix
+            std::array<std::array<value_t, 3>, 3> S2{}, C2{};
+            bivec3dp const O{next(), next(), next(), next(), next(), next()};
+            std::array<value_t, 6> const o{O.vx, O.vy, O.vz, O.mx, O.my, O.mz};
+            value_t two_t(0.0);
+            for (int k = 0; k < 6; ++k) {
+                value_t const m = value_t(1.5) + next();
+                vec3d const c{next(), next(), next()};
+                auto const I3 = get_point_inertia(m, vec3dp{c.x, c.y, c.z, 1.0});
+                for (size_t j = 0; j < 6; ++j) {
+                    std::array<value_t, 6> e{};
+                    e[j] = value_t(1.0);
+                    bivec3dp const p = I3(bivec3dp{e[0], e[1], e[2], e[3], e[4], e[5]});
+                    bivec3dp const q = -r_cmpl(p);
+                    std::array<value_t, 6> const pc{p.vx, p.vy, p.vz, p.mx, p.my, p.mz};
+                    std::array<value_t, 6> const qc{q.vx, q.vy, q.vz, q.mx, q.my, q.mz};
+                    for (size_t i = 0; i < 6; ++i) {
+                        P[i][j] += pc[i];
+                        S[i][j] += qc[i];
+                    }
+                }
+                std::array<std::array<value_t, 3>, 3> const cx{
+                    {{0.0, -c.z, c.y}, {c.z, 0.0, -c.x}, {-c.y, c.x, 0.0}}};
+                value_t const cc = value_t(ega::dot(c, c));
+                std::array<value_t, 3> const ca{c.x, c.y, c.z};
+                for (size_t i = 0; i < 3; ++i)
+                    for (size_t j = 0; j < 3; ++j) {
+                        value_t const id = (i == j) ? value_t(1.0) : value_t(0.0);
+                        C[i][j] += m * (cc * id - ca[i] * ca[j]);
+                        C[i][j + 3] += m * cx[i][j];
+                        C[i + 3][j] += m * cx[j][i];
+                        C[i + 3][j + 3] += m * id;
+                    }
+                // the point's velocity v_O + omega x c, and its energy
+                vec3dp const v = rcmt(O, vec3dp{c.x, c.y, c.z, 1.0});
+                two_t += m * (v.x * v.x + v.y * v.y + v.z * v.z);
+
+                auto const I2 = get_point_inertia(m, vec2dp{c.x, c.y, 1.0});
+                for (size_t j = 0; j < 3; ++j) {
+                    vec2dp const q = -cmpl(I2(vec2dp{
+                        j == 0 ? 1.0 : 0.0, j == 1 ? 1.0 : 0.0, j == 2 ? 1.0 : 0.0}));
+                    S2[0][j] += q.x;
+                    S2[1][j] += q.y;
+                    S2[2][j] += q.z;
+                }
+                C2[0][0] += m;
+                C2[1][1] += m;
+                C2[0][2] -= m * c.x;
+                C2[2][0] -= m * c.x;
+                C2[1][2] -= m * c.y;
+                C2[2][1] -= m * c.y;
+                C2[2][2] += m * (c.x * c.x + c.y * c.y);
+            }
+            value_t form(0.0);
+            for (size_t i = 0; i < 6; ++i)
+                for (size_t j = 0; j < 6; ++j) {
+                    w3 = std::max(w3, std::abs(S[i][j] - C[i][j]));
+                    sym3 = std::max(sym3, std::abs(S[i][j] - S[j][i]));
+                    own = std::max(own, std::abs(P[i][j] - P[j][i]));
+                    form += o[i] * S[i][j] * o[j];
+                }
+            energy = std::max(energy, std::abs(form - two_t) / two_t);
+            for (size_t i = 0; i < 3; ++i)
+                for (size_t j = 0; j < 3; ++j) {
+                    w2 = std::max(w2, std::abs(S2[i][j] - C2[i][j]));
+                    sym2 = std::max(sym2, std::abs(S2[i][j] - S2[j][i]));
+                }
+        }
+        CHECK(w3 < 1.0e-14);
+        CHECK(sym3 < 1.0e-14);
+        CHECK(energy < 1.0e-14);
+        CHECK(w2 < 1.0e-14);
+        CHECK(sym2 < 1.0e-14);
+        CHECK(own > 1.0); // FALSIFICATION
+    }
 }

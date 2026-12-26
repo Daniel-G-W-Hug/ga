@@ -363,11 +363,11 @@ rotate_opt(std::vector<Vec2d<T>> const& vec, MVec2d_E<U> const& R)
     ctype const k21 = -h1;
     ctype const k22 = h0;
 
-    std::vector<Vec2d<ctype>> result;
-    result.reserve(vec.size());
+    std::vector<Vec2d<ctype>> result(vec.size());
 
-    for (auto const& v : vec) {
-        result.emplace_back(Vec2d<ctype>(k11 * v.x + k12 * v.y, k21 * v.x + k22 * v.y));
+    for (size_t i = 0; i < vec.size(); ++i) {
+        auto const& v = vec[i];
+        result[i] = Vec2d<ctype>(k11 * v.x + k12 * v.y, k21 * v.x + k22 * v.y);
     }
     return result;
 }

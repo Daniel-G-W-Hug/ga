@@ -791,15 +791,15 @@ void register_functions_pga(nb::module_& m)
           [](mvec3dp_e const& a0) { return pose3dp_from_motor(a0); });
     m.def("principal_axes", [](inertia3dp const& a0) { return principal_axes(a0); });
     m.def("project",
-          [](azimuthal_map const& a0, vec3dp const& a1) { return project(a0, a1); });
-    m.def("project",
-          [](azimuthal_map const& a0, geo_pos const& a1) { return project(a0, a1); });
-    m.def("project",
           [](camera3dp const& a0, vec3dp const& a1) { return project(a0, a1); });
     m.def("project",
           [](camera3dp const& a0, bivec3dp const& a1) { return project(a0, a1); });
     m.def("project",
           [](camera3dp const& a0, trivec3dp const& a1) { return project(a0, a1); });
+    m.def("project",
+          [](azimuthal_map const& a0, vec3dp const& a1) { return project(a0, a1); });
+    m.def("project",
+          [](azimuthal_map const& a0, geo_pos const& a1) { return project(a0, a1); });
     m.def("project_onto",
           [](vec2dp const& a0, vec2dp const& a1) { return project_onto(a0, a1); });
     m.def("project_onto",
@@ -1254,6 +1254,8 @@ void register_functions_pga(nb::module_& m)
     m.def("sup", [](bivec3dp const& a0) { return sup(a0); });
     m.def("sup", [](trivec3dp const& a0) { return sup(a0); });
     m.def("to_bivec3d", [](bivec3dp const& a0) { return to_bivec3d(a0); });
+    m.def("to_camera", [](azimuthal_map const& a0) { return to_camera(a0); });
+    m.def("to_linear_map", [](helmert_transform const& a0) { return to_linear_map(a0); });
     m.def("to_local",
           [](azimuthal_map const& a0, vec3dp const& a1) { return to_local(a0, a1); });
     m.def("to_pscalar2d", [](bivec2dp const& a0) { return to_pscalar2d(a0); });

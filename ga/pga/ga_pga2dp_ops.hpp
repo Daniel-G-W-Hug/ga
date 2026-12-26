@@ -478,12 +478,12 @@ move2dp(std::vector<Vec2dp<T>> const& vec, MVec2dp_U<U> const& M)
 
     ctype const k33 = h0 + h1;
 
-    std::vector<Vec2dp<ctype>> result;
-    result.reserve(vec.size());
+    std::vector<Vec2dp<ctype>> result(vec.size());
 
-    for (auto const& v : vec) {
-        result.emplace_back(Vec2dp<ctype>(k11 * v.x + k12 * v.y + k13 * v.z,
-                                          k21 * v.x + k22 * v.y + k23 * v.z, k33 * v.z));
+    for (size_t i = 0; i < vec.size(); ++i) {
+        auto const& v = vec[i];
+        result[i] = Vec2dp<ctype>(k11 * v.x + k12 * v.y + k13 * v.z,
+                                  k21 * v.x + k22 * v.y + k23 * v.z, k33 * v.z);
     }
     return result;
 }
@@ -540,12 +540,12 @@ move2dp(std::vector<BiVec2dp<T>> const& bvec, MVec2dp_U<U> const& M)
     ctype const k32 = 2.0 * (-M.c0 * M.c2 + M.c1 * M.c3);
     ctype const k33 = h0 + h1;
 
-    std::vector<BiVec2dp<ctype>> result;
-    result.reserve(bvec.size());
+    std::vector<BiVec2dp<ctype>> result(bvec.size());
 
-    for (auto const& B : bvec) {
-        result.emplace_back(BiVec2dp<ctype>(k11 * B.x + k12 * B.y, k21 * B.x + k22 * B.y,
-                                            k31 * B.x + k32 * B.y + k33 * B.z));
+    for (size_t i = 0; i < bvec.size(); ++i) {
+        auto const& B = bvec[i];
+        result[i] = BiVec2dp<ctype>(k11 * B.x + k12 * B.y, k21 * B.x + k22 * B.y,
+                                    k31 * B.x + k32 * B.y + k33 * B.z);
     }
     return result;
 }

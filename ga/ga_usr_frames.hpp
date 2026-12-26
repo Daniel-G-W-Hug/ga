@@ -145,8 +145,9 @@ inline MVec3dp_E<T> fit_motor(std::vector<Vec3dp<T>> const& p,
 //     T = [ R  t ]      column k < 3: the image of the direction e_k (w = 0),
 //         [ 0  1 ]      column 3:     the image of the origin,
 //
-// built by moving those four with M unitized, so T X is move3dp(X, M) for a point of
-// any weight and for a direction; the bottom row is (0, 0, 0, 1) exactly. M and any
+// with the entries of the sandwich written out (as in move3dp_opt) for M unitized, so T X
+// is move3dp(X, M) for a point of any weight and for a direction; the bottom row is
+// (0, 0, 0, 1) exactly. Moving the four by sandwiches took 2.8 times as long. M and any
 // non-zero multiple of it, -M included, give the same matrix (motors double-cover the
 // motions), and motors compose as their matrices do:
 //
@@ -179,19 +180,18 @@ template <typename T>
     requires(numeric_type<T>)
 inline std::array<std::array<T, 4>, 4> motion_matrix(MVec3dp_E<T> const& M)
 {
-    MVec3dp_E<T> const Mn = unitize(M);
-    std::array<Vec3dp<T>, 4> const col{move3dp(Vec3dp<T>(1.0, 0.0, 0.0, 0.0), Mn),
-                                       move3dp(Vec3dp<T>(0.0, 1.0, 0.0, 0.0), Mn),
-                                       move3dp(Vec3dp<T>(0.0, 0.0, 1.0, 0.0), Mn),
-                                       move3dp(Vec3dp<T>(0.0, 0.0, 0.0, 1.0), Mn)};
-    std::array<std::array<T, 4>, 4> m{};
-    for (size_t j = 0; j < 4; ++j) {
-        m[0][j] = col[j].x;
-        m[1][j] = col[j].y;
-        m[2][j] = col[j].z;
-    }
-    m[3][3] = T(1.0);
-    return m;
+    MVec3dp_E<T> const U = unitize(M);
+    T const h0 = U.c1 * U.c1, h1 = U.c2 * U.c2, h2 = U.c3 * U.c3, h3 = U.c7 * U.c7;
+    T const h4 = U.c1 * U.c2, h5 = U.c3 * U.c7, h6 = U.c1 * U.c3, h7 = U.c2 * U.c7;
+    T const h8 = U.c1 * U.c7, h9 = U.c2 * U.c3, two = T(2.0), z = T(0.0);
+    using row = std::array<T, 4>;
+    return {row{h0 - h1 - h2 + h3, two * (h4 - h5), two * (h6 + h7),
+                two * (-U.c0 * U.c1 + U.c2 * U.c6 - U.c3 * U.c5 + U.c4 * U.c7)},
+            row{two * (h4 + h5), -h0 + h1 - h2 + h3, two * (-h8 + h9),
+                two * (-U.c0 * U.c2 - U.c1 * U.c6 + U.c3 * U.c4 + U.c5 * U.c7)},
+            row{two * (h6 - h7), two * (h8 + h9), -h0 - h1 + h2 + h3,
+                two * (-U.c0 * U.c3 + U.c1 * U.c5 - U.c2 * U.c4 + U.c6 * U.c7)},
+            row{z, z, z, T(1.0)}};
 }
 
 template <typename T>
@@ -227,17 +227,11 @@ template <typename T>
     requires(numeric_type<T>)
 inline std::array<std::array<T, 3>, 3> motion_matrix(MVec2dp_U<T> const& M)
 {
-    MVec2dp_U<T> const Mn = unitize(M);
-    std::array<Vec2dp<T>, 3> const col{move2dp(Vec2dp<T>(1.0, 0.0, 0.0), Mn),
-                                       move2dp(Vec2dp<T>(0.0, 1.0, 0.0), Mn),
-                                       move2dp(Vec2dp<T>(0.0, 0.0, 1.0), Mn)};
-    std::array<std::array<T, 3>, 3> m{};
-    for (size_t j = 0; j < 3; ++j) {
-        m[0][j] = col[j].x;
-        m[1][j] = col[j].y;
-    }
-    m[2][2] = T(1.0);
-    return m;
+    MVec2dp_U<T> const U = unitize(M);
+    T const c = U.c3 * U.c3 - U.c2 * U.c2, d = T(2.0) * U.c2 * U.c3, z = T(0.0);
+    using row = std::array<T, 3>;
+    return {row{c, -d, T(2.0) * (U.c0 * U.c2 + U.c1 * U.c3)},
+            row{d, c, T(2.0) * (-U.c0 * U.c3 + U.c1 * U.c2)}, row{z, z, T(1.0)}};
 }
 
 template <typename T>

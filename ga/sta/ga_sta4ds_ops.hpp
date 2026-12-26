@@ -830,14 +830,14 @@ transform_opt(std::vector<Vec4ds<T>> const& vecs, MVec4ds_E<U> const& R)
 {
     using ctype = std::common_type_t<T, U>;
     auto const k = detail::sta_rotor_xf_mat_vec<ctype>(R);
-    std::vector<Vec4ds<ctype>> res;
-    res.reserve(vecs.size());
-    for (auto const& v : vecs) {
-        res.emplace_back(
-            Vec4ds<ctype>(k[0] * v.x + k[1] * v.y + k[2] * v.z + k[3] * v.w,
-                          k[4] * v.x + k[5] * v.y + k[6] * v.z + k[7] * v.w,
-                          k[8] * v.x + k[9] * v.y + k[10] * v.z + k[11] * v.w,
-                          k[12] * v.x + k[13] * v.y + k[14] * v.z + k[15] * v.w));
+    std::vector<Vec4ds<ctype>> res(vecs.size());
+
+    for (size_t i = 0; i < vecs.size(); ++i) {
+        auto const& v = vecs[i];
+        res[i] = Vec4ds<ctype>(k[0] * v.x + k[1] * v.y + k[2] * v.z + k[3] * v.w,
+                               k[4] * v.x + k[5] * v.y + k[6] * v.z + k[7] * v.w,
+                               k[8] * v.x + k[9] * v.y + k[10] * v.z + k[11] * v.w,
+                               k[12] * v.x + k[13] * v.y + k[14] * v.z + k[15] * v.w);
     }
     return res;
 }
@@ -849,14 +849,14 @@ transform_opt(std::vector<TriVec4ds<T>> const& tris, MVec4ds_E<U> const& R)
 {
     using ctype = std::common_type_t<T, U>;
     auto const k = detail::sta_rotor_xf_mat_vec<ctype>(R);
-    std::vector<TriVec4ds<ctype>> res;
-    res.reserve(tris.size());
-    for (auto const& t : tris) {
-        res.emplace_back(
-            TriVec4ds<ctype>(k[0] * t.x + k[1] * t.y + k[2] * t.z + k[3] * t.w,
-                             k[4] * t.x + k[5] * t.y + k[6] * t.z + k[7] * t.w,
-                             k[8] * t.x + k[9] * t.y + k[10] * t.z + k[11] * t.w,
-                             k[12] * t.x + k[13] * t.y + k[14] * t.z + k[15] * t.w));
+    std::vector<TriVec4ds<ctype>> res(tris.size());
+
+    for (size_t i = 0; i < tris.size(); ++i) {
+        auto const& t = tris[i];
+        res[i] = TriVec4ds<ctype>(k[0] * t.x + k[1] * t.y + k[2] * t.z + k[3] * t.w,
+                                  k[4] * t.x + k[5] * t.y + k[6] * t.z + k[7] * t.w,
+                                  k[8] * t.x + k[9] * t.y + k[10] * t.z + k[11] * t.w,
+                                  k[12] * t.x + k[13] * t.y + k[14] * t.z + k[15] * t.w);
     }
     return res;
 }
@@ -868,21 +868,22 @@ transform_opt(std::vector<BiVec4ds<T>> const& bivecs, MVec4ds_E<U> const& R)
 {
     using ctype = std::common_type_t<T, U>;
     auto const k = detail::sta_rotor_xf_mat_bivec<ctype>(R);
-    std::vector<BiVec4ds<ctype>> res;
-    res.reserve(bivecs.size());
-    for (auto const& B : bivecs) {
-        res.emplace_back(BiVec4ds<ctype>(k[0] * B.vx + k[1] * B.vy + k[2] * B.vz +
-                                             k[3] * B.mx + k[4] * B.my + k[5] * B.mz,
-                                         k[6] * B.vx + k[7] * B.vy + k[8] * B.vz +
-                                             k[9] * B.mx + k[10] * B.my + k[11] * B.mz,
-                                         k[12] * B.vx + k[13] * B.vy + k[14] * B.vz +
-                                             k[15] * B.mx + k[16] * B.my + k[17] * B.mz,
-                                         k[18] * B.vx + k[19] * B.vy + k[20] * B.vz +
-                                             k[21] * B.mx + k[22] * B.my + k[23] * B.mz,
-                                         k[24] * B.vx + k[25] * B.vy + k[26] * B.vz +
-                                             k[27] * B.mx + k[28] * B.my + k[29] * B.mz,
-                                         k[30] * B.vx + k[31] * B.vy + k[32] * B.vz +
-                                             k[33] * B.mx + k[34] * B.my + k[35] * B.mz));
+    std::vector<BiVec4ds<ctype>> res(bivecs.size());
+
+    for (size_t i = 0; i < bivecs.size(); ++i) {
+        auto const& B = bivecs[i];
+        res[i] = BiVec4ds<ctype>(k[0] * B.vx + k[1] * B.vy + k[2] * B.vz + k[3] * B.mx +
+                                     k[4] * B.my + k[5] * B.mz,
+                                 k[6] * B.vx + k[7] * B.vy + k[8] * B.vz + k[9] * B.mx +
+                                     k[10] * B.my + k[11] * B.mz,
+                                 k[12] * B.vx + k[13] * B.vy + k[14] * B.vz +
+                                     k[15] * B.mx + k[16] * B.my + k[17] * B.mz,
+                                 k[18] * B.vx + k[19] * B.vy + k[20] * B.vz +
+                                     k[21] * B.mx + k[22] * B.my + k[23] * B.mz,
+                                 k[24] * B.vx + k[25] * B.vy + k[26] * B.vz +
+                                     k[27] * B.mx + k[28] * B.my + k[29] * B.mz,
+                                 k[30] * B.vx + k[31] * B.vy + k[32] * B.vz +
+                                     k[33] * B.mx + k[34] * B.my + k[35] * B.mz);
     }
     return res;
 }

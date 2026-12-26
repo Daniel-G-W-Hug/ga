@@ -13,7 +13,9 @@
 //
 //   B  a rigid motion, per object: move3dp(X, M), the sandwich; apply(linear_map3dp(M),
 //      X), the map prepared; and the classical form that knows it is a motion -- a point
-//      R p + t w, a line (R d, R m + t x R d), a plane (R n, w - (R n) . t)
+//      R p + t w, a line (R d, R m + t x R d), a plane (R n, w - (R n) . t); move3dp of
+//      all the objects at once, a std::vector, against that classical form writing its
+//      result into a new vector as well
 //
 //   C  a pinhole camera, per object: project a point (the 3 x 4 matrix) and a line (the
 //      3 x 6 line projection), back-project a pixel (its ray: direction M^-1 x, moment
@@ -27,6 +29,12 @@
 //      det, its plane matrix A^T / det); a camera from P; a motor's map against
 //      motion_matrix(M) alone
 //
+//   E  two maps of geodesy, per point: the Helmert transformation, helmert_apply() and
+//      its linear map (to_linear_map), against R p + t with the scale in R; the
+//      projection onto the plane touching at a station, from ECEF: to_local() and
+//      project(), and the map as a camera (to_camera), against R p + t followed by the
+//      central projection p_u C - c_u P, and against the 3 x 4 matrix of both
+//
 // Each row: the median over 21 trials of the time per object (per map in D), the
 // fastest trial, and the ratio of the medians to the classical arm. The null control is
 // the classical kernel again, compiled as a function of its own: the noise. Run it on a
@@ -37,6 +45,7 @@
 /////////////////////////////////////////////////////////////////////////////////////////
 
 #include "ga/ga_pga.hpp"
+#include "ga/ga_usr_geodesics.hpp"
 
 #include <algorithm>  // std::sort, std::max
 #include <array>      // std::array
@@ -438,8 +447,66 @@ BENCH_NOINLINE void cl_setup_motor(mvec3dp_e const* M, rigid* out, size_t n)
 }
 
 ////////////////////////////////////////////////////////////////////////////////
+// E: the Helmert transformation, the projection onto a tangent plane
+////////////////////////////////////////////////////////////////////////////////
+BENCH_NOINLINE void lib_helmert(helmert_transform const& t_in, vec3dp const* X,
+                                vec3dp* out, size_t n)
+{
+    helmert_transform const t = t_in;
+    for (size_t o = 0; o < n; ++o)
+        out[o] = helmert_apply(X[o], t);
+}
+BENCH_NOINLINE void lib_project_local(azimuthal_map const& m_in, vec3dp const* X,
+                                      vec2d* out, size_t n)
+{
+    azimuthal_map const m = m_in;
+    for (size_t o = 0; o < n; ++o)
+        out[o] = project(m, to_local(m, X[o]));
+}
+BENCH_NOINLINE void lib_project_camera(camera3dp const& c_in, vec3dp const* X, vec2d* out,
+                                       size_t n)
+{
+    camera3dp const c = c_in;
+    for (size_t o = 0; o < n; ++o)
+        out[o] = to_vec2d(project(c, X[o]));
+}
+// into the local frame, then (p_u C - c_u P) dehomogenized
+BENCH_NOINLINE void cl_project_local(rigid const& r_in, std::array<double, 4> const& C_in,
+                                     double const* x, vec2d* out, size_t n)
+{
+    rigid const r = r_in;
+    std::array<double, 4> const C = C_in;
+    for (size_t o = 0; o < n; ++o, x += 4) {
+        double p[3];
+        for (size_t i = 0; i < 3; ++i)
+            p[i] = r.R[i][0] * x[0] + r.R[i][1] * x[1] + r.R[i][2] * x[2] + r.t[i] * x[3];
+        double const k = 1.0 / (p[2] * C[3] - C[2] * x[3]);
+        out[o] = vec2d{k * (p[2] * C[0] - C[2] * p[0]), k * (p[2] * C[1] - C[2] * p[1])};
+    }
+}
+BENCH_NOINLINE void cl_project_matrix(mat<3, 4> const& P_in, double const* x, vec2d* out,
+                                      size_t n)
+{
+    mat<3, 4> const P = P_in;
+    for (size_t o = 0; o < n; ++o, x += 4) {
+        double y[3];
+        for (size_t i = 0; i < 3; ++i)
+            y[i] = P[i][0] * x[0] + P[i][1] * x[1] + P[i][2] * x[2] + P[i][3] * x[3];
+        double const k = 1.0 / y[2];
+        out[o] = vec2d{k * y[0], k * y[1]};
+    }
+}
+
+////////////////////////////////////////////////////////////////////////////////
 // components, agreement, timing
 ////////////////////////////////////////////////////////////////////////////////
+std::vector<double> comps(std::vector<vec2d> const& v)
+{
+    std::vector<double> r;
+    for (auto const& x : v)
+        r.insert(r.end(), {x.x, x.y});
+    return r;
+}
 std::vector<double> comps(std::vector<vec3dp> const& v)
 {
     std::vector<double> r;
@@ -738,6 +805,44 @@ int main()
         agree("D a motor's map against motion_matrix", d);
     }
 
+    // ---- E: two maps of geodesy --------------------------------------------------
+    helmert7 h{};
+    h.tx = 598.1, h.ty = 73.7, h.tz = 418.2;
+    h.rx = 9.8e-7, h.ry = 2.2e-7, h.rz = -1.19e-5, h.ds = 6.7e-6;
+    helmert_transform const ht = helmert_transform_position_vector(h);
+    linear_map3dp const hf = to_linear_map(ht);
+    rigid hr = rigid_of(motion_matrix(ht.M));
+    for (auto& row : hr.R)
+        for (double& x : row)
+            x *= ht.scale;
+    azimuthal_map const am = make_azimuthal_map(geo_pos{deg2rad(50.0), deg2rad(8.5), 0.0},
+                                                azimuthal::gnomonic);
+    camera3dp const ac = to_camera(am);
+    rigid const to_station = rigid_of(motion_matrix(rrev(am.M)));
+    std::array<double, 4> const aC{am.C.x, am.C.y, am.C.z, am.C.w};
+    mat<3, 4> const aP = ac.matrix();
+    std::vector<vec3dp> ecef(n_obj), ecef_out(n_obj), ecef_ref(n_obj);
+    std::vector<vec2d> map_out(n_obj), map_ref(n_obj);
+    for (auto& X : ecef)
+        X = geo_to_ecef(geo_pos{deg2rad(50.0 + 3.0 * g.next()),
+                                deg2rad(8.5 + 4.0 * g.next()), 500.0 * g.next()});
+    std::vector<double> const ecef_c = comps(ecef);
+    lib_helmert(ht, ecef.data(), ecef_ref.data(), n_obj);
+    lib_apply(hf, ecef.data(), ecef_out.data(), n_obj);
+    cl_rigid_points(hr, ecef_c.data(), o4.data(), n_obj);
+    agree("E Helmert: the map against helmert_apply",
+          disagreement(comps(ecef_out), comps(ecef_ref)));
+    agree("E Helmert: R p + t against helmert_apply", disagreement(o4, comps(ecef_ref)));
+    lib_project_local(am, ecef.data(), map_ref.data(), n_obj);
+    lib_project_camera(ac, ecef.data(), map_out.data(), n_obj);
+    agree("E projection: the camera against to_local, project",
+          disagreement(comps(map_out), comps(map_ref)));
+    cl_project_local(to_station, aC, ecef_c.data(), map_out.data(), n_obj);
+    agree("E projection: R p + t, p_u C - c_u P",
+          disagreement(comps(map_out), comps(map_ref)));
+    cl_project_matrix(aP, ecef_c.data(), map_out.data(), n_obj);
+    agree("E projection: the 3 x 4 matrix", disagreement(comps(map_out), comps(map_ref)));
+
     if (failures > 0) {
         fmt::println("\n{} disagreement(s): nothing timed", failures);
         return EXIT_FAILURE;
@@ -780,8 +885,17 @@ int main()
             {"classical 4 x 4", [&] { cl_apply(cf.A, pts_c.data(), o4.data(), n_obj); }},
             {"apply(linear_map3dp(M), point)",
              [&] { lib_apply(fM, pts.data(), pts_out.data(), n_obj); }},
-            {"move3dp(point, M)",
-             [&] { lib_move(M, pts.data(), pts_mv.data(), n_obj); }}};
+            {"move3dp(point, M)", [&] { lib_move(M, pts.data(), pts_mv.data(), n_obj); }},
+            {"move3dp(all the points, M)",
+             [&] {
+                 auto const v = move3dp(pts, M);
+                 pts_mv.back() = v.back();
+             }},
+            {"classical, into a new vector", [&] {
+                 std::vector<double> v(4 * n_obj);
+                 cl_rigid_points(rm, pts_c.data(), v.data(), n_obj);
+                 o4.back() = v.back();
+             }}};
         time_group("B  a motion: a point", arms, n_obj, passes);
     }
     {
@@ -791,7 +905,17 @@ int main()
             {"classical 6 x 6", [&] { cl_apply(cf.C2, lns_c.data(), o6.data(), n_obj); }},
             {"apply(linear_map3dp(M), line)",
              [&] { lib_apply(fM, lns.data(), lns_out.data(), n_obj); }},
-            {"move3dp(line, M)", [&] { lib_move(M, lns.data(), lns_mv.data(), n_obj); }}};
+            {"move3dp(line, M)", [&] { lib_move(M, lns.data(), lns_mv.data(), n_obj); }},
+            {"move3dp(all the lines, M)",
+             [&] {
+                 auto const v = move3dp(lns, M);
+                 lns_mv.back() = v.back();
+             }},
+            {"classical, into a new vector", [&] {
+                 std::vector<double> v(6 * n_obj);
+                 cl_rigid_lines(rm, lns_c.data(), v.data(), n_obj);
+                 o6.back() = v.back();
+             }}};
         time_group("B  a motion: a line", arms, n_obj, passes);
     }
     {
@@ -801,8 +925,17 @@ int main()
             {"classical 4 x 4", [&] { cl_apply(cf.C3, pls_c.data(), o4.data(), n_obj); }},
             {"apply(linear_map3dp(M), plane)",
              [&] { lib_apply(fM, pls.data(), pls_out.data(), n_obj); }},
-            {"move3dp(plane, M)",
-             [&] { lib_move(M, pls.data(), pls_mv.data(), n_obj); }}};
+            {"move3dp(plane, M)", [&] { lib_move(M, pls.data(), pls_mv.data(), n_obj); }},
+            {"move3dp(all the planes, M)",
+             [&] {
+                 auto const v = move3dp(pls, M);
+                 pls_mv.back() = v.back();
+             }},
+            {"classical, into a new vector", [&] {
+                 std::vector<double> v(4 * n_obj);
+                 cl_rigid_planes(rm, pls_c.data(), v.data(), n_obj);
+                 o4.back() = v.back();
+             }}};
         time_group("B  a motion: a plane", arms, n_obj, passes);
     }
     {
@@ -876,6 +1009,32 @@ int main()
                                    lib_setup_motor(Ms.data(), fs_out.data(), n_maps);
                                }}};
         time_group("D  setup: a motor's map", arms, n_maps, setup_passes);
+    }
+
+    {
+        std::vector<arm> arms{
+            {"classical R p + t, the scale in R",
+             [&] { cl_rigid_points(hr, ecef_c.data(), o4.data(), n_obj); }},
+            {"helmert_apply(X, t)",
+             [&] { lib_helmert(ht, ecef.data(), ecef_out.data(), n_obj); }},
+            {"apply(to_linear_map(t), X)",
+             [&] { lib_apply(hf, ecef.data(), ecef_out.data(), n_obj); }}};
+        time_group("E  a Helmert transformation", arms, n_obj, passes);
+    }
+    {
+        std::vector<arm> arms{
+            {"classical R p + t, p_u C - c_u P",
+             [&] {
+                 cl_project_local(to_station, aC, ecef_c.data(), map_out.data(), n_obj);
+             }},
+            {"classical 3 x 4 matrix",
+             [&] { cl_project_matrix(aP, ecef_c.data(), map_out.data(), n_obj); }},
+            {"project(m, to_local(m, X))",
+             [&] { lib_project_local(am, ecef.data(), map_ref.data(), n_obj); }},
+            {"project(to_camera(m), X)",
+             [&] { lib_project_camera(ac, ecef.data(), map_ref.data(), n_obj); }}};
+        time_group("E  the projection onto a tangent plane, from ECEF", arms, n_obj,
+                   passes);
     }
 
     // a checksum the optimizer must keep

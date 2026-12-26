@@ -16,6 +16,15 @@
 #include "pga/ga_pga2dp_ops.hpp" // cmpl, wdg
 #include "pga/ga_pga3dp_ops.hpp" // l_cmpl, r_cmpl, wdg
 
+// inverse() returns a whole map, 57 numbers in pga3dp, and a motor's map is one: called
+// out of line they pass through memory twice, which doubled the inverse's time. MSVC
+// spells the attribute __forceinline; an unknown one would be fatal under /WX.
+#if defined(_MSC_VER) && !defined(__clang__)
+#define HD_GA_LM_FORCE_INLINE __forceinline
+#else
+#define HD_GA_LM_FORCE_INLINE [[gnu::always_inline]] inline
+#endif
+
 // provides linear maps of an algebra's vector space, carried to every grade:
 //
 // - LinearMap3dp<T>  -> a linear (affine, projective) map of pga3dp, 4 x 4
@@ -240,13 +249,20 @@ inline T lm_hadamard(std::array<Img, N> const& img)
     return p;
 }
 
-// builds a map from the images of every grade (adjugate, inverse), through the maps'
-// private constructor
+// builds a map from the images of every grade: from finished images, through the maps'
+// private constructor (transpose), or from an unfilled map whose images are then written
+// where they are kept (adjugate, inverse)
 struct lm_access {
+    struct unfilled {};
     template <typename Map, typename... A> static Map make(A const&... a)
     {
         return Map(a...);
     }
+    template <typename Map> static Map to_fill() { return Map(unfilled{}); }
+    template <typename Map> static auto& v(Map& f) { return f.v_; }
+    template <typename Map> static auto& b(Map& f) { return f.b_; }
+    template <typename Map> static auto& t(Map& f) { return f.t_; }
+    template <typename Map> static auto& det(Map& f) { return f.det_; }
 };
 
 } // namespace hd::ga::detail
@@ -299,7 +315,24 @@ class LinearMap3dp {
     }
 
     // a motor's point map, motion_matrix(M): it moves every grade as move3dp does
-    explicit LinearMap3dp(MVec3dp_E<T> const& M) : LinearMap3dp(motion_matrix(M)) {}
+    // -- a motion's images need no wedges of its columns: with its turn R and translation
+    // t a line of direction d and moment m goes to (R d, R m + t ^ R d), a plane of
+    // normal n and offset w to (R n, w - R n . t)
+    HD_GA_LM_FORCE_INLINE explicit LinearMap3dp(MVec3dp_E<T> const& M)
+    {
+        auto const p = motion_matrix(M);
+        Vec3d<T> const o{}, t{p[0][3], p[1][3], p[2][3]};
+        for (size_t k = 0; k < 3; ++k) {
+            Vec3d<T> const r{p[0][k], p[1][k], p[2][k]}; // R e_k
+            v_[k] = Vec3dp<T>(r, T(0.0));
+            b_[k] = BiVec3dp<T>(r, ega::wdg(t, r));               // of e41, e42, e43
+            b_[k + 3] = BiVec3dp<T>(o, BiVec3d<T>(ega::dual(r))); // of e23, e31, e12
+            t_[k] = TriVec3dp<T>(r.x, r.y, r.z, -T(ega::dot(r, t)));
+        }
+        v_[3] = Vec3dp<T>(t, T(1.0));
+        t_[3] = TriVec3dp<T>(T(0.0), T(0.0), T(0.0), T(1.0));
+        det_ = T(1.0);
+    }
 
     // f(e_j), f(e41 .. e12), f(e423 .. e321), det(f)
     Vec3dp<T> const& vec_image(size_t j) const { return v_[j]; }
@@ -314,12 +347,15 @@ class LinearMap3dp {
 
     friend struct hd::ga::detail::lm_access;
 
-    // the images of every grade, given (adjugate, inverse)
+    // the images of every grade, given (transpose)
     LinearMap3dp(std::array<Vec3dp<T>, 4> const& vi, std::array<BiVec3dp<T>, 6> const& bi,
                  std::array<TriVec3dp<T>, 4> const& ti, T d) :
         v_(vi), b_(bi), t_(ti), det_(d)
     {
     }
+
+    // the images still to be written (adjugate, inverse)
+    explicit LinearMap3dp(hd::ga::detail::lm_access::unfilled) {}
 
     std::array<Vec3dp<T>, 4> v_{};
     std::array<BiVec3dp<T>, 6> b_{};
@@ -437,11 +473,14 @@ class LinearMap2dp {
 
     friend struct hd::ga::detail::lm_access;
 
-    // the images of every grade, given (adjugate, inverse)
+    // the images of every grade, given (transpose)
     LinearMap2dp(std::array<Vec2dp<T>, 3> const& vi, std::array<BiVec2dp<T>, 3> const& bi,
                  T d) : v_(vi), b_(bi), det_(d)
     {
     }
+
+    // the images still to be written (adjugate, inverse)
+    explicit LinearMap2dp(hd::ga::detail::lm_access::unfilled) {}
 
     std::array<Vec2dp<T>, 3> v_{};
     std::array<BiVec2dp<T>, 3> b_{};
@@ -553,11 +592,14 @@ class LinearMap3d {
 
     friend struct hd::ga::detail::lm_access;
 
-    // the images of every grade, given (adjugate, inverse)
+    // the images of every grade, given (transpose)
     LinearMap3d(std::array<Vec3d<T>, 3> const& vi, std::array<BiVec3d<T>, 3> const& bi,
                 T d) : v_(vi), b_(bi), det_(d)
     {
     }
+
+    // the images still to be written (adjugate, inverse)
+    explicit LinearMap3d(hd::ga::detail::lm_access::unfilled) {}
 
     std::array<Vec3d<T>, 3> v_{};
     std::array<BiVec3d<T>, 3> b_{};
@@ -622,29 +664,71 @@ inline LinearMap3d<T> transpose(LinearMap3d<T> const& f)
 
 namespace hd::ga::detail {
 
+// The complement of a basis blade is a basis blade up to its sign: blade k of a grade has
+// the complement sign[k] times blade index[k] of the other grade. Read off the library's
+// complement at compile time, so the table cannot disagree with it.
+template <size_t N> struct lm_blade_map {
+    std::array<size_t, N> index{};
+    std::array<bool, N> negative{};
+};
+
+template <typename Img, size_t N, typename T, typename Cmpl>
+consteval lm_blade_map<N> lm_complements(Cmpl cmpl_of)
+{
+    lm_blade_map<N> r{};
+    for (size_t k = 0; k < N; ++k) {
+        auto const c = lm_comps(cmpl_of(lm_unit<Img, N, T>(k)));
+        for (size_t i = 0; i < N; ++i)
+            if (c[i] != T(0.0)) {
+                r.index[k] = i;
+                r.negative[k] = c[i] < T(0.0);
+            }
+    }
+    return r;
+}
+
+// l_cmpl( transpose(f)( r_cmpl(e_k) ) ) * s for every blade e_k of one grade, from f's
+// images of the complementary grade: r_cmpl(e_k) is one blade there, the transpose's
+// image of it is one row of f's matrix, and l_cmpl undoes r_cmpl blade by blade. So
+// component i of image k is one entry of f's matrix, signed and scaled: no product is
+// formed. Written as loops into the new map's own images: level with the same block of
+// plain arrays, where a copy of finished images costs a third more, and every entry
+// written out by itself, which the compiler does not vectorize, twice the time.
+template <auto C, typename Out, typename Img, size_t N, typename T>
+constexpr void lm_between_complements(std::array<Out, N>& out,
+                                      std::array<Img, N> const& img, T s)
+{
+    std::array<std::array<T, N>, N> m{};
+    for (size_t j = 0; j < N; ++j)
+        m[j] = lm_comps(img[j]);
+    for (size_t k = 0; k < N; ++k) {
+        std::array<T, N> c{};
+        for (size_t i = 0; i < N; ++i) {
+            T const x = s * m[C.index[i]][C.index[k]];
+            c[i] = C.negative[i] != C.negative[k] ? -x : x;
+        }
+        out[k] = lm_from<Out>(c);
+    }
+}
+
 // det(f) f^-1 at every grade, through the transpose between complements; the images of
 // grade k are scaled by s_k, the pseudoscalar's image is sdet (adjugate: s_k =
-// det^(k-1); inverse: s_k = 1 / det). The transpose's images are f's transposed, and the
-// complement of a basis blade is a basis blade up to its sign, so each image is one of
-// f's, moved, signed and scaled: no product is formed
+// det^(k-1); inverse: s_k = 1 / det)
 template <typename T>
 inline pga::LinearMap3dp<T> lm_by_complements(pga::LinearMap3dp<T> const& f, T s1, T s2,
                                               T s3, T sdet)
 {
     using namespace hd::ga::pga;
-    auto const tv = lm_transposed(f.vec_images());
-    auto const tb = lm_transposed(f.bivec_images());
-    auto const tt = lm_transposed(f.trivec_images());
-    std::array<Vec3dp<T>, 4> vi{};
-    std::array<BiVec3dp<T>, 6> bi{};
-    std::array<TriVec3dp<T>, 4> ti{};
-    for (size_t j = 0; j < 4; ++j)
-        vi[j] = l_cmpl(lm_pick(tt, r_cmpl(lm_unit<Vec3dp<T>, 4, T>(j)), s1));
-    for (size_t k = 0; k < 6; ++k)
-        bi[k] = l_cmpl(lm_pick(tb, r_cmpl(lm_unit<BiVec3dp<T>, 6, T>(k)), s2));
-    for (size_t k = 0; k < 4; ++k)
-        ti[k] = l_cmpl(lm_pick(tv, r_cmpl(lm_unit<TriVec3dp<T>, 4, T>(k)), s3));
-    return lm_access::make<LinearMap3dp<T>>(vi, bi, ti, sdet);
+    constexpr auto rc = [](auto const& X) { return r_cmpl(X); };
+    constexpr auto c1 = lm_complements<Vec3dp<T>, 4, T>(rc);
+    constexpr auto c2 = lm_complements<BiVec3dp<T>, 6, T>(rc);
+    constexpr auto c3 = lm_complements<TriVec3dp<T>, 4, T>(rc);
+    auto r = lm_access::to_fill<LinearMap3dp<T>>();
+    lm_between_complements<c1>(lm_access::v(r), f.trivec_images(), s1);
+    lm_between_complements<c2>(lm_access::b(r), f.bivec_images(), s2);
+    lm_between_complements<c3>(lm_access::t(r), f.vec_images(), s3);
+    lm_access::det(r) = sdet;
+    return r;
 }
 
 template <typename T>
@@ -652,15 +736,14 @@ inline pga::LinearMap2dp<T> lm_by_complements(pga::LinearMap2dp<T> const& f, T s
                                               T sdet)
 {
     using namespace hd::ga::pga;
-    auto const tv = lm_transposed(f.vec_images());
-    auto const tb = lm_transposed(f.bivec_images());
-    std::array<Vec2dp<T>, 3> vi{};
-    std::array<BiVec2dp<T>, 3> bi{};
-    for (size_t j = 0; j < 3; ++j)
-        vi[j] = cmpl(lm_pick(tb, cmpl(lm_unit<Vec2dp<T>, 3, T>(j)), s1));
-    for (size_t k = 0; k < 3; ++k)
-        bi[k] = cmpl(lm_pick(tv, cmpl(lm_unit<BiVec2dp<T>, 3, T>(k)), s2));
-    return lm_access::make<LinearMap2dp<T>>(vi, bi, sdet);
+    constexpr auto rc = [](auto const& X) { return cmpl(X); };
+    constexpr auto c1 = lm_complements<Vec2dp<T>, 3, T>(rc);
+    constexpr auto c2 = lm_complements<BiVec2dp<T>, 3, T>(rc);
+    auto r = lm_access::to_fill<LinearMap2dp<T>>();
+    lm_between_complements<c1>(lm_access::v(r), f.bivec_images(), s1);
+    lm_between_complements<c2>(lm_access::b(r), f.vec_images(), s2);
+    lm_access::det(r) = sdet;
+    return r;
 }
 
 template <typename T>
@@ -668,15 +751,14 @@ inline ega::LinearMap3d<T> lm_by_complements(ega::LinearMap3d<T> const& f, T s1,
                                              T sdet)
 {
     using namespace hd::ga::ega;
-    auto const tv = lm_transposed(f.vec_images());
-    auto const tb = lm_transposed(f.bivec_images());
-    std::array<Vec3d<T>, 3> vi{};
-    std::array<BiVec3d<T>, 3> bi{};
-    for (size_t j = 0; j < 3; ++j)
-        vi[j] = cmpl(lm_pick(tb, cmpl(lm_unit<Vec3d<T>, 3, T>(j)), s1));
-    for (size_t k = 0; k < 3; ++k)
-        bi[k] = cmpl(lm_pick(tv, cmpl(lm_unit<BiVec3d<T>, 3, T>(k)), s2));
-    return lm_access::make<LinearMap3d<T>>(vi, bi, sdet);
+    constexpr auto rc = [](auto const& X) { return cmpl(X); };
+    constexpr auto c1 = lm_complements<Vec3d<T>, 3, T>(rc);
+    constexpr auto c2 = lm_complements<BiVec3d<T>, 3, T>(rc);
+    auto r = lm_access::to_fill<LinearMap3d<T>>();
+    lm_between_complements<c1>(lm_access::v(r), f.bivec_images(), s1);
+    lm_between_complements<c2>(lm_access::b(r), f.vec_images(), s2);
+    lm_access::det(r) = sdet;
+    return r;
 }
 
 } // namespace hd::ga::detail
@@ -694,7 +776,7 @@ inline LinearMap3dp<T> adjugate(LinearMap3dp<T> const& f)
 
 template <typename T>
     requires(numeric_type<T>)
-inline LinearMap3dp<T> inverse(LinearMap3dp<T> const& f)
+HD_GA_LM_FORCE_INLINE LinearMap3dp<T> inverse(LinearMap3dp<T> const& f)
 {
     T const d = f.det();
     hd::ga::detail::check_invertible(d, hd::ga::detail::lm_hadamard<T>(f.vec_images()),
@@ -738,7 +820,7 @@ inline LinearMap2dp<T> adjugate(LinearMap2dp<T> const& f)
 
 template <typename T>
     requires(numeric_type<T>)
-inline LinearMap2dp<T> inverse(LinearMap2dp<T> const& f)
+HD_GA_LM_FORCE_INLINE LinearMap2dp<T> inverse(LinearMap2dp<T> const& f)
 {
     T const d = f.det();
     hd::ga::detail::check_invertible(d, hd::ga::detail::lm_hadamard<T>(f.vec_images()),
@@ -948,7 +1030,7 @@ inline LinearMap3d<T> adjugate(LinearMap3d<T> const& f)
 
 template <typename T>
     requires(numeric_type<T>)
-inline LinearMap3d<T> inverse(LinearMap3d<T> const& f)
+HD_GA_LM_FORCE_INLINE LinearMap3d<T> inverse(LinearMap3d<T> const& f)
 {
     T const d = f.det();
     hd::ga::detail::check_invertible(d, hd::ga::detail::lm_hadamard<T>(f.vec_images()),

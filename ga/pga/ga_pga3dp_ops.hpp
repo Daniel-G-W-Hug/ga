@@ -774,14 +774,14 @@ move3dp(std::vector<Vec3dp<T>> const& vec, MVec3dp_E<U> const& M)
     ctype const k34 = 2.0 * (-M.c0 * M.c3 + M.c1 * M.c5 - M.c2 * M.c4 + M.c6 * M.c7);
     ctype const k44 = h0 + h1 + h2 + h3;
 
-    std::vector<Vec3dp<ctype>> result;
-    result.reserve(vec.size());
+    std::vector<Vec3dp<ctype>> result(vec.size());
 
-    for (auto const& v : vec) {
-        result.emplace_back(Vec3dp<ctype>(k11 * v.x + k12 * v.y + k13 * v.z + k14 * v.w,
-                                          k21 * v.x + k22 * v.y + k23 * v.z + k24 * v.w,
-                                          k31 * v.x + k32 * v.y + k33 * v.z + k34 * v.w,
-                                          k44 * v.w));
+    for (size_t i = 0; i < vec.size(); ++i) {
+        auto const& v = vec[i];
+        result[i] =
+            Vec3dp<ctype>(k11 * v.x + k12 * v.y + k13 * v.z + k14 * v.w,
+                          k21 * v.x + k22 * v.y + k23 * v.z + k24 * v.w,
+                          k31 * v.x + k32 * v.y + k33 * v.z + k34 * v.w, k44 * v.w);
     }
     return result;
 }
@@ -912,16 +912,16 @@ move3dp(std::vector<BiVec3dp<T>> const& bvec, MVec3dp_E<U> const& M)
     ctype const k62 = 2.0 * (h22 + h23 + h24 + h25);
     ctype const k63 = 2.0 * (h10 - h11 - h12 + h13);
 
-    std::vector<BiVec3dp<ctype>> result;
-    result.reserve(bvec.size());
+    std::vector<BiVec3dp<ctype>> result(bvec.size());
 
-    for (auto const& B : bvec) {
-        result.emplace_back(BiVec3dp<ctype>(
+    for (size_t i = 0; i < bvec.size(); ++i) {
+        auto const& B = bvec[i];
+        result[i] = BiVec3dp<ctype>(
             k11 * B.vx + k12 * B.vy + k13 * B.vz, k21 * B.vx + k22 * B.vy + k23 * B.vz,
             k31 * B.vx + k32 * B.vy + k33 * B.vz,
             k41 * B.vx + k42 * B.vy + k43 * B.vz + k11 * B.mx + k12 * B.my + k13 * B.mz,
             k51 * B.vx + k52 * B.vy + k53 * B.vz + k21 * B.mx + k22 * B.my + k23 * B.mz,
-            k61 * B.vx + k62 * B.vy + k63 * B.vz + k31 * B.mx + k32 * B.my + k33 * B.mz));
+            k61 * B.vx + k62 * B.vy + k63 * B.vz + k31 * B.mx + k32 * B.my + k33 * B.mz);
     }
     return result;
 }
@@ -1006,14 +1006,14 @@ move3dp(std::vector<TriVec3dp<T>> const& tvec, MVec3dp_E<U> const& M)
     ctype const k43 = 2.0 * (M.c0 * M.c3 + M.c1 * M.c5 - M.c2 * M.c4 - M.c6 * M.c7);
     ctype const k44 = h0 + h1 + h2 + h3;
 
-    std::vector<TriVec3dp<ctype>> result;
-    result.reserve(tvec.size());
+    std::vector<TriVec3dp<ctype>> result(tvec.size());
 
-    for (auto const& t : tvec) {
-        result.emplace_back(TriVec3dp<ctype>(
-            k11 * t.x + k12 * t.y + k13 * t.z, k21 * t.x + k22 * t.y + k23 * t.z,
-            k31 * t.x + k32 * t.y + k33 * t.z,
-            k41 * t.x + k42 * t.y + k43 * t.z + k44 * t.w));
+    for (size_t i = 0; i < tvec.size(); ++i) {
+        auto const& t = tvec[i];
+        result[i] = TriVec3dp<ctype>(k11 * t.x + k12 * t.y + k13 * t.z,
+                                     k21 * t.x + k22 * t.y + k23 * t.z,
+                                     k31 * t.x + k32 * t.y + k33 * t.z,
+                                     k41 * t.x + k42 * t.y + k43 * t.z + k44 * t.w);
     }
     return result;
 }
@@ -1642,9 +1642,19 @@ T convex_distance(std::span<TriVec3dp<std::type_identity_t<T>> const> faces,
                   Vec3dp<T> const& A, Vec3dp<T> const& B, T* t_out = nullptr,
                   size_t* face_out = nullptr)
 {
-    // one straight line per face: its value at A and its slope towards B -- on the
-    // stack for up to 16 faces (a box has six), on the heap beyond
+    // one straight line per face: its value at A and its slope towards B
     size_t const n = faces.size();
+    // a box: with the count known the loops are unrolled, a quarter of the time less
+    auto const with_count = [&]<size_t N>(std::integral_constant<size_t, N>) {
+        std::array<T, N> a{}, s{};
+        for (size_t i = 0; i < N; ++i) {
+            a[i] = T(wdg(A, faces[i]));
+            s[i] = T(wdg(B, faces[i])) - a[i];
+        }
+        return detail::envelope_min<T>(a.data(), s.data(), N, t_out, face_out);
+    };
+    if (n == 6) return with_count(std::integral_constant<size_t, 6>{});
+    // any other count: on the stack for up to 16 faces, on the heap beyond
     constexpr size_t on_stack = 16;
     // value-initialized: GCC 16 cannot see that the loop below fills [0, n) and
     // reports -Wmaybe-uninitialized at -O3

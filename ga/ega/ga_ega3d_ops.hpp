@@ -722,13 +722,13 @@ rotate_opt(std::vector<Vec3d<T>> const& vec, MVec3d_E<U> const& R)
     ctype const k32 = 2.0 * (-h8 + h9);
     ctype const k33 = h0 - h1 - h2 + h3;
 
-    std::vector<Vec3d<ctype>> result;
-    result.reserve(vec.size());
+    std::vector<Vec3d<ctype>> result(vec.size());
 
-    for (auto const& v : vec) {
-        result.emplace_back(Vec3d<ctype>(k11 * v.x + k12 * v.y + k13 * v.z,
-                                         k21 * v.x + k22 * v.y + k23 * v.z,
-                                         k31 * v.x + k32 * v.y + k33 * v.z));
+    for (size_t i = 0; i < vec.size(); ++i) {
+        auto const& v = vec[i];
+        result[i] = Vec3d<ctype>(k11 * v.x + k12 * v.y + k13 * v.z,
+                                 k21 * v.x + k22 * v.y + k23 * v.z,
+                                 k31 * v.x + k32 * v.y + k33 * v.z);
     }
     return result;
 }
@@ -817,13 +817,13 @@ rotate_opt(std::vector<BiVec3d<T>> const& bvec, MVec3d_E<U> const& R)
     ctype const k32 = 2.0 * (-h8 + h9);
     ctype const k33 = h0 - h1 - h2 + h3;
 
-    std::vector<BiVec3d<ctype>> result;
-    result.reserve(bvec.size());
+    std::vector<BiVec3d<ctype>> result(bvec.size());
 
-    for (auto const& B : bvec) {
-        result.emplace_back(BiVec3d<ctype>(k11 * B.x + k12 * B.y + k13 * B.z,
-                                           k21 * B.x + k22 * B.y + k23 * B.z,
-                                           k31 * B.x + k32 * B.y + k33 * B.z));
+    for (size_t i = 0; i < bvec.size(); ++i) {
+        auto const& B = bvec[i];
+        result[i] = BiVec3d<ctype>(k11 * B.x + k12 * B.y + k13 * B.z,
+                                   k21 * B.x + k22 * B.y + k23 * B.z,
+                                   k31 * B.x + k32 * B.y + k33 * B.z);
     }
     return result;
 }
@@ -1454,22 +1454,52 @@ namespace hd::ga::detail {
 
 // The eigenproblem of fit_rotor(), shared with polar_decomposition(): R is the top
 // eigenvector of L(psi) = sum_i w_i v_i psi u_i on the even subalgebra (normalized, its
-// scalar part made non-negative), and `gap` is the largest eigenvalue minus the second
-// largest, zero where the pairs fix no rotation. The inputs are not checked here: each
-// caller validates them and words its own refusal from the gap. Kept in hd::ga::detail,
-// out of the binding generator's scan.
+// scalar part made non-negative). `gap` measures how far the largest eigenvalue l1 stands
+// from the second, l2; it is zero where the pairs fix no rotation, and what the callers'
+// refusals read. The inputs are not checked here: each caller validates them and words
+// its own refusal. Kept in hd::ga::detail, out of the binding generator's scan.
 //
-// Cost: the general Jacobi solver (sym_eigen) dominates, about 0.55 us per fit (measured
-// 2026-12-22, Apple M5 Pro, -O2). If that ever matters -- fits at a high rate or many per
-// cycle -- a dedicated 4 x 4 kernel is about 11x faster with identical results: Newton's
-// method on the characteristic polynomial for the largest eigenvalue, the eigenvector as
-// a column of the adjugate of K - lambda I, and sym_eigen kept as the fallback where the
-// eigen-gap is small (nearly degenerate data); a prototype measured 48 ns and stayed
-// exact at a half turn. Not adopted while no consumer needs the speed.
+// The matrix K of L on the basis {1, e23, e31, e12} takes one geometric product and one
+// symmetric outer product per pair. With G = sum_i w_i v_i u_i = s + Z, a scalar and a
+// bivector, and M = sum_i w_i v_i u_i^T,
+//
+//     K = [ s    Z^T             ]
+//         [ Z    M + M^T - s Id  ],      s = tr M,  tr K = 0.
+//
+// K is divided by the bound sum_i w_i |u_i| |v_i| >= l1 first, so that nothing below
+// depends on the size of the data. The largest eigenvalue is the root of the
+// characteristic polynomial that Newton's method reaches from above, starting at 1 (all
+// roots are real, so the iteration falls monotonically, and never below K's largest
+// diagonal entry; a step that does is the rounding of a double root, and sym_eigen()
+// takes over). The eigenvector is a column of the adjugate of
+// l1 Id - K, a multiple of R times one component of R: the column with the largest
+// diagonal entry is taken, so no rotation is a special case, a half turn included (QUEST
+// takes the scalar part's column, which vanishes there). The adjugate is formed once more
+// at the vector's Rayleigh quotient, whose error is the square of the vector's.
+//
+// The adjugate's trace is (l1 - l2)(l1 - l3)(l1 - l4). Where it is small the two largest
+// eigenvalues lie close together (nearly parallel directions) and the polynomial loses
+// digits: there the Jacobi solver sym_eigen() takes over on the same K, with its accuracy
+// and its gap, so that the callers' refusals are read from it. `gap` is l1 - l2 from
+// sym_eigen() and a lower bound of it otherwise, a quarter of the trace.
 template <typename T> struct ega3d_rotor_fit {
     MVec3d_E<T> R; // the top eigenvector: the rotor
-    T gap;         // the largest eigenvalue minus the second largest
+    T gap;         // the largest eigenvalue minus the second largest, or a lower bound
 };
+
+// the cofactor (r, c) of a symmetric 4 x 4 matrix
+template <typename T>
+inline T ega3d_fit_cofactor(std::array<std::array<T, 4>, 4> const& A, size_t r, size_t c)
+{
+    constexpr size_t rest[4][3] = {{1, 2, 3}, {0, 2, 3}, {0, 1, 3}, {0, 1, 2}};
+    auto const& i = rest[r];
+    auto const& j = rest[c];
+    T const m =
+        A[i[0]][j[0]] * (A[i[1]][j[1]] * A[i[2]][j[2]] - A[i[1]][j[2]] * A[i[2]][j[1]]) -
+        A[i[0]][j[1]] * (A[i[1]][j[0]] * A[i[2]][j[2]] - A[i[1]][j[2]] * A[i[2]][j[0]]) +
+        A[i[0]][j[2]] * (A[i[1]][j[0]] * A[i[2]][j[1]] - A[i[1]][j[1]] * A[i[2]][j[0]]);
+    return ((r + c) % 2 == 1) ? -m : m;
+}
 
 template <typename T>
     requires(numeric_type<T>)
@@ -1478,39 +1508,104 @@ inline ega3d_rotor_fit<T> ega3d_fit_rotor(std::vector<Vec3d<T>> const& u,
                                           std::vector<T> const& w)
 {
     using namespace hd::ga::ega; // the products: the types live in hd::ga
-    // K[a][b] = <rev(B_a) L(B_b)>_0 on the even basis B = {1, e23, e31, e12}, with
-    // L(psi) = sum_i w_i v_i psi u_i (symmetric in that inner product)
-    std::array<MVec3d_E<T>, 4> const B{
-        MVec3d_E<T>(Scalar3d<T>(1.0), BiVec3d<T>{}),
-        MVec3d_E<T>(Scalar3d<T>(0.0), BiVec3d<T>{1.0, 0.0, 0.0}),
-        MVec3d_E<T>(Scalar3d<T>(0.0), BiVec3d<T>{0.0, 1.0, 0.0}),
-        MVec3d_E<T>(Scalar3d<T>(0.0), BiVec3d<T>{0.0, 0.0, 1.0})};
-    std::vector<T> K(16, T(0.0));
-    for (size_t bc = 0; bc < 4; ++bc) {
-        MVec3d_E<T> L(Scalar3d<T>(0.0), BiVec3d<T>{});
-        for (size_t i = 0; i < u.size(); ++i) {
-            T const wi = w.empty() ? T(1.0) : w[i];
-            L = L + wi * ((v[i] * B[bc]) * u[i]);
+    using mat4 = std::array<std::array<T, 4>, 4>;
+    MVec3d_E<T> G{};
+    T xx = T(0.0), yy = T(0.0), zz = T(0.0), xy = T(0.0), xz = T(0.0), yz = T(0.0);
+    T bound = T(0.0);
+    for (size_t i = 0; i < u.size(); ++i) {
+        T const wi = w.empty() ? T(1.0) : w[i];
+        auto const& p = v[i];
+        auto const& q = u[i];
+        G = G + wi * (p * q);
+        xx += wi * p.x * q.x;
+        yy += wi * p.y * q.y;
+        zz += wi * p.z * q.z;
+        xy += wi * (p.x * q.y + p.y * q.x);
+        xz += wi * (p.x * q.z + p.z * q.x);
+        yz += wi * (p.y * q.z + p.z * q.y);
+        bound += wi * std::sqrt(T(nrm_sq(p)) * T(nrm_sq(q)));
+    }
+    if (!(bound > T(0.0))) return {MVec3d_E<T>(Scalar3d<T>(1.0), BiVec3d<T>{}), T(0.0)};
+    T const sc = T(1.0) / bound, s = sc * G.c0, d2 = T(2.0) * sc;
+    mat4 const K{{{s, sc * G.c1, sc * G.c2, sc * G.c3},
+                  {sc * G.c1, d2 * xx - s, sc * xy, sc * xz},
+                  {sc * G.c2, sc * xy, d2 * yy - s, sc * yz},
+                  {sc * G.c3, sc * xz, sc * yz, d2 * zz - s}}};
+
+    auto rotor_of = [](std::array<T, 4> const& q) {
+        MVec3d_E<T> const R =
+            normalize(MVec3d_E<T>(Scalar3d<T>(q[0]), BiVec3d<T>{q[1], q[2], q[3]}));
+        return (R.c0 < T(0.0)) ? MVec3d_E<T>(-R) : R;
+    };
+    auto by_sym_eigen = [&]() -> ega3d_rotor_fit<T> {
+        std::vector<T> flat(16, T(0.0));
+        for (size_t i = 0; i < 4; ++i)
+            for (size_t j = 0; j < 4; ++j)
+                flat[i * 4 + j] = K[i][j];
+        auto const eig = sym_eigen(flat, 4);
+        size_t k1 = 0;
+        for (size_t i = 1; i < 4; ++i)
+            if (eig.values[i] > eig.values[k1]) k1 = i;
+        T second = std::numeric_limits<T>::lowest();
+        for (size_t i = 0; i < 4; ++i)
+            if (i != k1) second = std::max(second, eig.values[i]);
+        return {rotor_of({eig.vectors[k1], eig.vectors[4 + k1], eig.vectors[8 + k1],
+                          eig.vectors[12 + k1]}),
+                bound * (eig.values[k1] - second)};
+    };
+
+    // the characteristic polynomial x^4 + c2 x^2 + c1 x + c0 (tr K = 0): the sums of the
+    // principal minors of order two and, negated, three, and the determinant
+    T c2 = T(0.0), c1 = T(0.0), c0 = T(0.0), lowest = K[0][0];
+    for (size_t i = 0; i < 4; ++i) {
+        for (size_t j = i + 1; j < 4; ++j)
+            c2 += K[i][i] * K[j][j] - K[i][j] * K[i][j];
+        c1 -= ega3d_fit_cofactor(K, i, i);
+        c0 += K[0][i] * ega3d_fit_cofactor(K, size_t(0), i);
+        lowest = std::max(lowest, K[i][i]);
+    }
+    T const eps_t = std::numeric_limits<T>::epsilon();
+    T x = T(1.0);
+    for (int it = 0; it < 60; ++it) {
+        T const f = ((x * x + c2) * x + c1) * x + c0;
+        T const df = (T(4.0) * x * x + T(2.0) * c2) * x + c1;
+        T const step = f / df;
+        if (!(step > T(0.0))) break; // at the root, to rounding (or 0/0: the trace tells)
+        if (x - step < lowest - T(8.0) * eps_t) return by_sym_eigen();
+        x -= step;
+        if (step <= T(4.0) * eps_t) break;
+    }
+
+    std::array<T, 4> q{};
+    T trace = T(0.0);
+    for (int pass = 0; pass < 2; ++pass) {
+        mat4 A{}; // x Id - K
+        for (size_t i = 0; i < 4; ++i)
+            for (size_t j = 0; j < 4; ++j)
+                A[i][j] = (i == j ? x : T(0.0)) - K[i][j];
+        std::array<T, 4> d{};
+        size_t k = 0;
+        for (size_t i = 0; i < 4; ++i) {
+            d[i] = ega3d_fit_cofactor(A, i, i);
+            if (d[i] > d[k]) k = i;
         }
-        for (size_t a = 0; a < 4; ++a) {
-            K[a * 4 + bc] = T(gr0(rev(B[a]) * L));
+        if (pass == 0) {
+            trace = d[0] + d[1] + d[2] + d[3];
+            if (!(trace > T(1.0e-2))) return by_sym_eigen();
+        }
+        for (size_t i = 0; i < 4; ++i)
+            q[i] = (i == k) ? d[k] : ega3d_fit_cofactor(A, i, k);
+        if (pass == 0) { // the vector's Rayleigh quotient
+            T num = T(0.0), den = T(0.0);
+            for (size_t i = 0; i < 4; ++i) {
+                num += q[i] * (K[i][0] * q[0] + K[i][1] * q[1] + K[i][2] * q[2] +
+                               K[i][3] * q[3]);
+                den += q[i] * q[i];
+            }
+            x = num / den;
         }
     }
-    auto const eig = sym_eigen(K, 4);
-    size_t k1 = 0;
-    for (size_t k = 1; k < 4; ++k) {
-        if (eig.values[k] > eig.values[k1]) k1 = k;
-    }
-    T second = std::numeric_limits<T>::lowest();
-    for (size_t k = 0; k < 4; ++k) {
-        if (k != k1) second = std::max(second, eig.values[k]);
-    }
-    MVec3d_E<T> R(Scalar3d<T>(eig.vectors[0 * 4 + k1]),
-                  BiVec3d<T>{eig.vectors[1 * 4 + k1], eig.vectors[2 * 4 + k1],
-                             eig.vectors[3 * 4 + k1]});
-    R = normalize(R);
-    if (R.c0 < T(0.0)) R = -R;
-    return {R, eig.values[k1] - second};
+    return {rotor_of(q), T(0.25) * bound * trace};
 }
 
 } // namespace hd::ga::detail

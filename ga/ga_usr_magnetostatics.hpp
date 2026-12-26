@@ -356,25 +356,35 @@ inline vec3d lorentz_force(vec3d const& b, vec3d const& I_dl)
     return dual(wdg(I_dl, b));
 }
 
-// the field of a point dipole mu at the origin: mu0 / (8 pi r^3) (mu + 3 r_hat mu r_hat)
+// the field of a point dipole mu at the origin: mu0 / (8 pi r^3) (mu + 3 r_hat mu r_hat).
+// The sandwich is mu reflected in the line of r, r_hat mu r_hat = 2 (r_hat . mu) r_hat -
+// mu, and it is evaluated that way:
+//
+//     b = mu0 / (4 pi r^3) (3 (r_hat . mu) r_hat - mu).
+//
+// Two geometric products and a grade projection give the same number at twice the time:
+// they also form the trivector parts, which cancel.
+// At the dipole's own position, r = 0, there is no field: refused.
 inline vec3d b_dipole(vec3d const& r, vec3d const& mu)
 {
     using namespace ega;
-    value_t const rn = nrm(r);
-    vec3d const rh = r / rn;
-    value_t const c = mu0 / (8.0 * pi * rn * rn * rn);
-    return c * (mu + 3.0 * gr1(rh * mu * rh));
+    value_t const r_sq = value_t(nrm_sq(r));
+    hd::ga::detail::check_nonzero<value_t>(r_sq, "the distance from the dipole");
+    value_t const c = mu0 / (4.0 * pi * r_sq * std::sqrt(r_sq));
+    return c * ((3.0 * value_t(dot(r, mu)) / r_sq) * r - mu);
 }
 
-// the same in the bivector convention, m = dual(mu), B = dual(b): the same expression,
-// since the dual of a reflection sandwich is the sandwich of the dual
+// the same in the bivector convention, m = dual(mu), B = dual(b): the same reflection,
+// since the dual of a reflection sandwich is the sandwich of the dual,
+//
+//     r_hat m r_hat = 2 (r_hat . mu) dual(r_hat) - m,      r ^ m = (r . mu) I.
 inline bivec3d b_dipole(vec3d const& r, bivec3d const& m)
 {
     using namespace ega;
-    value_t const rn = nrm(r);
-    vec3d const rh = r / rn;
-    value_t const c = mu0 / (8.0 * pi * rn * rn * rn);
-    return c * (m + 3.0 * gr2(rh * m * rh));
+    value_t const r_sq = value_t(nrm_sq(r));
+    hd::ga::detail::check_nonzero<value_t>(r_sq, "the distance from the dipole");
+    value_t const c = mu0 / (4.0 * pi * r_sq * std::sqrt(r_sq));
+    return c * ((3.0 * value_t(wdg(r, m)) / r_sq) * bivec3d(dual(r)) - m);
 }
 
 // the coupling of a dipole m_j at r (relative to m_i) to the field of m_i: m_j . B_i(r),

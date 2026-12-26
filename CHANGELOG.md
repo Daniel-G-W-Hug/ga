@@ -1820,3 +1820,23 @@
            contact on its own, the ratio of the impulses (Poisson's) for contacts that
            feel each other. get_mesh_inertia's message for an edge without a partner also
            names vertices that are not shared, as in an STL file.
+- 2026/12: places where the geometric-algebra form was slower than the classical one, by its
+           formulation and not by its nature. fit_rotor (with it fit_motor and
+           polar_decomposition) no longer calls the general eigensolver: Newton's method on
+           the characteristic polynomial and a column of the adjugate, the general solver
+           kept where two eigenvalues lie close, so the accuracy is the same or better (at
+           half turns) and the same inputs are refused. b_dipole evaluates its reflection as
+           2 (r . mu) r / r^2 - mu instead of two geometric products, the same field to
+           rounding. New: to_linear_map(helmert_transform) and to_camera(azimuthal_map),
+           both prepared for very many points -- a tangent-plane projection is a pinhole
+           camera's, from ECEF to the map in one 3 x 4 matrix. The overloads of
+           move2dp, move3dp, rotate_opt and transform_opt for a std::vector fill their
+           result in place, up to 1.7 times faster on long vectors; motion_matrix(M) and a
+           motor's linear map come from the motor's components, 3 times faster; the
+           inverse of a linear map writes its entries without moving unit blades;
+           get_mesh_inertia decides whether a mesh is closed in half the time and refuses
+           the same meshes with the same messages; convex_distance is faster for a box, the
+           laplacian on a periodic grid where its lines wrap. New gate: the complement of
+           the momentum, -cmpl(I[Omega]), is the classical symmetric inertia matrix, in 2D
+           and 3D. The Python bindings dropped a function whose signature names a linear map
+           by its alias; it is bound now.

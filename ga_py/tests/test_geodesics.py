@@ -188,6 +188,37 @@ def test_helmert_prepared_once():
     assert "helmert_transform(M = " in repr(tpv)
 
 
+def test_helmert_as_one_linear_map():
+    # the prepared set as a matrix: the same points to the rounding of the coordinates,
+    # its inverse goes back, and the motor alone (the scale left out) misses by metres
+    h = pga.make_helmert7(598.1, 73.7, 418.2, 0.202, 0.045, -2.455, 6.7)
+    X = pga.vec3dp(4157222.543, 664789.307, 4774952.099, 1.0)
+    for t in (pga.helmert_transform_position_vector(h),
+              pga.helmert_transform_coordinate_frame(h)):
+        f = pga.to_linear_map(t)
+        got, ref = pga.apply(f, X), pga.helmert_apply(X, t)
+        assert math.hypot(got.x - ref.x, got.y - ref.y, got.z - ref.z) < 1e-8
+        back = pga.apply(pga.inverse(f), got)
+        assert math.hypot(back.x - X.x, back.y - X.y, back.z - X.z) < 1e-7
+        moved = pga.apply(pga.linear_map3dp(t.M), X)
+        assert math.hypot(got.x - moved.x, got.y - moved.y, got.z - moved.z) > 1.0
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_projection_as_a_camera(kind):
+    # one 3 x 4 matrix from ECEF to the map in the place of to_local() and project()
+    m = pga.make_azimuthal_map(BERLIN, kind, ga_py.wgs84, OPTIONS)
+    cam = pga.to_camera(m)
+    other = pga.to_camera(pga.make_azimuthal_map(ega.geo_pos(BERLIN.lat + 0.01, BERLIN.lon,
+                                                             0.0), kind, ga_py.wgs84, OPTIONS))
+    for lat, lon in ((52.5, 13.4), (48.0, 11.0), (59.9, 30.3), (41.9, 12.5)):
+        X = pga.geo_to_ecef(ega.geo_pos(lat * DEG, lon * DEG, 100.0), ga_py.wgs84)
+        ref = pga.project(m, pga.to_local(m, X))
+        y, z = pga.project(cam, X), pga.project(other, X)
+        assert math.hypot(y.x / y.z - ref.x, y.y / y.z - ref.y) < 1e-6
+        assert math.hypot(z.x / z.z - ref.x, z.y / z.z - ref.y) > 1e3
+
+
 def test_geodesic_inverse_and_direct_against_geographiclib():
     # PROJ 9.9: geod +ellps=WGS84 -I -f %.12f -F %.9f (GeographicLib); the second azimuth
     # geod prints is the back azimuth, azi2 + 180 deg

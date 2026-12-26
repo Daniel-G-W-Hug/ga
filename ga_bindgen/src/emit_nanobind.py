@@ -1612,10 +1612,13 @@ def main() -> int:
         # (ga_py/src/bindings_linear_maps.cpp): classes with std::array storage and
         # member functions. Without these entries apply, compose, transpose, adjugate,
         # inverse, project, center and back_project would be dropped without a message.
+        # Under both names: a non-template function spells the alias (to_linear_map(),
+        # to_camera() in ga_usr_geodesics.hpp).
         for tmpl, user in (("LinearMap3dp", "linear_map3dp"),
                            ("LinearMap2dp", "linear_map2dp"),
                            ("LinearMap3d", "linear_map3d"), ("Camera3dp", "camera3dp")):
             type_map.setdefault(tmpl, user)
+            type_map.setdefault(user, user)
         grade_methods_per_type = collect_grade_extractors(manifest, type_map)
         binary_ops_per_type = collect_binary_operators(manifest, type_map)
         types_by_name: dict[str, TypeAlias] = {t.name: t for t in eligible}

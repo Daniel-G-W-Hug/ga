@@ -1324,17 +1324,76 @@ struct mesh_mass_properties3dp {
 // unqualified detail:: calls of the pga code that follows
 namespace hd::ga::detail {
 
-// refuses a mesh that is not closed and consistently oriented: every directed edge (i, j)
-// of a triangle must have exactly one partner (j, i) in another. A flipped triangle uses
-// its neighbours' edges in their own direction, a hole leaves edges without a partner;
-// both would change the result without a signal (a flipped face of a tetrahedron: 50 %).
-// The edges are bucketed by their lower vertex (a counting pass, linear), each bucket --
-// a vertex's few edges -- sorted by the higher vertex and the direction, and one pass
-// requires every pair exactly twice, once each way. A general sort of all edges, or a
-// binary search for each edge's partner, made the check cost up to 20 times the sum.
+// is every directed edge (i, j) of a triangle matched by exactly one (j, i) in another?
+// The edges are bucketed by their lower vertex (a counting pass, linear), those running
+// from the lower to the higher index at the bucket's front, the others at its back. In a
+// closed mesh the two halves are the same set of higher vertices, none of them repeated,
+// and a vertex has only a few. It decides, it does not say which edge is at fault.
+inline bool is_closed_mesh(std::span<std::array<uint32_t, 3> const> triangles,
+                           size_t n_vertices)
+{
+    size_t const n_edges = 3 * triangles.size();
+    if (n_edges % 2 != 0 || n_edges > std::numeric_limits<uint32_t>::max()) return false;
+    std::vector<uint32_t> start(n_vertices + 1, 0);
+    for (auto const& [a, b, c] : triangles) {
+        if (a >= n_vertices || b >= n_vertices || c >= n_vertices) return false;
+        if (a == b || b == c || c == a) return false;
+        ++start[std::min(a, b) + 1];
+        ++start[std::min(b, c) + 1];
+        ++start[std::min(c, a) + 1];
+    }
+    for (size_t v = 0; v < n_vertices; ++v)
+        start[v + 1] += start[v];
+    std::vector<uint32_t> front(start.begin(), start.end() - 1);
+    std::vector<uint32_t> back(start.begin() + 1, start.end());
+    std::vector<uint32_t> higher(n_edges);
+    auto const put = [&](uint32_t i, uint32_t j) {
+        if (i < j) higher[front[i]++] = j;
+        else higher[--back[j]] = i;
+    };
+    for (auto const& [a, b, c] : triangles) {
+        put(a, b);
+        put(b, c);
+        put(c, a);
+    }
+    for (size_t v = 0; v < n_vertices; ++v) {
+        size_t const n = front[v] - start[v];
+        if (start[v + 1] - front[v] != n) return false; // not as many each way
+        uint32_t* const up = higher.data() + start[v];
+        uint32_t* const down = up + n;
+        if (n > 16) { // a fan about one vertex
+            std::sort(up, down);
+            std::sort(down, down + n);
+            if (!std::equal(up, down, down) || std::adjacent_find(up, down) != down)
+                return false;
+            continue;
+        }
+        bool matched = true;
+        for (size_t k = 0; k < n; ++k) {
+            int partners = 0, repeats = 0;
+            for (size_t m = 0; m < n; ++m) {
+                partners += int(down[m] == up[k]);
+                repeats += int(up[m] == up[k]);
+            }
+            matched = matched && partners == 1 && repeats == 1;
+        }
+        if (!matched) return false;
+    }
+    return true;
+}
+
+// refuses a mesh that is not closed and consistently oriented (is_closed_mesh), with the
+// reason and the edge. A flipped triangle uses its neighbours' edges in their own
+// direction, a hole leaves edges without a partner; both would change the result without
+// a signal (a flipped face of a tetrahedron: 50 %). The closed mesh is decided first, at
+// about the cost of the sums themselves; only a refused one is searched for its fault:
+// the same buckets, each sorted by the higher vertex and the direction, and every pair
+// required exactly twice, once each way. A general sort of all edges, or a binary search
+// for each edge's partner, made the check cost up to 20 times the sum.
 inline void check_closed_mesh(std::span<std::array<uint32_t, 3> const> triangles,
                               size_t n_vertices)
 {
+    if (is_closed_mesh(triangles, n_vertices)) return;
     for (auto const& t : triangles) {
         for (uint32_t const i : t) {
             if (i >= n_vertices) {

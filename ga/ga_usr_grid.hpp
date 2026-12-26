@@ -1537,6 +1537,32 @@ HD_GA_GRID_FORCE_INLINE void sweep_entry(Node& node, sweep_line<M, D>& ln, std::
     node.template entry<Fast>(std::ptrdiff_t(base + t), ln, at_last);
 }
 
+// An entry at one of the line's two ends, where axis 0's row is not the inside's. On a
+// periodic axis it has the common weights and only wraps (level 1), so a laplacian, whose
+// general path neither pairs the samples nor knows their number, takes the fast one with
+// the row's own offsets: the ends of a line had cost as much as thirty entries inside, a
+// tenth of the sweep over 32^3 nodes. A first derivative (M even) does not gain by it.
+template <std::size_t M, std::size_t D, typename Node>
+HD_GA_GRID_FORCE_INLINE void
+sweep_end_entry(Node& node, sweep_line<M, D>& ln, std::size_t t, std::size_t base,
+                axis_rows const& row0, unsigned last, bool bounded0, std::size_t n0,
+                [[maybe_unused]] bool others)
+{
+    std::size_t const* start0 = row0.start.data();
+    unsigned char const* uni0 = row0.uniform.data();
+    if constexpr (M % 2 == 1) {
+        if (others && uni0[t] != 0) {
+            for (std::size_t q = 0; q < M; ++q)
+                ln.oc[0][q] = row0.off[start0[t] + q];
+            sweep_entry<true>(node, ln, t, base, start0, uni0, last, bounded0, n0);
+            for (std::size_t q = 0; q < M; ++q)
+                ln.oc[0][q] = row0.uoff[q];
+            return;
+        }
+    }
+    sweep_entry<false>(node, ln, t, base, start0, uni0, last, bounded0, n0);
+}
+
 // The loop of a sweep over the entries of the grid g, along lines of axis 0, whose rows
 // along the other axes are fixed. Per entry it calls node.entry<Fast>(lin, line,
 // at_last), Fast true where every axis's row is known to have the common form -- the
@@ -1594,11 +1620,11 @@ HD_GA_GRID_FORCE_INLINE void sweep_entries(grid_field<G, D, P> const& g,
             others = others && ln.level[a] != 0;
         std::size_t const t0 = others ? lo0 : n0, t1 = others ? hi0 : n0;
         for (std::size_t t = 0; t < t0; ++t)
-            sweep_entry<false>(node, ln, t, base, start0, uni0, last, bounded[0], n0);
+            sweep_end_entry(node, ln, t, base, rows[0], last, bounded[0], n0, others);
         for (std::size_t t = t0; t < t1; ++t)
             sweep_entry<true>(node, ln, t, base, start0, uni0, last, bounded[0], n0);
         for (std::size_t t = std::max(t0, t1); t < n0; ++t)
-            sweep_entry<false>(node, ln, t, base, start0, uni0, last, bounded[0], n0);
+            sweep_end_entry(node, ln, t, base, rows[0], last, bounded[0], n0, others);
         for (std::size_t a = 1; a < D; ++a) { // the next line
             if (++k[a] < n[a]) break;
             k[a] = 0;

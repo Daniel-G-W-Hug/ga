@@ -1053,8 +1053,10 @@ TEST_SUITE("EGA contracts")
         xcheck::rng rnd(61);
 
         // noisy pairs, weighted, N = 2, 3 and 10, at random angles up to a full turn:
-        // the two estimators agree, and so do their eigen-gaps; QUEST agrees away from a
-        // half turn (the known cell that shows the implementation right)
+        // the two estimators agree, and fit_rotor's gap is the q-method's or a lower
+        // bound of it (the dedicated kernel does not compute the second eigenvalue);
+        // QUEST agrees away from a half turn (the known cell that shows the
+        // implementation right)
         value_t worst_fit = 0.0, worst_gap = 0.0, worst_quest = 0.0, worst_seq = 0.0;
         for (int t = 0; t < 300; ++t) {
             size_t const N = (t % 3 == 0) ? 2 : (t % 3 == 1) ? 3 : 10;
@@ -1074,7 +1076,8 @@ TEST_SUITE("EGA contracts")
             qfit const f = qmethod(p);
             worst_fit = std::max(worst_fit, angle_between(R, rotor_of(f.q)));
             value_t const gap = hd::ga::detail::ega3d_fit_rotor(u, v, w).gap;
-            worst_gap = std::max(worst_gap, std::abs(gap - f.gap) / f.gap);
+            worst_gap = std::max(worst_gap, (gap - f.gap) / f.gap);
+            CHECK(gap > 0.0);
             value_t lambda0 = 0.0;
             for (value_t const wi : w)
                 lambda0 += wi;
@@ -1138,6 +1141,43 @@ TEST_SUITE("EGA contracts")
         CHECK(nrm(rotate(a, Ra) - rotate(a, Rt)) < 1.0e-14);
         CHECK(angle_between(Ra, Rt) > 0.5);
         CHECK(fa.gap < 1.0e-14);
+
+        // ... in every position and for any number of them: near a double eigenvalue the
+        // kernel's Newton step is rounding, and it must hand over to the general solver
+        // (a version without that check returned a rotor for 1 set in 12)
+        xcheck::rng rq(71);
+        int accepted = 0;
+        for (int t = 0; t < 1000; ++t) {
+            vec3d const b = unit(vec3d{rq(), rq(), rq()});
+            mvec3d_e const Rq = get_rotor(dual(unit(vec3d{rq(), rq(), rq()})),
+                                          value_t(pi) * (value_t(1.0) + rq()));
+            size_t const n = 1 + size_t(t % 4);
+            try {
+                (void)fit_rotor(std::vector<vec3d>(n, b),
+                                std::vector<vec3d>(n, rotate(b, Rq)));
+                ++accepted;
+            }
+            catch (std::invalid_argument const&) {
+            }
+        }
+        CHECK(accepted == 0);
+
+        // the size of the vectors does not matter, for a kernel that forms their cubes
+        value_t const far_decade = per_precision(60.0, 15.0);
+        for (value_t const decade :
+             {-far_decade, value_t(-6.0), value_t(6.0), far_decade}) {
+            value_t const size = std::pow(value_t(10.0), decade);
+            CAPTURE(size);
+            std::vector<vec3d> us{unit(vec3d{0.3, -0.5, 0.8}),
+                                  unit(vec3d{-0.9, 0.1, 0.2}),
+                                  unit(vec3d{0.2, 0.7, 0.4})};
+            std::vector<vec3d> vs;
+            for (auto& x : us) {
+                vs.push_back(size * rotate(x, Rt));
+                x = size * x;
+            }
+            CHECK(angle_between(Rt, fit_rotor(us, vs)) < 1.0e-14);
+        }
 
         // The refusal sees exact degeneracy only: of 200 pairs of directions 1e-6 rad
         // apart, measured with noise of the same size (standard deviation 1e-6), about

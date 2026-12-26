@@ -413,6 +413,13 @@ class ks_propagator {
                 "ks_propagator: the orbit is no longer bound (energy >= 0)");
     }
 
+    // the product U e1, a rearrangement of U's components: through operator* the zeros of
+    // e1 are multiplied as well, a few percent of the right-hand side
+    static mvec3d_u times_e1(mvec3d_e const& U)
+    {
+        return mvec3d_u{U.c0, -U.c3, U.c2, U.c1};
+    }
+
     // the right-hand side in s, the shared-W form of the spinor equation
     void rhs(std::vector<value_t> const& y, std::vector<value_t>& d) const
     {
@@ -425,9 +432,9 @@ class ks_propagator {
         if (force_) {
             value_t const r = ega::nrm_sq(U);
             auto const Ur = ega::rev(U);
-            auto const W = U * e1_3d;
+            auto const W = times_e1(U);
             vec3d const x = gr1(W * Ur);
-            vec3d const w = gr1(Up * e1_3d * Ur); // r v / 2
+            vec3d const w = gr1(times_e1(Up) * Ur); // r v / 2
             value_t const u_u = uu(y);
             vec3d const fx = force_(x, (value_t(2.0) / r) * w, y[9] + u_u / E);
             Upp = Upp + (value_t(0.5) * r) * mvec3d_e(fx * W);

@@ -9587,6 +9587,80 @@ TEST_SUITE("PGA3DP: projections onto the tangent plane")
         CHECK_THROWS_AS(utm_zone(0), std::invalid_argument);
     }
 
+    TEST_CASE("geodesics: a Helmert transformation and a map prepared as linear maps")
+    {
+        // to_linear_map(t) is helmert_apply as one matrix, to_camera(m) the way from ECEF
+        // over the local frame into the map as one 3 x 4 matrix: each against the
+        // functions it stands for, for points, and the exomorphism for lines. Measured:
+        // the points 2.8e-9 m apart (ECEF coordinates of 6e6 m), there and back 1.9e-9 m,
+        // the lines 2.4e-15 relative; the map points 5.7e-16 of their distance from the
+        // station, and the limit plane in ECEF decides as is_drawable does.
+        std::vector<geo_pos> places;
+        for (double const la : {-61.0, -12.5, 0.0, 33.0, 52.5, 78.0})
+            for (double const lo : {-170.0, -35.0, 0.0, 13.4, 101.0})
+                places.push_back(geo_pos{deg2rad(la), deg2rad(lo), 250.0 * lo});
+        helmert7 const h = make_helmert7(598.1, 73.7, 418.2, 0.202, 0.045, -2.455, 6.7);
+        auto dist3 = [](vec3dp const& a, vec3dp const& b) {
+            return std::sqrt(
+                value_t(hd::ga::detail::coeff_sq(vec3dp(unitize(a) - unitize(b)))));
+        };
+        value_t worst_h = 0.0, worst_back = 0.0, worst_line = 0.0, other = 1.0e9;
+        for (auto const& t : {helmert_transform_position_vector(h),
+                              helmert_transform_coordinate_frame(h)}) {
+            linear_map3dp const f = to_linear_map(t), fi = inverse(f);
+            for (size_t i = 0; i < places.size(); ++i) {
+                vec3dp const X = geo_to_ecef(places[i], wgs84);
+                vec3dp const Y = geo_to_ecef(places[(i + 7) % places.size()], wgs84);
+                worst_h = std::max(worst_h, dist3(apply(f, X), helmert_apply(X, t)));
+                worst_back = std::max(worst_back, dist3(apply(fi, apply(f, X)), X));
+                bivec3dp const L = apply(f, wdg(X, Y));
+                bivec3dp const K = wdg(helmert_apply(X, t), helmert_apply(Y, t));
+                worst_line = std::max(
+                    worst_line,
+                    std::sqrt(value_t(hd::ga::detail::coeff_sq(bivec3dp(L - K))) /
+                              value_t(hd::ga::detail::coeff_sq(K))));
+                // FALSIFICATION: the scale left out
+                auto t1 = t;
+                t1.scale = 1.0;
+                other = std::min(other,
+                                 dist3(apply(to_linear_map(t1), X), helmert_apply(X, t)));
+            }
+        }
+        CHECK(worst_h < 1.0e-8);
+        CHECK(worst_back < 1.0e-7);
+        CHECK(worst_line < 1.0e-14);
+        CHECK(other > 1.0);
+
+        geo_pos const station{deg2rad(49.0), deg2rad(8.4), 115.0};
+        value_t worst_p = 0.0, wrong_c = 1.0e9;
+        size_t drawn = 0, differ = 0;
+        for (auto const kind : {azimuthal::orthographic, azimuthal::gnomonic,
+                                azimuthal::stereographic, azimuthal::perspective}) {
+            auto const m = make_azimuthal_map(station, kind);
+            camera3dp const cam = to_camera(m);
+            trivec3dp const limit = move3dp(m.limit, m.M); // the limit in ECEF
+            auto shifted = m;
+            shifted.C.x += (kind == azimuthal::orthographic) ? 0.01 : 1.0e4;
+            camera3dp const off = to_camera(shifted);
+            for (auto const& g : places) {
+                vec3dp const X = geo_to_ecef(g, wgs84), Xl = to_local(m, X);
+                if (is_drawable(m, Xl) != (value_t(wdg(X, limit)) > 0.0)) ++differ;
+                if (!is_drawable(m, Xl)) continue;
+                ++drawn;
+                vec2d const a = project(m, Xl), b = to_vec2d(project(cam, X));
+                value_t const size = 1.0e6 + ega::nrm(a);
+                worst_p = std::max(worst_p, value_t(ega::nrm(a - b) / size));
+                // FALSIFICATION: the center moved
+                wrong_c = std::min(
+                    wrong_c, value_t(ega::nrm(a - to_vec2d(project(off, X))) / size));
+            }
+        }
+        CHECK(drawn > 30);
+        CHECK(differ == 0);
+        CHECK(worst_p < 1.0e-13);
+        CHECK(wrong_c > 1.0e-7);
+    }
+
     TEST_CASE("geodesics: Lambert azimuthal equal-area against PROJ, the sphere and area")
     {
         fmt::println(

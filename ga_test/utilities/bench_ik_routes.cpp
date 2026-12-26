@@ -8,7 +8,9 @@
 // branches for a target -- and their agreement is checked before anything is timed.
 //
 //   route A   the textbook closed form (Lynch and Park 6.1.1): angles by atan2, the
-//             elbow from them; A' the same without atan2 round trips
+//             elbow from them; A' the same without atan2 round trips; A'' the triangle
+//             itself: the foot of the elbow's height on the line to the target, and the
+//             height along the perpendicular in the arm's plane, both branches at once
 //   route B   CGA: the meet of the shoulder sphere, the wrist sphere and the arm's
 //             plane is a dipole whose two points are the elbows; also with the shoulder
 //             sphere hoisted out of the call
@@ -16,9 +18,14 @@
 //             target, turned about the plane's normal line through the shoulder by the
 //             motor exp(+-phi/2 l), phi from the law of cosines; C literally (acos,
 //             rexp), C' with the motor written from the half-angle cosine and sine
+//   route D   EGA: the direction to the target lies in the plane of the turn, so the
+//             two-sided product with half the angle is a one-sided one with the whole,
+//             exp(-phi/2 B) u exp(phi/2 B) = u exp(phi B) = cos(phi) u + sin(phi) (B >>
+//             u), and cos(phi) comes from the law of cosines as it is: no half angle, no
+//             sandwich. It is A'' as an expression in vectors and bivectors
 //
-// How a route is written moves the time more than the algebra does (A against A', C
-// against C'); a route formed in two more coordinates pays for them in every product.
+// How a route is written moves the time more than the algebra does (A against A'', C
+// against D); a route formed in two more coordinates pays for them in every product.
 // On demand only (EXCLUDE_FROM_ALL):
 //
 //     cmake --build build --target ga_bench_ik_routes
@@ -166,6 +173,34 @@ static two routeC_fair(double px, double py, double pz)
     return {{jp.x, jp.y, jp.z}, {jm.x, jm.y, jm.z}};
 }
 
+// ---- route A'', the triangle in coordinates: foot and height -------------------------
+static two routeA_triangle(double px, double py, double pz)
+{
+    double const z = pz - link_d1, r2 = px * px + py * py, q = r2 + z * z;
+    double const d = std::sqrt(q), rho = std::sqrt(r2);
+    double const c = (link_a2 * link_a2 + q - link_a3 * link_a3) / (2 * link_a2 * d);
+    double const s = std::sqrt(1.0 - c * c);
+    double const k = link_a2 * c / d, h = link_a2 * s / (d * rho);
+    double const x = k * px, y = k * py, w = link_d1 + k * z;     // the foot
+    double const ex = -h * z * px, ey = -h * z * py, ez = h * r2; // the height
+    return {{x + ex, y + ey, w + ez}, {x - ex, y - ey, w - ez}};
+}
+
+// ---- route D: the one-sided product in the plane of the turn ------------------------
+static two routeD(double px, double py, double pz)
+{
+    using namespace hd::ga::ega;
+    vec3d const b{0.0, 0.0, link_d1}, t = vec3d{px, py, pz} - b;
+    value_t const q = nrm_sq(t), d = std::sqrt(q);
+    value_t const c = (link_a2 * link_a2 + q - link_a3 * link_a3) / (2 * link_a2 * d);
+    value_t const s = std::sqrt(1.0 - c * c);
+    bivec3d const B = wdg(t, e3_3d); // the arm's plane, of size d * rho
+    vec3d const foot = b + (link_a2 * c / d) * t;
+    vec3d const height = (link_a2 * s / (d * value_t(nrm(B)))) * vec3d(B >> t);
+    vec3d const jp = foot + height, jm = foot - height;
+    return {{jp.x, jp.y, jp.z}, {jm.x, jm.y, jm.z}};
+}
+
 template <typename F>
 static double bench(char const* tag, F f, std::vector<pt> const& tgt, int reps,
                     double& sink)
@@ -217,7 +252,7 @@ int main()
         tgt.size(), worst, worstO);
 
 
-    for (auto f : {routeC, routeC_fair}) {
+    for (auto f : {routeA_triangle, routeC, routeC_fair, routeD}) {
         double w = 0.0;
         for (auto const& t : tgt) {
             auto const A = routeA(t.x, t.y, t.z), C = f(t.x, t.y, t.z);
@@ -227,20 +262,32 @@ int main()
             w = std::max(w, std::min(std::max(dd(A.a, C.a), dd(A.b, C.b)),
                                      std::max(dd(A.a, C.b), dd(A.b, C.a))));
         }
-        fmt::println("PGA route vs A: worst = {:.3e}", w);
+        fmt::println("route {} vs A: worst = {:.3e}",
+                     f == routeA_triangle ? "A\'\'"
+                     : f == routeC        ? "C"
+                     : f == routeC_fair   ? "C\'"
+                                          : "D",
+                     w);
     }
     double sink = 0.0;
     int const reps = 20000;
     fmt::println("timing ({} targets x {} reps):", tgt.size(), reps);
     double const a_ = bench("route A (naive closed form)", routeA, tgt, reps, sink);
     double const ao_ = bench("route A' (fair closed form)", routeA_opt, tgt, reps, sink);
+    double const at_ =
+        bench("route A\'\' (the triangle)", routeA_triangle, tgt, reps, sink);
     double const b_ = bench("route B (CGA meet)", routeB, tgt, reps, sink);
     double const h_ = bench("route B (sphere hoisted)", routeB_hoisted, tgt, reps, sink);
     bench("route C (PGA motor, literal)", routeC, tgt, reps, sink);
-    bench("route C' (PGA motor, fair)", routeC_fair, tgt, reps, sink);
+    double const cf_ = bench("route C' (PGA motor, fair)", routeC_fair, tgt, reps, sink);
+    double const d_ = bench("route D (one-sided product)", routeD, tgt, reps, sink);
+    double const at2_ = bench("route A\'\' again", routeA_triangle, tgt, reps, sink);
     fmt::println("\n  CGA / naive closed form = {:.2f}x", b_ / a_);
     fmt::println("  CGA / FAIR closed form  = {:.2f}x   (hoisted: {:.2f}x)", b_ / ao_,
                  h_ / ao_);
+    fmt::println("  against the triangle A\'\': A {:.2f}x, A\' {:.2f}x, CGA {:.2f}x, C\' "
+                 "{:.2f}x, D {:.2f}x (A\'\' again {:.2f}x)",
+                 a_ / at_, ao_ / at_, h_ / at_, cf_ / at_, d_ / at_, at2_ / at_);
     fmt::println("  sink = {:.6f}  (prevents dead-code elimination)", sink);
     return 0;
 }
