@@ -24,9 +24,15 @@
 //     bounce_threshold() leaves the ground at once, a slower one stays (a ball's bounces
 //     would otherwise never end: infinitely many of them in a finite time). Along the
 //     ground the contact sticks; with a friction coefficient mu it slides, stops or
-//     turns back during the impact, and a contact left sliding slides on. Contacts with
-//     friction that are down already take part in the impact of another: it may set them
-//     sliding, stop them or lift them off;
+//     turns back during the impact, and a contact left sliding slides on.
+//
+//     The ground only pushes in an impact too, at the contacts that land and at those
+//     that are down already: a landing may set the latter sliding, stop them or lift
+//     them off. So a block rocks from corner to corner, the one that lands lifting the
+//     one behind; a flat segment is its two ends there, each pushing on its own. A
+//     sticking contact that would have to be pulled down where it lands is stopped along
+//     the ground alone, and leaves. set_hold_in_impacts() holds what is down instead, as
+//     if the ground could pull for that instant;
 //
 //   - lift-off: an active contact whose normal reaction turns to a pull is released where
 //     it is (Selig's criterion, lambda_y -> 0), once the pull exceeds
@@ -333,11 +339,11 @@ class ground_contact2dp {
             for (size_t i = 0; i < cand.size(); ++i)
                 h0[i] = height(end_point(cand[i].idx, cand[i].end));
             cl_->step(remaining);
-            // the heights at the end of the interval, read before the search below
-            // moves the system
-            std::vector<value_t> h1(cand.size());
+            // which of them are through the ground at the end of the interval, read
+            // before the search moves the system
+            std::vector<char> below(cand.size());
             for (size_t i = 0; i < cand.size(); ++i)
-                h1[i] = height(end_point(cand[i].idx, cand[i].end));
+                below[i] = sunk(cand[i].idx, cand[i].end);
             // and the friction changes at the end
             friction_change change;
             if (friction) change = friction_changes(starts, lam_end);
@@ -349,7 +355,7 @@ class ground_contact2dp {
             for (size_t i = 0; i < cand.size(); ++i) {
                 // (h0 >= -1e-9: a foot released at the ground line sits at a height
                 // of round-off size, possibly negative; it must still be able to land)
-                if (h0[i] < -1e-9 || h1[i] >= 0.0) continue;
+                if (h0[i] < -1e-9 || !below[i]) continue;
                 // bisection on tau in (0, remaining]: not crossed at 0, crossed at
                 // remaining. Each trial steps THE SYSTEM ITSELF from the pre-event
                 // state, so a law registered on it that reads it through a captured
@@ -363,7 +369,7 @@ class ground_contact2dp {
                         value_t const mid = 0.5 * (lo + hi);
                         *cl_ = before;
                         cl_->step(mid);
-                        if (height(end_point(cand[i].idx, cand[i].end)) < 0.0) hi = mid;
+                        if (sunk(cand[i].idx, cand[i].end)) hi = mid;
                         else lo = mid;
                     }
                 }
@@ -702,6 +708,16 @@ class ground_contact2dp {
     void set_bounce_threshold(value_t v) { bounce_threshold_ = v; }
     value_t bounce_threshold() const { return bounce_threshold_; }
 
+    // In an impact the ground only pushes, at what lands and at what is down already:
+    // where a contact would have to pull it leaves the ground (a block rocks from corner
+    // to corner, and lifts the one behind as the other lands). On: what is down, and what
+    // lands without a restitution or friction, holds through an impact as if the ground
+    // could pull for that instant -- the model of a foot that its soft sole and the leg
+    // pressing on it keep there, which rigid bodies know nothing of. It says nothing
+    // about the time between impacts, where the lift-off rule applies as ever.
+    void set_hold_in_impacts(bool on) { hold_in_impacts_ = on; }
+    bool hold_in_impacts() const { return hold_in_impacts_; }
+
     // the loop-constraint indices behind a contact: the coincidence pin, and (flat)
     // the frame weld -- size_t(-1) while none has been created. A caller building
     // per-row quantities on the closed-loop layer (a commanded reaction lambda_d)
@@ -808,13 +824,9 @@ class ground_contact2dp {
         // segment's SLOWER end (lifting one end only is a roll, not a lift-off)
         auto speed = [&](size_t idx) {
             contact const& c = contacts_[idx];
-            auto of = [&](size_t end) {
-                return height_of(
-                    cl_->system().point_velocity(end_point(idx, end), c.spec.frame));
-            };
-            if (!c.spec.segment) return of(0);
-            if (c.pinned_end >= 0) return of(size_t(c.pinned_end));
-            return std::min(of(0), of(1));
+            if (!c.spec.segment) return rise(idx, 0);
+            if (c.pinned_end >= 0) return rise(idx, size_t(c.pinned_end));
+            return std::min(rise(idx, 0), rise(idx, 1));
         };
         try {
             for (size_t const idx : idxs)
@@ -909,23 +921,28 @@ class ground_contact2dp {
     // whole segment leaves by the lift-off rule. Returns whether it rolled.
     bool roll_if_beyond(size_t idx)
     {
-        contact& c = contacts_[idx];
-        vec2dp const A = end_point(idx, 0), B = end_point(idx, 1);
-        value_t const sB = (B.x - A.x) * n_.y - (B.y - A.y) * n_.x;
+        contact const& c = contacts_[idx];
+        value_t const sB = extent(idx);
         if (std::abs(sB) < 1e-9) return false; // a segment standing on end has no lever
         value_t const F_B = c.moment / sB, F_A = c.normal_force - F_B;
         if (!(std::min(F_A, F_B) < 0.0)) return false;
         value_t const pull = release_threshold(idx);
         bool const A_lifts = F_A < -pull, B_lifts = F_B < -pull;
         if (A_lifts == B_lifts) return false;
-        int const e = A_lifts ? 1 : 0; // onto B, onto A
-        size_t const pe = size_t(e), other = 1 - pe;
+        roll_onto(idx, A_lifts ? 1 : 0); // onto B, onto A
+        return true;
+    }
+    // a flat segment onto the pin at its end pe, the other end's lift-off recorded
+    void roll_onto(size_t idx, size_t pe)
+    {
+        contact& c = contacts_[idx];
+        size_t const other = 1 - pe;
         cl_->set_loop_active(c.weld, false);
         cl_->set_loop_anchors(c.pin, pe == 1 ? c.spec.end_b : c.spec.point_b,
                               unitize(project_onto(end_point(idx, pe), L_)));
         cl_->set_loop_active(c.pin, true);
         c.spec.kind = contact_kind2dp::point;
-        c.pinned_end = e;
+        c.pinned_end = int(pe);
         c.moment = 0.0;
         events_.push_back({cl_->system().time(),
                            idx,
@@ -934,7 +951,21 @@ class ground_contact2dp {
                            {},
                            other,
                            contact_event2dp::lift_off});
-        return true;
+    }
+
+    // a segment's extent s_B along the ground tangent t = (n.y, -n.x), from point_b to
+    // end_b
+    value_t extent(size_t idx) const
+    {
+        vec2dp const A = end_point(idx, 0), B = end_point(idx, 1);
+        return (B.x - A.x) * n_.y - (B.y - A.y) * n_.x;
+    }
+    // a segment down on both ends (not one standing on end, which has no lever)
+    bool two_ends(size_t idx) const
+    {
+        contact const& c = contacts_[idx];
+        return c.active && c.spec.segment && c.pinned_end < 0 &&
+               std::abs(extent(idx)) >= value_t(1e-9);
     }
 
     // --- friction: the stick and slip states of a point contact or a disc --------------
@@ -1402,19 +1433,28 @@ class ground_contact2dp {
             cl_->set_loop_active(c.pin, true);
         }
     }
-    // an impact reaches every contact of the bodies it moves: those with friction that
-    // are down take part with their velocity along the ground free, a sliding one held
-    // for it by what it sticks with; appended to idxs
+    // the loop that holds a contact while it sticks
+    size_t holding_loop(contact const& c) const
+    {
+        if (c.spec.kind == contact_kind2dp::flat) return c.weld;
+        return (c.roll != npos) ? c.roll : c.pin;
+    }
+    // an impact reaches every contact of the bodies it moves: those that are down take
+    // part with the landed ones, since the ground only pushes at them too -- a bilateral
+    // one without friction excepted, which holds. A sliding one is held for it by what it
+    // sticks with; appended to idxs
     void hold_for_impact(std::vector<size_t>& idxs)
     {
         size_t const landed = idxs.size();
         for (size_t i = 0; i < contacts_.size(); ++i) {
-            if (!contacts_[i].active || contacts_[i].slide == npos ||
+            contact const& c = contacts_[i];
+            if (!c.active ||
+                (c.slide == npos && (!c.spec.unilateral || hold_in_impacts_)) ||
                 std::find(idxs.begin(), idxs.begin() + long(landed), i) !=
                     idxs.begin() + long(landed))
                 continue;
-            if (contacts_[i].sliding) {
-                cl_->set_loop_active(contacts_[i].slide, false);
+            if (c.sliding) {
+                cl_->set_loop_active(c.slide, false);
                 hold(i, unitize(project_onto(contact_point(i), L_)));
             }
             idxs.push_back(i);
@@ -1429,6 +1469,21 @@ class ground_contact2dp {
     }
 
     value_t height_of(vec2dp const& P) const { return -value_t(wdg(P, L_)); }
+    // how fast an end of a contact rises
+    value_t rise(size_t idx, size_t end) const
+    {
+        return height_of(
+            cl_->system().point_velocity(end_point(idx, end), contacts_[idx].spec.frame));
+    }
+    // whether an end of a contact is through the ground: below it, and on its way down
+    // unless it is deeper than a contact on the ground may sit. One that an impact let go
+    // starts a rounding below the ground, and where it rises slowly it stays there for a
+    // while: it has not landed again
+    bool sunk(size_t idx, size_t end) const
+    {
+        value_t const h = height(end_point(idx, end));
+        return h < 0.0 && (h < value_t(-1e-9) || rise(idx, end) < 0.0);
+    }
 
     vec2dp point_world(size_t frame, vec2dp const& point_b) const
     {
@@ -1453,10 +1508,11 @@ class ground_contact2dp {
     // A segment's end landing: a pin at that end while the segment is off the ground and
     // its other end is not landing with it; the WELD (at point_b) when the other end is
     // already pinned or lands in the same window.
-    // Where neither a restitution nor a friction coefficient takes part the impact is
-    // plastic and sticks, impact(0); otherwise detail::landing_rates() gives the impulses
-    // and the velocities they leave, for the landed contacts and, with e = 0, those with
-    // friction that are down already, and apply_impulse() applies them. The restitution
+    // Where neither a restitution nor a friction coefficient takes part and every contact
+    // pushes, the impact is plastic and sticks, impact(0); otherwise
+    // detail::landing_rates() gives the impulses and the velocities they leave, for the
+    // landed contacts and, with e = 0, those that are down already, and apply_impulse()
+    // applies them. The restitution
     // is the energetic one (Stronge) for a contact on its own and the ratio of the normal
     // impulses (Poisson) for contacts that feel each other, bounded so that the energy
     // never increases; with a coefficient
@@ -1499,94 +1555,206 @@ class ground_contact2dp {
             }
             c.active = true;
         }
-        // the landed contacts (a segment's two ends landing are one), then those with
-        // friction that were down before
-        std::vector<size_t> parts;
-        for (auto const& l : lands)
-            if (std::find(parts.begin(), parts.end(), l.idx) == parts.end())
-                parts.push_back(l.idx);
-        size_t const landed = parts.size();
-        hold_for_impact(parts);
-        bool plastic = parts.size() == landed;
-        for (size_t k = 0; k < landed; ++k)
-            plastic = plastic && !(contacts_[parts[k]].spec.restitution > 0.0) &&
-                      contacts_[parts[k]].slide == npos;
-        std::vector<value_t> Lam;
-        std::vector<size_t> leaving;
-        std::vector<size_t> stopped;
-        std::vector<std::pair<size_t, value_t>> slipping;
-        if (plastic) Lam = cl_->impact(0.0);
-        else {
-            std::vector<value_t> const G_in = cl_->constraint_jacobian();
-            std::vector<value_t> const Gv_in = cl_->constraint_rates();
-            std::vector<value_t> const M_in = cl_->system().mass_bias().first;
-            std::vector<double> G(G_in.begin(), G_in.end());
-            std::vector<double> Gv(Gv_in.begin(), Gv_in.end());
-            size_t const n = G.size() / Gv.size();
-            // the first two rows of a pin and a weld are the point's world velocity:
-            // turned into its components along the ground, (n.y, -n.x), and the normal
-            double const nx = n_.x, ny = n_.y;
-            std::vector<hd::ga::detail::landing> hits;
-            for (size_t const idx : parts) {
-                contact const& c = contacts_[idx];
-                size_t const loop = c.spec.kind == contact_kind2dp::flat ? c.weld
-                                    : c.roll != npos                     ? c.roll
-                                                                         : c.pin;
-                size_t const r = cl_->constraint_row_offset(loop);
-                auto turn = [nx, ny](double& x, double& y) {
-                    double const t = ny * x - nx * y;
-                    y = nx * x + ny * y;
-                    x = t;
-                };
-                if (c.roll == npos) { // (a rolling loop's rows are these already)
-                    turn(Gv[r], Gv[r + 1]);
-                    for (size_t k = 0; k < n; ++k)
-                        turn(G[r * n + k], G[(r + 1) * n + k]);
-                }
-                hits.push_back(
-                    {.first = r,
-                     .count = closed_loop_system2dp::rows_of(cl_->loop(loop)),
-                     .normal = r + 1,
-                     .e = (hits.size() < landed) ? double(c.spec.restitution) : 0.0,
-                     .mu = double(c.spec.mu),
-                     .mu_static = double(c.spec.mu_static)});
-            }
-            auto const after = hd::ga::detail::landing_rates(
-                std::vector<double>(M_in.begin(), M_in.end()), G, Gv, n, hits,
-                double(bounce_threshold_));
-            // the impulses on the bodies, as the multipliers Lambda = -P in the rows'
-            // axes
-            for (double const p : after.impulses)
-                Lam.push_back(value_t(-p));
-            for (size_t k = 0; k < hits.size(); ++k) {
-                size_t const r = hits[k].first;
-                if (after.leaves[k]) leaving.push_back(parts[k]);
-                else if (after.slips[k])
-                    slipping.push_back({parts[k], value_t(after.rates[r])});
-                else if (contacts_[parts[k]].sliding) stopped.push_back(parts[k]);
-                if (contacts_[parts[k]].roll != npos) continue;
-                value_t const lt = Lam[r], ln = Lam[r + 1];
-                Lam[r] = ln * n_.x + lt * n_.y;
-                Lam[r + 1] = ln * n_.y - lt * n_.x;
-            }
-            cl_->apply_impulse(Lam);
-        }
+        impact_outcome const out = resolve_impact(lands);
         for (size_t k = 0; k < lands.size(); ++k)
-            events_.push_back({cl_->system().time(), lands[k].idx, true, at[k], Lam,
-                               lands[k].end, contact_event2dp::touchdown});
-        for (size_t idx : leaving)
+            events_.push_back({cl_->system().time(), lands[k].idx, true, at[k],
+                               out.Lambda, lands[k].end, contact_event2dp::touchdown});
+        for (size_t const idx : out.leaving)
             release(idx);
+        for (landing const& l : out.lifted)
+            roll_onto(l.idx, 1 - l.end);
         // a contact the impact left sliding slides on; for those at rest, the landed and
         // any other, the cones decide
-        for (size_t const idx : stopped) {
+        for (size_t const idx : out.stopped) {
             contacts_[idx].sliding = false;
             record(idx, contact_event2dp::stick);
         }
-        for (auto const& [idx, vt] : slipping) {
+        for (auto const& [idx, vt] : out.slipping) {
             if (!contacts_[idx].sliding) record(idx, contact_event2dp::slip);
             set_sliding(idx, vt);
         }
         if (has_friction_) settle_all();
+    }
+
+    // what an impact leaves
+    struct impact_outcome {
+        std::vector<value_t> Lambda; // the multipliers of every active row
+        std::vector<size_t> leaving; // the contacts that leave the ground
+        std::vector<landing> lifted; // a flat segment's end that does, alone
+        std::vector<size_t> stopped; // sliding contacts at rest now
+        std::vector<std::pair<size_t, value_t>> slipping; // ... and those that slide on
+    };
+
+    // The impact of the contacts that just landed, its velocities written back. Without a
+    // restitution or a friction coefficient it is plastic and sticks, impact(0), as long
+    // as every contact pushes in it.
+    impact_outcome resolve_impact(std::vector<landing> const& lands)
+    {
+        bool plastic = true;
+        for (auto const& l : lands)
+            plastic = plastic && !(contacts_[l.idx].spec.restitution > 0.0);
+        for (auto const& c : contacts_)
+            plastic = plastic && !(c.active && c.slide != npos);
+        if (!plastic) return landing_impact(lands);
+        impact_outcome held;
+        if (hold_in_impacts_) {
+            held.Lambda = cl_->impact(0.0);
+            return held;
+        }
+        closed_loop_system2dp const before = *cl_;
+        held.Lambda = cl_->impact(0.0);
+        if (!pulls(held.Lambda)) return held;
+        *cl_ = before;
+        return landing_impact(lands);
+    }
+
+    // whether a unilateral contact, or one end of a flat segment, would have to pull for
+    // the impulse Lambda of an impact, by more than its rounding
+    bool pulls(std::vector<value_t> const& Lambda) const
+    {
+        value_t most = 0.0, least = 0.0;
+        auto count = [&](value_t P, bool unilateral) {
+            most = std::max(most, std::abs(P));
+            if (unilateral) least = std::min(least, P);
+        };
+        for (size_t i = 0; i < contacts_.size(); ++i) {
+            contact const& c = contacts_[i];
+            if (!c.active) continue;
+            size_t const r = cl_->constraint_row_offset(holding_loop(c));
+            value_t const P = (c.roll != npos)
+                                  ? -Lambda[r + 1]
+                                  : -(Lambda[r] * n_.x + Lambda[r + 1] * n_.y);
+            if (two_ends(i)) {
+                value_t const P_B = -Lambda[r + 2] / extent(i);
+                count(P - P_B, c.spec.unilateral);
+                count(P_B, c.spec.unilateral);
+            }
+            else count(P, c.spec.unilateral);
+        }
+        return least < value_t(-1e-12) * most;
+    }
+
+    // The impact with every contact pushing only, by detail::landing_rates(): the landed
+    // contacts and, with e = 0, those that are down already
+    impact_outcome landing_impact(std::vector<landing> const& lands)
+    {
+        std::vector<size_t> parts; // (a segment's two ends landing are one contact)
+        for (auto const& l : lands)
+            if (std::find(parts.begin(), parts.end(), l.idx) == parts.end() &&
+                (contacts_[l.idx].spec.unilateral || contacts_[l.idx].slide != npos ||
+                 contacts_[l.idx].spec.restitution > 0.0))
+                parts.push_back(l.idx);
+        hold_for_impact(parts);
+        auto restitution = [&](size_t idx, size_t end) { // (end 2: whichever landed)
+            for (auto const& l : lands)
+                if (l.idx == idx && (end == 2 || l.end == end))
+                    return double(contacts_[idx].spec.restitution);
+            return 0.0;
+        };
+
+        std::vector<value_t> const G_in = cl_->constraint_jacobian();
+        std::vector<value_t> const Gv_in = cl_->constraint_rates();
+        std::vector<value_t> const M_in = cl_->system().mass_bias().first;
+        size_t const m = Gv_in.size(), n = G_in.size() / m;
+        std::vector<double> G(G_in.begin(), G_in.end());
+        std::vector<double> Gv(Gv_in.begin(), Gv_in.end());
+        // the first two rows of a pin and a weld are the point's world velocity: turned
+        // into its components along the ground, (n.y, -n.x), and the normal (a rolling
+        // loop's rows are these already)
+        double const nx = n_.x, ny = n_.y;
+        auto turn = [nx, ny](double& x, double& y) {
+            double const t = ny * x - nx * y;
+            y = nx * x + ny * y;
+            x = t;
+        };
+        auto by_ends = [this](size_t idx) { return two_ends(idx) && !hold_in_impacts_; };
+        // a flat segment is its two ends, each pushing on its own: the weld's rows (v_t,
+        // v_n, w), w the rate of turn, become (v_t, v_n) of its first end and
+        // (v_t, v_n + s_B w) of the other one
+        std::vector<value_t> split(m, 0.0); // s_B, at the row of w
+        for (size_t const idx : parts) {
+            contact const& c = contacts_[idx];
+            if (c.roll != npos) continue;
+            size_t const r = cl_->constraint_row_offset(holding_loop(c));
+            turn(Gv[r], Gv[r + 1]);
+            for (size_t k = 0; k < n; ++k)
+                turn(G[r * n + k], G[(r + 1) * n + k]);
+            if (by_ends(idx)) split[r + 2] = extent(idx);
+        }
+        std::vector<double> Ge, Gve;                   // the rows with the ends'
+        std::vector<size_t> row(m);                    // where each row went
+        auto add = [&](size_t i, double s, size_t j) { // row i plus s times row j
+            Gve.push_back(Gv[i] + (s != 0.0 ? s * Gv[j] : 0.0));
+            for (size_t k = 0; k < n; ++k)
+                Ge.push_back(G[i * n + k] + (s != 0.0 ? s * G[j * n + k] : 0.0));
+        };
+        for (size_t i = 0; i < m; ++i) {
+            row[i] = Gve.size();
+            if (split[i] == 0.0) add(i, 0.0, i);
+            else {
+                add(i - 2, 0.0, i);
+                add(i - 1, double(split[i]), i);
+            }
+        }
+        std::vector<hd::ga::detail::landing> hits;
+        std::vector<landing> whose; // each one's contact and, for a flat segment, the end
+        for (size_t const idx : parts) {
+            contact const& c = contacts_[idx];
+            size_t const loop = holding_loop(c);
+            size_t const r = row[cl_->constraint_row_offset(loop)];
+            auto hit = [&](size_t first, size_t count, size_t end) {
+                hits.push_back({.first = first,
+                                .count = count,
+                                .normal = first + 1,
+                                .e = restitution(idx, end),
+                                .mu = double(c.spec.mu),
+                                .mu_static = double(c.spec.mu_static)});
+                whose.push_back({idx, end});
+            };
+            if (by_ends(idx)) {
+                hit(r, 2, 0);
+                hit(r + 2, 2, 1);
+            }
+            else hit(r, closed_loop_system2dp::rows_of(cl_->loop(loop)), 2);
+        }
+        auto const after =
+            hd::ga::detail::landing_rates(std::vector<double>(M_in.begin(), M_in.end()),
+                                          Ge, Gve, n, hits, double(bounce_threshold_));
+
+        // the impulses on the bodies, as the multipliers Lambda = -P in the rows' axes
+        impact_outcome out;
+        for (size_t i = 0; i < m; ++i) {
+            double const P = after.impulses[row[i]];
+            if (split[i] == 0.0) {
+                out.Lambda.push_back(value_t(-P));
+                continue;
+            }
+            double const P_n = after.impulses[row[i] + 1];
+            out.Lambda[i - 2] -= value_t(P);
+            out.Lambda[i - 1] -= value_t(P_n);
+            out.Lambda.push_back(-split[i] * value_t(P_n));
+        }
+        for (size_t k = 0; k < hits.size(); ++k) {
+            size_t const idx = whose[k].idx;
+            contact const& c = contacts_[idx];
+            if (by_ends(idx)) {
+                if (whose[k].end == 1) continue; // (with its first end)
+                bool const l0 = after.leaves[k], l1 = after.leaves[k + 1];
+                if (l0 && l1) out.leaving.push_back(idx);
+                else if (l0 || l1) out.lifted.push_back({idx, l1 ? size_t(1) : 0});
+            }
+            else if (after.leaves[k]) out.leaving.push_back(idx);
+            else if (after.slips[k])
+                out.slipping.push_back({idx, value_t(after.rates[hits[k].first])});
+            else if (c.sliding) out.stopped.push_back(idx);
+            if (c.roll != npos) continue;
+            size_t const r = cl_->constraint_row_offset(holding_loop(c));
+            value_t const lt = out.Lambda[r], ln = out.Lambda[r + 1];
+            out.Lambda[r] = ln * n_.x + lt * n_.y;
+            out.Lambda[r + 1] = ln * n_.y - lt * n_.x;
+        }
+        cl_->apply_impulse(out.Lambda);
+        return out;
     }
 
     closed_loop_system2dp* cl_;
@@ -1598,6 +1766,7 @@ class ground_contact2dp {
     std::vector<contact> contacts_;
     std::vector<event> events_;
     value_t release_acceleration_{value_t(1e-6)}; // the pull per mass of its object
+    bool hold_in_impacts_{false}; // what is down holds in an impact (set_hold_...)
     value_t bounce_threshold_{value_t(1e-2)}; // a slower rebound stays (set_bounce_...)
     value_t separation_dt_{value_t(1e-4)};    // the trial step of would_separate
     value_t separation_speed_{value_t(2e-8)}; // ... and the speed it asks for

@@ -27,3 +27,4 @@
 #include "ga_appl3dp_mechanics_test.hpp"
 #include "ga_appl3dp_orbits_test.hpp"
 #include "ga_appl3dp_preconditions_test.hpp"
+#include "ga_appl3dp_rocking_test.hpp"

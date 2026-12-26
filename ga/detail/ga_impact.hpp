@@ -216,8 +216,8 @@ inline std::array<double, 3> stronge_impact(std::array<std::array<double, 3>, 3>
 
 // one contact an impact reaches, among the active rows: its rows, tangential ones first
 // (a flat contact's three angular ones after its normal), and its laws. mu infinite: it
-// sticks. A contact with friction that is already on the ground takes part as well, with
-// e = 0: it can slip, stop or lift off in the impact of another
+// sticks. A contact that is already on the ground takes part as well, with e = 0: it can
+// slip, stop or lift off in the impact of another
 struct landing {
     size_t first{}; // its first row
     size_t count{}; // how many rows (a contact with friction: 2 in the plane, 3 in space)
@@ -250,6 +250,10 @@ struct landing_result {
 // one contact that sticks this is stronge_impact() again: the normal impulse returned is
 // e times the one taken. The restitution's e are scaled down together where they would
 // leave more energy than there was (possible with different e).
+//
+// A contact that sticks (mu infinite) and closes, but would have to pull to rest where it
+// is, takes an impulse along the ground alone: that stops its slip and turns its closing
+// into an opening. A contact with a finite mu slides on there, however great that is.
 //
 // A contact that would leave no faster than `threshold` stays, at rest along its normal.
 inline landing_result landing_rates(std::vector<double> const& M,
@@ -499,20 +503,31 @@ inline landing_result landing_rates(std::vector<double> const& M,
             size_t const o = start[group[g]], k = lands[group[g]].count,
                          in = normal_of(g);
             auto S = [&](size_t i, size_t j) { return L.S[i * nl + j]; };
-            bool const stop = N < 0.0;
+            bool stop = N < 0.0;
             std::vector<double> x(k, 0.0);
             if (hard(g)) { // its rows at rest, the normal one or with N
-                std::vector<double> B(k * k), c(k);
-                for (size_t i = 0; i < k; ++i) {
-                    bool const given_N = o + i == in && !stop;
-                    c[i] = given_N ? N : -r.v[o + i] - (stop ? 0.0 : S(o + i, in) * N);
-                    for (size_t j = 0; j < k; ++j)
-                        B[i * k + j] = (stop || (!given_N && o + j != in))
-                                           ? S(o + i, o + j)
-                                       : (given_N && i == j) ? 1.0
-                                                             : 0.0;
+                auto at_rest = [&]() {
+                    std::vector<double> B(k * k), c(k);
+                    for (size_t i = 0; i < k; ++i) {
+                        bool const given_N = o + i == in && !stop;
+                        c[i] =
+                            given_N ? N : -r.v[o + i] - (stop ? 0.0 : S(o + i, in) * N);
+                        for (size_t j = 0; j < k; ++j)
+                            B[i * k + j] = (stop || (!given_N && o + j != in))
+                                               ? S(o + i, o + j)
+                                           : (given_N && i == j) ? 1.0
+                                                                 : 0.0;
+                    }
+                    return minnorm_solve(B, c, k);
+                };
+                x = at_rest();
+                if (stop && x[in - o] < 0.0) {
+                    // it would pull: stopped along the ground alone, which turns its
+                    // closing into an opening
+                    stop = false;
+                    N = 0.0;
+                    x = at_rest();
                 }
-                x = minnorm_solve(B, c, k);
             }
             else {
                 size_t const nt = k - 1; // the tangential rows come first
@@ -654,11 +669,21 @@ inline landing_result landing_rates(std::vector<double> const& M,
             double const v = end.v[normal_of(g)];
             stays[g] = !leaves[g] && !(v > std::max(still, threshold));
             if (!stays[g]) continue;
-            size_t const o = start[group[g]];
+            size_t const o = start[group[g]], first = N.size();
             for (size_t i = o; i < o + lands[group[g]].count; ++i)
                 if (i == normal_of(g) || hard(g) || !end.slides[g]) N.push_back(i);
             if (!(v > still)) continue;
-            alone += v * v / L.S[normal_of(g) * (nl + 1)];
+            // stopped alone, with every row it is stopped by
+            size_t const k = N.size() - first;
+            std::vector<double> S(k * k), x(k);
+            for (size_t i = 0; i < k; ++i) {
+                x[i] = end.v[N[first + i]];
+                for (size_t j = 0; j < k; ++j)
+                    S[i * k + j] = L.S[N[first + i] * nl + N[first + j]];
+            }
+            x = minnorm_solve(S, x, k);
+            for (size_t i = 0; i < k; ++i)
+                alone += x[i] * end.v[N[first + i]];
             if (fast == ng || v > end.v[normal_of(fast)]) fast = g;
         }
         std::vector<double> Snn(N.size() * N.size()), b(N.size()), P(nl, 0.0);

@@ -4128,7 +4128,9 @@ TEST_SUITE("PGA3DP: dynamic_system3dp (M3)")
         // solve kept rows greedily in their given order, took a row independent only to
         // ~1e-10, and the accelerations diverged in the step after the landing (the
         // position Newton then failed on a residual of 1e42). Now it lands at any tilt
-        // and lies at half its height.
+        // and lies at half its height: level but for 1e-10 rad with one landing per
+        // corner, tilted by 1e-3 after rocking from edge to edge (each landing edge lifts
+        // the other one while that opens faster than bounce_threshold()).
         value_t const a = 0.4, b = 0.3, c = 0.1;
         for (value_t const tilt : {value_t(1.0e-10), value_t(1.0e-3)}) {
             closed_loop_system3dp cl;
@@ -4155,11 +4157,18 @@ TEST_SUITE("PGA3DP: dynamic_system3dp (M3)")
             }
             CHECK_FALSE(threw);
             vec3dp const O = unitize(move3dp(O_3dp, cl.system().get_pos_trafo(1, 0)));
-            CHECK(gc.events().size() == 4);
+            int landings = 0, lifts = 0;
+            for (auto const& e : gc.events())
+                (e.touchdown ? landings : lifts) += 1;
+            CHECK(landings - lifts == 4);
+            if (tilt < 1.0e-9) CHECK(lifts == 0);
+            else CHECK(lifts > 0);
             CHECK(cl.constraint_rows() == 12);
             CHECK(std::abs(O.z - 0.5 * c) < 1.0e-9);
-            fmt::println("    tilt {:.0e} rad: {} touchdowns, the centre at z = {:.9f}",
-                         tilt, gc.events().size(), O.z);
+            fmt::println(
+                "    tilt {:.0e} rad: {} touchdowns, {} lift-offs, the centre at "
+                "z = {:.9f}",
+                tilt, landings, lifts, O.z);
         }
         fmt::println("");
     }

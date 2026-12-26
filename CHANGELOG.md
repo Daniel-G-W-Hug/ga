@@ -1858,3 +1858,20 @@
            the momentum, -cmpl(I[Omega]), is the classical symmetric inertia matrix, in 2D
            and 3D. The Python bindings dropped a function whose signature names a linear map
            by its alias; it is bound now.
+- 2026/12: the ground only pushes in an impact too. Where a contact landed without a
+           restitution or friction coefficient, ground_contact{2,3}dp held everything that
+           was down as if the ground could pull for that instant, so a block rocking on its
+           corners stopped dead at its first landing. It rocks on now, by Housner's (1963)
+           closed form: the rate after an impact is 1 - 3/2 sin^2(alpha) of the one
+           before, tan(alpha) = width / height, met to 1.3e-8 on corners that stick or have
+           a great friction coefficient, in the plane and in space, and on a 2D segment
+           contact. An impact in which every contact pushes gives the same result bit for
+           bit. Two defects found on the way: a sticking contact that would have to be
+           pulled down where it lands is stopped along the ground alone, and leaves; a
+           contact that an impact let go a rounding below the ground, and which was
+           rising, landed again within 1e-10 s, over and over. New: set_hold_in_impacts(bool), off by default:
+           what is down, and what lands without a restitution or friction, is held in an
+           impact as before, for a controller that counts on its feet staying down.
+           BEHAVIOR: a contact without a friction coefficient or a restitution can leave
+           the ground when another one lands; a model that relied on it staying sets the
+           new switch. A step costs the same. Gated in ga_appl3dp_rocking_test.hpp.
