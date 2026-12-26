@@ -900,10 +900,11 @@ TEST_SUITE("PGA2DP: friction and rolling")
     TEST_CASE("pga2dp: ground_contact2dp - a contact that does not press has no friction")
     {
         // A point mass lifted with its weight and 0.3 N more, which the ground holds back
-        // (a pull below the release threshold leaves a contact down). The ground's
-        // surface does not rub then: sliding, the mass keeps its velocity; at rest, a
-        // push of 0.1 N along the ground moves it. A bilateral pin holds from both sides:
-        // it rubs with mu times the pull, against the slip, and holds the push.
+        // (a pull below the release threshold leaves a contact down; the threshold is
+        // raised above the 0.3 N here). The ground's surface does not rub then: sliding,
+        // the mass keeps its velocity; at rest, a push of 0.1 N along the ground moves
+        // it. A bilateral pin holds from both sides: it rubs with mu times the pull,
+        // against the slip, and holds the push.
         value_t const m = 2.0, mu = 0.5, pull = 0.3, push = 0.1;
         for (bool const unilateral : {true, false})
             for (value_t const v0 : {value_t(0.0), value_t(1.0), value_t(-1.0)}) {
@@ -914,6 +915,7 @@ TEST_SUITE("PGA2DP: friction and rolling")
                     one_body(make_body_from_inertia(m, 0.01), O_2dp, 0.0,
                              vec2dp{v0, 0.0, 0.0}, 0.0, vec2dp{f / m, pull / m, 0.0});
                 ground_contact2dp gc(cl, ground(0.0));
+                gc.set_release_acceleration(2.0 * pull / m);
                 gc.add(
                     {.frame = 1, .point_b = O_2dp, .unilateral = unilateral, .mu = mu});
                 gc.engage(0);
@@ -927,6 +929,16 @@ TEST_SUITE("PGA2DP: friction and rolling")
                 CHECK(std::abs(velocity_of(cl).x - (v0 + a * 0.2)) < 1e-12);
                 CHECK(std::abs(gc.force(0).x - (m * a - f)) < 1e-12);
             }
+        // with the threshold as it comes the mass leaves in the first step, and rises
+        closed_loop_system2dp cl = one_body(make_body_from_inertia(m, 0.01), O_2dp, 0.0,
+                                            vec2dp{}, 0.0, vec2dp{0.0, pull / m, 0.0});
+        ground_contact2dp gc(cl, ground(0.0));
+        gc.add({.frame = 1, .point_b = O_2dp, .mu = mu});
+        gc.engage(0);
+        for (int i = 0; i < 200; ++i)
+            gc.step(1e-3);
+        CHECK_FALSE(gc.active(0));
+        CHECK(std::abs(velocity_of(cl).y - pull / m * 0.199) < 1e-12);
     }
 
     // two boxes hinged at the height hz, 0.36 wide and 0.1 high, on two corners each, all

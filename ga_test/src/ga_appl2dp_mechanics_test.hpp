@@ -6587,7 +6587,7 @@ TEST_SUITE("PGA2DP: physics tests implementation")
             size_t const c = gc.add(segment(cl.index_of("plate"), corner_l, corner_r));
             gc.engage(c);
             value_t const F_l = (mp * g * (xr - xc) - F * (xF - xr)) / w; // < 0: a pull
-            CHECK(F_l < -gc.release_threshold());
+            CHECK(F_l < -gc.release_threshold(c));
             CHECK(gc.normal_force(c) - gc.moment(c) / w ==
                   doctest::Approx(F_l).epsilon(1e-9));
             gc.step(dt);
@@ -6642,7 +6642,7 @@ TEST_SUITE("PGA2DP: physics tests implementation")
             value_t const F_r = (mp * g * (xc - xl) + Fd * w) / w; // > 0
             CHECK(gc.normal_force(c) == doctest::Approx(N).epsilon(1e-9));
             CHECK(gc.moment(c) / w == doctest::Approx(F_r).epsilon(1e-9));
-            CHECK(N < -gc.release_threshold());
+            CHECK(N < -gc.release_threshold(c));
             CHECK(F_r > 0.0);
             gc.step(dt);
             REQUIRE(gc.events().size() == 2);

@@ -39,9 +39,10 @@ struct draws {
     }
 };
 
-// A box of mass m, half as long as a (and b) and as high as h, on points of its base,
-// pushed at its centre of mass. It tips about the edge at a when the push is above
-// m g a / h, with the moment of inertia about that edge.
+// A box, half as long as a (and b) and as high as h, on points of its base, pushed at its
+// centre of mass. It tips about the edge at a when the push is above m g a / h, with the
+// moment of inertia about that edge; both for the mass m, which a setting can scale, the
+// push with it.
 inline constexpr value_t m = 2.0, a = 0.2, b = 0.15, h = 0.3;
 inline constexpr value_t limit = m * grav * a / h;
 inline constexpr value_t inertia = 4.0 / 3.0 * m * (a * a + h * h);
@@ -62,8 +63,9 @@ template <typename Contact> void read_events(Contact const& gc, tipped& r)
 
 struct setting {
     value_t mu{std::numeric_limits<value_t>::infinity()};
-    value_t threshold{0.5}; // the library's default
-    value_t turn{0.0};      // the whole scene's
+    value_t turn{0.0};     // the whole scene's
+    value_t scale{1.0};    // of the mass and of the push
+    value_t release{-1.0}; // set_release_acceleration(); below 0 the library's default
 };
 
 // in the plane, after `steps` milliseconds; sole: a segment from -a to -a / 2 beside them
@@ -75,14 +77,15 @@ inline tipped tip2d(std::vector<value_t> const& xs, value_t F, setting const& s,
     cl.system().set_gravity(vec2dp{-grav * n.x, -grav * n.y, 0.0});
     cl.add_frame(static_frame2dp("W"));
     cl.add_body(static_frame2dp("b", vec2dp{h * n.x, h * n.y, 1.0}, s.turn),
-                make_plate_body(m, 2.0 * a, 2.0 * h), kin_state2dp{}, 0);
+                make_plate_body(s.scale * m, 2.0 * a, 2.0 * h), kin_state2dp{}, 0);
+    F *= s.scale;
     cl.system().set_applied_wrench(1, [F, t](dynamic_system2dp const& q, value_t) {
         vec2dp const P = unitize(move2dp(O_2dp, q.get_pos_trafo(1, 0)));
         return bivec2dp(wdg(P, vec2dp{F * t.x, F * t.y, 0.0}));
     });
     ground_contact2dp gc(cl,
                          ground_contact2dp::ground_line(O_2dp, vec2dp{t.x, t.y, 1.0}));
-    gc.set_release_threshold(s.threshold);
+    if (s.release >= 0.0) gc.set_release_acceleration(s.release);
     std::vector<size_t> all;
     if (sole)
         all.push_back(gc.add({.frame = 1,
@@ -117,15 +120,15 @@ inline tipped tip3d(std::vector<std::array<value_t, 2>> const& xy, value_t Fx, v
     cl.add_body(
         static_frame3dp("b", unitize(turned(0.0, 0.0, h, 1.0)),
                         vec3dp{axis.x * s.turn, axis.y * s.turn, axis.z * s.turn, 0.0}),
-        make_cuboid_body(m, 2.0 * a, 2.0 * b, 2.0 * h), kin_state3dp{}, 0);
-    vec3dp const push = turned(Fx, Fy, 0.0, 0.0);
+        make_cuboid_body(s.scale * m, 2.0 * a, 2.0 * b, 2.0 * h), kin_state3dp{}, 0);
+    vec3dp const push = turned(s.scale * Fx, s.scale * Fy, 0.0, 0.0);
     cl.system().set_applied_wrench(1, [push](dynamic_system3dp const& q, value_t) {
         return bivec3dp(wdg(unitize(move3dp(O_3dp, q.get_pos_trafo(1, 0))), push));
     });
     ground_contact3dp gc(cl, ground_contact3dp::ground_plane(O_3dp,
                                                              turned(1.0, 0.0, 0.0, 1.0),
                                                              turned(0.0, 1.0, 0.0, 1.0)));
-    gc.set_release_threshold(s.threshold);
+    if (s.release >= 0.0) gc.set_release_acceleration(s.release);
     std::vector<size_t> all;
     for (auto const& p : xy)
         all.push_back(
@@ -239,29 +242,126 @@ TEST_SUITE("PGA2DP / PGA3DP: contacts that leave the ground together")
         auto push = [](value_t rise) {
             return (m * grav * a + inertia * rise / (2.0 * a)) / h;
         };
-        setting const s{.threshold = 1e-6};
-        for (auto const& xs : std::vector<std::vector<value_t>>{
-                 {-a, a}, {-a, 0.0, a}, {-a, 0.0, 0.5 * a, 0.95 * a, a}}) {
-            CAPTURE(xs.size());
-            CHECK(tip2d(xs, push(1.9e-4), s, 5).lifted.empty());
-            CHECK(tip2d(xs, push(2.1e-4), s, 5).lifted.size() == xs.size() - 1);
-            std::vector<std::array<value_t, 2>> base;
-            for (value_t const x : xs)
-                for (value_t const y : {-b, b})
-                    base.push_back({x, y});
-            CHECK(tip3d(base, push(1.9e-4), 0.0, s, 5).lifted.empty());
-            CHECK(tip3d(base, push(2.1e-4), 0.0, s, 5).lifted.size() == base.size() - 2);
-        }
+        // Nor on the box's mass, from 2 mg to 200 t: the pull that releases a contact is
+        // measured by the mass of its object.
+        for (value_t const scale : {1e-6, 1e-3, 1.0, 1e5})
+            for (auto const& xs : std::vector<std::vector<value_t>>{
+                     {-a, a}, {-a, 0.0, a}, {-a, 0.0, 0.5 * a, 0.95 * a, a}}) {
+                CAPTURE(scale);
+                CAPTURE(xs.size());
+                setting const s{.scale = scale};
+                CHECK(tip2d(xs, push(1.9e-4), s, 5).lifted.empty());
+                CHECK(tip2d(xs, push(2.1e-4), s, 5).lifted.size() == xs.size() - 1);
+                std::vector<std::array<value_t, 2>> base;
+                for (value_t const x : xs)
+                    for (value_t const y : {-b, b})
+                        base.push_back({x, y});
+                CHECK(tip3d(base, push(1.9e-4), 0.0, s, 5).lifted.empty());
+                CHECK(tip3d(base, push(2.1e-4), 0.0, s, 5).lifted.size() ==
+                      base.size() - 2);
+            }
         CHECK(push(2.1e-4) < 1.0001 * limit);
         // the release threshold is a contact's: two that pull with 0.6 of it each stay
         value_t const F = (m * grav * a + 2.0 * a * 1.2) / h;
         std::vector<std::array<value_t, 2>> const four{
             {-a, -b}, {a, -b}, {-a, b}, {a, b}};
-        CHECK(tip3d(four, F, 0.0, {.threshold = 1.0}, 5).lifted.empty());
-        CHECK(tip3d(four, F, 0.0, {.threshold = 0.5}, 5).lifted.size() == 2);
+        CHECK(tip3d(four, F, 0.0, {.release = 1.0 / m}, 5).lifted.empty());
+        CHECK(tip3d(four, F, 0.0, {.release = 0.5 / m}, 5).lifted.size() == 2);
         // (in the plane one point has both shares)
-        CHECK(tip2d({-a, a}, F, {.threshold = 1.3}, 5).lifted.empty());
-        CHECK(tip2d({-a, a}, F, {.threshold = 1.1}, 5).lifted.size() == 1);
+        CHECK(tip2d({-a, a}, F, {.release = 1.3 / m}, 5).lifted.empty());
+        CHECK(tip2d({-a, a}, F, {.release = 1.1 / m}, 5).lifted.size() == 1);
+    }
+
+    TEST_CASE("ground contact - a light box and a heavy one on one floor")
+    {
+        // The pull that releases a contact is measured by the mass of the object it
+        // belongs to, not by all the mass there is: beside a box of 200 t one of 2 g tips
+        // where it does alone. In the plane on points, and on a sole, which rolls onto
+        // its front end by a rule of its own; in space on its corners.
+        value_t const masses[2] = {2e-3, 2e5};
+        for (value_t const x : {0.9999, 1.0001}) { // of each box's tipping force
+            CAPTURE(x);
+            size_t const leave = x > 1.0 ? 1 : 0;
+            auto count = [](auto const& gc, std::vector<size_t> const& of) {
+                size_t lifted = 0;
+                for (auto const& e : gc.events())
+                    lifted +=
+                        (!e.touchdown && std::ranges::find(of, e.contact) != of.end())
+                            ? 1
+                            : 0;
+                return lifted;
+            };
+            for (bool const sole : {false, true}) {
+                CAPTURE(sole);
+                closed_loop_system2dp cl;
+                cl.system().set_gravity(vec2dp{0.0, -grav, 0.0});
+                cl.add_frame(static_frame2dp("W"));
+                ground_contact2dp gc(
+                    cl, ground_contact2dp::ground_line(O_2dp, vec2dp{1.0, 0.0, 1.0}));
+                std::array<std::vector<size_t>, 2> on;
+                for (size_t k = 0; k < 2; ++k) {
+                    value_t const F = x * masses[k] * grav * a / h;
+                    cl.add_body(static_frame2dp(k ? "heavy" : "light",
+                                                vec2dp{value_t(k), h, 1.0}),
+                                make_plate_body(masses[k], 2.0 * a, 2.0 * h),
+                                kin_state2dp{}, 0);
+                    cl.system().set_applied_wrench(
+                        k + 1, [F, k](dynamic_system2dp const& q, value_t) {
+                            vec2dp const P =
+                                unitize(move2dp(O_2dp, q.get_pos_trafo(k + 1, 0)));
+                            return bivec2dp(wdg(P, vec2dp{F, 0.0, 0.0}));
+                        });
+                }
+                for (size_t k = 0; k < 2; ++k) {
+                    vec2dp const rear{-a, -h, 1.0}, front{a, -h, 1.0};
+                    if (sole)
+                        on[k] = {gc.add({.frame = k + 1,
+                                         .point_b = rear,
+                                         .segment = true,
+                                         .end_b = front})};
+                    else
+                        on[k] = {gc.add({.frame = k + 1, .point_b = rear}),
+                                 gc.add({.frame = k + 1, .point_b = front})};
+                    gc.engage(on[k]);
+                    CHECK(gc.release_threshold(on[k][0]) ==
+                          doctest::Approx(gc.release_acceleration() * masses[k]));
+                }
+                for (int i = 0; i < 5; ++i)
+                    gc.step(1e-3);
+                for (size_t k = 0; k < 2; ++k)
+                    CHECK(count(gc, on[k]) == leave);
+            }
+            closed_loop_system3dp cl;
+            cl.system().set_gravity(vec3dp{0.0, 0.0, -grav, 0.0});
+            cl.add_frame(static_frame3dp("W"));
+            ground_contact3dp gc(
+                cl, ground_contact3dp::ground_plane(O_3dp, vec3dp{1.0, 0.0, 0.0, 1.0},
+                                                    vec3dp{0.0, 1.0, 0.0, 1.0}));
+            std::array<std::vector<size_t>, 2> on;
+            for (size_t k = 0; k < 2; ++k) {
+                value_t const F = x * masses[k] * grav * a / h;
+                cl.add_body(static_frame3dp(k ? "heavy" : "light",
+                                            vec3dp{value_t(k), 0.0, h, 1.0}),
+                            make_cuboid_body(masses[k], 2.0 * a, 2.0 * b, 2.0 * h),
+                            kin_state3dp{}, 0);
+                cl.system().set_applied_wrench(k + 1, [F, k](dynamic_system3dp const& q,
+                                                             value_t) {
+                    vec3dp const P = unitize(move3dp(O_3dp, q.get_pos_trafo(k + 1, 0)));
+                    return bivec3dp(wdg(P, vec3dp{F, 0.0, 0.0, 0.0}));
+                });
+            }
+            for (size_t k = 0; k < 2; ++k) {
+                for (value_t const px : {-a, a})
+                    for (value_t const py : {-b, b})
+                        on[k].push_back(
+                            gc.add({.frame = k + 1, .point_b = vec3dp{px, py, -h, 1.0}}));
+                gc.engage(on[k]);
+            }
+            for (int i = 0; i < 5; ++i)
+                gc.step(1e-3);
+            for (size_t k = 0; k < 2; ++k)
+                CHECK(count(gc, on[k]) == 2 * leave);
+        }
     }
 
     TEST_CASE("ground contact - the contacts a resting box keeps")
@@ -310,7 +410,6 @@ TEST_SUITE("PGA2DP / PGA3DP: contacts that leave the ground together")
                 ground_contact3dp gc(
                     cl, ground_contact3dp::ground_plane(O_3dp, vec3dp{1.0, 0.0, 0.0, 1.0},
                                                         vec3dp{0.0, 1.0, 0.0, 1.0}));
-                gc.set_release_threshold(1e-6);
                 std::vector<size_t> all;
                 for (auto const& p : pts)
                     all.push_back(gc.add({.frame = 1, .point_b = p, .mu = 0.0}));
@@ -421,7 +520,6 @@ TEST_SUITE("PGA2DP / PGA3DP: contacts that leave the ground together")
                     });
             ground_contact2dp gc(
                 cl, ground_contact2dp::ground_line(O_2dp, vec2dp{1.0, 0.0, 1.0}));
-            gc.set_release_threshold(1e-6);
             std::vector<size_t> all;
             for (size_t const i : held)
                 all.push_back(gc.add({.frame = pts[i].link + 1,

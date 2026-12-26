@@ -134,6 +134,76 @@ TEST_SUITE("PGA2DP mechanics API")
               vec2dp(0.75, 0.0, 1.0));
     }
 
+    TEST_CASE("closed_loop_system2dp: the mass of the object a frame belongs to")
+    {
+        closed_loop_system2dp cl;
+        cl.add_frame(static_frame2dp("W"));
+        // a mechanism: a body with a light foot, and a massless frame on the foot
+        cl.add_body(static_frame2dp("body", vec2dp(0.0, 1.0, 1.0)),
+                    make_plate_body(50.0, 0.1, 0.1), kin_state2dp{}, 0);
+        cl.add_revolute_body(static_frame2dp("foot"), make_plate_body(0.25, 0.1, 0.1),
+                             O_2dp);
+        cl.add_frame(static_frame2dp("toe", vec2dp(0.1, 0.0, 1.0)));
+        // a box beside it, and an arm on the fixed frame
+        cl.add_body(static_frame2dp("box", vec2dp(2.0, 0.0, 1.0)),
+                    make_plate_body(0.002, 0.1, 0.1), kin_state2dp{}, 0);
+        cl.add_revolute_body(static_frame2dp("arm"), make_plate_body(3.0, 0.1, 0.1),
+                             O_2dp, 0.0, 0.0, 0);
+        // a table driven at a given rate: it moves whatever acts on it, so two bodies it
+        // carries are two objects
+        cl.add_prismatic_body(static_frame2dp("table"), make_plate_body(100.0, 0.1, 0.1),
+                              vec2dp(1.0, 0.0, 0.0), 0.0, 0.0, 0);
+        size_t const table = cl.index_of("table");
+        cl.system().set_driven_rate(table, 0.5);
+        cl.add_revolute_body(static_frame2dp("left"), make_plate_body(5.0, 0.1, 0.1),
+                             O_2dp, 0.0, 0.0, table);
+        cl.add_revolute_body(static_frame2dp("right"), make_plate_body(7.0, 0.1, 0.1),
+                             O_2dp, 0.0, 0.0, table);
+        auto mass = [&](char const* name) { return cl.object_mass(cl.index_of(name)); };
+        for (char const* const part : {"body", "foot", "toe"})
+            CHECK(mass(part) == doctest::Approx(50.25));
+        CHECK(mass("box") == doctest::Approx(0.002));
+        CHECK(mass("arm") == doctest::Approx(3.0));
+        CHECK(mass("left") == doctest::Approx(5.0));
+        CHECK(mass("right") == doctest::Approx(7.0));
+        CHECK(mass("table") == 0.0);
+        CHECK(mass("W") == 0.0);
+        CHECK_THROWS_AS(cl.object_mass(cl.system().size()), std::invalid_argument);
+
+        // a table that turns freely is part of what it carries
+        cl.system().clear_driven_joint(table);
+        for (char const* const part : {"table", "left", "right"})
+            CHECK(mass(part) == doctest::Approx(112.0));
+
+        // a closed loop joins two objects while it is active; one to a fixed frame joins
+        // nothing
+        auto join = [&](char const* a, char const* b) {
+            return cl.add_loop_constraint(loop_constraint2dp{cl.index_of(a), O_2dp,
+                                                             cl.index_of(b), O_2dp,
+                                                             constraint2dp::coincidence});
+        };
+        join("body", "W");
+        join("box", "W");
+        CHECK(mass("foot") == doctest::Approx(50.25));
+        CHECK(mass("box") == doctest::Approx(0.002));
+        size_t const grip = join("arm", "box");
+        CHECK(mass("box") == doctest::Approx(3.002));
+        CHECK(mass("arm") == doctest::Approx(3.002));
+        join("box", "toe"); // and through the box a third
+        for (char const* const part : {"arm", "box", "body", "toe"})
+            CHECK(mass(part) == doctest::Approx(53.252));
+        cl.set_loop_active(grip, false);
+        CHECK(mass("arm") == doctest::Approx(3.0));
+        CHECK(mass("box") == doctest::Approx(50.252));
+
+        // a contact's release threshold is taken from the whole object: here from the
+        // mechanism, not from the light foot that touches the ground
+        ground_contact2dp gc(cl, ground_contact2dp::ground_line(vec2dp(0.0, 0.0, 1.0),
+                                                                vec2dp(1.0, 0.0, 0.0)));
+        size_t const c = gc.add({cl.index_of("foot"), O_2dp});
+        CHECK(gc.release_threshold(c) == doctest::Approx(50.252e-6));
+    }
+
     TEST_CASE("ground_contact2dp: defaults and the run-time switches")
     {
         closed_loop_system2dp cl;
@@ -145,11 +215,13 @@ TEST_SUITE("PGA2DP mechanics API")
         CHECK(gc.simultaneity() == doctest::Approx(1.0e-6));
         gc.set_simultaneity(1.0e-4);
         CHECK(gc.simultaneity() == doctest::Approx(1.0e-4));
-        CHECK(gc.release_threshold() == doctest::Approx(0.5));
-        gc.set_release_threshold(0.1);
-        CHECK(gc.release_threshold() == doctest::Approx(0.1));
+        CHECK(gc.release_acceleration() == doctest::Approx(1.0e-6));
 
         size_t const c = gc.add({cl.index_of("rod"), vec2dp(-0.5, 0.0, 1.0)});
+        CHECK(gc.release_threshold(c) == doctest::Approx(2.0e-6)); // of 2 kg
+        gc.set_release_acceleration(0.1);
+        CHECK(gc.release_acceleration() == doctest::Approx(0.1));
+        CHECK(gc.release_threshold(c) == doctest::Approx(0.2));
         CHECK(gc.unilateral(c));
         gc.set_unilateral(c, false);
         CHECK_FALSE(gc.unilateral(c));
