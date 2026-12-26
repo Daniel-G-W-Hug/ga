@@ -1212,11 +1212,12 @@ std::vector<T> bvls_solve(std::vector<T> const& A, std::vector<T> const& b, size
 // leaves no room, a row the equalities already fix. Taken at their word, they let one
 // instance creep for 93000 iterations and left about one solve in 80000 of a consumer's
 // runs at a stop it could not prove, some of them far short of the optimum. The price is
-// a row violated by a few `tol` of the size of x -- up to 5 of them measured, where the
-// test of a start allows 100, so an answer is a feasible start for the next solve; a row
-// the start itself violates within that keeps its offset, and the equalities are kept to
-// rounding whatever the start (2026-12-24). A caller whose data is more exact than that
-// says so with a smaller `tol`.
+// a row violated by a few `tol` -- up to 5 of them measured -- of the LARGEST size x had
+// during the solve, where the test of a start allows 100 of the size x has there. So an
+// answer is a feasible start for the next solve unless x shrank twentyfold on the way. A
+// row the start itself violates within that keeps its offset (2026-12-24), and the
+// equalities are kept, whatever the start, to the rounding of the LONGEST of their rows.
+// A caller whose data is more exact than that says so with a smaller `tol`.
 //
 // `certified_out` (optional) REPORTS WHETHER THE STOP IS PROVEN TO BE AN OPTIMUM. True
 // where the objective is met, where no inequality is active, and where every active
@@ -1230,10 +1231,14 @@ std::vector<T> bvls_solve(std::vector<T> const& A, std::vector<T> const& b, size
 // not asked.
 //
 // WHAT IT DOES NOT DO: it is not a general QP with an arbitrary Hessian (the objective
-// is a least-squares residual, which is what every use here has), it does not scale
-// the data (the caller's rows are already in comparable units), and its tolerance is
+// is a least-squares residual, which is what every use here has), and its tolerance is
 // one number, `tol`, used relative to the size of x for "zero step", "active" and
-// "negative multiplier" alike.
+// "negative multiplier" alike. IT DOES NOT SCALE THE DATA, so the caller does: each
+// variable in units of its own bound, each row of E and C at most of unit length (by
+// powers of two, which round nothing), the rows of A left alone, since their lengths are
+// the objective's weights. Measured on a consumer's chains of solves, rows of up to 5e3
+// beside the unit rows of the box (2026-12-26): 421 of 1680 runs ended in a start this
+// function refuses, and none once both were scaled.
 //
 // Domain- and dimension-agnostic, like the rest of this file.
 /////////////////////////////////////////////////////////////////////////////////////////
