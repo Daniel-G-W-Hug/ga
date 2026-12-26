@@ -1820,3 +1820,21 @@
            contact on its own, the ratio of the impulses (Poisson's) for contacts that
            feel each other. get_mesh_inertia's message for an edge without a partner also
            names vertices that are not shared, as in an STL file.
+- 2026/12: a light body leaves the ground as a heavy one does. ground_contact{2,3}dp
+           released a contact only where it pulled more than a fixed force, 0.5 N, which a
+           box of 2 kg on its four corners reaches at 1.10 of its tipping force, one of
+           2 g at a hundred times it. The threshold is now release_acceleration(), 1e-6
+           m/s^2 by default, times the mass of the object that touches the ground:
+           closed_loop_system{2,3}dp::object_mass(frame), new, the mass of all the bodies
+           that joints and active loops connect to a frame's; a fixed frame, or one with a
+           prescribed motion, connects nothing. It is there to keep rounding from being
+           read as a pull (7.8e-10 m/s^2 measured at 1000 km from the origin, 0 at 1 km),
+           so the separation test decides: boxes from 2 mg to 200 t, with two or eight
+           contacts at the rear edge, all tip from 1.00004 of their tipping force on. The
+           sole of a 2D segment contact rolls onto an end by the same threshold. BREAKING:
+           set_release_threshold(force) is gone; set_release_acceleration(a) takes its
+           place (a = force / mass), and release_threshold(contact) returns the force for
+           one contact. Light contacts, and those near their lift-off, leave earlier than
+           before; a step costs the same. Gated in ga_appl3dp_lift_off_test.hpp (masses
+           over eleven orders, and a box of 2 g beside one of 200 t) and in the two API
+           tests.

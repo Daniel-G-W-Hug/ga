@@ -97,6 +97,7 @@
 // Reading the constraint system out (what an external law needs):
 //
 // - constraint_rows(), constraint_rank(), active_loop_count()
+// - object_mass(idx)          -> the mass of the object a frame belongs to
 // - constraint_jacobian()     -> the active G, row-major over dof_coords()
 // - constraint_rates()        -> the active rows' velocities G q-dot
 // - constraint_row_offset(c)  -> where one closure's rows / lambda block start
@@ -420,6 +421,43 @@ class closed_loop_system3dp {
         for (size_t k = 0; k < c; ++k)
             if (loops_[k].active) r += rows_of(loops_[k]);
         return r;
+    }
+    // The mass of the OBJECT frame idx belongs to: of every body that joints and active
+    // loops connect it with. What is fixed, or moves as prescribed whatever acts on it,
+    // connects nothing: two boxes on one floor are two objects. A mechanism is one, its
+    // foot's object the whole of it. 0 for a frame no force moves.
+    value_t object_mass(size_t idx) const
+    {
+        size_t const n = tree_.size();
+        if (idx >= n)
+            throw std::invalid_argument("closed_loop_system3dp::object_mass: frame " +
+                                        std::to_string(idx) + " does not exist");
+        // what the forces move: a frame with a coordinate at its own joint or above it
+        // (a parent's index is smaller)
+        std::vector<char> moves(n, 0), in(n, 0);
+        for (size_t const f : tree_.dof_joints())
+            moves[f] = 1;
+        for (size_t i = 1; i < n; ++i)
+            if (moves[tree_.parent(i)]) moves[i] = 1;
+        if (!moves[idx]) return 0.0;
+        in[idx] = 1;
+        bool grown = true;
+        auto connect = [&](size_t a, size_t b) {
+            if (!moves[a] || !moves[b] || in[a] == in[b]) return;
+            in[a] = in[b] = 1;
+            grown = true;
+        };
+        while (grown) {
+            grown = false;
+            for (size_t i = n; i-- > 1;)
+                connect(i, tree_.parent(i));
+            for (auto const& lc : loops_)
+                if (lc.active) connect(lc.frame_a, lc.frame_b);
+        }
+        value_t m = 0.0;
+        for (size_t i = 0; i < n; ++i)
+            if (in[i]) m += tree_.body_props(i).mass;
+        return m;
     }
     size_t active_loop_count() const
     {

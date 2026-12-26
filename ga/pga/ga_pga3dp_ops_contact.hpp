@@ -28,22 +28,23 @@
 //     friction that are down already take part in the impact of another: it may set them
 //     sliding, stop them or lift them off;
 //
-//   - lift-off: an active contact whose normal reaction turns to a pull of more than
-//     release_threshold (0.5 N: a foot at zero load neither pulls nor pushes, and
-//     round-off must not release it a thousand times) is released where it is
-//     (Selig's criterion, lambda_y -> 0) -- provided it would SEPARATE: the system,
-//     with the constraint removed, is stepped briefly and restored, and the contact is
-//     released only if its point then moves away from the ground, faster than 2e-8 m/s
-//     after 1e-4 s: at 2e-4 m/s^2 (a contact that pulls but would sink straight back is
-//     a RESTING contact and stays; without this test a landed foot at zero load was
-//     released and re-landed every millisecond); it left with a velocity and may land
-//     again at once (a hop, with its impact and events). A contact released by hand
-//     (release()) that only sags lands again just the same: it is a resting contact, and
-//     the separation test keeps it there until something really lifts it. Several
-//     contacts may hold a body down together, each kept by the others (a box's rear
-//     corners, pushed past tipping): where one pulls and none would separate alone, those
-//     that pull are let go one after another until none does, and released together if
-//     all of them rise then (lifting_together()).
+//   - lift-off: an active contact whose normal reaction turns to a pull is released where
+//     it is (Selig's criterion, lambda_y -> 0), once the pull exceeds
+//     release_threshold(): the mass of the object the contact belongs to (the box; the
+//     whole robot, not its foot) times release_acceleration(), 1e-6 m/s^2, which only
+//     keeps round-off from asking, for a light object as for a heavy one -- provided it
+//     would SEPARATE: the system, with the constraint removed, is stepped
+//     briefly and restored, and the contact is released only if its point then moves away
+//     from the ground, faster than 2e-8 m/s after 1e-4 s: at 2e-4 m/s^2 (a contact that
+//     pulls but would sink straight back is a RESTING contact and stays; without this
+//     test a landed foot at zero load was released and re-landed every millisecond); it
+//     left with a velocity and may land again at once (a hop, with its impact and
+//     events). A contact released by hand (release()) that only sags lands again just the
+//     same: it is a resting contact, and the separation test keeps it there until
+//     something really lifts it. Several contacts may hold a body down together, each
+//     kept by the others (a box's rear corners, pushed past tipping): where one pulls and
+//     none would separate alone, those that pull are let go one after another until none
+//     does, and released together if all of them rise then (lifting_together()).
 //
 // Two contact KINDS: a `point` contact is a coincidence loop (a ball joint, 3 rows: the
 // foot may rotate about it), a `flat` contact is a frame loop (a weld to a fixed
@@ -426,7 +427,7 @@ class ground_contact3dp {
         else read_reactions();
         bool released = false, held_down = false;
         for (size_t c = 0; c < contacts_.size(); ++c) {
-            if (!pulled(contacts_[c])) continue;
+            if (!pulled(c)) continue;
             if (would_separate(c)) {
                 release(c);
                 released = true;
@@ -627,10 +628,18 @@ class ground_contact3dp {
             cl_->set_loop_one_sided(contacts_[idx].slide, on);
     }
     bool unilateral(size_t idx) const { return contacts_[idx].spec.unilateral; }
-    // the pull (a negative normal reaction, in force units) at which a unilateral
-    // contact is released; 0 releases at the first tensile round-off
-    void set_release_threshold(value_t f) { release_threshold_ = f; }
-    value_t release_threshold() const { return release_threshold_; }
+    // The pull (a negative normal reaction) at which a unilateral contact is released, as
+    // an acceleration: the pull per mass of the object the contact belongs to
+    // (closed_loop_system3dp::object_mass()). Small, it leaves the decision to the
+    // separation test, which asks for a rise of 2e-4 m/s^2; 0 asks that test at the first
+    // tensile round-off
+    void set_release_acceleration(value_t a) { release_acceleration_ = a; }
+    value_t release_acceleration() const { return release_acceleration_; }
+    // and as a force, for the contact idx: that acceleration times its object's mass
+    value_t release_threshold(size_t idx) const
+    {
+        return release_acceleration_ * cl_->object_mass(contacts_[idx].spec.frame);
+    }
     // the rebound speed (along the normal, in velocity units) above which a contact with
     // a restitution leaves the ground at its touchdown; a slower rebound stays engaged.
     // Keep it above 0: with a restitution below 1 the bounces, each shorter by that
@@ -731,9 +740,11 @@ class ground_contact3dp {
     };
 
     // the ground pulls at the contact, by more than the threshold, and may not
-    bool pulled(contact const& c) const
+    bool pulled(size_t idx) const
     {
-        return c.active && c.spec.unilateral && c.normal_force <= -release_threshold_;
+        contact const& c = contacts_[idx];
+        return c.active && c.spec.unilateral && c.normal_force < 0.0 &&
+               c.normal_force < -release_threshold(idx);
     }
 
     // how fast the contact points leave the ground after a short trial step without their
@@ -792,7 +803,7 @@ class ground_contact3dp {
                 if (!up.empty()) read_reactions();
                 size_t most = npos;
                 for (size_t c = 0; c < contacts_.size(); ++c)
-                    if (pulled(contacts_[c]) && !stays[c] &&
+                    if (pulled(c) && !stays[c] &&
                         (most == npos ||
                          contacts_[c].normal_force < contacts_[most].normal_force))
                         most = c;
@@ -1575,9 +1586,9 @@ class ground_contact3dp {
     size_t ground_frame_;
     std::vector<contact> contacts_;
     std::vector<event> events_;
-    value_t release_threshold_{value_t(0.5)};
-    size_t plane_frame_{npos};                // what sliding contacts slide on (lazy)
-    bool has_friction_{false};                // a contact with friction exists
+    value_t release_acceleration_{value_t(1e-6)}; // the pull per mass of its object
+    size_t plane_frame_{npos};                    // what sliding contacts slide on (lazy)
+    bool has_friction_{false};                    // a contact with friction exists
     vec3dp t1_{}, t2_{};                      // the plane frame's x and y axes (world)
     value_t bounce_threshold_{value_t(1e-2)}; // a slower rebound stays (set_bounce_...)
     value_t separation_dt_{value_t(1e-4)};    // the trial step of would_separate
