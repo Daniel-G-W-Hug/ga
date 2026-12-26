@@ -1382,7 +1382,9 @@ inline void check_closed_mesh(std::span<std::array<uint32_t, 3> const> triangles
                 throw std::invalid_argument(
                     "get_mesh_inertia: the edge (" + std::to_string(i) + ", " +
                     std::to_string(j) + ") has no partner (" + std::to_string(j) + ", " +
-                    std::to_string(i) + "): the mesh is not closed");
+                    std::to_string(i) +
+                    "): the mesh is not closed (or its triangles do not share their "
+                    "vertices)");
             }
             // two or more of one pair, some direction among them twice (sorted: adjacent)
             auto r = k;

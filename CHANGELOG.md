@@ -1809,3 +1809,14 @@
            optimal, and every program solved before keeps its optimum. Gated in
            ga_stencil_test.cpp: the instance, one that went round short of its optimum,
            and 6000 seeded objectives.
+- 2026/12: tests and comments from a review of the newest documentation sections; no
+           result changes. QUEST with its sequential rotations is exact at a half turn, as
+           fit_rotor is, so its failure there is that of the form without them: the test
+           now runs both. New gates: nearly parallel directions pass fit_rotor's refusal
+           about half of the time and then fix no rotation; the Jacobian of a bearing's
+           residual, with the ray in it; the area of a small spherical triangle, whose
+           trivector a ^ (b - a) ^ (c - a) keeps the digits that a ^ b ^ c loses. The
+           contact layers' comments say which restitution applies where: Stronge's for a
+           contact on its own, the ratio of the impulses (Poisson's) for contacts that
+           feel each other. get_mesh_inertia's message for an edge without a partner also
+           names vertices that are not shared, as in an STL file.

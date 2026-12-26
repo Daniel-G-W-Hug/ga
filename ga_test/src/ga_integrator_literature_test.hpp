@@ -548,10 +548,13 @@ TEST_SUITE("integrators: Kepler's problem in spinor form")
         // Stiefel and Scheifele's u in R^4 and the spinor U = u1 - u4 e23 + u3 e31 -
         // u2 e12 of the same state: at the 20 states of the case above, with J2, the
         // positions L(u) u and U e1 U~ agree to 1.8e-16 relative and the two right-hand
-        // sides to 4.4e-16 of their largest component (2.96). NFCM's map without the
-        // reversal, u1 + u4 e23 - u3 e31 + u2 e12, describes the orbit turned by a half
-        // turn about e1, (x1, -x2, -x3): its positions miss by 0.45 of |x| or more
-        // (FALSIFICATION). The same with and without fused multiply-add contraction.
+        // sides to 4.4e-16 of their largest component (2.96). The reverse of this spinor,
+        // u1 + u4 e23 - u3 e31 + u2 e12, belongs to NFCM's order U~ e1 U. Put into
+        // U e1 U~ it keeps x1 and r and turns the rest of x about e1 by an angle that
+        // changes along the orbit: its positions miss by 0.45 of |x| or more
+        // (FALSIFICATION). It is the orbit turned by a half turn, (x1, -x2, -x3), only
+        // where u4 = 0, for an orbit whose plane contains e1. The same with and without
+        // fused multiply-add contraction.
         if constexpr (!std::is_same_v<hd::ga::value_t, double>) {
             MESSAGE("skipped with value_t = float: the tolerances are placed in double's "
                     "units");

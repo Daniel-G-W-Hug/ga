@@ -1817,8 +1817,8 @@ TEST_SUITE("PGA contracts")
         // ray, the point and their residual alike, so the residual can be formed in the
         // body frame or in the world frame. The landmark's body position
         // Pb = move3dp(L, rrev(M)) responds to a body-frame error,
-        // M <- M (x) rexp(1/2 delta), by -rcmt(delta, Pb): the column of the measurement
-        // Jacobian for each basis twist.
+        // M <- M (x) rexp(1/2 delta), by -rcmt(delta, Pb), the column of its Jacobian for
+        // each basis twist; the residual, wdg(ray, Pb), by -wdg(ray, rcmt(delta, Pb)).
         if constexpr (!value_t_is_double) {
             MESSAGE("skipped with value_t = float: the tolerances are placed in double's "
                     "units");
@@ -1875,18 +1875,30 @@ TEST_SUITE("PGA contracts")
             return unitize(move3dp(L, rrev(rgpr(M, rexp(value_t(0.5) * delta)))));
         };
         value_t const step = 1.0e-5;
-        value_t worst_J = 0.0, wrong_sign = 1.0;
+        value_t worst_J = 0.0, wrong_sign = 1.0, worst_H = 0.0, no_ray = 0.0;
         for (auto const& Ek : E) {
             vec3dp const fd =
                 (Pb_of(step * Ek) - Pb_of(-step * Ek)) / (value_t(2.0) * step);
             worst_J = std::max(worst_J, size_of(fd + rcmt(Ek, Pb)));
             // FALSIFICATION: the other sign
             wrong_sign = std::min(wrong_sign, size_of(fd - rcmt(Ek, Pb)));
+            trivec3dp const fd_r =
+                (wdg(ray, Pb_of(step * Ek)) - wdg(ray, Pb_of(-step * Ek))) /
+                (value_t(2.0) * step);
+            worst_H = std::max(worst_H, size_of(fd_r + wdg(ray, rcmt(Ek, Pb))));
+            // FALSIFICATION: the landmark's column in the place of the residual's
+            vec3dp const lm = rcmt(Ek, Pb);
+            no_ray = std::max(
+                no_ray, value_t(ega::nrm(to_vec3d(fd_r) + vec3d{lm.x, lm.y, lm.z})));
         }
         // measured, with and without fused multiply-add: 7.1e-11 / 6.8e-11, the
         // difference's truncation; the other sign 1.0
         CHECK(worst_J < 1.0e-9);
         CHECK(wrong_sign > 0.1);
+        // the residual's columns, measured: 1.2e-10 / 8.0e-11; the landmark's in their
+        // place miss by up to 3.3
+        CHECK(worst_H < 1.0e-9);
+        CHECK(no_ray > 0.1);
     }
 
     TEST_CASE("pga3dp: a motor composed many times leaves unit size unless unitized")

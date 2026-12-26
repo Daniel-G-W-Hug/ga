@@ -889,7 +889,8 @@ TEST_SUITE("EGA contracts")
         CHECK(qdiff(q_of(R_side), q) > 0.1);
     }
 
-    TEST_CASE("ega3d: fit_rotor is Davenport's q-method; QUEST fails at a half turn")
+    TEST_CASE("ega3d: fit_rotor is Davenport's q-method; QUEST needs its sequential "
+              "rotations at a half turn")
     {
         // Wahba's problem: the rotation that maximizes sum_i w_i v_i . rotate(u_i, R).
         // Davenport's q-method writes the gain as q^T K q for a Hamilton quaternion q,
@@ -902,7 +903,10 @@ TEST_SUITE("EGA contracts")
         // is D K D, D = diag(1, -1, -1, -1), with the same eigenvalues. QUEST (Shuster)
         // takes the top eigenvalue by Newton's method on K's characteristic polynomial
         // and the eigenvector from the column of adj(K - lambda Id) that belongs to the
-        // quaternion's scalar part, which vanishes at a half turn.
+        // quaternion's scalar part, which vanishes at a half turn. Its remedy, the
+        // sequential rotations (Shuster and Oh), solves again with the u_i turned by a
+        // half turn about each coordinate axis, takes the case whose column is largest
+        // and turns the quaternion back.
         if constexpr (!value_t_is_double) {
             MESSAGE("skipped with value_t = float: the tolerances are placed in double's "
                     "units");
@@ -964,7 +968,8 @@ TEST_SUITE("EGA contracts")
             f.gap = e.values[k1] - second;
             return f;
         };
-        auto quest = [](profile const& p, value_t lambda) {
+        // the column of the adjugate that belongs to the scalar part, not normalized
+        auto quest_column = [](profile const& p, value_t lambda) {
             mat3 const& S = p.S;
             value_t const s = p.s;
             vec3d const& z = p.z;
@@ -998,12 +1003,41 @@ TEST_SUITE("EGA contracts")
             value_t const beta = lambda - s;
             value_t const gamma = (lambda + s) * alpha - Delta;
             vec3d const x = alpha * z + beta * Sz + mul(Sz);
-            value_t const n = std::sqrt(gamma * gamma + value_t(dot(x, x)));
-            quat q{gamma / n, x.x / n, x.y / n, x.z / n};
-            if (q[0] < 0.0)
-                for (auto& co : q)
-                    co = -co;
+            return quat{gamma, x.x, x.y, x.z};
+        };
+        auto normalized = [](quat q) {
+            value_t const size =
+                std::sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+            value_t const n = (q[0] < 0.0) ? -size : size; // the scalar part >= 0
+            for (auto& co : q)
+                co /= n;
             return q;
+        };
+        auto quest = [&](profile const& p, value_t lambda) {
+            return normalized(quest_column(p, lambda));
+        };
+        auto quest_sequential = [&](std::vector<vec3d> const& u,
+                                    std::vector<vec3d> const& v,
+                                    std::vector<value_t> const& w, value_t lambda) {
+            quat best = quest_column(profile_of(u, v, w), lambda);
+            size_t axis = 0; // 0: not turned, 1 .. 3: a half turn about x, y, z
+            for (size_t k = 1; k < 4; ++k) {
+                std::vector<vec3d> t = u;
+                for (auto& a : t)
+                    a = vec3d{k == 1 ? a.x : -a.x, k == 2 ? a.y : -a.y,
+                              k == 3 ? a.z : -a.z};
+                quat const q = quest_column(profile_of(t, v, w), lambda);
+                if (std::abs(q[0]) > std::abs(best[0])) {
+                    best = q;
+                    axis = k;
+                }
+            }
+            // turned back: q times the unit quaternion i, j or k of the half turn
+            quat const& q = best;
+            if (axis == 1) best = quat{-q[1], q[0], q[3], -q[2]};
+            else if (axis == 2) best = quat{-q[2], -q[3], q[0], q[1]};
+            else if (axis == 3) best = quat{-q[3], q[2], -q[1], q[0]};
+            return normalized(best);
         };
         auto rotor_of = [](quat const& q) {
             return mvec3d_e(scalar3d(q[0]), bivec3d{-q[1], -q[2], -q[3]});
@@ -1021,7 +1055,7 @@ TEST_SUITE("EGA contracts")
         // noisy pairs, weighted, N = 2, 3 and 10, at random angles up to a full turn:
         // the two estimators agree, and so do their eigen-gaps; QUEST agrees away from a
         // half turn (the known cell that shows the implementation right)
-        value_t worst_fit = 0.0, worst_gap = 0.0, worst_quest = 0.0;
+        value_t worst_fit = 0.0, worst_gap = 0.0, worst_quest = 0.0, worst_seq = 0.0;
         for (int t = 0; t < 300; ++t) {
             size_t const N = (t % 3 == 0) ? 2 : (t % 3 == 1) ? 3 : 10;
             vec3d const axis = unit(vec3d{rnd(), rnd(), rnd()});
@@ -1047,16 +1081,22 @@ TEST_SUITE("EGA contracts")
             if (std::abs(angle - value_t(pi)) > value_t(0.1))
                 worst_quest =
                     std::max(worst_quest, angle_between(R, rotor_of(quest(p, lambda0))));
+            worst_seq =
+                std::max(worst_seq,
+                         angle_between(R, rotor_of(quest_sequential(u, v, w, lambda0))));
         }
         // measured, with and without fused multiply-add: the rotations 2.7e-14 /
         // 1.1e-13 rad apart, the gaps 6.9e-13 / 2.3e-13 relative, QUEST 8.4e-12 /
+        // 1.1e-12 rad; with its sequential rotations, at every angle, 8.4e-12 /
         // 1.1e-12 rad
         CHECK(worst_fit < 1.0e-12);
         CHECK(worst_gap < 1.0e-11);
         CHECK(worst_quest < 1.0e-9);
+        CHECK(worst_seq < 1.0e-9);
 
-        // exact data at a half turn, about ten axes: fit_rotor exact, QUEST not
-        value_t fit_half = 0.0, quest_half = 0.0;
+        // exact data at a half turn, about ten axes: fit_rotor exact, QUEST with its
+        // sequential rotations too, without them not
+        value_t fit_half = 0.0, quest_half = 0.0, seq_half = 0.0;
         for (int t = 0; t < 10; ++t) {
             vec3d const axis = unit(vec3d{rnd(), rnd(), rnd()});
             mvec3d_e const Rt = get_rotor(dual(axis), value_t(pi));
@@ -1069,11 +1109,16 @@ TEST_SUITE("EGA contracts")
             fit_half = std::max(fit_half, angle_between(Rt, fit_rotor(u, v)));
             quest_half = std::max(
                 quest_half, angle_between(Rt, rotor_of(quest(profile_of(u, v, w), 3.0))));
+            seq_half = std::max(
+                seq_half, angle_between(Rt, rotor_of(quest_sequential(u, v, w, 3.0))));
         }
         // measured, with and without fused multiply-add: fit_rotor 5.6e-15 / 8.8e-15
-        // rad, QUEST 3.08 / 3.14 rad (pi is the largest angle between two rotations)
+        // rad, QUEST 3.08 / 3.14 rad (pi is the largest angle between two rotations),
+        // with its sequential rotations 3.7e-15 /
+        // 1.4e-15 rad
         CHECK(fit_half < 1.0e-13);
-        CHECK(quest_half > 1.0);
+        CHECK(quest_half > 1.0); // FALSIFICATION: without the sequential rotations
+        CHECK(seq_half < 1.0e-13);
 
         // three equal directions fix no turn about them: fit_rotor refuses; the
         // q-method returns, without a signal, one of the rotations that carry a onto its
@@ -1093,6 +1138,37 @@ TEST_SUITE("EGA contracts")
         CHECK(nrm(rotate(a, Ra) - rotate(a, Rt)) < 1.0e-14);
         CHECK(angle_between(Ra, Rt) > 0.5);
         CHECK(fa.gap < 1.0e-14);
+
+        // The refusal sees exact degeneracy only: of 200 pairs of directions 1e-6 rad
+        // apart, measured with noise of the same size (standard deviation 1e-6), about
+        // half are refused, and the others give a rotor about a radian off. Measured,
+        // with and without fused multiply-add: 101 refused, the others 1.11 rad off (root
+        // mean square).
+        xcheck::rng rp(67);
+        int refused = 0, fitted = 0;
+        value_t sum_sq = 0.0;
+        value_t const apart = 1.0e-6, noise = 1.0e-6 * std::sqrt(3.0);
+        for (int t = 0; t < 200; ++t) {
+            vec3d const a1 = unit(vec3d{rp(), rp(), rp()});
+            vec3d const side = unit(cross(a1, vec3d{rp(), rp(), rp()}));
+            std::vector<vec3d> const up{a1, unit(a1 + apart * side)};
+            mvec3d_e const Rp = get_rotor(dual(unit(vec3d{rp(), rp(), rp()})),
+                                          value_t(pi) * (value_t(1.0) + rp()));
+            std::vector<vec3d> vp;
+            for (auto const& x : up)
+                vp.push_back(unit(rotate(x, Rp) + noise * vec3d{rp(), rp(), rp()}));
+            try {
+                value_t const e = angle_between(Rp, fit_rotor(up, vp));
+                sum_sq += e * e;
+                ++fitted;
+            }
+            catch (std::invalid_argument const&) {
+                ++refused;
+            }
+        }
+        CHECK(refused > 50);
+        CHECK(fitted > 50);
+        CHECK(std::sqrt(sum_sq / fitted) > 0.5);
     }
 
     TEST_CASE("ega2d: the polar decomposition, a stretch then a turn")
