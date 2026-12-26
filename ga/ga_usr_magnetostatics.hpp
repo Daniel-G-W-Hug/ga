@@ -356,15 +356,33 @@ inline vec3d lorentz_force(vec3d const& b, vec3d const& I_dl)
     return dual(wdg(I_dl, b));
 }
 
-// the field of a point dipole mu at the origin: mu0 / (8 pi r^3) (mu + 3 r_hat mu r_hat).
-// The sandwich is mu reflected in the line of r, r_hat mu r_hat = 2 (r_hat . mu) r_hat -
-// mu, and it is evaluated that way:
+// the field of a point dipole mu at the origin:
 //
-//     b = mu0 / (4 pi r^3) (3 (r_hat . mu) r_hat - mu).
+//     b(r) = mu0 / (8 pi |r|^3) (mu + 3 r_hat mu r_hat)
 //
-// Two geometric products and a grade projection give the same number at twice the time:
-// they also form the trivector parts, which cancel.
-// At the dipole's own position, r = 0, there is no field: refused.
+// one reflection, of mu in the line of r. HOW IT IS EVALUATED, step by step
+// (ga_docu.pdf, "Evaluating the dipole field"):
+//
+//   1. As written, r_hat mu is a scalar and a bivector, and its product with r_hat a
+//      vector and a trivector, (r_hat ^ mu) ^ r_hat, which is zero: 21 multiplications
+//      for three numbers.
+//
+//   2. The sum of the two orders of a product of vectors is their inner product twice,
+//      r_hat mu + mu r_hat = 2 (r_hat . mu), so mu r_hat = 2 (r_hat . mu) - r_hat mu.
+//
+//   3. With r_hat on the left of that, and r_hat r_hat = 1, the reflection needs an inner
+//      product and a multiple of r_hat, 6 multiplications:
+//
+//          r_hat mu r_hat = 2 (r_hat . mu) r_hat - mu
+//
+//   4. In the field, half of mu + 3 (2 (r_hat . mu) r_hat - mu) is
+//      3 (r_hat . mu) r_hat - mu, the classical bracket. The unit vector is not formed,
+//      since (r_hat . mu) r_hat = (r . mu) r / r^2:
+//
+//          b(r) = mu0 / (4 pi |r|^3) (3 (r . mu) / r^2 r - mu),    |r|^3 = r^2 sqrt(r^2)
+//
+// The same field to rounding (at most 1.4e-15 relative, over 12 decades of distance and
+// of moment), not bit for bit, at half the time. At r = 0 there is no field: refused.
 inline vec3d b_dipole(vec3d const& r, vec3d const& mu)
 {
     using namespace ega;
@@ -374,10 +392,13 @@ inline vec3d b_dipole(vec3d const& r, vec3d const& mu)
     return c * ((3.0 * value_t(dot(r, mu)) / r_sq) * r - mu);
 }
 
-// the same in the bivector convention, m = dual(mu), B = dual(b): the same reflection,
-// since the dual of a reflection sandwich is the sandwich of the dual,
+// the same in the bivector convention, m = dual(mu), B = dual(b).
 //
-//     r_hat m r_hat = 2 (r_hat . mu) dual(r_hat) - m,      r ^ m = (r . mu) I.
+//   5. The dual of a reflection sandwich is the sandwich of the dual, so step 3 turns
+//      into r_hat m r_hat = 2 (r_hat . mu) dual(r_hat) - m, and mu itself is not needed:
+//      its inner product with r is the outer product of r with m, r ^ m = (r . mu) I.
+//
+//          B(r) = mu0 / (4 pi |r|^3) (3 (r ^ m) / r^2 dual(r) - m)
 inline bivec3d b_dipole(vec3d const& r, bivec3d const& m)
 {
     using namespace ega;
