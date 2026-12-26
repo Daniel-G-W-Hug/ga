@@ -913,7 +913,7 @@ class ground_contact3dp {
         size_t const m = lam.size();
         std::vector<value_t> const W = cl_->force_jacobian(lam);
         size_t const n = W.size() / m;
-        if (hd::ga::matrix_rank(W, m, n) == m) return false; // the only split
+        if (cl_->constraint_rank(W) == m) return false; // the only split
         // the generalized force of the direction u on the rows r, r + 1 and r + 2
         auto on_rows = [&W, n](size_t r, vec3dp const& u) {
             std::vector<value_t> q(n);
@@ -954,10 +954,10 @@ class ground_contact3dp {
                     rolls ? row(r) : on_rows(r, t1), rolls ? row(r + 1) : on_rows(r, t2)};
                 bool const rubs = c->slide != npos, pulls = !(c->normal_force > 0.0);
                 if (!rubs) free.insert(free.end(), along.begin(), along.end());
-                if (!c->spec.unilateral || (rubs && pulls)) free.push_back(normal);
+                if (!c->spec.unilateral || pulls) free.push_back(normal);
                 if (rubs && (!c->spec.unilateral || !pulls))
                     cones.push_back({normal, std::move(along), c->spec.mu_static});
-                else if (!rubs) pushes.push_back(normal);
+                else if (!rubs && !pulls) pushes.push_back(normal);
                 used = 3;
             }
             for (size_t i = used; i < rows; ++i)
@@ -1194,16 +1194,21 @@ class ground_contact3dp {
         return !overloaded(lam, split_tol_).empty();
     }
 
-    // Where start_slips() found no consistent answer for the contacts idxs (there may be
+    // Where start_slips() has no consistent answer for the contacts idxs (there may be
     // none while another contact pulls): one whose slip would turn back at once sticks,
     // and so does one that sticks although it cannot hold, both until the next event.
-    // Their tests would end every interval as soon as it began.
-    void hold_unsettled(std::vector<size_t> const& idxs)
+    // Their tests would end every interval as soon as it began. The second is asked of
+    // the forces that act now, also where an answer was found: the one found may need a
+    // contact that slides to pull, which it does not do, or be made of rounding, where
+    // the other contacts hold this one along the ground already. Leaves the
+    // accelerations of the final configuration in the tree.
+    void hold_unsettled(std::vector<size_t> const& idxs, bool found)
     {
         std::vector<value_t> lam;
         for (bool again = true; again;) {
             again = false;
             cl_->sync_accelerations(&lam);
+            if (found) break;
             for (size_t const i : idxs) {
                 if (!contacts_[i].sliding || dot3(cl_->slip_rate(contacts_[i].slide),
                                                   contacts_[i].slip_hint) > 0.0)
@@ -1253,8 +1258,8 @@ class ground_contact3dp {
             // which of them get going, and where to, is one question for all of them
             for (size_t const i : rest)
                 set_sliding(i, -tangential_force(contacts_[i]));
-            if (!start_slips(rest)) hold_unsettled(rest);
-            synced = false;
+            hold_unsettled(rest, start_slips(rest));
+            synced = true;
         }
         for (size_t k = 0; k < rest.size(); ++k) {
             size_t const i = rest[k];

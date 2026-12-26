@@ -24,6 +24,7 @@
 // - detail::slip_response, detail::slip_end, detail::slip_ends()
 //                             -> which of several contacts slip and which way, found
 //                                together
+// - detail::take_out_held()   -> without the directions the other constraints hold
 // - detail::slip_or_rest()    -> the same for one contact
 // - detail::force_cone, detail::cones_admit()
 //                             -> whether contact forces inside their friction cones can
@@ -200,11 +201,12 @@ std::vector<T> friction_solve_rows(
             for (size_t i = 0; i < m; ++i)
                 S[i * m + j] = Grow(i, MG);
         }
+        T const repeats = constraint_rtol_sq<T>; // (a pivot of S)
         auto independent = [&](std::vector<size_t> const& order) {
             std::vector<size_t> set;
             for (size_t const i : order) {
                 set.push_back(i);
-                if (!(pivot_of(S, i, set) > 1e-10 * S[i * m + i])) set.pop_back();
+                if (!(pivot_of(S, i, set) > repeats * S[i * m + i])) set.pop_back();
             }
             return set;
         };
@@ -296,13 +298,15 @@ void oppose_slips(std::vector<T>& W, std::vector<T> const& G,
 // rows that repeat each other (a box on more corners than it needs) they may take turns
 // for ever, or have no agreement at all: one that pulls with its friction and presses
 // without. Such a row then goes without friction, as in slip_ends() (the layers' readings
-// of its force still count mu N).
+// of its force still count mu N). rank: how many rows of G hold by themselves
+// (constraint_rank()).
 template <typename T>
 std::vector<T>
 friction_solve(std::vector<T> const& M, std::vector<T> const& G, std::vector<T> const& W,
                std::vector<T> const& tau, std::vector<T> const& gbias,
-               std::vector<sliding_row> const& sliding, std::string const& who,
-               std::vector<T>* lambda_out, std::vector<std::vector<T>> const& more = {},
+               std::vector<sliding_row> const& sliding, size_t rank,
+               std::string const& who, std::vector<T>* lambda_out,
+               std::vector<std::vector<T>> const& more = {},
                std::vector<std::pair<std::vector<T>, std::vector<T>>>* more_out = nullptr)
 {
     size_t const m = gbias.size(), n = tau.size();
@@ -312,7 +316,7 @@ friction_solve(std::vector<T> const& M, std::vector<T> const& G, std::vector<T> 
         for (size_t i = 0; i < m; ++i)
             for (size_t k = 0; k < n; ++k)
                 Gt[k * m + i] = G[i * n + k];
-        spare = hd::ga::nullspace_basis(Gt, n, m);
+        spare = hd::ga::nullspace_basis(Gt, n, m, nullptr, 1.0e-12, rank);
     }
     std::vector<T> lambda, turned_for(m, T(0.0));
     std::vector<char> smooth(m, 0);
@@ -346,11 +350,13 @@ friction_solve(std::vector<T> const& M, std::vector<T> const& G, std::vector<T> 
 //     a = a0 - D p,     N = N0 + E p
 //
 // each contact with one tangent in the plane and two in space (nt); rows and columns are
-// ordered contact by contact.
+// ordered contact by contact. `alone`: the inverse inertia along a contact's tangents
+// (the larger one) with no constraint at work, what take_out_held() measures D against.
 template <typename T> struct slip_response {
     size_t nt{1};
     std::vector<T> a0, N0; // k nt, k
     std::vector<T> D, E;   // (k nt) x (k nt), k x (k nt)
+    std::vector<T> alone;  // k
 };
 
 // one of the contacts: its slip velocity along its tangents, its friction coefficient
@@ -367,6 +373,55 @@ template <typename T> struct slip_end {
     T N{0.0};
     bool slides{true};
 };
+
+// Take the directions out in which the other constraints hold a contact already: two
+// corners of a box that stick hold a third one along the ground, one hinged to the ground
+// leaves it a single direction. What is left of the inverse inertia D along such a
+// direction is rounding, and friction found by dividing by it has no bound and no
+// meaning. It gets no slip and no part of the others' friction, and so none of its own.
+//
+// For an IMPACT, where v is all there is. Not for the slips of a motion: a corner of a
+// box that turns about another one is held across its path and still accelerates that
+// way, towards the center of its circle -- a part of a0 this would delete.
+template <typename T> void take_out_held(slip_response<T>& r, std::vector<slip_end<T>>& c)
+{
+    size_t const k = c.size(), nt = r.nt, cols = k * nt;
+    for (size_t i = 0; i < k; ++i) {
+        size_t const o = i * nt;
+        auto D = [&](size_t a, size_t b) -> T& { return r.D[a * cols + b]; };
+        // the principal directions of its own block of D, and D along them
+        std::array<std::array<T, 2>, 2> dir{{{T(1.0), T(0.0)}, {T(0.0), T(1.0)}}};
+        std::array<T, 2> along{D(o, o), T(0.0)};
+        if (nt == 2) {
+            T const mean = T(0.5) * (D(o, o) + D(o + 1, o + 1));
+            T const x = T(0.5) * (D(o, o) - D(o + 1, o + 1));
+            T const y = T(0.5) * (D(o, o + 1) + D(o + 1, o));
+            T const turn = T(0.5) * std::atan2(y, x), half = std::sqrt(x * x + y * y);
+            dir = {{{std::cos(turn), std::sin(turn)}, {-std::sin(turn), std::cos(turn)}}};
+            along = {mean + half, mean - half};
+        }
+        for (size_t q = 0; q < nt; ++q) {
+            if (along[q] > constraint_rtol_sq<T> * r.alone[i]) continue;
+            auto const& e = dir[q];
+            auto part = [&](auto const& at) { // take e's part out of (at(0), at(1))
+                T sum = 0.0;
+                for (size_t a = 0; a < nt; ++a)
+                    sum += e[a] * at(a);
+                for (size_t a = 0; a < nt; ++a)
+                    at(a) -= sum * e[a];
+            };
+            part([&](size_t a) -> T& { return r.a0[o + a]; });
+            part([&](size_t a) -> T& { return c[i].v[a]; });
+            for (size_t j = 0; j < cols; ++j)
+                part([&](size_t a) -> T& { return D(o + a, j); });
+            for (size_t j = 0; j < cols; ++j)
+                part([&](size_t a) -> T& { return D(j, o + a); });
+            for (size_t a = 0; a < nt; ++a)
+                for (size_t b = 0; b < nt; ++b)
+                    D(o + a, o + b) += r.alone[i] * e[a] * e[b];
+        }
+    }
+}
 
 // One contact: the tangential force p in w = b - K p (K 2 x 2; in the plane its second
 // row is the identity's), with the normal force N = Nr + e p, Nr > 0. Returns 0 where p

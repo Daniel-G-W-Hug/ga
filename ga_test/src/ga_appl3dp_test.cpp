@@ -11,13 +11,15 @@
 //   ga_appl3dp_3d_cmp_test.hpp   ('3' < 'a') -> comparison tests first
 //   ga_appl3dp_appl_test.hpp     ('a' < 'p') -> application tests second
 //   ga_appl3dp_mechanics_test.hpp              -> physics tests
-// The API, formatting, friction, impact, landing and preconditions headers ('api', 'fmt',
-// 'friction', 'impact', 'landing', 'preconditions') need no particular position.
+// The API, formatting, friction, hinged pair, impact, landing and preconditions headers
+// ('api', 'fmt', 'friction', 'hinged_pair', 'impact', 'landing', 'preconditions') need no
+// particular position.
 #include "ga_appl3dp_3d_cmp_test.hpp"
 #include "ga_appl3dp_api_test.hpp"
 #include "ga_appl3dp_appl_test.hpp"
 #include "ga_appl3dp_fmt_test.hpp"
 #include "ga_appl3dp_friction_test.hpp"
+#include "ga_appl3dp_hinged_pair_test.hpp"
 #include "ga_appl3dp_impact_test.hpp"
 #include "ga_appl3dp_landing_test.hpp"
 #include "ga_appl3dp_lift_off_test.hpp"

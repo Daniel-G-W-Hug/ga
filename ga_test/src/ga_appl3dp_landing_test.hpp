@@ -178,6 +178,157 @@ inline drop_result drop3d(unsigned seed, int steps)
     return run_drop(cl, gc, steps);
 }
 
+// what the landing rule did with random contact sets
+struct contact_sets {
+    int sets{0}, leave{0}, slide{0}, stick{0};
+    double closes{0.0};  // the fastest closing of a contact afterwards
+    double gain{0.0};    // the energy gained, relative
+    double off{0.0};     // the rates against the ones the impulses give
+    double outside{0.0}; // an impulse outside its friction cone, in threshold masses
+    double largest{0.0}; // the largest impulse
+};
+
+// Bodies with a diagonal mass matrix, the second hinged to the first, landing on the
+// corners of their lower faces with random velocities, restitutions and friction (three
+// in five sticking with some_stick); some of the corners are on the ground already.
+inline contact_sets random_contact_sets(int count, bool some_stick)
+{
+    namespace dt = hd::ga::detail;
+    using vec = std::vector<double>;
+    double const threshold = 1.0e-2;
+    draws u(1);
+    contact_sets all;
+    for (int c = 0; c < count; ++c) {
+        size_t const dim = u.one_in(2) ? 2 : 3, nb = u.one_in(2) ? 1 : 2;
+        size_t const nd = (dim == 2) ? 3 : 6, n = nb * nd;
+        vec Minv(n), masses;
+        for (size_t b = 0; b < nb; ++b) {
+            double const m = u(0.3, 2.0);
+            masses.push_back(m);
+            for (size_t k = 0; k < nd; ++k)
+                Minv[b * nd + k] = 1.0 / (k < dim ? m : m * u(0.005, 0.03));
+        }
+        // the velocity of body b's point r along t, times s, added to a row
+        using arr = std::array<double, 3>;
+        auto add = [&](vec& g, size_t b, arr const& r, arr const& t, double s) {
+            double* const x = g.data() + b * nd;
+            if (dim == 2) {
+                x[0] += s * t[0];
+                x[1] += s * t[2];
+                x[2] += s * (r[0] * t[2] - r[2] * t[0]);
+                return;
+            }
+            for (size_t k = 0; k < 3; ++k) {
+                size_t const i = (k + 1) % 3, j = (k + 2) % 3;
+                x[k] += s * t[k];
+                x[3 + k] += s * (r[i] * t[j] - r[j] * t[i]);
+            }
+        };
+        std::vector<arr> axes{{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
+        if (dim == 2) axes.erase(axes.begin() + 1);
+        double const hx = u(0.05, 0.4), hy = u(0.05, 0.4), hz = u(0.02, 0.3);
+        std::vector<vec> rows;
+        if (nb == 2)
+            for (auto const& t : axes) {
+                vec g(n, 0.0);
+                add(g, 0, {hx + 0.02, 0.0, 0.01}, t, 1.0);
+                add(g, 1, {-hx - 0.02, 0.0, 0.01}, t, -1.0);
+                rows.push_back(g);
+            }
+        size_t const hinge = rows.size();
+        double const mu = u(0.0, 1.2), e = u.one_in(2) ? 0.0 : u(0.0, 1.0);
+        unsigned const kind = unsigned(u.gen() % 4);
+        std::vector<dt::landing> lands;
+        for (size_t b = 0; b < nb; ++b)
+            for (int q = 0; q < (dim == 2 ? 2 : 4); ++q) {
+                if (u.one_in(5)) continue;
+                arr const r{(q & 1) ? hx : -hx, dim == 2 ? 0.0 : ((q & 2) ? hy : -hy),
+                            -hz};
+                dt::landing l;
+                l.first = rows.size();
+                l.count = dim;
+                l.normal = l.first + dim - 1;
+                l.e = (kind == 0) ? u(0.0, 1.0) : e;
+                l.mu = (kind == 1) ? u(0.0, 1.2) : mu;
+                l.mu_static = (kind == 2) ? 1.3 * l.mu : l.mu;
+                if (some_stick && u.gen() % 5 < 3)
+                    l.mu = l.mu_static = std::numeric_limits<double>::infinity();
+                lands.push_back(l);
+                for (auto const& t : axes) {
+                    vec g(n, 0.0);
+                    add(g, b, r, t, 1.0);
+                    rows.push_back(g);
+                }
+            }
+        if (lands.empty()) continue;
+        ++all.sets;
+        size_t const m = rows.size();
+        vec M(n * n, 0.0), G;
+        for (size_t k = 0; k < n; ++k)
+            M[k * (n + 1)] = 1.0 / Minv[k];
+        for (auto const& g : rows)
+            G.insert(G.end(), g.begin(), g.end());
+        vec v(n);
+        for (double& x : v)
+            x = u(-1.0, 1.0);
+        for (size_t b = 0; b < nb; ++b)
+            v[b * nd + dim - 1] = u(-1.0, -0.2);
+        auto rates = [&](vec const& w) {
+            vec r(m, 0.0);
+            for (size_t i = 0; i < m; ++i)
+                for (size_t k = 0; k < n; ++k)
+                    r[i] += rows[i][k] * w[k];
+            return r;
+        };
+        auto after = [&](vec w, vec const& P) {
+            for (size_t i = 0; i < P.size(); ++i)
+                for (size_t k = 0; k < n; ++k)
+                    w[k] += Minv[k] * rows[i][k] * P[i];
+            return w;
+        };
+        if (hinge > 0) { // the hinge closed before
+            vec S(hinge * hinge, 0.0), b = rates(v);
+            b.resize(hinge);
+            for (size_t i = 0; i < hinge; ++i) {
+                b[i] = -b[i];
+                for (size_t j = 0; j < hinge; ++j)
+                    for (size_t k = 0; k < n; ++k)
+                        S[i * hinge + j] += rows[i][k] * Minv[k] * rows[j][k];
+            }
+            v = after(v, hd::ga::lu_solve(S, b, hinge));
+        }
+        auto energy = [&](vec const& w) {
+            double T = 0.0;
+            for (size_t k = 0; k < n; ++k)
+                T += 0.5 * w[k] * w[k] / Minv[k];
+            return T;
+        };
+        vec Gv = rates(v);
+        dt::landing_result const r = dt::landing_rates(M, G, Gv, n, lands, threshold);
+        vec const w = after(v, r.impulses), got = rates(w);
+        for (size_t i = 0; i < m; ++i)
+            all.off = std::max(all.off, std::abs(got[i] - r.rates[i]));
+        all.gain = std::max(all.gain, energy(w) / energy(v) - 1.0);
+        for (double const x : r.impulses) // (a NaN counts as infinite)
+            all.largest = std::isfinite(x) ? std::max(all.largest, std::abs(x))
+                                           : std::numeric_limits<double>::infinity();
+        double const unit = threshold * *std::max_element(masses.begin(), masses.end());
+        for (size_t i = 0; i < lands.size(); ++i) {
+            dt::landing const& l = lands[i];
+            all.closes = std::max(all.closes, -r.rates[l.normal]);
+            double along = 0.0;
+            for (size_t k = l.first; k < l.normal; ++k)
+                along = std::hypot(along, r.impulses[k]);
+            double const P = r.impulses[l.normal], cone = std::max(l.mu, l.mu_static);
+            if (cone < std::numeric_limits<double>::infinity())
+                all.outside = std::max(
+                    all.outside, std::max(-P, along - cone * std::max(P, 0.0)) / unit);
+            ++(r.leaves[i] ? all.leave : r.slips[i] ? all.slide : all.stick);
+        }
+    }
+    return all;
+}
+
 } // namespace landing_test
 
 TEST_SUITE("PGA2DP / PGA3DP: several contacts with friction landing together")
@@ -409,155 +560,98 @@ TEST_SUITE("PGA2DP / PGA3DP: several contacts with friction landing together")
 
     TEST_CASE("detail::landing_rates - random contact sets")
     {
-        // Bodies with a diagonal mass matrix, the second hinged to the first, landing on
-        // the corners of their lower faces with random velocities, restitutions and
-        // friction; some of the corners are on the ground already. Whatever the answer:
-        // no contact closes afterwards; every impulse pushes, within its friction cone;
-        // the impulses give the velocities; no energy is gained. The correction that
-        // takes the openings below the threshold out may pull: by the threshold times a
-        // mass or so, the unit of the third number.
+        // Whatever the answer: no contact closes afterwards; every impulse pushes, within
+        // its friction cone; the impulses give the velocities; no energy is gained. The
+        // correction that takes the openings below the threshold out may pull: by the
+        // threshold times a mass or so, the unit of the third number.
         fmt::println("detail::landing_rates - random contact sets");
-        namespace dt = hd::ga::detail;
-        using vec = std::vector<double>;
-        double const threshold = 1.0e-2;
-        draws u(1);
-        int sets = 0, leave = 0, slide = 0, stick = 0;
-        double closes = 0.0, gain = 0.0, off = 0.0, outside = 0.0;
-        for (int c = 0; c < 4000; ++c) {
-            size_t const dim = u.one_in(2) ? 2 : 3, nb = u.one_in(2) ? 1 : 2;
-            size_t const nd = (dim == 2) ? 3 : 6, n = nb * nd;
-            vec Minv(n), masses;
-            for (size_t b = 0; b < nb; ++b) {
-                double const m = u(0.3, 2.0);
-                masses.push_back(m);
-                for (size_t k = 0; k < nd; ++k)
-                    Minv[b * nd + k] = 1.0 / (k < dim ? m : m * u(0.005, 0.03));
-            }
-            // the velocity of body b's point r along t, times s, added to a row
-            using arr = std::array<double, 3>;
-            auto add = [&](vec& g, size_t b, arr const& r, arr const& t, double s) {
-                double* const x = g.data() + b * nd;
-                if (dim == 2) {
-                    x[0] += s * t[0];
-                    x[1] += s * t[2];
-                    x[2] += s * (r[0] * t[2] - r[2] * t[0]);
-                    return;
-                }
-                for (size_t k = 0; k < 3; ++k) {
-                    size_t const i = (k + 1) % 3, j = (k + 2) % 3;
-                    x[k] += s * t[k];
-                    x[3 + k] += s * (r[i] * t[j] - r[j] * t[i]);
-                }
-            };
-            std::vector<arr> axes{{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
-            if (dim == 2) axes.erase(axes.begin() + 1);
-            double const hx = u(0.05, 0.4), hy = u(0.05, 0.4), hz = u(0.02, 0.3);
-            std::vector<vec> rows;
-            if (nb == 2)
-                for (auto const& t : axes) {
-                    vec g(n, 0.0);
-                    add(g, 0, {hx + 0.02, 0.0, 0.01}, t, 1.0);
-                    add(g, 1, {-hx - 0.02, 0.0, 0.01}, t, -1.0);
-                    rows.push_back(g);
-                }
-            size_t const hinge = rows.size();
-            double const mu = u(0.0, 1.2), e = u.one_in(2) ? 0.0 : u(0.0, 1.0);
-            unsigned const kind = unsigned(u.gen() % 4);
-            std::vector<dt::landing> lands;
-            for (size_t b = 0; b < nb; ++b)
-                for (int q = 0; q < (dim == 2 ? 2 : 4); ++q) {
-                    if (u.one_in(5)) continue;
-                    arr const r{(q & 1) ? hx : -hx, dim == 2 ? 0.0 : ((q & 2) ? hy : -hy),
-                                -hz};
-                    dt::landing l;
-                    l.first = rows.size();
-                    l.count = dim;
-                    l.normal = l.first + dim - 1;
-                    l.e = (kind == 0) ? u(0.0, 1.0) : e;
-                    l.mu = (kind == 1) ? u(0.0, 1.2) : mu;
-                    l.mu_static = (kind == 2) ? 1.3 * l.mu : l.mu;
-                    lands.push_back(l);
-                    for (auto const& t : axes) {
-                        vec g(n, 0.0);
-                        add(g, b, r, t, 1.0);
-                        rows.push_back(g);
-                    }
-                }
-            if (lands.empty()) continue;
-            ++sets;
-            size_t const m = rows.size();
-            vec M(n * n, 0.0), G;
-            for (size_t k = 0; k < n; ++k)
-                M[k * (n + 1)] = 1.0 / Minv[k];
-            for (auto const& g : rows)
-                G.insert(G.end(), g.begin(), g.end());
-            vec v(n);
-            for (double& x : v)
-                x = u(-1.0, 1.0);
-            for (size_t b = 0; b < nb; ++b)
-                v[b * nd + dim - 1] = u(-1.0, -0.2);
-            auto rates = [&](vec const& w) {
-                vec r(m, 0.0);
-                for (size_t i = 0; i < m; ++i)
-                    for (size_t k = 0; k < n; ++k)
-                        r[i] += rows[i][k] * w[k];
-                return r;
-            };
-            auto after = [&](vec w, vec const& P) {
-                for (size_t i = 0; i < P.size(); ++i)
-                    for (size_t k = 0; k < n; ++k)
-                        w[k] += Minv[k] * rows[i][k] * P[i];
-                return w;
-            };
-            if (hinge > 0) { // the hinge closed before
-                vec S(hinge * hinge, 0.0), b = rates(v);
-                b.resize(hinge);
-                for (size_t i = 0; i < hinge; ++i) {
-                    b[i] = -b[i];
-                    for (size_t j = 0; j < hinge; ++j)
-                        for (size_t k = 0; k < n; ++k)
-                            S[i * hinge + j] += rows[i][k] * Minv[k] * rows[j][k];
-                }
-                v = after(v, hd::ga::lu_solve(S, b, hinge));
-            }
-            auto energy = [&](vec const& w) {
-                double T = 0.0;
-                for (size_t k = 0; k < n; ++k)
-                    T += 0.5 * w[k] * w[k] / Minv[k];
-                return T;
-            };
-            vec Gv = rates(v);
-            dt::landing_result const r = dt::landing_rates(M, G, Gv, n, lands, threshold);
-            vec const w = after(v, r.impulses), got = rates(w);
-            for (size_t i = 0; i < m; ++i)
-                off = std::max(off, std::abs(got[i] - r.rates[i]));
-            gain = std::max(gain, energy(w) / energy(v) - 1.0);
-            double const unit =
-                threshold * *std::max_element(masses.begin(), masses.end());
-            for (size_t i = 0; i < lands.size(); ++i) {
-                dt::landing const& l = lands[i];
-                closes = std::max(closes, -r.rates[l.normal]);
-                double along = 0.0;
-                for (size_t k = l.first; k < l.normal; ++k)
-                    along = std::hypot(along, r.impulses[k]);
-                double const P = r.impulses[l.normal], cone = std::max(l.mu, l.mu_static);
-                outside = std::max(outside,
-                                   std::max(-P, along - cone * std::max(P, 0.0)) / unit);
-                ++(r.leaves[i] ? leave : r.slips[i] ? slide : stick);
-            }
-        }
-        CHECK(sets > 3800);
-        CHECK(closes < 1e-10);
-        CHECK(off < 1e-9);
-        CHECK(gain < 1e-10);
-        CHECK(outside < 3.0);
-        CHECK(leave > 1000);
-        CHECK(slide > 1000);
-        CHECK(stick > 200);
+        contact_sets const s = random_contact_sets(4000, false);
+        CHECK(s.sets > 3800);
+        CHECK(s.closes < 1e-10);
+        CHECK(s.off < 1e-9);
+        CHECK(s.gain < 1e-10);
+        CHECK(s.outside < 3.0);
+        CHECK(s.leave > 1000);
+        CHECK(s.slide > 1000);
+        CHECK(s.stick > 200);
         fmt::println("  {} contact sets: {} contacts leave, {} slide on, {} stay; energy "
                      "gained at most {:.1e}, the rates off by {:.1e}, an impulse outside "
                      "its cone by {:.1e} threshold masses",
-                     sets, leave, slide, stick, gain, off, outside);
+                     s.sets, s.leave, s.slide, s.stick, s.gain, s.off, s.outside);
+        fmt::println("");
+    }
+
+    TEST_CASE("detail::landing_rates - contact sets of which some stick")
+    {
+        // Two corners of a body that stick hold a third one along the ground already.
+        // What is left of its inverse inertia is a rounding, which must not be divided
+        // by: that gave impulses without bound. The masses are 2 kg at most and the
+        // velocities some m/s, so an impulse of 100 N s has no place here.
+        fmt::println("detail::landing_rates - contact sets of which some stick");
+        contact_sets const s = random_contact_sets(8000, true);
+        CHECK(s.sets > 7600);
+        CHECK(s.closes < 1e-10);
+        CHECK(s.off < 1e-9);
+        CHECK(s.gain < 1e-9);
+        CHECK(s.largest < 100.0);
+        CHECK(s.leave > 1000);
+        CHECK(s.slide > 1000);
+        CHECK(s.stick > 200);
+        fmt::println(
+            "  {} contact sets: {} contacts leave, {} slide on, {} stay; energy "
+            "gained at most {:.1e}, the rates off by {:.1e}, the largest impulse "
+            "{:.1f} N s",
+            s.sets, s.leave, s.slide, s.stick, s.gain, s.off, s.largest);
+        fmt::println("");
+    }
+
+    TEST_CASE("detail::take_out_held - a contact that can move along one line only")
+    {
+        // A point of a door slides across its threshold: of the two directions along the
+        // ground the hinge leaves one, u, and across it the inverse inertia is a rounding
+        // r, zero included. The friction acts along u, as in the plane.
+        fmt::println(
+            "detail::take_out_held - a contact that can move along one line only");
+        namespace dt = hd::ga::detail;
+        double const free = 2.0, d = 0.5, v = 0.3, N = 1.0;
+        for (double const turn : {0.0, 0.4, 1.5, 2.2})
+            for (double const r : {0.0, 1e-17, -1e-17, 1e-12})
+                for (double const mu : {0.2, 2.0}) { // slides on, or comes to rest
+                    CAPTURE(turn);
+                    CAPTURE(r);
+                    double const x = std::cos(turn), y = std::sin(turn);
+                    dt::slip_response<double> q{2,
+                                                {v * x - 1e-9 * y, v * y + 1e-9 * x},
+                                                {N},
+                                                {d * x * x + r * y * y, (d - r) * x * y,
+                                                 (d - r) * x * y, d * y * y + r * x * x},
+                                                {0.0, 0.0},
+                                                {free}};
+                    std::vector<dt::slip_end<double>> c(1);
+                    c[0].mu = c[0].mu_rest = mu;
+                    dt::take_out_held(q, c);
+                    REQUIRE(dt::slip_ends(q, c, 1.0));
+                    double const p = std::min(mu * N, v / d);
+                    CHECK(std::abs(c[0].p[0] - p * x) < 1e-12);
+                    CHECK(std::abs(c[0].p[1] - p * y) < 1e-12);
+                    CHECK(c[0].slides == (mu * N < v / d));
+                }
+        // the plane's one direction, held: nothing is left to rub
+        dt::slip_response<double> q{1, {1e-9}, {N}, {1e-17}, {0.0}, {free}};
+        std::vector<dt::slip_end<double>> c(1);
+        c[0].mu = c[0].mu_rest = 0.4;
+        dt::take_out_held(q, c);
+        REQUIRE(dt::slip_ends(q, c, 1.0));
+        CHECK(c[0].p[0] == 0.0);
+        CHECK_FALSE(c[0].slides);
+        // two directions that are free stay as they are
+        dt::slip_response<double> const w{
+            2, {0.1, -0.2}, {N}, {0.5, 0.1, 0.1, 0.4}, {0.0, 0.0}, {free}};
+        dt::slip_response<double> same = w;
+        std::vector<dt::slip_end<double>> f(1);
+        dt::take_out_held(same, f);
+        CHECK(same.D == w.D);
+        CHECK(same.a0 == w.a0);
         fmt::println("");
     }
 

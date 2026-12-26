@@ -67,6 +67,11 @@
 //       auto const N   = hd::ga::nullspace_basis(A, rows, ncols); // orthonormal
 //       auto const vn  = hd::ga::nullspace_project(A, v, rows, ncols);
 //
+//     Whether a small pivot counts is a RELATIVE decision, rtol = 1e-12 of the largest;
+//     minnorm_solve and kkt_solve take the rank from a caller that has decided it. A
+//     mechanism decides it once per position for all its solves, with a limit and a unit
+//     of its own: detail::constraint_rank().
+//
 //     Reach for `pseudo_inverse` only when A^+ is wanted as a MATRIX -- for a single
 //     right-hand side `minnorm_solve` is the same answer without forming it.
 //     `nullspace_project` removes from v everything A can see, which is how a task
@@ -520,6 +525,8 @@ namespace detail {
 // minimum-norm solve need no singular values, and the SVD's extra work would buy only
 // the manipulability ellipsoid, which belongs to a separate step.
 /////////////////////////////////////////////////////////////////////////////////////////
+// A caller that knows the rank from elsewhere passes it as max_rank: the factorization
+// ends there, whatever is left of the columns.
 struct qr_factor {
     std::vector<double> qr;   // m x n row-major: R above the diagonal, reflectors below
     std::vector<double> tau;  // reflector scalars, length min(m, n)
@@ -528,8 +535,10 @@ struct qr_factor {
     size_t rank{0};
 };
 
+inline constexpr size_t any_rank = std::numeric_limits<size_t>::max();
+
 inline qr_factor qr_decomp(std::vector<double> A, size_t m, size_t n,
-                           double rtol = 1.0e-12)
+                           double rtol = 1.0e-12, size_t max_rank = any_rank)
 {
     if (A.size() != m * n) {
         throw Solver_error("hd::ga::qr_decomp: matrix size does not match m x n.");
@@ -577,7 +586,7 @@ inline qr_factor qr_decomp(std::vector<double> A, size_t m, size_t n,
         // Householder reflector for column k, rows k..m-1
         double alpha = std::sqrt(best);
         if (k == 0) r00 = alpha;
-        if (alpha <= rtol * r00) {
+        if (alpha <= rtol * r00 || k == max_rank) {
             // every remaining column is negligible: the rank is k
             f.rank = k;
             for (size_t kk = k; kk < kmax; ++kk)
@@ -661,7 +670,8 @@ size_t matrix_rank(std::vector<T> const& A, size_t rows, size_t ncols,
 // answer A^+ b, at every rank. Where r = n the second QR is skipped (the solution is
 // then plain back-substitution). This is what makes a mechanism survive a singular
 // configuration: the solve returns a finite, continuous answer instead of throwing or
-// inflating. Returns x (length ncols); writes the rank if `rank_out` is non-null.
+// inflating. Returns x (length ncols); writes the rank if `rank_out` is non-null. A
+// caller that has decided the rank already passes it as `max_rank`.
 /////////////////////////////////////////////////////////////////////////////////////////
 namespace detail {
 
@@ -675,13 +685,14 @@ struct cod_factor {
     size_t m{0}, n{0};
 };
 
-inline cod_factor cod_decomp(std::vector<double> a, size_t m, size_t n, double rtol)
+// completes the pivoted QR of A
+inline cod_factor cod_decomp(qr_factor f)
 {
     cod_factor c;
-    c.m = m;
+    size_t const n = f.n, r = f.rank;
+    c.m = f.m;
     c.n = n;
-    c.f = qr_decomp(std::move(a), m, n, rtol);
-    size_t const r = c.f.rank;
+    c.f = std::move(f);
     if (r > 0 && r < n) {
         // T = [R11 R12] (r x n); factor T^T = Z L^T
         std::vector<double> Tt(n * r, 0.0); // n x r row-major
@@ -691,6 +702,12 @@ inline cod_factor cod_decomp(std::vector<double> a, size_t m, size_t n, double r
         c.g = qr_decomp(std::move(Tt), n, r, 0.0);
     }
     return c;
+}
+
+inline cod_factor cod_decomp(std::vector<double> a, size_t m, size_t n, double rtol,
+                             size_t max_rank = any_rank)
+{
+    return cod_decomp(qr_decomp(std::move(a), m, n, rtol, max_rank));
 }
 
 // A^+ b for one right-hand side (length m), in the original column order
@@ -750,7 +767,7 @@ inline std::vector<double> cod_solve(cod_factor const& c, std::vector<double> bb
 template <typename T>
 std::vector<T> minnorm_solve(std::vector<T> const& A, std::vector<T> const& b,
                              size_t ncols, size_t* rank_out = nullptr,
-                             double rtol = 1.0e-12)
+                             double rtol = 1.0e-12, size_t max_rank = detail::any_rank)
 {
     size_t const m = b.size();
     if (A.size() != m * ncols) {
@@ -763,7 +780,8 @@ std::vector<T> minnorm_solve(std::vector<T> const& A, std::vector<T> const& b,
     for (size_t i = 0; i < m; ++i)
         bb[i] = static_cast<double>(b[i]);
 
-    detail::cod_factor const c = detail::cod_decomp(std::move(a), m, ncols, rtol);
+    detail::cod_factor const c =
+        detail::cod_decomp(std::move(a), m, ncols, rtol, max_rank);
     if (rank_out) *rank_out = c.f.rank;
     auto const y = detail::cod_solve(c, std::move(bb));
     std::vector<T> x(ncols, T(0));
@@ -830,12 +848,14 @@ std::vector<T> pseudo_inverse(std::vector<T> const& A, size_t rows, size_t ncols
 /////////////////////////////////////////////////////////////////////////////////////////
 template <typename T>
 std::vector<T> nullspace_basis(std::vector<T> const& A, size_t rows, size_t ncols,
-                               size_t* rank_out = nullptr, double rtol = 1.0e-12)
+                               size_t* rank_out = nullptr, double rtol = 1.0e-12,
+                               size_t max_rank = detail::any_rank)
 {
     std::vector<double> a(rows * ncols);
     for (size_t i = 0; i < rows * ncols; ++i)
         a[i] = static_cast<double>(A[i]);
-    detail::cod_factor const cod = detail::cod_decomp(std::move(a), rows, ncols, rtol);
+    detail::cod_factor const cod =
+        detail::cod_decomp(std::move(a), rows, ncols, rtol, max_rank);
     size_t const r = cod.f.rank;
     if (rank_out) *rank_out = r;
     size_t const k = ncols - r;
@@ -1830,6 +1850,59 @@ std::vector<T> nullspace_project(std::vector<T> const& A, std::vector<T> const& 
 
 
 /////////////////////////////////////////////////////////////////////////////////////////
+// How many of a MECHANISM's constraint rows G (m x n, flat ROW-MAJOR) hold by themselves:
+// the one decision its forces, its velocities and its position correction share.
+//
+// Close to a position in which a constraint repeats others (a chain of links almost
+// stretched, two hinged boxes standing on four corners of almost one line) its pivot p is
+// small, and the position correction divides the residual r by it. The step r / p changes
+// the pivot by about as much as its own length, so it means something only while
+// r / p < p, p > sqrt(r): 1e-6 for the 1e-12 a loop is closed to. A smaller pivot is a
+// repeated constraint with an error in it. Taken for a constraint, as by matrix_rank's
+// 1e-12, it threw such a pair of boxes over by 37 degrees in one step and left others
+// standing on their edges; taken for none by one of the solves and not by another, it
+// does the same. In 12480 random scenes the limits from 1e-5 to 1e-4 left no such pair,
+// 1e-6 two of them; at 1e-3 real constraints begin to count as none.
+//
+// The pivots are compared with the largest one, so the decision needs one unit for turns
+// and shifts: a small body's turning would look negligible beside its shift. shift[k]
+// marks the coordinates that shift (a unit of them moves every point by one length),
+// angular[i] the rows that compare angles; both are counted in the longest lever arm of
+// G, which makes the answer the same for a mechanism of any size, in any unit. A
+// mechanism held at its pivots has no lever arm but errors: `size`, the radius of
+// gyration of its bodies, is the least one counted.
+/////////////////////////////////////////////////////////////////////////////////////////
+namespace detail {
+
+inline constexpr double constraint_rtol = 3.0e-5;
+
+// the same limit for an inverse inertia, G M^-1 G^T, which goes with a pivot's square
+template <typename T>
+inline constexpr T constraint_rtol_sq = std::max(
+    T(constraint_rtol * constraint_rtol), T(16) * std::numeric_limits<T>::epsilon());
+
+template <typename T>
+size_t constraint_rank(std::vector<T> const& G, size_t m, size_t n,
+                       std::vector<char> const& angular, std::vector<char> const& shift,
+                       double size = 0.0)
+{
+    double arm = size;
+    for (size_t i = 0; i < m; ++i)
+        for (size_t k = 0; k < n; ++k)
+            if (!angular[i] && !shift[k])
+                arm = std::max(arm, std::abs(static_cast<double>(G[i * n + k])));
+    if (!(arm > 0.0)) return matrix_rank(G, m, n, constraint_rtol); // nothing to compare
+    std::vector<double> scaled(m * n);
+    for (size_t i = 0; i < m; ++i)
+        for (size_t k = 0; k < n; ++k)
+            scaled[i * n + k] = static_cast<double>(G[i * n + k]) *
+                                (angular[i] ? arm : 1.0) * (shift[k] ? arm : 1.0);
+    return qr_decomp(std::move(scaled), m, n, constraint_rtol).rank;
+}
+
+} // namespace detail
+
+/////////////////////////////////////////////////////////////////////////////////////////
 // Bordered (saddle-point / KKT) dense solve. For the equality-constrained system
 //
 //   | M   G^T | | x |   | f |
@@ -1922,18 +1995,22 @@ template <typename T> struct kkt_factor {
     }
 };
 
+// `rank` is G's rank where the caller has decided it already (detail::constraint_rank()
+// for a mechanism); without it the rank is matrix_rank's.
 template <typename T>
 kkt_factor<T> kkt_factorize(std::vector<T> const& M, std::vector<T> const& G, size_t n,
-                            size_t m, bool multipliers = true)
+                            size_t m, bool multipliers = true,
+                            size_t rank = detail::any_rank)
 {
     kkt_factor<T> F;
     F.n = n;
     F.m = m;
     F.multipliers = multipliers;
-    F.rank = (m > 0) ? matrix_rank(G, m, n) : 0;
+    F.rank = (m == 0) ? 0 : (rank != detail::any_rank) ? rank : matrix_rank(G, m, n);
 
     // full row rank: every row; a rank drop: the best-conditioned maximal independent
     // subset -- see kkt_solve for why
+    detail::qr_factor q; // of G^T, at a rank drop
     if (F.rank == m) {
         F.keep.resize(m);
         for (size_t c = 0; c < m; ++c)
@@ -1954,7 +2031,8 @@ kkt_factor<T> kkt_factorize(std::vector<T> const& M, std::vector<T> const& G, si
         for (size_t c = 0; c < m; ++c)
             for (size_t j = 0; j < n; ++j)
                 GT[j * m + c] = static_cast<double>(G[c * n + j]);
-        detail::qr_factor const q = detail::qr_decomp(std::move(GT), n, m, 1.0e-12);
+        q = detail::qr_decomp(std::move(GT), n, m, 1.0e-12, F.rank);
+        F.rank = q.rank;
         F.keep.assign(q.perm.begin(), q.perm.begin() + F.rank);
         std::sort(F.keep.begin(), F.keep.end());
     }
@@ -1975,13 +2053,9 @@ kkt_factor<T> kkt_factorize(std::vector<T> const& M, std::vector<T> const& G, si
         std::mdspan<int, std::dextents<size_t, 1>> pm(F.perm.data(), Nk);
         lu_decomp(am, pm);
     }
-    if (F.rank < m && multipliers) {
+    if (F.rank < m && multipliers) { // the same factorization, so the same rank
         F.M = M;
-        std::vector<double> GT(n * m);
-        for (size_t c = 0; c < m; ++c)
-            for (size_t j = 0; j < n; ++j)
-                GT[j * m + c] = static_cast<double>(G[c * n + j]);
-        F.gt = detail::cod_decomp(std::move(GT), n, m, 1.0e-12);
+        F.gt = detail::cod_decomp(std::move(q));
     }
     return F;
 }
@@ -1990,7 +2064,7 @@ template <typename T>
 std::vector<T> kkt_solve(std::vector<T> const& M, std::vector<T> const& G,
                          std::vector<T> const& f, std::vector<T> const& g, size_t n,
                          size_t m, std::vector<T>* lambda_out = nullptr,
-                         size_t* rank_out = nullptr)
+                         size_t* rank_out = nullptr, size_t rank = detail::any_rank)
 {
     // full row rank: the bordered matrix is regular, the shared LU is exact and cheap.
     // A rank drop: some rows of G are dependent (a knee lock, a body resting on two
@@ -2003,7 +2077,7 @@ std::vector<T> kkt_solve(std::vector<T> const& M, std::vector<T> const& G,
     // singular bordered matrix, the earlier route, is WRONG here: it minimises the
     // joint norm of (q-ddot, lambda) and returns accelerations for a system that
     // cannot move.) Factored once by kkt_factorize -- see there.
-    kkt_factor<T> const F = kkt_factorize(M, G, n, m, lambda_out != nullptr);
+    kkt_factor<T> const F = kkt_factorize(M, G, n, m, lambda_out != nullptr, rank);
     if (rank_out) *rank_out = F.rank;
     return F.solve(f, g, lambda_out);
 }

@@ -371,12 +371,14 @@ TEST_SUITE("PGA2DP / PGA3DP: contacts that leave the ground together")
         // pushes, and none of the others sinks. Which division of the ground's force that
         // is does not follow from the box's motion, so what is checked is that there is
         // one -- bvls_solve() finds pushes with the sum and the moments the motion needs.
-        // The same boxes a kilometre from the origin, where contacts on a line are off it
-        // by rounding: until 2026-12-25 some of those threw.
+        // The same boxes a kilometre and a hundred kilometres from the origin, where
+        // contacts on a line are off it by rounding: such a row was taken for one of its
+        // own, and until 2026-12-25 some of those boxes threw in bvls_solve(), until
+        // 2026-12-26 others, a hundred kilometres out, at 4096 events in a step.
         fmt::println("ground contact - the contacts a resting box keeps");
         value_t const g = grav, dt = 1e-4, W = m * g;
         size_t const boxes = 300;
-        for (value_t const away : {0.0, 1000.0}) {
+        for (value_t const away : {0.0, 1000.0, 1.0e5}) {
             CAPTURE(away);
             draws u(7);
             size_t stand = 0, several = 0;

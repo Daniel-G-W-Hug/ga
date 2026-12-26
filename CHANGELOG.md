@@ -1888,3 +1888,26 @@
            another contact of the system, on another body even, has a friction
            coefficient; until now that one sent every impact through the solution in
            which each contact only pushes, and the landing contact could leave.
+- 2026/12: two boxes joined by a hinge, standing or landing almost straight, no longer
+           jump, stand on their edges or stop the clock. Near the straight position a
+           corner's constraint and the hinge's say almost the same thing, and each solve
+           of a step decided by itself, at 1e-12, whether to count it twice.
+           closed_loop_system{2,3}dp decides once per position now (constraint_rank(),
+           new: constraint_rank(W) for other rows) and hands the answer to the forces, the
+           impacts, the velocities and the position correction; the limit, 3e-5, follows
+           from what a position correction can still mean, and turns and shifts are
+           compared in the mechanism's own lever arm, so it is the same in any unit and at
+           any size. minnorm_solve, nullspace_basis, kkt_solve and kkt_factorize take a
+           rank the caller has decided (optional, the last argument). An impact no longer
+           divides by the rounding left of a direction that other contacts hold.
+           ground_contact{2,3}dp: a corner that can neither hold nor slide while another
+           one pulls no longer flips between the two until 4096 events are counted, and a
+           corner that sticks without limit comes to rest instead of hopping thousands of
+           times in a step. Of 24960 random scenes with boxes and hinged pairs none stops
+           any more, and the largest energy a step adds is 3e-5 J (up to 2 J before);
+           boxes without friction 100 km from the origin leave the ground as at the origin
+           (14 of 1000 threw). BEHAVIOR: a constraint that repeats others up to 3e-5
+           counts as one of them in constraint_rank(), with the multipliers of the
+           smallest norm; a step costs 4 to 7 % more. Gated in
+           ga_appl3dp_hinged_pair_test.hpp, ga_appl3dp_landing_test.hpp,
+           ga_appl3dp_lift_off_test.hpp and ga_stencil_test.cpp.

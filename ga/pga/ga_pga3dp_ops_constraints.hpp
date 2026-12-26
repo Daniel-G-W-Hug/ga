@@ -96,7 +96,10 @@
 //
 // Reading the constraint system out (what an external law needs):
 //
-// - constraint_rows(), constraint_rank(), active_loop_count()
+// - constraint_rows(), active_loop_count()
+// - constraint_rank()       -> how many of the active rows hold by themselves: the one
+//                                decision the forces, the velocities and the position
+//                                correction share; constraint_rank(W) for other rows
 // - object_mass(idx)          -> the mass of the object a frame belongs to
 // - constraint_jacobian()     -> the active G, row-major over dof_coords()
 // - constraint_rates()        -> the active rows' velocities G q-dot
@@ -507,7 +510,14 @@ class closed_loop_system3dp {
         auto const rc = tree_.dof_coords();
         size_t const m = constraint_rows();
         if (m == 0 || rc.empty()) return 0;
-        return hd::ga::matrix_rank(constraint_jacobian(rc), m, rc.size());
+        return rank_of(rc, constraint_jacobian(rc));
+    }
+
+    // The same for other rows W over dof_coords() in the active rows' order, such as
+    // force_jacobian()'s.
+    size_t constraint_rank(std::vector<value_t> const& W) const
+    {
+        return rank_of(tree_.dof_coords(), W);
     }
 
     // The active constraint Jacobian G (m x n, row-major; m = constraint_rows(),
@@ -582,8 +592,9 @@ class closed_loop_system3dp {
 
         std::vector<value_t> lam;
         std::vector<std::pair<std::vector<value_t>, std::vector<value_t>>> with;
-        std::vector<value_t> const qdd = hd::ga::detail::friction_solve(
-            M, G, W, tau, gbias, sliding, "closed_loop_system3dp", &lam, pulled, &with);
+        std::vector<value_t> const qdd =
+            hd::ga::detail::friction_solve(M, G, W, tau, gbias, sliding, rank_of(rc, G),
+                                           "closed_loop_system3dp", &lam, pulled, &with);
         set_accelerations(qdd);
         hd::ga::detail::slip_response<value_t> s;
         s.nt = 2;
@@ -706,7 +717,7 @@ class closed_loop_system3dp {
             std::vector<value_t> b(g.size());
             for (size_t i = 0; i < g.size(); ++i)
                 b[i] = -g[i];
-            std::vector<value_t> const delta = hd::ga::lstsq_solve(G, b, dep.size());
+            std::vector<value_t> const delta = corrected(dep, G, b);
             tree_.increment_coords(dep, delta);
         }
         // A rank-deficient closure (a straightened knee, an over-constrained loop)
@@ -751,7 +762,7 @@ class closed_loop_system3dp {
                 rhs[i] -= Gdrv[i * drv.size() + k] * tree_.coord_rate(drv[k]);
 
         std::vector<value_t> const Gdep = constraint_jacobian(dep);
-        std::vector<value_t> const qdot_dep = hd::ga::lstsq_solve(Gdep, rhs, dep.size());
+        std::vector<value_t> const qdot_dep = corrected(dep, Gdep, rhs);
         write_rates(dep, qdot_dep);
         return qdot_dep;
     }
@@ -785,7 +796,7 @@ class closed_loop_system3dp {
             v = -v;
 
         std::vector<value_t> const Gdep = constraint_jacobian(dep);
-        std::vector<value_t> const qddot_dep = hd::ga::lstsq_solve(Gdep, rhs, dep.size());
+        std::vector<value_t> const qddot_dep = corrected(dep, Gdep, rhs);
         for (size_t k = 0; k < dep.size(); ++k)
             tree_.set_accel_twist(dep[k].frame,
                                   tree_.relative_accel_twist(dep[k].frame) +
@@ -879,7 +890,8 @@ class closed_loop_system3dp {
         for (size_t c = 0; c < m; ++c)
             gbias[c] = -gd[c];
         response r;
-        r.kkt = hd::ga::kkt_factorize(mb.first, G, n, m, /*multipliers=*/true);
+        r.kkt = hd::ga::kkt_factorize(mb.first, G, n, m, /*multipliers=*/true,
+                                      rank_of(rc, G));
         r.qdd = r.kkt.solve(mb.second, gbias, &r.lambda);
         return r;
     }
@@ -1063,11 +1075,48 @@ class closed_loop_system3dp {
             gb[i] = rhs(i, Gv[i]);
 
         std::vector<value_t> Lambda;
-        std::vector<value_t> const dq = hd::ga::kkt_solve(M, G, zero, gb, n, m, &Lambda);
+        std::vector<value_t> const dq =
+            hd::ga::kkt_solve(M, G, zero, gb, n, m, &Lambda, nullptr, rank_of(rc, G));
         for (size_t k = 0; k < n; ++k)
             qd[k] += dq[k];
         write_rates(rc, qd);
         return Lambda;
+    }
+
+    // How many of the rows G (over the coordinates rc) hold by themselves
+    // (hd::ga::detail::constraint_rank()): the same answer for the forces, the velocities
+    // and the position correction.
+    size_t rank_of(std::vector<coord> const& rc, std::vector<value_t> const& G) const
+    {
+        if (G.empty()) return 0;
+        std::vector<char> angular, shift;
+        angular.reserve(G.size() / rc.size());
+        shift.reserve(rc.size());
+        for (auto const& lc : loops_)
+            for (size_t i = 0; lc.active && i < rows_of(lc); ++i)
+                angular.push_back(lc.type == constraint3dp::frame && i >= 3);
+        for (auto const& c : rc) {
+            twist3dp const screw = tree_.screw_of(c);
+            shift.push_back(!(screw.vx != value_t(0.0) || screw.vy != value_t(0.0) ||
+                              screw.vz != value_t(0.0)));
+        }
+        value_t k2 = 0.0; // the largest squared radius of gyration, tr(J) / (2 m)
+        for (size_t i = 0; i < tree_.size(); ++i) {
+            body3dp const& b = tree_.body_props(i);
+            auto const v = b.I.view();
+            if (b.mass > 0.0)
+                k2 = std::max(k2, value_t(0.5) * (v[3, 0] + v[4, 1] + v[5, 2]) / b.mass);
+        }
+        return hd::ga::detail::constraint_rank(G, angular.size(), rc.size(), angular,
+                                               shift, std::sqrt(double(k2)));
+    }
+
+    // the smallest change of the coordinates rc that gives the rows G the change b, G⁺ b
+    std::vector<value_t> corrected(std::vector<coord> const& rc,
+                                   std::vector<value_t> const& G,
+                                   std::vector<value_t> const& b) const
+    {
+        return hd::ga::minnorm_solve(G, b, rc.size(), nullptr, 1.0e-12, rank_of(rc, G));
     }
 
     void require_row_count(std::vector<value_t> const& v, char const* what)
@@ -1307,7 +1356,8 @@ class closed_loop_system3dp {
             gbias[c] = -gd[c];
 
         if (!friction_active())
-            return hd::ga::kkt_solve(M, G, tau, gbias, n, m, lambda_out);
+            return hd::ga::kkt_solve(M, G, tau, gbias, n, m, lambda_out, nullptr,
+                                     rank_of(rc, G));
         return friction_dynamics(rc, M, G, tau, gbias, lambda_out);
     }
 
@@ -1326,7 +1376,8 @@ class closed_loop_system3dp {
         std::vector<hd::ga::detail::sliding_row> sliding;
         std::vector<value_t> const W = friction_rows(rc, G, sliding);
         return hd::ga::detail::friction_solve(M, G, W, tau, gbias, sliding,
-                                              "closed_loop_system3dp", lambda_out);
+                                              rank_of(rc, G), "closed_loop_system3dp",
+                                              lambda_out);
     }
 
     // W of friction_dynamics; sliding: per row, the loop behind a sliding row, or -1
@@ -1492,7 +1543,7 @@ class closed_loop_system3dp {
             for (size_t k = 0; k < n; ++k)
                 Gv[i] += G[i * n + k] * qd[k];
 
-        std::vector<value_t> const dqd = hd::ga::lstsq_solve(G, Gv, n); // G⁺(G q-dot)
+        std::vector<value_t> const dqd = corrected(rc, G, Gv); // G⁺(G q-dot)
         for (size_t k = 0; k < n; ++k)
             qd[k] -= dqd[k];
         write_rates(rc, qd);

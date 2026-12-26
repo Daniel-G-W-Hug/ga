@@ -255,6 +255,10 @@ struct landing_result {
 // is, takes an impulse along the ground alone: that stops its slip and turns its closing
 // into an opening. A contact with a finite mu slides on there, however great that is.
 //
+// A direction the held rows stop already takes no impulse of its own: what is left of its
+// inverse inertia is then rounding, and dividing a rounding velocity by it gave impulses
+// of 1e14 N s (take_out_held()). The limit is the one of the mechanism's other solves.
+//
 // A contact that would leave no faster than `threshold` stays, at rest along its normal.
 inline landing_result landing_rates(std::vector<double> const& M,
                                     std::vector<double> const& G,
@@ -262,6 +266,7 @@ inline landing_result landing_rates(std::vector<double> const& M,
                                     std::vector<landing> const& lands, double threshold)
 {
     size_t const m = Gv.size();
+    double const repeats = constraint_rtol_sq<double>;
     // the rows' inverse inertia A = G M^-1 G^T
     std::vector<double> A(m * m);
     for (size_t i = 0; i < m; ++i) {
@@ -328,7 +333,7 @@ inline landing_result landing_rates(std::vector<double> const& M,
         double const free_nn = A[l.normal * m + l.normal];
         bool alone = l.mu < std::numeric_limits<double>::infinity() &&
                      l.count == l.normal - l.first + 1 && l.count <= 3 &&
-                     L.S[(o + l.count - 1) * nl + o + l.count - 1] > 1.0e-9 * free_nn;
+                     L.S[(o + l.count - 1) * nl + o + l.count - 1] > repeats * free_nn;
         for (size_t i = o; alone && i < o + l.count; ++i)
             for (size_t j = 0; j < nl; ++j)
                 if ((j < o || j >= o + l.count) &&
@@ -452,10 +457,12 @@ inline landing_result landing_rates(std::vector<double> const& M,
             X[j] = held_by([&](size_t i) { return L.S[i * nl + T[j]]; });
         std::vector<double> p(nt, 0.0);
         if (nt > 0) {
-            slip_response<double> q{nt / rubbing.size(), std::vector<double>(nt, 0.0),
+            slip_response<double> q{nt / rubbing.size(),
+                                    std::vector<double>(nt, 0.0),
                                     std::vector<double>(rubbing.size()),
                                     std::vector<double>(nt * nt),
-                                    std::vector<double>(rubbing.size() * nt)};
+                                    std::vector<double>(rubbing.size() * nt),
+                                    std::vector<double>(rubbing.size())};
             std::vector<slip_end<double>> ends(rubbing.size());
             for (size_t i = 0; i < nt; ++i) {
                 double v = u1[T[i]];
@@ -477,7 +484,10 @@ inline landing_result landing_rates(std::vector<double> const& M,
                 q.N0[c] = holds ? -xu[at[g]] : given[g];
                 for (size_t j = 0; j < nt; ++j)
                     q.E[c * nt + j] = holds ? X[j][at[g]] : 0.0;
+                for (size_t j = c * q.nt; j < (c + 1) * q.nt; ++j)
+                    q.alone[c] = std::max(q.alone[c], A[own[T[j]] * m + own[T[j]]]);
             }
+            take_out_held(q, ends);
             r.found = slip_ends(q, ends, 1.0, 300);
             for (size_t j = 0; j < nt; ++j)
                 p[j] = ends[j / q.nt].p[j % q.nt];
@@ -535,13 +545,24 @@ inline landing_result landing_rates(std::vector<double> const& M,
                 double const mu_s = std::max(mu, lands[group[g]].mu_static);
                 double const f = stop ? 1.0 / S(in, in) : 0.0;
                 if (stop) N = -r.v[in] * f;
+                slip_response<double> q{nt, {}, {N}, {}, {}, {0.0}};
+                for (size_t i = 0; i < nt; ++i) {
+                    size_t const row = own[o + i];
+                    q.a0.push_back(r.v[o + i] + S(o + i, in) * N);
+                    q.E.push_back(S(in, o + i) * f);
+                    q.alone[0] = std::max(q.alone[0], A[row * m + row]);
+                    for (size_t j = 0; j < nt; ++j)
+                        q.D.push_back(S(o + i, o + j) - S(o + i, in) * S(in, o + j) * f);
+                }
+                std::vector<slip_end<double>> one(1);
+                take_out_held(q, one);
                 std::array<double, 4> K{0.0, 0.0, 0.0, 1.0};
                 std::array<double, 2> b{}, e{}, p{};
                 for (size_t i = 0; i < nt; ++i) {
-                    b[i] = r.v[o + i] + S(o + i, in) * N;
-                    e[i] = S(in, o + i) * f;
+                    b[i] = q.a0[i];
+                    e[i] = q.E[i];
                     for (size_t j = 0; j < nt; ++j)
-                        K[i * 2 + j] = S(o + i, o + j) - S(o + i, in) * S(in, o + j) * f;
+                        K[i * 2 + j] = q.D[i * nt + j];
                 }
                 if (mu * N > 0.0) (void)slip_or_rest(K, b, e, N, mu, mu_s, p);
                 for (size_t i = 0; i < nt; ++i)
@@ -560,7 +581,7 @@ inline landing_result landing_rates(std::vector<double> const& M,
             size_t worst = ng;
             for (size_t g = 0; g < ng; ++g) {
                 size_t const in = normal_of(g), r0 = lands[group[g]].normal;
-                if (r.v[in] < -still && L.S[in * nl + in] > 1.0e-9 * A[r0 * m + r0] &&
+                if (r.v[in] < -still && L.S[in * nl + in] > repeats * A[r0 * m + r0] &&
                     (worst == ng || r.v[in] < r.v[normal_of(worst)]))
                     worst = g;
             }
@@ -659,7 +680,11 @@ inline landing_result landing_rates(std::vector<double> const& M,
     // which takes energy out. No more, though, than such slow openings have on their own:
     // where they are the small end of a large motion (a pair of links almost in line),
     // stopping them would stop that too, and the fastest of them leaves after all (unless
-    // the others hardly notice)
+    // the others hardly notice). One that sticks without limit then comes back at once
+    // and loses a few thousandths of its slip at every touch: thousands of them in a
+    // millisecond until it rests. It stays as soon as stopping it takes no more energy
+    // than a rebound at the threshold has. (One with a friction limit is left to hop:
+    // pressed down it slides on, more often into Painleve's paradox)
     std::vector<int> stays(ng, 1), leaves(ng, 0);
     for (bool again = true; again;) {
         std::vector<size_t> N;
@@ -707,7 +732,11 @@ inline landing_result landing_rates(std::vector<double> const& M,
             leaves[fast] = 1;
             again = true;
         };
-        if (fast != ng && taken > 4.0 * alone && most > 1.0e-3 * threshold) let_go();
+        if (fast != ng && taken > 4.0 * alone && most > 1.0e-3 * threshold) {
+            size_t const in = normal_of(fast);
+            double const rebound = threshold * threshold / L.S[in * nl + in];
+            if (!hard(fast) || taken > rebound) let_go();
+        }
         for (size_t g = 0; !again && g < ng; ++g)
             if (!stays[g] && !(v[normal_of(g)] > 0.0)) {
                 // (one that leaves closes when another is stopped)

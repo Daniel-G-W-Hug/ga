@@ -1738,6 +1738,78 @@ TEST_SUITE("dense solver: lstsq_solve / nullspace_project")
         fmt::println("");
     }
 
+    TEST_CASE("minnorm_solve / kkt_solve: a rank the caller has decided")
+    {
+        fmt::println("minnorm_solve / kkt_solve: a rank the caller has decided");
+
+        // Two rows that are one but for d = 1e-9, asked for values 1e-12 apart. As two
+        // equations they give y = 1e-3; as one, y is left alone and the residual stays.
+        double const d = 1.0e-9;
+        std::vector<double> const G{1.0, 0.0, 1.0, d}, b{1.0, 1.0 + 1.0e-12};
+        size_t rank = 0;
+        auto const two = minnorm_solve(G, b, 2, &rank);
+        CHECK(rank == 2);
+        CHECK(two[1] == doctest::Approx(1.0e-3).epsilon(1e-3));
+        auto const one = minnorm_solve(G, b, 2, &rank, 1.0e-12, 1);
+        CHECK(rank == 1);
+        CHECK(std::abs(one[0] - 1.0) < 1.0e-9);
+        CHECK(std::abs(one[1]) < 1.0e-8);
+        // a rank above the matrix's own changes nothing
+        CHECK(minnorm_solve(G, b, 2, &rank, 1.0e-12, 5) == two);
+        CHECK(rank == 2);
+        // the motions one row leaves
+        CHECK(nullspace_basis(G, 2, 2, &rank).empty());
+        CHECK(nullspace_basis(G, 2, 2, &rank, 1.0e-12, 1).size() == 2);
+
+        // the same in a bordered system: the force 0.5 along y moves it, or not
+        std::vector<double> const M{1.0, 0.0, 0.0, 1.0}, f{0.0, 0.5}, g{0.0, 0.0};
+        std::vector<double> lambda;
+        auto x = kkt_solve(M, G, f, g, 2, 2, &lambda, &rank);
+        CHECK(rank == 2);
+        CHECK(std::abs(x[1]) < 1.0e-12);
+        CHECK(std::abs(lambda[1]) > 1.0e8); // 0.5 / d
+        x = kkt_solve(M, G, f, g, 2, 2, &lambda, &rank, 1);
+        CHECK(rank == 1);
+        CHECK(std::abs(x[1] - 0.5) < 1.0e-8);
+        CHECK(std::abs(lambda[0]) + std::abs(lambda[1]) < 1.0e-8);
+        fmt::println("");
+    }
+
+    TEST_CASE("detail::constraint_rank: a repeated constraint with an error, in any unit")
+    {
+        fmt::println(
+            "detail::constraint_rank: a repeated constraint with an error, in any "
+            "unit");
+
+        // A plate in the plane, coordinates (x, y, angle), held at a point P and at one a
+        // distance d above it: along the ground the rows (1, 0, 0) and (1, 0, -d) repeat
+        // each other but for d. In a length unit in which the plate measures `unit`
+        // instead of 1, every length is multiplied by that, and the answer stays.
+        std::vector<char> const shift{1, 1, 0}, turns{0, 0, 0, 0, 1};
+        for (double const unit : {1.0, 1.0e3, 1.0e6, 1.0e-3, 1.0e-6})
+            for (double const d : {0.0, 1e-13, 1e-10, 1e-7, 1e-6, 1e-3, 1e-2}) {
+                CAPTURE(unit);
+                CAPTURE(d);
+                size_t const held = (d < 1.0e-5) ? 2 : 3;
+                // P at (0.5, 0) from the middle: 0.5 is the lever arm
+                std::vector<double> G{1.0, 0.0, 0.0,       0.0, 1.0, 0.5 * unit,
+                                      1.0, 0.0, -d * unit, 0.0, 1.0, 0.5 * unit};
+                std::vector<char> const none(4, 0);
+                CHECK(detail::constraint_rank(G, 4, 3, none, shift) == held);
+                // P in the middle: the arm is the plate's own size
+                G[5] = G[11] = 0.0;
+                CHECK(detail::constraint_rank(G, 4, 3, none, shift, 0.3 * unit) == held);
+                // ... and a fifth row that holds the angle
+                for (double const x : {0.0, 0.0, 1.0})
+                    G.push_back(x);
+                CHECK(detail::constraint_rank(G, 5, 3, turns, shift, 0.3 * unit) == 3);
+            }
+        // the pivots as they are, against 1e-12: two constraints from d = 1e-10 on
+        CHECK(matrix_rank(std::vector<double>{1.0, 0.0, 0.0, 1.0, 0.0, -1e-10}, 2, 3) ==
+              2);
+        fmt::println("");
+    }
+
     TEST_CASE("lstsq_solve: damping is off by default and reduces to the exact solve")
     {
         fmt::println("lstsq_solve: damping is off by default and reduces to the exact "
