@@ -69,12 +69,17 @@
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{4pt plus 1pt}
 \captionsetup{font=small, skip=6pt}
-% more compact than the documentation: less space above a run-in title and around a figure
+% more compact than the documentation: less space above a run-in title, around a figure
+% and around an equation
 \setlength{\intextsep}{8pt plus 2pt minus 2pt}
 \setlength{\textfloatsep}{10pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{6pt plus 2pt minus 3pt}
+\setlength{\belowdisplayskip}{6pt plus 2pt minus 3pt}
+\setlength{\abovedisplayshortskip}{0pt plus 2pt}
+\setlength{\belowdisplayshortskip}{4pt plus 2pt minus 2pt}
 \makeatletter
 \renewcommand{\paragraph}{\@startsection{paragraph}{4}{\z@}%
-    {1.6ex plus 0.6ex minus 0.2ex}{-1em}{\normalfont\normalsize\bfseries}}
+    {1.2ex plus 0.6ex minus 0.2ex}{-1em}{\normalfont\normalsize\bfseries}}
 \makeatother
 
 \thispagestyle{plain}
@@ -179,8 +184,9 @@ it the order $A$, $B$, $C$, is counterclockwise.
 
 The result is neither a number nor a vector. A vector is a piece of a line with a length
 and a direction; $6\,\bv{12}$ is a piece of the plane with an area and a sense of
-rotation, a \emph{bivector}. Its shape is not part of it: $a \wedge (b + a) = a \wedge b +
-a \wedge a = 6\,\bv{12}$. Two vectors are parallel if their outer product is zero.
+rotation, a \emph{bivector}. Its shape is not part of it, since different shapes have the
+same area and orientation, e.g. $a \wedge (b + a) = a \wedge b + a \wedge a = 6\,\bv{12}$.
+Two vectors are parallel if their outer product is zero.
 \begin{verbatim}
   vec2d const a{2, 1}, b{2, 4};
   wdg(a, b)                 // PScalar2d(6)
@@ -215,10 +221,10 @@ the \emph{geometric product},
     a \wedgedot b = a \cdot b + a \wedge b = 8 + 6\,\bv{12}
     \label{eq:tutorial_geometric_product}
 \end{equation}
-The number and the bivector are added like the two parts of a complex number, which stay
-side by side. The two parts are the legs of a right triangle
-(fig.~\ref{fig:tutorial_product}) with the hypotenuse $|a|\,|b| = \sqrt{5}\,\sqrt{20} =
-10$ and the angle $\theta = 36.87^\circ$.
+The number and the bivector are added like the two parts of a complex number, the real and
+the imaginary part, which stay separated as well. The two parts are the legs of a right
+triangle (fig.~\ref{fig:tutorial_product}) with the hypotenuse $|a|\,|b| =
+\sqrt{5}\,\sqrt{20} = 10$ and the angle $\theta = 36.87^\circ$.
 
 \begin{figure}[!htbp]
     \centering
@@ -265,9 +271,9 @@ $a^{-1} = a / 5 = (0.4, 0.2)$, with which the product is undone:
   a * b                     // MVec2d_E(8, 6)
   inv(a) * (a * b)          // Vec2d(2, 4)
 \end{verbatim}
-A sum of parts such as $8 + 6\,\bv{12}$ is a \emph{multivector}, here
-\texttt{MVec2d\_E}: the first component is the number, the second that of $\bv{12}$
-(\texttt{E}: every part has an even number of basis vectors).
+A sum of parts such as $8 + 6\,\bv{12}$ is a \emph{multivector}, here \texttt{MVec2d\_E}:
+the first component is the number, the second that of $\bv{12}$ (\texttt{E}: every part
+contains only even grade elements).
 
 \paragraph{Try it:}
 Show with the table that $\bv{12} \wedgedot a = (1, -2)$: from the left, $\bv{12}$ turns
@@ -364,8 +370,8 @@ exponential''.
 \section{Giving vectors a place}
 \label{section:giving_vectors_a_place}
 
-A vector has a length and a direction, but no place: the edge $a$ is the same wherever it
-is drawn. What is the point $A$, and what the line through $A$ and $B$?
+A vector has a length and a direction, but no fixed location: the edge $a$ is the same
+wherever it is drawn. What is the point $A$, and what the line through $A$ and $B$?
 
 \paragraph{Objects that contain the origin:}
 As a geometric object, a vector $a$ of $EGA2D$ is the line through the origin in its
@@ -375,35 +381,44 @@ same holds in space: $EGA3D$ has the lines and planes through the origin and no 
 least not as algebraic objects directly represented in the algebra.
 
 \paragraph{One axis more:}
-$PGA2DP$ adds a third basis vector $\bv{3}$, perpendicular to the plane, and draws at the
-height $1$ above the origin (fig.~\ref{fig:tutorial_points}). A point of the
-drawing is now the vector that leads to it from the origin:
+$PGA2DP$ adds a third basis vector $\bv{3}$ with the coordinate $z$, perpendicular to the
+plane, and draws in the plane $z = 1$, the \emph{projective plane}, at the height $1$
+above the origin (fig.~\ref{fig:tutorial_points}). A vector now represents a \emph{ray},
+the line through the origin to both sides, oriented in the direction of the vector. A
+point of the drawing is where a ray cuts the drawing plane. The point is represented by
+the vector that leads to it from the origin:
 \begin{equation}
     A = \bv{1} + \bv{2} + \bv{3}, \qquad
     X = x\,\bv{1} + y\,\bv{2} + \bv{3}
     \label{eq:tutorial_point}
 \end{equation}
-The objects of $PGA2DP$ still contain an origin, but it no longer lies in the drawing. An
-object is seen where it cuts the drawing plane, and there it can lie anywhere.
+Both have the same name: the \emph{point} $A$ is the place in the drawing, the
+\emph{vector} $A$ the arrow in space that stands for it. Calculations use the vector.
+
+The objects of $PGA2DP$ still contain the origin of the embedding space, but it no longer
+lies in the drawing. The origin of the drawing plane is $O_{2dp} =$
+\mbox{\path{vec2dp{0, 0, 1}}}, the end point of the unit basis vector \bv{3}. An object is
+seen where it cuts the drawing plane.
 
 \begin{figure}[!htbp]
-    \centering \input{fig_and_tab/ga_tutorial_fig_points.tex} \caption{Points are vectors
-    that reach the drawing plane at the height $1$, where $\bv{3}$ ends: $A = (1, 1, 1)$
-    and $B = (3, 2, 1)$.
-    Their sum $(4, 3, 2)$ has the weight $2$ and stands for the midpoint $(2, 1.5)$, where
-    its line cuts the plane. The difference $B - A = (2, 1, 0)$ never reaches the plane: a
+    \centering \input{fig_and_tab/ga_tutorial_fig_points.tex} \caption{Points of the
+    drawing plane $z = 1$ and the vectors that stand for them: its origin $O_{2dp} =
+    (0, 0, 1)$, where $\bv{3}$ ends, $A = (1, 1, 1)$ and $B = (3, 2, 1)$. The sum $A + B =
+    (4, 3, 2)$ has the weight $2$ and stands for the midpoint $(2, 1.5)$, where its ray
+    cuts the plane. The ray of the difference $B - A = (2, 1, 0)$ never cuts it: a
     direction. Oblique view.}
     \label{fig:tutorial_points}
 \end{figure}
 
 \paragraph{Weight:}
-The third component is the \emph{weight}. All multiples of $A$ cut the drawing plane in
-the same place and are the same point, as $4/6$ and $2/3$ are the same number. To read the
+The third component is the \emph{weight}. All multiples of the vector $A$ stand for the
+same point, as $4/6$ and $2/3$ are the same number: their rays cut the drawing plane in
+the same place, those of the negative multiples with the opposite orientation. To read the
 coordinates, the vector is \emph{unitized}, i.e. divided by its weight. A sum of points of
 weight $1$ is their mean: $A + B = (4, 3, 2)$ is the midpoint $(2, 1.5)$, and $A + B + C =
 (7, 8, 3)$ the centroid $(7/3, 8/3)$ of the triangle. The difference of two points has the
-weight $0$ and is a direction, $B - A = 2\,\bv{1} + \bv{2} = a$, the edge of the first
-sections.
+weight $0$: its ray never cuts the drawing plane, and it is a direction, $B - A =
+2\,\bv{1} + \bv{2} = a$, the edge of the first sections.
 
 The new axis only serves to place objects; heights are no lengths in the drawing. This is
 expressed by a choice, $\bv{3} \wedgedot \bv{3} = 0$: in the dot product of two vectors
@@ -427,10 +442,12 @@ the way from $A$.)
 Which line runs through the corners $A$ and $B$, and where do two such lines intersect?
 
 \paragraph{Two points joined to a line:}
-The vectors $A$ and $B$ span a plane through the origin, the bivector $A \wedge B$. It
-cuts the drawing plane in the line through $A$ and $B$ (fig.~\ref{fig:tutorial_join},
-right) and stands for it: the outer product of two points is their \emph{join}. It is
-multiplied out as in section~\ref{section:two_vectors_span_an_area}, with $\bv{31} =
+In space, the points $A$ and $B$ are represented by vectors
+(section~\ref{section:giving_vectors_a_place}). The two vectors span a plane through the
+origin, the bivector $A \wedge B$. It cuts the drawing plane in the line through the two
+points (fig.~\ref{fig:tutorial_join}, right) and stands for this line, as a vector stands
+for a point: the outer product of the two vectors is the \emph{join} of the two points. It
+is multiplied out as in section~\ref{section:two_vectors_span_an_area}, with $\bv{31} =
 \bv{3} \wedge \bv{1}$ and $\bv{32} = \bv{3} \wedge \bv{2}$ for the new products:
 \begin{align}
     A \wedge B & = (\bv{1} + \bv{2} + \bv{3}) \wedge (3\,\bv{1} + 2\,\bv{2} + \bv{3})
@@ -444,20 +461,20 @@ multiplied out as in section~\ref{section:two_vectors_span_an_area}, with $\bv{3
 \begin{figure}[!htbp]
     \centering \input{fig_and_tab/ga_tutorial_fig_join.tex} \caption{Left: the lines $A
     \wedge B = (2, 1, -1)$ and $B \wedge C = (0, 3, 9)$ with their directions $(2, 1)$ and
-    $(0, 3)$ and their distances from the origin, $1/\sqrt{5} = 0.447$ and $9/3 = 3$
-    (red). Right: the vectors $A$ and $B$ span a plane through the origin (blue), which
-    cuts the drawing plane in the line through $A$ and $B$. Left: to scale; right: oblique
-    view.}
+    $(0, 3)$ and their distances from $O_{2dp}$, $1/\sqrt{5} = 0.447$ and $9/3 = 3$ (red).
+    Right: the vectors that stand for the points $A$ and $B$ span a plane through the
+    origin of the space (blue), which cuts the drawing plane in the line through the two
+    points. Left: to scale; right: oblique view.}
     \label{fig:tutorial_join}
 \end{figure}
 
 As components, in the order $\bv{31}$, $\bv{32}$, $\bv{12}$, the line is $(2, 1, -1)$. The
 first two are the direction from $A$ to $B$, the edge $a = (2, 1)$. The third is the area
-spanned by the arrows from the drawing's origin $(0, 0)$ to $A$ and to $B$: the length
-$\sqrt{5}$ of the direction times the distance $1/\sqrt{5} = 0.447$ of the line from $(0,
-0)$. It is negative because the line passes $(0, 0)$ clockwise, with $(0, 0)$ on its
-right. The side $B \wedge C = 3\,\bv{32} + 9\,\bv{12}$ is vertical, which $y = m x + c$
-cannot describe; here its first component is zero.
+spanned by the arrows that lead, in the drawing, from its origin $O_{2dp}$ to the points
+$A$ and $B$: the length $\sqrt{5}$ of the direction times the distance $1/\sqrt{5} =
+0.447$ of the line from $O_{2dp}$. It is negative because the line passes $O_{2dp}$
+clockwise, with $O_{2dp}$ on its right. The side $B \wedge C = 3\,\bv{32} + 9\,\bv{12}$ is
+vertical, which $y = m x + c$ cannot describe; here its first component is zero.
 
 A point $X = x\,\bv{1} + y\,\bv{2} + \bv{3}$ lies on the line if it spans no area with $A$
 and $B$. This is the equation of the line:
@@ -485,7 +502,7 @@ both together fill the space, $u \wedge \rcmpl{u} = \bv{321}$:
 A sum is treated term by term. The way back, $\lcmpl{\rcmpl{u}} = u$, is the complement
 from the other side, $\lcmpl{u} \wedge u = \bv{321}$, written with a bar below. In the
 plane it has the same values, and \path{cmpl(u)} is the call for both. The complement of
-$A \wedge B$ is the vector
+$A \wedge B$ is again a vector, but one that does not stand for a point:
 \begin{equation}
     \rcmpl{A \wedge B} = \rcmpl{2\,\bv{31} + \bv{32} - \bv{12}}
     = \bv{1} - 2\,\bv{2} + \bv{3}
@@ -512,8 +529,9 @@ The sides $A \wedge B$ and $B \wedge C$ have to meet in $B$. Their complements a
     & = -18\,\bv{1} - 12\,\bv{2} - 6\,\bv{3} = -6\,B
     \label{eq:tutorial_meet_in_b}
 \end{align}
-A multiple of $B$ is the point $B$ (section~\ref{section:giving_vectors_a_place}).
-Unitized, i.e. divided by its weight $-6$, it is $(3, 2, 1)$.
+A multiple of the vector $B$ stands for the point $B$
+(section~\ref{section:giving_vectors_a_place}). Unitized, i.e. divided by its weight $-6$,
+it is $(3, 2, 1)$.
 
 In the library the join is \path{join(A, B)} and the meet \path{meet(L1, L2)}. The medians
 of the triangle, from a corner to the midpoint of the opposite side, meet in its centroid,
@@ -577,7 +595,7 @@ How far is $C$ from the line $AB$, and which point of the line is nearest to it?
         \label{eq:tutorial_distance}
     \end{equation}
     The sign tells the side: negative on the left of the line's direction, positive on the
-    right, zero on the line. For the origin $(0, 0)$, on the right, it is $+0.447$, the
+    right, zero on the line. For $O_{2dp}$, on the right, it is $+0.447$, the
     reverse of the line's third component, since $\bv{3} \wedge \bv{12} = -\bv{321}$.
 \end{minipage}
 \hfill
@@ -670,7 +688,7 @@ is the angle between the mirrors:
     \label{eq:tutorial_motor}
 \end{equation}
 is the turn by $\theta$ about the unitized point $P$; the motor of a turn contains its
-center. About the origin, $P = \bv{3}$, it is the complement of the
+center. About $O_{2dp}$, $P = \bv{3}$, it is the complement of the
 rotor~(\ref{eq:tutorial_rotor}): $\bv{321}$ takes the place of $1$, and since the
 complement of $\bv{12}$ is $-\bv{3}$, the sine gets a plus.
 
@@ -732,9 +750,10 @@ $Q = (-1, 5, -1)$ pass through it?
 
 \paragraph{Points joined to lines and planes:}
 Space has the basis vectors $\bv{1}$, $\bv{2}$, $\bv{3}$, so the additional axis is now
-$\bv{4}$, and a point is $X = x\,\bv{1} + y\,\bv{2} + z\,\bv{3} + \bv{4}$. The outer
-product of two points is their line, and with a third point the plane, multiplied out as
-before with $\bv{423} = \bv{4} \wedge \bv{2} \wedge \bv{3}$ and so on:
+$\bv{4}$, with the coordinate $w$. A point is where a ray cuts the space $w = 1$, and $X =
+x\,\bv{1} + y\,\bv{2} + z\,\bv{3} + \bv{4}$ stands for it. The outer product of two points
+is their line, and with a third point the plane, multiplied out as before with $\bv{423} =
+\bv{4} \wedge \bv{2} \wedge \bv{3}$ and so on:
 \begin{equation}
     L = P \wedge Q, \qquad
     E = A \wedge B \wedge C = 3\,\bv{423} - 6\,\bv{431} + 6\,\bv{412} + 3\,\bv{321}
@@ -767,7 +786,7 @@ meet:
 Beside the classical calculation (the calls are in section~\ref{section:formula_sheet}):
 \begin{center}
     \small
-    \renewcommand{\arraystretch}{1.25}
+    \renewcommand{\arraystretch}{1.1}
     \setlength{\tabcolsep}{5pt}
     \begin{tabular}{l|l|l}
          & vectors & $PGA3DP$ \\ \hline
@@ -793,7 +812,7 @@ the suffix \texttt{3d} or \texttt{3dp} in place of \texttt{2d} and \texttt{2dp},
 section~\ref{section:formula_sheet}):
 \begin{center}
     \small
-    \renewcommand{\arraystretch}{1.25}
+    \renewcommand{\arraystretch}{1.1}
     \setlength{\tabcolsep}{4pt}
     \begin{tabular}{l|l|l}
          & in the plane & in space \\ \hline
