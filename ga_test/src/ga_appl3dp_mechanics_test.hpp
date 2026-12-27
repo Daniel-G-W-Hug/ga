@@ -21,6 +21,8 @@
 #include "ga/ga_ega.hpp"
 #include "ga/ga_pga.hpp"
 
+#include "ga_test_tolerance.hpp" // value_t_is_double
+
 // hd::ga::det / lu_decomp / lu_backsubs come transitively via ga_pga.hpp.
 
 
