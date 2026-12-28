@@ -360,11 +360,9 @@ inline MVec3dc_U<T> get_translation(T dx, T dy, T dz)
     T const nx = dx / n2, ny = dy / n2, nz = dz / n2;
     auto const M = rgpr(plane3dc(nx, ny, nz, T(0.5) * n2), plane3dc(nx, ny, nz, T(0.0)));
     MVec3dc_U<T> const R = gr1(M) + gr3(M) + gr5(M); // grades {3, 5}; assembled as mv_u
-    // ... as a UNIT versor, R rrev(R) = I: the form rexp produces and rlog reads. The
-    // product of the two planes is the same translation at a scale that depends on the
-    // distance (0.79 for (0.4, -1.1, 0.3)), and until 2026-10-27 it was returned so --
-    // rlog then read it as a rotation
-    return (T(1.0) / std::sqrt(T(gr5(rgpr(R, rrev(R)))))) * R;
+    // two planes of weight one make a UNIT versor, R rrev(R) = I: the form rexp produces
+    // and rlog reads
+    return R;
 }
 
 // rotation about the line through (px, py, pz) with direction (vx, vy, vz)
@@ -539,39 +537,29 @@ constexpr TriVec3dc<T> line3dc(T px, T py, T pz, T vx, T vy, T vz)
     return wdg(wdg(a1, a2), Vec3dc<T>(T(0.0), T(0.0), T(0.0), T(0.0), T(1.0)));
 }
 
-// plane with normal (nx, ny, nz) and signed origin distance d -- the plane n . x = d for
-// a unit normal: the carrier of any circle in it, built as the flat of a great circle. A
-// normal of any other length is normalized first (until 2026-12-03 it was taken as
-// given, and (0, 0, 2) with d = 1 built the plane z = 2); a zero normal is refused.
+// plane with normal (nx, ny, nz) and signed origin distance d, the points n . x = d for
+// a unit normal, at flat weight one:
+//
+//     n.x e4235 + n.y e4315 + n.z e4125 - d e3215
+//
+// A normal of any other length is normalized first, and d stays the distance: (0, 0, 2)
+// with d = 1 is the plane z = 1 (until 2026-12-03 the normal was taken as given, and it
+// was z = 2), and the plane a . x = c is plane3dc(a, c / |a|). A zero normal is refused.
+// Until 2026-12-28 the plane was joined from three of its points and kept the weight of
+// that join, 0.19 to 1 depending on the normal.
 template <typename T>
     requires(numeric_type<T>)
-inline QuadVec3dc<T> plane3dc(T nx_in, T ny_in, T nz_in, T d)
+inline QuadVec3dc<T> plane3dc(T nx, T ny, T nz, T d)
 {
-    T const n_len = std::sqrt(nx_in * nx_in + ny_in * ny_in + nz_in * nz_in);
+    T const n_len = std::sqrt(nx * nx + ny * ny + nz * nz);
     hd::ga::detail::check_nonzero<T>(n_len, "plane3dc normal");
-    T const nx = nx_in / n_len, ny = ny_in / n_len, nz = nz_in / n_len;
-    // three points spanning the plane: p0 = d*n and p0 +/- two orthogonal
-    // in-plane directions; the join of their circle with infinity is the plane
-    // (normalized in the tests; orientation pinned there)
-    T const ax = (std::abs(nx) < T(0.9)) ? T(1.0) : T(0.0);
-    T const ay = (std::abs(nx) < T(0.9)) ? T(0.0) : T(1.0);
-    // u1 = a x n, u2 = n x u1 (both in-plane)
-    T const u1x = ay * nz;
-    T const u1y = -ax * nz;
-    T const u1z = ax * ny - ay * nx;
-    T const u2x = ny * u1z - nz * u1y;
-    T const u2y = nz * u1x - nx * u1z;
-    T const u2z = nx * u1y - ny * u1x;
-    auto const p0 = round_point3dc(d * nx, d * ny, d * nz, T(0.0));
-    auto const p1 = round_point3dc(d * nx + u1x, d * ny + u1y, d * nz + u1z, T(0.0));
-    auto const p2 = round_point3dc(d * nx + u2x, d * ny + u2y, d * nz + u2z, T(0.0));
-    return wdg(wdg(wdg(p0, p1), p2), Vec3dc<T>(T(0.0), T(0.0), T(0.0), T(0.0), T(1.0)));
+    return QuadVec3dc<T>(nx / n_len, ny / n_len, nz / n_len, -d, T(0.0));
 }
 
 // circle with center (px, py, pz), radius r and normal (nx, ny, nz) of its plane, of any
 // non-zero length (normalized, as in plane3dc): the meet of the sphere with the plane
-// through the center; negated so that att() recovers the requested normal with POSITIVE
-// sign
+// through the center, at round weight one; negated so that att() recovers the requested
+// normal with POSITIVE sign
 template <typename T>
     requires(numeric_type<T>)
 inline TriVec3dc<T> circle3dc(T px, T py, T pz, T r, T nx_in, T ny_in, T nz_in)

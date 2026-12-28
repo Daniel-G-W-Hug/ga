@@ -1911,3 +1911,11 @@
            smallest norm; a step costs 4 to 7 % more. Gated in
            ga_appl3dp_hinged_pair_test.hpp, ga_appl3dp_landing_test.hpp,
            ga_appl3dp_lift_off_test.hpp and ga_stencil_test.cpp.
+- 2026/12: plane3dc(n, d) returns the plane at weight one, n.x e4235 + n.y e4315 +
+           n.z e4125 - d e3215 for the normalized n, and circle3dc(p, r, n) with it. Until
+           now the plane was joined from three of its points and kept the weight of that
+           join, 0.19 to 1 depending on the direction of the normal. It is the same plane
+           and the same orientation, so projections, meets, congruence and the motors are
+           not affected. BEHAVIOR: code that compares components, or reads a distance
+           from the product of a point and a plane, gets the true value without dividing
+           the weight out. Gated in ga_cga3dc_test.hpp.

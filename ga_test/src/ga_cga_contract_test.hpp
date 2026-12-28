@@ -289,9 +289,9 @@ TEST_SUITE("CGA contracts")
         fmt::println("cga3dc: a translation built from two planes, and its scale");
 
         // A translation is the product of the reflections in two parallel planes at half
-        // its distance. That product carries a scale s that depends on the distance,
-        // M rrev(M) = s^2 I, so its central part is s cosh(w) = s instead of 1 (w = 0 for
-        // a translation). Read as its inverse hyperbolic cosine, the scaled translation
+        // its distance. That product carries the planes' weights as a scale s = w1 w2, M
+        // rrev(M) = s^2 I, so its central part is s cosh(w) = s instead of 1 (w = 0 for a
+        // translation). Read as its inverse hyperbolic cosine, the scaled translation
         // is a rotation by 2 acos(s); rlog, which takes w = log(cosh w + sinh w) from
         // both parts, would read w + log(s) -- unlike PGA's atan2, a ratio of two
         // components, the logarithm does not divide the scale out (ga_docu.pdf,
@@ -300,12 +300,14 @@ TEST_SUITE("CGA contracts")
         double const dx = 0.4, dy = -1.1, dz = 0.3;
         double const d = std::sqrt(dx * dx + dy * dy + dz * dz);
         double const nx = dx / d, ny = dy / d, nz = dz / d;
-        auto const P = rgpr(plane3dc(nx, ny, nz, 0.5 * d), plane3dc(nx, ny, nz, 0.0));
+        double const w1 = 0.5, w2 = 1.5; // plane3dc() returns weight one
+        auto const P =
+            rgpr(w1 * plane3dc(nx, ny, nz, 0.5 * d), w2 * plane3dc(nx, ny, nz, 0.0));
         mvec3dc_u const M = gr1(P) + gr3(P) + gr5(P);
         double const s = double(gr5(M));                    // the central part
         double const sig = double(gr5(rgpr(M, rrev(M))));   // M rrev(M) = sig I
         CHECK(std::abs(sig - s * s) < scaled_tol(1.0e-12)); // sig = s^2
-        CHECK(std::abs(s - 0.7928) < 1.0e-4);
+        CHECK(std::abs(s - w1 * w2) < scaled_tol(1.0e-12));
         // FAILING: read as it stands, the central part s is cosh(w) with w imaginary --
         // a rotation by 2 acos(s)
         double const as_rotation = 2.0 * std::acos(s);

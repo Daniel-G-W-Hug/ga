@@ -978,6 +978,26 @@ TEST_SUITE("CGA 3dc Tests")
         auto const c = circle3dc(value_t(0.2), value_t(-0.4), value_t(0.7), value_t(1.5),
                                  value_t(1.0), value_t(2.0), value_t(2.0));
         CHECK(radius_sq(c) == doctest::Approx(2.25));
+        // ... and the weight is one for every normal, of the plane and of the circle
+        // (until 2026-12-28 it followed the normal's direction, 0.19 to 1)
+        for (auto const& n :
+             {vec3d{1.0, 0.0, 0.0}, vec3d{0.0, 1.0, 0.0}, vec3d{2.0, -1.0, 2.0},
+              vec3d{0.95, 0.2, -0.1}, vec3d{-0.4, 1.1, 0.3}, vec3d{-3.0, -4.0, 0.0}}) {
+            CAPTURE(n);
+            CHECK(double(flat_weight_nrm(plane3dc(n, value_t(1.3)))) ==
+                  doctest::Approx(1.0));
+            vec3d const center{0.2, -0.4, 0.7};
+            CHECK(double(round_weight_nrm(circle3dc(center, value_t(1.5), n))) ==
+                  doctest::Approx(1.0));
+            // the length of the normal moves nothing: d stays the distance, and the
+            // circle its center and radius
+            for (value_t const k : {value_t(1.0e-3), value_t(7.0), value_t(1.0e3)}) {
+                CAPTURE(k);
+                CHECK(is_close(plane3dc(k * n, value_t(1.3)), plane3dc(n, value_t(1.3))));
+                CHECK(is_close(circle3dc(center, value_t(1.5), k * n),
+                               circle3dc(center, value_t(1.5), n)));
+            }
+        }
 #if defined(_HD_GA_EXTENDED_TEST_DIV_BY_ZERO)
         CHECK_THROWS_AS(plane3dc(0.0, 0.0, 0.0, 1.0), std::runtime_error);
         CHECK_THROWS_AS(circle3dc(0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0), std::runtime_error);
