@@ -16,6 +16,8 @@
 // include functions to be tested
 #include "ga/ga_ega.hpp"
 
+#include "ga_test_de_morgan.hpp" // wedge and regressive wedge by complements
+
 using namespace hd::ga;      // use ga types, constants, etc.
 using namespace hd::ga::ega; // use specific operations of EGA (Euclidean GA)
 using std::abs;              // bring std::abs into scope for ADL with our abs overload
@@ -7801,6 +7803,21 @@ TEST_SUITE("EGA 3D Tests")
             // measured: below 1.6e-15 (double), 1.6e-6 (float), of 0.106, at every order
             CHECK(worst < per_precision(1.0e-12, 5.0e-5) * scale);
         }
+    }
+
+    TEST_CASE("ega3d: the wedge and the regressive wedge through each other")
+    {
+        fmt::println("ega3d: the wedge and the regressive wedge through each other");
+
+        // on every pair of basis blades; the equations are in ga_test_de_morgan.hpp. In
+        // an odd dimension the left and the right complement are one function, so the two
+        // forms of each equation coincide
+        auto const c = de_morgan::mismatches<mvec3d, 3>(
+            [](mvec3d const& x) { return cmpl(x); },
+            [](mvec3d const& x) { return cmpl(x); },
+            [](mvec3d const& x, mvec3d const& y) { return wdg(x, y); },
+            [](mvec3d const& x, mvec3d const& y) { return rwdg(x, y); });
+        de_morgan::check_identities(c, 27);
     }
 
 } // EGA 3D Tests

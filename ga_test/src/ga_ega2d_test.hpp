@@ -17,6 +17,8 @@
 // include functions to be tested
 #include "ga/ga_ega.hpp"
 
+#include "ga_test_de_morgan.hpp" // wedge and regressive wedge by complements
+
 using namespace hd::ga;      // use ga types, constants, etc.
 using namespace hd::ga::ega; // use specific operations of EGA (Euclidean GA)
 
@@ -5432,6 +5434,25 @@ TEST_SUITE("EGA 2D Tests")
         // falsification: the dual of the same handedness does not invert a vector
         CHECK(l_dual(l_dual(v)) == -v);
         CHECK(r_undual(l_dual(v)) != v);
+    }
+
+    TEST_CASE("ega2d: the wedge and the regressive wedge through each other")
+    {
+        fmt::println("ega2d: the wedge and the regressive wedge through each other");
+
+        // on every pair of basis blades, with either complement; the equations are in
+        // ga_test_de_morgan.hpp
+        auto const c = de_morgan::mismatches<mvec2d, 2>(
+            [](mvec2d const& x) { return l_cmpl(x); },
+            [](mvec2d const& x) { return r_cmpl(x); },
+            [](mvec2d const& x, mvec2d const& y) { return wdg(x, y); },
+            [](mvec2d const& x, mvec2d const& y) { return rwdg(x, y); });
+        de_morgan::check_identities(c, 9);
+
+        // falsifier: the right complement on both sides has the wrong sign where the
+        // result has an odd grade, on 4 of the 16 pairs
+        CHECK(c.meet_one_sided == 4);
+        CHECK(c.join_one_sided == 4);
     }
 
 } // EGA 2D Tests

@@ -21,6 +21,8 @@
 
 #include "ga/ga_ega.hpp" // for hd::ga::ega::cmpl() and hd::ga::ega::dot()
 
+#include "ga_test_de_morgan.hpp" // wedge and regressive wedge by complements
+
 using namespace hd::ga;      // use ga types, constants, etc.
 using namespace hd::ga::pga; // use specific operations of PGA (Projective GA)
 
@@ -6791,6 +6793,25 @@ TEST_SUITE("PGA 3DP Tests")
         CHECK(Jc[3] == e41_3dp);
         CHECK(Jc[4] == e23_3dp);
         fmt::println("");
+    }
+
+    TEST_CASE("pga3dp: the wedge and the regressive wedge through each other")
+    {
+        fmt::println("pga3dp: the wedge and the regressive wedge through each other");
+
+        // on every pair of basis blades, with either complement; the equations are in
+        // ga_test_de_morgan.hpp
+        auto const c = de_morgan::mismatches<mvec3dp, 4>(
+            [](mvec3dp const& x) { return l_cmpl(x); },
+            [](mvec3dp const& x) { return r_cmpl(x); },
+            [](mvec3dp const& x, mvec3dp const& y) { return wdg(x, y); },
+            [](mvec3dp const& x, mvec3dp const& y) { return rwdg(x, y); });
+        de_morgan::check_identities(c, 81);
+
+        // falsifier: the right complement on both sides has the wrong sign where the
+        // result has an odd grade, on 40 of the 256 pairs
+        CHECK(c.meet_one_sided == 40);
+        CHECK(c.join_one_sided == 40);
     }
 
 } // PGA 3DP Tests

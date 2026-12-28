@@ -20,6 +20,8 @@
 
 #include "ga/ga_ega.hpp" // e.g. for nrm_sq(vec2d)
 
+#include "ga_test_de_morgan.hpp" // wedge and regressive wedge by complements
+
 using namespace hd::ga;      // use ga types, constants, etc.
 using namespace hd::ga::pga; // use specific operations of PGA (Projective GA)
 
@@ -4632,6 +4634,21 @@ TEST_SUITE("PGA 2DP Tests")
         CHECK(inside > 30);
         CHECK(outside > 30);
         fmt::println("");
+    }
+
+    TEST_CASE("pga2dp: the wedge and the regressive wedge through each other")
+    {
+        fmt::println("pga2dp: the wedge and the regressive wedge through each other");
+
+        // on every pair of basis blades; the equations are in ga_test_de_morgan.hpp. In
+        // an odd dimension the left and the right complement are one function, so the two
+        // forms of each equation coincide
+        auto const c = de_morgan::mismatches<mvec2dp, 3>(
+            [](mvec2dp const& x) { return cmpl(x); },
+            [](mvec2dp const& x) { return cmpl(x); },
+            [](mvec2dp const& x, mvec2dp const& y) { return wdg(x, y); },
+            [](mvec2dp const& x, mvec2dp const& y) { return rwdg(x, y); });
+        de_morgan::check_identities(c, 27);
     }
 
 } // PGA 2DP Tests

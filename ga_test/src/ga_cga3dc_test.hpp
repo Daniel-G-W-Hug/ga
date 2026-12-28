@@ -8,6 +8,8 @@
 // include functions to be tested
 #include "ga/ga_cga.hpp"
 
+#include "ga_test_de_morgan.hpp" // wedge and regressive wedge by complements
+
 using namespace hd::ga;      // use ga types, constants, etc.
 using namespace hd::ga::cga; // use specific operations of CGA (Conformal Algebra)
 
@@ -1644,6 +1646,21 @@ TEST_SUITE("CGA 3dc Tests")
         CHECK(std::abs(std::abs(value_t(gr5(i5))) - 1.0) < tol);
         // falsifier: the null vectors themselves square to zero, not to +-1
         CHECK(mvec3dc{e4_3dc} * mvec3dc{e4_3dc} != one);
+    }
+
+    TEST_CASE("cga3dc: the wedge and the regressive wedge through each other")
+    {
+        fmt::println("cga3dc: the wedge and the regressive wedge through each other");
+
+        // on every pair of basis blades; the equations are in ga_test_de_morgan.hpp. In
+        // an odd dimension the left and the right complement are one function, so the two
+        // forms of each equation coincide
+        auto const c = de_morgan::mismatches<mvec3dc, 5>(
+            [](mvec3dc const& x) { return cmpl(x); },
+            [](mvec3dc const& x) { return cmpl(x); },
+            [](mvec3dc const& x, mvec3dc const& y) { return wdg(x, y); },
+            [](mvec3dc const& x, mvec3dc const& y) { return rwdg(x, y); });
+        de_morgan::check_identities(c, 243);
     }
 
 } // TEST_SUITE("CGA 3dc Tests")

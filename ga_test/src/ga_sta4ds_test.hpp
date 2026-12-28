@@ -22,6 +22,8 @@
 // include functions to be tested
 #include "ga/ga_sta.hpp"
 
+#include "ga_test_de_morgan.hpp" // wedge and regressive wedge by complements
+
 using namespace hd::ga;      // use ga types, constants, etc.
 using namespace hd::ga::sta; // use specific operations of STA (Space-Time Algebra)
 
@@ -4068,6 +4070,25 @@ TEST_SUITE("STA 3D Tests")
             CHECK_THROWS(project_onto(v, t_null));
             CHECK_THROWS(project_onto(W, t_null));
         }
+    }
+
+    TEST_CASE("sta4ds: the wedge and the regressive wedge through each other")
+    {
+        fmt::println("sta4ds: the wedge and the regressive wedge through each other");
+
+        // on every pair of basis blades, with either complement; the equations are in
+        // ga_test_de_morgan.hpp
+        auto const c = de_morgan::mismatches<mvec4ds, 4>(
+            [](mvec4ds const& x) { return l_cmpl(x); },
+            [](mvec4ds const& x) { return r_cmpl(x); },
+            [](mvec4ds const& x, mvec4ds const& y) { return wdg(x, y); },
+            [](mvec4ds const& x, mvec4ds const& y) { return rwdg(x, y); });
+        de_morgan::check_identities(c, 81);
+
+        // falsifier: the right complement on both sides has the wrong sign where the
+        // result has an odd grade, on 40 of the 256 pairs
+        CHECK(c.meet_one_sided == 40);
+        CHECK(c.join_one_sided == 40);
     }
 
 } // STA 3D Tests

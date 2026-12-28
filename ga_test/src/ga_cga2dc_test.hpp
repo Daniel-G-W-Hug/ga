@@ -11,6 +11,8 @@
 // include functions to be tested
 #include "ga/ga_cga.hpp"
 
+#include "ga_test_de_morgan.hpp" // wedge and regressive wedge by complements
+
 using namespace hd::ga;      // use ga types, constants, etc.
 using namespace hd::ga::cga; // use specific operations of CGA (Conformal Algebra)
 
@@ -1635,6 +1637,25 @@ TEST_SUITE("CGA 2dc Tests")
         CHECK(r_dual(l_dual(M)) == -M);
         CHECK(r_undual(l_dual(M)) == gr_inv(M));
         CHECK(r_undual(l_dual(v)) != v);
+    }
+
+    TEST_CASE("cga2dc: the wedge and the regressive wedge through each other")
+    {
+        fmt::println("cga2dc: the wedge and the regressive wedge through each other");
+
+        // on every pair of basis blades, with either complement; the equations are in
+        // ga_test_de_morgan.hpp
+        auto const c = de_morgan::mismatches<mvec2dc, 4>(
+            [](mvec2dc const& x) { return l_cmpl(x); },
+            [](mvec2dc const& x) { return r_cmpl(x); },
+            [](mvec2dc const& x, mvec2dc const& y) { return wdg(x, y); },
+            [](mvec2dc const& x, mvec2dc const& y) { return rwdg(x, y); });
+        de_morgan::check_identities(c, 81);
+
+        // falsifier: the right complement on both sides has the wrong sign where the
+        // result has an odd grade, on 40 of the 256 pairs
+        CHECK(c.meet_one_sided == 40);
+        CHECK(c.join_one_sided == 40);
     }
 
 } // TEST_SUITE("CGA 2dc Tests")
