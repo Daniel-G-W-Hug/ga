@@ -720,13 +720,22 @@ by $(t_x, t_y)$ is $\bv{321} + \tfrac{1}{2}\,(t_x\,\bv{2} - t_y\,\bv{1})$.
 
 \paragraph{Moving:}
 The motor is applied like the rotor, with the new product and the \emph{regressive
-reverse} $\rrev{M}$, which changes the sign of the point part of $M$:
+reverse} $\rrev{M}$, the same factors in the opposite order:
+\begin{equation}
+    M = L_2 \veedot L_1, \qquad
+    \rrev{M} = L_1 \veedot L_2
+    = \cos\tfrac{\theta}{2}\;\bv{321} - \sin\tfrac{\theta}{2}\;P
+    \label{eq:tutorial_regressive_reverse}
+\end{equation}
+Only the point part changes its sign, as the part with $\bv{12}$ does in the reverse of a
+rotor. The moved object is
 \begin{equation}
     X' = M \veedot X \veedot \rrev{M}
     \label{eq:tutorial_sandwich}
 \end{equation}
-By hand it is calculated with the complements. For $T$ and $A$ they are $1 - \bv{31}$ and
-$\bv{32} - \bv{31} - \bv{12}$; the products containing $\bv{3}$ twice are $0$:
+By hand it is calculated with the complements. For $T$, $A$ and $\rrev{T} = \bv{321} -
+\bv{2}$ they are $1 - \bv{31}$, $\bv{32} - \bv{31} - \bv{12}$ and $1 + \bv{31}$; the
+products containing $\bv{3}$ twice are $0$:
 \begin{equation}
     (1 - \bv{31}) \wedgedot (\bv{32} - \bv{31} - \bv{12}) \wedgedot (1 + \bv{31})
     = 3\,\bv{32} - \bv{31} - \bv{12}
@@ -771,11 +780,11 @@ Lift the corner $C$ to the height $3$: with $A = (1, 1, 0)$, $B = (3, 2, 0)$ and
 $Q = (-1, 5, -1)$ pass through it?
 
 \paragraph{Points joined to lines and planes:}
-Space has the basis vectors $\bv{1}$, $\bv{2}$, $\bv{3}$, so the additional axis is now
-$\bv{4}$, with the coordinate $w$. A point is where a ray cuts the space $w = 1$, and $X =
-x\,\bv{1} + y\,\bv{2} + z\,\bv{3} + \bv{4}$ stands for it. The outer product of two points
-is their line, and with a third point the plane, multiplied out as before with $\bv{423} =
-\bv{4} \wedge \bv{2} \wedge \bv{3}$ and so on:
+Three-dimensional space has the basis vectors $\bv{1}$, $\bv{2}$, $\bv{3}$, so the
+additional axis is now $\bv{4}$, with the coordinate $w$. A point is where a ray cuts the
+space $w = 1$, and $X = x\,\bv{1} + y\,\bv{2} + z\,\bv{3} + \bv{4}$ stands for it. The
+outer product of two points is their line, and with a third point the plane, multiplied
+out as before with $\bv{423} = \bv{4} \wedge \bv{2} \wedge \bv{3}$ and so on:
 \begin{equation}
     L = P \wedge Q, \qquad
     E = A \wedge B \wedge C = 3\,\bv{423} - 6\,\bv{431} + 6\,\bv{412} + 3\,\bv{321}
@@ -787,7 +796,8 @@ line and a point are joined to the same plane, $(A \wedge B) \wedge C$
 (fig.~\ref{fig:tutorial_space}, left). A line in space has six components, three for its
 direction ($\bv{41}$, $\bv{42}$, $\bv{43}$) and three for its position ($\bv{23}$,
 $\bv{31}$, $\bv{12}$): $A \wedge B$ is \path{BiVec3dp(2, 1, 0, 0, 0, -1)}, the line of
-section~\ref{section:join_and_meet} with zeros for what is new.
+section~\ref{section:join_and_meet} expressed in $PGA3DP$, the algebra of projective
+geometry in three-dimensional space.
 
 \begin{figure}[!htbp]
     \centering \input{fig_and_tab/ga_tutorial_fig_space.tex} \caption{Left: the line $A

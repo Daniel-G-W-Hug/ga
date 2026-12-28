@@ -593,6 +593,7 @@ TEST_SUITE("the tutorial's rules")
                 mvec2dp_u const M(std::sin(theta / 2) * P,
                                   pscalar2dp(std::cos(theta / 2)));
                 CHECK(is_close(rgpr(L2, L1), M));
+                CHECK(is_close(rgpr(L1, L2), rrev(M))); // the opposite order
                 CHECK(is_close(cmpl(cmpl(L2) * cmpl(L1)), M));
                 CHECK(is_close(get_motor(P, theta), M));
                 CHECK(is_close(unitize(gr1(M)), P));
@@ -614,6 +615,7 @@ TEST_SUITE("the tutorial's rules")
                 unitize(join(vec2dp{1 + tx / 2, 1 + ty / 2, 1}, vec2dp{-ty, tx, 0}));
             mvec2dp_u const T(vec2dp{-ty / 2, tx / 2, 0}, pscalar2dp(1.0));
             CHECK(is_close(rgpr(L4, L3), T));
+            CHECK(is_close(rgpr(L3, L4), rrev(T)));
             CHECK(is_close(get_motor(vec2dp{tx, ty, 0}), T));
             for (auto const& [x, y] : samples) {
                 vec2dp const X{x, y, 1}, X2{x + tx, y + ty, 1};
