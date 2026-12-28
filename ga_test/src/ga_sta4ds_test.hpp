@@ -4,12 +4,15 @@
 #include "doctest/doctest.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <iostream>
 #include <limits>
 #include <random>
 #include <stdexcept>
+#include <string_view>
 #include <tuple>
 #include <variant>
 #include <vector>
@@ -22,8 +25,10 @@
 // include functions to be tested
 #include "ga/ga_sta.hpp"
 
-#include "ga_test_de_morgan.hpp"     // wedge and regressive wedge by complements
-#include "ga_test_dual_products.hpp" // the duals as products with I and with 1
+#include "ga_test_de_morgan.hpp"       // wedge and regressive wedge by complements
+#include "ga_test_dual_identities.hpp" // the duals, the wedge and the dot products
+#include "ga_test_dual_products.hpp"   // the duals as products with I and with 1
+#include "ga_test_foundations.hpp"     // the defining properties of the operations
 
 using namespace hd::ga;      // use ga types, constants, etc.
 using namespace hd::ga::sta; // use specific operations of STA (Space-Time Algebra)
@@ -2676,6 +2681,15 @@ TEST_SUITE("STA 3D Tests")
         auto const M = mvec4ds{s, v, B, t, ps};
         CHECK(r_undual(r_dual(M)) == M);
         CHECK(r_dual(r_undual(M)) == M);
+        CHECK(l_undual(l_dual(M)) == M);
+        CHECK(l_dual(l_undual(M)) == M);
+
+        // the relation behind it: the composition of complements and dual, which
+        // with det = -1 equals the NEGATED dual of the opposite handedness
+        CHECK(l_undual(M) == r_cmpl(l_dual(r_cmpl(M))));
+        CHECK(r_undual(M) == l_cmpl(r_dual(l_cmpl(M))));
+        CHECK(l_undual(M) == -r_dual(M));
+        CHECK(r_undual(M) == -l_dual(M));
 
         // the naive backward leg l_dual yields det*A = -A at EVERY grade (clean global
         // sign, no grade-dependent involution -- nothing "survives by luck")
@@ -4105,6 +4119,200 @@ TEST_SUITE("STA 3D Tests")
         dual_products::check_identities(c, 16);
         CHECK(c.no_reverse == 10);
         CHECK(c.wrong_side == 8);
+    }
+
+    TEST_CASE("sta4ds: the dual links the wedge products and the dot product")
+    {
+        fmt::println("sta4ds: the dual links the wedge products and the dot product");
+
+        // on every pair of basis blades; the equations are in
+        // ga_test_dual_identities.hpp
+        auto const c = dual_identities::mismatches<mvec4ds, 4>(
+            mvec4ds(I_4ds), [](mvec4ds const& x) { return l_dual(x); },
+            [](mvec4ds const& x) { return r_dual(x); },
+            [](mvec4ds const& x, mvec4ds const& y) { return wdg(x, y); },
+            [](mvec4ds const& x, mvec4ds const& y) { return rwdg(x, y); },
+            [](mvec4ds const& x, mvec4ds const& y) { return dot(x, y); });
+        dual_identities::check_identities(c, 81, 16);
+        CHECK(c.left_dual == 40);
+        CHECK(c.first_unequal == 65);
+        CHECK(c.second_unequal == 65);
+    }
+
+    // sta4ds for the checks of ga_test_foundations.hpp: the documented basis and the
+    // metric of its vectors, and the operations on the full multivector
+    struct sta4ds_algebra {
+
+        using M = mvec4ds;
+        static constexpr std::size_t n = 4;
+        static constexpr int det = -1;
+        static constexpr std::array<std::string_view, 16> names{
+            "",   "1",  "2",  "3",   "4",   "14",  "24",  "34",
+            "23", "31", "12", "234", "314", "124", "123", "1234"};
+        // g1, g2, g3 are space-like, g4 is time-like
+        static constexpr int g(int i, int j) { return i != j ? 0 : (i < 3 ? -1 : 1); }
+
+        static std::array<M, 16> constants()
+        {
+            return {M(one_4ds),  M(g1_4ds),   M(g2_4ds),   M(g3_4ds),
+                    M(g4_4ds),   M(g14_4ds),  M(g24_4ds),  M(g34_4ds),
+                    M(g23_4ds),  M(g31_4ds),  M(g12_4ds),  M(g234_4ds),
+                    M(g314_4ds), M(g124_4ds), M(g123_4ds), M(I_4ds)};
+        }
+        static M parts()
+        {
+            return mvec4ds(scalar4ds(1.0), vec4ds(2.0, 3.0, 4.0, 5.0),
+                           bivec4ds(6.0, 7.0, 8.0, 9.0, 10.0, 11.0),
+                           trivec4ds(12.0, 13.0, 14.0, 15.0), pscalar4ds(16.0));
+        }
+        static auto graded()
+        {
+            return std::tuple(scalar4ds(3.0), vec4ds(2.0, -5.0, 7.0, 3.0),
+                              bivec4ds(4.0, 3.0, -2.0, 5.0, -1.0, 6.0),
+                              trivec4ds(-3.0, 2.0, 5.0, 7.0), pscalar4ds(-4.0));
+        }
+        static auto G() { return sta4ds_metric_view(); }
+        static M one() { return M(one_4ds); }
+        static M I() { return M(I_4ds); }
+
+        static M lc(M const& u) { return M(sta::l_cmpl(u)); }
+        static M rc(M const& u) { return M(sta::r_cmpl(u)); }
+        static M ld(M const& u) { return M(sta::l_dual(u)); }
+        static M rd(M const& u) { return M(sta::r_dual(u)); }
+        static M gi(M const& u) { return M(sta::gr_inv(u)); }
+        static M rev(M const& u) { return M(sta::rev(u)); }
+        static M conj(M const& u) { return M(sta::conj(u)); }
+        static M rrev(M const& u) { return M(sta::rrev(u)); }
+        static value_t nrm_sq(M const& u) { return value_t(sta::nrm_sq(u)); }
+
+        static M w(M const& a, M const& b) { return M(sta::wdg(a, b)); }
+        static M rw(M const& a, M const& b) { return M(sta::rwdg(a, b)); }
+        static M dot(M const& a, M const& b) { return M(sta::dot(a, b)); }
+        static M gp(M const& a, M const& b) { return M(a * b); }
+        static M lcon(M const& a, M const& b) { return M(a << b); }
+        static M rcon(M const& b, M const& a) { return M(b >> a); }
+
+        // the typed overloads, where a pair of types has one
+        static constexpr auto twdg1 = [](auto const& a, auto const& b)
+            requires requires { sta::twdg1(a, b); }
+        { return M(sta::twdg1(a, b)); };
+        static constexpr auto rtwdg1 = [](auto const& a, auto const& b)
+            requires requires { sta::rtwdg1(a, b); }
+        { return M(sta::rtwdg1(a, b)); };
+        static constexpr auto project = [](auto const& a, auto const& b) {
+            return sta::project_onto(a, b);
+        };
+        static constexpr auto reject = [](auto const& a, auto const& b) {
+            return sta::reject_from(a, b);
+        };
+    };
+
+    TEST_CASE("sta4ds: the basis blades, their order and their squares")
+    {
+        fmt::println("sta4ds: the basis blades, their order and their squares");
+
+        foundations::check_basis<sta4ds_algebra>(-1);
+    }
+
+    TEST_CASE("sta4ds: the complements on every basis blade")
+    {
+        fmt::println("sta4ds: the complements on every basis blade");
+
+        foundations::check_complements<sta4ds_algebra>();
+    }
+
+    TEST_CASE("sta4ds: the extended metric is built from the vectors' metric")
+    {
+        fmt::println("sta4ds: the extended metric is built from the vectors' metric");
+
+        foundations::check_metric<sta4ds_algebra>();
+    }
+
+    TEST_CASE("sta4ds: a dual is the complement of the metric's image")
+    {
+        fmt::println("sta4ds: a dual is the complement of the metric's image");
+
+        foundations::check_duals<sta4ds_algebra>();
+    }
+
+    TEST_CASE("sta4ds: the reverses on every basis blade")
+    {
+        fmt::println("sta4ds: the reverses on every basis blade");
+
+        foundations::check_reverses<sta4ds_algebra>();
+    }
+
+    TEST_CASE("sta4ds: the products on every pair of basis blades")
+    {
+        fmt::println("sta4ds: the products on every pair of basis blades");
+
+        foundations::check_products<sta4ds_algebra>();
+        foundations::check_contractions<sta4ds_algebra>();
+    }
+
+    TEST_CASE("sta4ds: the transwedge products of every order")
+    {
+        fmt::println("sta4ds: the transwedge products of every order");
+
+        foundations::check_transwedge<sta4ds_algebra>();
+    }
+
+    TEST_CASE("sta4ds: the geometric square of a boost and of a rotation plane")
+    {
+        fmt::println("sta4ds: the geometric square of a boost and of a rotation plane");
+
+        // the metric entry is the product of the vectors' squares; the blade's own
+        // square has the other sign at grade two
+        CHECK(value_t(dot(g14_4ds, g14_4ds)) == -1.0);
+        CHECK(g14_4ds * g14_4ds == mvec4ds_e(scalar4ds(1.0)));
+        CHECK(value_t(dot(g23_4ds, g23_4ds)) == 1.0);
+        CHECK(g23_4ds * g23_4ds == mvec4ds_e(scalar4ds(-1.0)));
+        CHECK(nrm_sq(g14_4ds) == -1.0);
+        CHECK(nrm_sq(g23_4ds) == 1.0);
+        CHECK(is_timelike(g14_4ds));
+        CHECK(is_spacelike(g23_4ds));
+    }
+
+    TEST_CASE("sta4ds: the projections in the forms of the documentation")
+    {
+        fmt::println("sta4ds: the projections in the forms of the documentation");
+
+        using A = sta4ds_algebra;
+        auto const v = vec4ds(1.0, 2.0, 3.0, 5.0);
+        auto const t = trivec4ds(1.0, 2.0, -1.0, 3.0);
+        // two planes, products of two vectors
+        auto const B = wdg(vec4ds(1.0, 0.0, 2.0, 1.0), vec4ds(0.0, 1.0, -1.0, 3.0));
+        auto const W = wdg(vec4ds(2.0, 1.0, 0.0, -1.0), vec4ds(1.0, -1.0, 1.0, 0.0));
+        foundations::check_projection<A>(v, vec4ds(2.0, -1.0, 1.0, 1.0));
+        foundations::check_projection<A>(v, B);
+        foundations::check_projection<A>(v, t);
+        foundations::check_projection<A>(W, t);
+        CHECK(ortho_proj4ds(v, B) == project_onto(v, B));
+    }
+
+    TEST_CASE("sta4ds: what a plane loses in its projection onto another plane")
+    {
+        fmt::println("sta4ds: what a plane loses in its projection onto another plane");
+
+        // The bivectors split in three with respect to the plane b = g12: b itself, the
+        // products of a vector in it and one perpendicular to it, and the perpendicular
+        // plane g34. The projection onto b reaches the first part only.
+        auto const W = wdg(vec4ds(2.0, 1.0, 1.0, -1.0), vec4ds(1.0, -1.0, 1.0, 2.0));
+        auto const onto = [&W](bivec4ds const& b) {
+            return bivec4ds((value_t(dot(W, b)) / value_t(dot(b, b))) * b);
+        };
+        auto const mixed = W - onto(g12_4ds) - onto(g34_4ds);
+        CHECK(mixed == W.vx * g14_4ds + W.vy * g24_4ds + W.mx * g23_4ds + W.my * g31_4ds);
+        CHECK(onto(g34_4ds) != bivec4ds{});
+        CHECK(mixed != bivec4ds{});
+        // every plane is simple, but what is left of W is not
+        CHECK(wdg(W, W) == pscalar4ds(0.0));
+        auto const rest = W - onto(g12_4ds);
+        CHECK(wdg(rest, rest) != pscalar4ds(0.0));
+        // a hyperplane leaves a plane
+        auto const from_space = reject_from(W, g123_4ds);
+        CHECK(from_space != bivec4ds{});
+        CHECK(wdg(from_space, from_space) == pscalar4ds(0.0));
     }
 
 } // STA 3D Tests

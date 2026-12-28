@@ -3,10 +3,13 @@
 
 #include "doctest/doctest.h"
 
+#include <array>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <iostream>
 #include <limits>
+#include <string_view>
 #include <tuple>
 #include <vector>
 
@@ -20,8 +23,10 @@
 
 #include "ga/ga_ega.hpp" // e.g. for nrm_sq(vec2d)
 
-#include "ga_test_de_morgan.hpp"     // wedge and regressive wedge by complements
-#include "ga_test_dual_products.hpp" // the duals as products with I and with 1
+#include "ga_test_de_morgan.hpp"       // wedge and regressive wedge by complements
+#include "ga_test_dual_identities.hpp" // the duals, the wedge and the dot products
+#include "ga_test_dual_products.hpp"   // the duals as products with I and with 1
+#include "ga_test_foundations.hpp"     // the defining properties of the operations
 
 using namespace hd::ga;      // use ga types, constants, etc.
 using namespace hd::ga::pga; // use specific operations of PGA (Projective GA)
@@ -4679,6 +4684,230 @@ TEST_SUITE("PGA 2DP Tests")
         dual_products::check_identities(w, 4);
         CHECK(w.no_reverse == 1);
         CHECK(w.wrong_side == 0);
+    }
+
+    TEST_CASE("pga2dp: the duals link the wedge products and the dot products")
+    {
+        fmt::println("pga2dp: the duals link the wedge products and the dot products");
+
+        // on every pair of basis blades; the equations are in
+        // ga_test_dual_identities.hpp. In an odd dimension the left and the right dual
+        // are one function (left_dual == 0)
+
+        // the bulk dual, with the dot product and the pseudoscalar
+        auto const c = dual_identities::mismatches<mvec2dp, 3>(
+            mvec2dp(I_2dp), [](mvec2dp const& x) { return bulk_dual(x); },
+            [](mvec2dp const& x) { return bulk_dual(x); },
+            [](mvec2dp const& x, mvec2dp const& y) { return wdg(x, y); },
+            [](mvec2dp const& x, mvec2dp const& y) { return rwdg(x, y); },
+            [](mvec2dp const& x, mvec2dp const& y) { return dot(x, y); });
+        dual_identities::check_identities(c, 9, 4);
+        CHECK(c.left_dual == 0);
+        CHECK(c.first_unequal == 5);
+        CHECK(c.second_unequal == 14);
+
+        // the weight dual, with the regressive dot product and the scalar 1
+        auto const w = dual_identities::mismatches<mvec2dp, 3>(
+            mvec2dp(one_2dp), [](mvec2dp const& x) { return weight_dual(x); },
+            [](mvec2dp const& x) { return weight_dual(x); },
+            [](mvec2dp const& x, mvec2dp const& y) { return rwdg(x, y); },
+            [](mvec2dp const& x, mvec2dp const& y) { return wdg(x, y); },
+            [](mvec2dp const& x, mvec2dp const& y) { return rdot(x, y); });
+        dual_identities::check_identities(w, 9, 4);
+        CHECK(w.left_dual == 0);
+        CHECK(w.first_unequal == 5);
+        CHECK(w.second_unequal == 14);
+    }
+
+    // pga2dp for the checks of ga_test_foundations.hpp: the documented basis and the
+    // metric of its vectors, and the operations on the full multivector
+    struct pga2dp_algebra {
+
+        using M = mvec2dp;
+        static constexpr std::size_t n = 3;
+        static constexpr int det = 0;
+        static constexpr std::array<std::string_view, 8> names{"",   "1",  "2",  "3",
+                                                               "31", "32", "12", "321"};
+        // e3 squares to zero
+        static constexpr int g(int i, int j) { return (i == j && i < 2) ? 1 : 0; }
+
+        static std::array<M, 8> constants()
+        {
+            return {M(one_2dp), M(e1_2dp),  M(e2_2dp),  M(e3_2dp),
+                    M(e31_2dp), M(e32_2dp), M(e12_2dp), M(I_2dp)};
+        }
+        static M parts()
+        {
+            return mvec2dp(scalar2dp(1.0), vec2dp(2.0, 3.0, 4.0), bivec2dp(5.0, 6.0, 7.0),
+                           pscalar2dp(8.0));
+        }
+        static auto graded()
+        {
+            return std::tuple(scalar2dp(3.0), vec2dp(2.0, -5.0, 7.0),
+                              bivec2dp(4.0, 3.0, -2.0), pscalar2dp(-4.0));
+        }
+        static auto G() { return pga2dp_metric_view(); }
+        static auto rG() { return pga2dp_rmetric_view(); }
+        static M one() { return M(one_2dp); }
+        static M I() { return M(I_2dp); }
+
+        static M lc(M const& u) { return M(pga::cmpl(u)); }
+        static M rc(M const& u) { return M(pga::cmpl(u)); }
+        static M ld(M const& u) { return M(pga::bulk_dual(u)); }
+        static M rd(M const& u) { return M(pga::bulk_dual(u)); }
+        static M lwd(M const& u) { return M(pga::weight_dual(u)); }
+        static M rwd(M const& u) { return M(pga::weight_dual(u)); }
+        static M gi(M const& u) { return M(pga::gr_inv(u)); }
+        static M rev(M const& u) { return M(pga::rev(u)); }
+        static M conj(M const& u) { return M(pga::conj(u)); }
+        static M rrev(M const& u) { return M(pga::rrev(u)); }
+        static M bulk(M const& u) { return M(pga::bulk(u)); }
+        static M weight(M const& u) { return M(pga::weight(u)); }
+
+        static M w(M const& a, M const& b) { return M(pga::wdg(a, b)); }
+        static M rw(M const& a, M const& b) { return M(pga::rwdg(a, b)); }
+        static M dot(M const& a, M const& b) { return M(pga::dot(a, b)); }
+        static M rdot(M const& a, M const& b) { return M(pga::rdot(a, b)); }
+        static M rgp(M const& a, M const& b) { return M(pga::rgpr(a, b)); }
+        static M gp(M const& a, M const& b) { return M(a * b); }
+        static M lcon(M const& a, M const& b) { return M(a << b); }
+        static M rcon(M const& b, M const& a) { return M(b >> a); }
+
+        // the typed overloads, where a pair of types has one
+        static constexpr auto twdg1 = [](auto const& a, auto const& b)
+            requires requires { pga::twdg1(a, b); }
+        { return M(pga::twdg1(a, b)); };
+        static constexpr auto rtwdg1 = [](auto const& a, auto const& b)
+            requires requires { pga::rtwdg1(a, b); }
+        { return M(pga::rtwdg1(a, b)); };
+        static constexpr auto project = [](auto const& a, auto const& b) {
+            return pga::project_onto(a, b);
+        };
+        static constexpr auto reject = [](auto const& a, auto const& b) {
+            return pga::reject_from(a, b);
+        };
+    };
+
+    TEST_CASE("pga2dp: the basis blades, their order and their squares")
+    {
+        fmt::println("pga2dp: the basis blades, their order and their squares");
+
+        foundations::check_basis<pga2dp_algebra>(0);
+    }
+
+    TEST_CASE("pga2dp: the complements on every basis blade")
+    {
+        fmt::println("pga2dp: the complements on every basis blade");
+
+        foundations::check_complements<pga2dp_algebra>();
+    }
+
+    TEST_CASE("pga2dp: the extended metric is built from the vectors' metric")
+    {
+        fmt::println("pga2dp: the extended metric is built from the vectors' metric");
+
+        foundations::check_metric<pga2dp_algebra>();
+    }
+
+    TEST_CASE("pga2dp: a dual is the complement of the metric's image")
+    {
+        fmt::println("pga2dp: a dual is the complement of the metric's image");
+
+        foundations::check_duals<pga2dp_algebra>();
+    }
+
+    TEST_CASE("pga2dp: the reverses on every basis blade")
+    {
+        fmt::println("pga2dp: the reverses on every basis blade");
+
+        foundations::check_reverses<pga2dp_algebra>();
+    }
+
+    TEST_CASE("pga2dp: the products on every pair of basis blades")
+    {
+        fmt::println("pga2dp: the products on every pair of basis blades");
+
+        foundations::check_products<pga2dp_algebra>();
+        foundations::check_contractions<pga2dp_algebra>();
+    }
+
+    TEST_CASE("pga2dp: the transwedge products of every order")
+    {
+        fmt::println("pga2dp: the transwedge products of every order");
+
+        foundations::check_transwedge<pga2dp_algebra>();
+    }
+
+    TEST_CASE("pga2dp: points, lines and the horizon")
+    {
+        fmt::println("pga2dp: points, lines and the horizon");
+
+        // a point is the origin plus a vector of weight zero
+        auto const Q = vec2dp(1.0, 1.0, 2.0);
+        CHECK(unitize(Q) == O_2dp + vec2dp(0.5, 0.5, 0.0));
+        CHECK(point2dp(point2d(3.0, -2.0)) == vec2dp(3.0, -2.0, 1.0));
+
+        // the line through two points: its weight is the direction from the first to the
+        // second, its bulk, once unitized, the signed distance of the origin
+        auto const L = join(vec2dp(2.0, 0.0, 1.0), vec2dp(0.0, 2.0, 1.0));
+        CHECK(L == bivec2dp(-2.0, 2.0, 4.0));
+        CHECK(unitize(L).z == doctest::Approx(std::sqrt(2.0)));
+        CHECK(join(vec2dp(1.0, 2.0, 1.0), vec2dp(4.0, -3.0, 1.0)) ==
+              bivec2dp(3.0, -5.0, -11.0));
+        CHECK(line2d(point2d(1.0, 2.0), point2d(4.0, -3.0)) ==
+              bivec2dp(3.0, -5.0, -11.0));
+        CHECK(line2d(point2d(1.0, 2.0), vec2d(3.0, -5.0)) == bivec2dp(3.0, -5.0, -11.0));
+
+        // the horizon is the complement of the origin; e1 ^ e2 has the other orientation
+        CHECK(H_2dp == -e12_2dp);
+        CHECK(H_2dp == cmpl(O_2dp));
+        CHECK(wdg(O_2dp, H_2dp) == I_2dp);
+        CHECK(wdg(e1_2dp, e2_2dp) == e12_2dp);
+        CHECK(bulk_dual(O_2dp) == bivec2dp{});
+        CHECK(weight_dual(O_2dp) == -e12_2dp);
+
+        // the duals of a point add up to its complement
+        auto const P = vec2dp(3.0, -2.0, 5.0);
+        CHECK(bulk_dual(P) == 2.0 * e31_2dp + 3.0 * e32_2dp);
+        CHECK(weight_dual(P) == -5.0 * e12_2dp);
+        CHECK(cmpl(P) == bulk_dual(P) + weight_dual(P));
+        // the bulk dual of the point (2, 1) is the line through the origin perpendicular
+        // to it, the complement the parallel line through -p / p^2
+        auto const P2 = vec2dp(2.0, 1.0, 1.0);
+        CHECK(wdg(O_2dp, bulk_dual(P2)) == pscalar2dp(0.0));
+        CHECK(wdg(vec2dp(-0.4, -0.2, 1.0), cmpl(P2)) == pscalar2dp(0.0));
+        CHECK(att(cmpl(P2)) == att(bulk_dual(P2)));
+    }
+
+    TEST_CASE("pga2dp: the geometric norm is the bulk and the weight norm")
+    {
+        fmt::println("pga2dp: the geometric norm is the bulk and the weight norm");
+
+        // sqrt(u . u) as a scalar and the root of the regressive dot product as a
+        // pseudoscalar; their ratio is the distance from the origin
+        auto const check = [](auto const& u, value_t distance) {
+            value_t const b = std::sqrt(value_t(dot(u, u)));
+            value_t const w = std::sqrt(value_t(rdot(u, u)));
+            CHECK(geom_nrm(u) == dualnum2dp(b, w));
+            CHECK(value_t(bulk_nrm(u)) == doctest::Approx(b));
+            CHECK(value_t(weight_nrm(u)) == doctest::Approx(w));
+            CHECK(b / w == doctest::Approx(distance));
+        };
+        check(vec2dp(1.0, 1.0, 2.0), std::sqrt(value_t(0.5)));
+        check(bivec2dp(-2.0, 2.0, 4.0), std::sqrt(value_t(2.0)));
+    }
+
+    TEST_CASE("pga2dp: the projections in the forms of the documentation")
+    {
+        fmt::println("pga2dp: the projections in the forms of the documentation");
+
+        using A = pga2dp_algebra;
+        auto const P = vec2dp(3.0, 1.0, 1.0);
+        foundations::check_projection<A>(P, vec2dp(2.0, -1.0, 1.0));
+        foundations::check_projection<A>(P, bivec2dp(-2.0, 2.0, 4.0));
+        foundations::check_projection<A>(P, bivec2dp(3.0, -5.0, -11.0));
+        CHECK(ortho_proj2dp(P, bivec2dp(3.0, -5.0, -11.0)) ==
+              project_onto(P, bivec2dp(3.0, -5.0, -11.0)));
     }
 
 } // PGA 2DP Tests

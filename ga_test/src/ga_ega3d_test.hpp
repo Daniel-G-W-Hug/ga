@@ -3,8 +3,11 @@
 
 #include "doctest/doctest.h"
 
+#include <array>
 #include <chrono>
+#include <cstddef>
 #include <iostream>
+#include <string_view>
 #include <tuple>
 #include <vector>
 
@@ -16,8 +19,10 @@
 // include functions to be tested
 #include "ga/ga_ega.hpp"
 
-#include "ga_test_de_morgan.hpp"     // wedge and regressive wedge by complements
-#include "ga_test_dual_products.hpp" // the duals as products with I and with 1
+#include "ga_test_de_morgan.hpp"       // wedge and regressive wedge by complements
+#include "ga_test_dual_identities.hpp" // the duals, the wedge and the dot products
+#include "ga_test_dual_products.hpp"   // the duals as products with I and with 1
+#include "ga_test_foundations.hpp"     // the defining properties of the operations
 
 using namespace hd::ga;      // use ga types, constants, etc.
 using namespace hd::ga::ega; // use specific operations of EGA (Euclidean GA)
@@ -7836,6 +7841,201 @@ TEST_SUITE("EGA 3D Tests")
         dual_products::check_identities(c, 8);
         CHECK(c.no_reverse == 4);
         CHECK(c.wrong_side == 0);
+    }
+
+    TEST_CASE("ega3d: the dual links the wedge products and the dot product")
+    {
+        fmt::println("ega3d: the dual links the wedge products and the dot product");
+
+        // on every pair of basis blades; the equations are in
+        // ga_test_dual_identities.hpp. In an odd dimension the left and the right dual
+        // are one function (left_dual == 0)
+        auto const c = dual_identities::mismatches<mvec3d, 3>(
+            mvec3d(I_3d), [](mvec3d const& x) { return dual(x); },
+            [](mvec3d const& x) { return dual(x); },
+            [](mvec3d const& x, mvec3d const& y) { return wdg(x, y); },
+            [](mvec3d const& x, mvec3d const& y) { return rwdg(x, y); },
+            [](mvec3d const& x, mvec3d const& y) { return dot(x, y); });
+        dual_identities::check_identities(c, 27, 8);
+        CHECK(c.left_dual == 0);
+        CHECK(c.first_unequal == 19);
+        CHECK(c.second_unequal == 19);
+    }
+
+    // ega3d for the checks of ga_test_foundations.hpp: the documented basis and the
+    // metric of its vectors, and the operations on the full multivector
+    struct ega3d_algebra {
+
+        using M = mvec3d;
+        static constexpr std::size_t n = 3;
+        static constexpr int det = 1;
+        static constexpr std::array<std::string_view, 8> names{"",   "1",  "2",  "3",
+                                                               "23", "31", "12", "123"};
+        // orthonormal
+        static constexpr int g(int i, int j) { return i == j ? 1 : 0; }
+
+        static std::array<M, 8> constants()
+        {
+            return {M(one_3d), M(e1_3d),  M(e2_3d),  M(e3_3d),
+                    M(e23_3d), M(e31_3d), M(e12_3d), M(I_3d)};
+        }
+        static M parts()
+        {
+            return mvec3d(scalar3d(1.0), vec3d(2.0, 3.0, 4.0), bivec3d(5.0, 6.0, 7.0),
+                          pscalar3d(8.0));
+        }
+        static auto graded()
+        {
+            return std::tuple(scalar3d(3.0), vec3d(2.0, -5.0, 7.0),
+                              bivec3d(4.0, 3.0, -2.0), pscalar3d(-4.0));
+        }
+        static auto G() { return ega3d_metric_view(); }
+        static M one() { return M(one_3d); }
+        static M I() { return M(I_3d); }
+
+        static M lc(M const& u) { return M(ega::cmpl(u)); }
+        static M rc(M const& u) { return M(ega::cmpl(u)); }
+        static M ld(M const& u) { return M(ega::dual(u)); }
+        static M rd(M const& u) { return M(ega::dual(u)); }
+        static M gi(M const& u) { return M(ega::gr_inv(u)); }
+        static M rev(M const& u) { return M(ega::rev(u)); }
+        static M conj(M const& u) { return M(ega::conj(u)); }
+        static value_t nrm_sq(M const& u) { return value_t(ega::nrm_sq(u)); }
+
+        static M w(M const& a, M const& b) { return M(ega::wdg(a, b)); }
+        static M rw(M const& a, M const& b) { return M(ega::rwdg(a, b)); }
+        static M dot(M const& a, M const& b) { return M(ega::dot(a, b)); }
+        static M gp(M const& a, M const& b) { return M(a * b); }
+        static M lcon(M const& a, M const& b) { return M(a << b); }
+        static M rcon(M const& b, M const& a) { return M(b >> a); }
+
+        // the typed overloads, where a pair of types has one
+        static constexpr auto twdg1 = [](auto const& a, auto const& b)
+            requires requires { ega::twdg1(a, b); }
+        { return M(ega::twdg1(a, b)); };
+        static constexpr auto rtwdg1 = [](auto const& a, auto const& b)
+            requires requires { ega::rtwdg1(a, b); }
+        { return M(ega::rtwdg1(a, b)); };
+        static constexpr auto project = [](auto const& a, auto const& b) {
+            return ega::project_onto(a, b);
+        };
+        static constexpr auto reject = [](auto const& a, auto const& b) {
+            return ega::reject_from(a, b);
+        };
+    };
+
+    TEST_CASE("ega3d: the basis blades, their order and their squares")
+    {
+        fmt::println("ega3d: the basis blades, their order and their squares");
+
+        foundations::check_basis<ega3d_algebra>(-1);
+    }
+
+    TEST_CASE("ega3d: the complements on every basis blade")
+    {
+        fmt::println("ega3d: the complements on every basis blade");
+
+        foundations::check_complements<ega3d_algebra>();
+    }
+
+    TEST_CASE("ega3d: the extended metric is built from the vectors' metric")
+    {
+        fmt::println("ega3d: the extended metric is built from the vectors' metric");
+
+        foundations::check_metric<ega3d_algebra>();
+    }
+
+    TEST_CASE("ega3d: a dual is the complement of the metric's image")
+    {
+        fmt::println("ega3d: a dual is the complement of the metric's image");
+
+        foundations::check_duals<ega3d_algebra>();
+    }
+
+    TEST_CASE("ega3d: the reverses on every basis blade")
+    {
+        fmt::println("ega3d: the reverses on every basis blade");
+
+        foundations::check_reverses<ega3d_algebra>();
+    }
+
+    TEST_CASE("ega3d: the products on every pair of basis blades")
+    {
+        fmt::println("ega3d: the products on every pair of basis blades");
+
+        foundations::check_products<ega3d_algebra>();
+        foundations::check_contractions<ega3d_algebra>();
+    }
+
+    TEST_CASE("ega3d: the transwedge products of every order")
+    {
+        fmt::println("ega3d: the transwedge products of every order");
+
+        foundations::check_transwedge<ega3d_algebra>();
+    }
+
+    TEST_CASE("ega3d: the quarter turn in a plane and the complement")
+    {
+        fmt::println("ega3d: the quarter turn in a plane and the complement");
+
+        // an orthonormal frame of a plane in general position, and the plane's normal
+        value_t const t = value_t(1.0) / value_t(3.0);
+        auto const u = t * vec3d(1.0, 2.0, 2.0);
+        auto const v = t * vec3d(2.0, 1.0, -2.0);
+        auto const B = wdg(u, v);
+        auto const n = cmpl(B);
+        CHECK(nrm_sq(B) == doctest::Approx(1.0));
+        CHECK(is_close(n, t * vec3d(-2.0, 2.0, -1.0)));
+
+        // the right contraction turns from u to v, the left one the other way
+        CHECK(is_close(vec3d(B >> u), v));
+        CHECK(is_close(vec3d(B >> v), -u));
+        CHECK(is_close(vec3d(u << B), -v));
+        CHECK(is_close(vec3d(v << B), u));
+        CHECK(is_close(vec3d(gr1(u * u * v)), v));
+        CHECK(is_close(vec3d(gr1(v * u * v)), -u));
+
+        // for any vector a of the plane they are geometric products, and the complement
+        // is spanned by the turned vector and the normal
+        auto const a = 2.0 * u - 3.0 * v;
+        CHECK(is_close(vec3d(B >> a), vec3d(gr1(a * B))));
+        CHECK(is_close(vec3d(a << B), vec3d(gr1(B * a))));
+        CHECK(is_close(cmpl(a), wdg(vec3d(B >> a), n)));
+        // falsifier: not for a vector that leaves the plane
+        CHECK(!is_close(cmpl(vec3d(a + n)), wdg(vec3d(B >> vec3d(a + n)), n)));
+    }
+
+    TEST_CASE("ega3d: the projections in the forms of the documentation")
+    {
+        fmt::println("ega3d: the projections in the forms of the documentation");
+
+        using A = ega3d_algebra;
+        // v = e1 + 2 e2 + 2 e3 and the plane e12
+        auto const v = vec3d(1.0, 2.0, 2.0);
+        CHECK((e12_3d >> v) == vec3d(-2.0, 1.0, 0.0));
+        CHECK(wdg(v, e12_3d) == 2.0 * I_3d);
+        CHECK(project_onto(v, e12_3d) == vec3d(1.0, 2.0, 0.0));
+        CHECK(reject_from(v, e12_3d) == vec3d(0.0, 0.0, 2.0));
+
+        auto const B = bivec3d(2.0, -1.0, 3.0);
+        foundations::check_projection<A>(v, e12_3d);
+        foundations::check_projection<A>(v, vec3d(2.0, -1.0, 3.0));
+        foundations::check_projection<A>(v, B);
+        foundations::check_projection<A>(bivec3d(1.0, 4.0, -2.0), B);
+    }
+
+    TEST_CASE("ega3d: the transwedge orders of two bivectors")
+    {
+        fmt::println("ega3d: the transwedge orders of two bivectors");
+
+        // order one is the commutator product, order two the dot product
+        auto const a = bivec3d(2.0, -1.0, 3.0);
+        auto const b = bivec3d(1.0, 4.0, -2.0);
+        CHECK(foundations::twdg<ega3d_algebra>(mvec3d(a), mvec3d(b), 1) ==
+              mvec3d(cmt(a, b)));
+        CHECK(foundations::twdg<ega3d_algebra>(mvec3d(a), mvec3d(b), 2) ==
+              mvec3d(dot(a, b)));
+        CHECK(a * b == mvec3d_e(-dot(a, b), cmt(a, b)));
     }
 
 } // EGA 3D Tests

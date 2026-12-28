@@ -3,8 +3,11 @@
 
 #include "doctest/doctest.h"
 
+#include <array>
 #include <chrono>
+#include <cstddef>
 #include <iostream>
+#include <string_view>
 #include <tuple>
 #include <variant>
 #include <vector>
@@ -17,8 +20,10 @@
 // include functions to be tested
 #include "ga/ga_ega.hpp"
 
-#include "ga_test_de_morgan.hpp"     // wedge and regressive wedge by complements
-#include "ga_test_dual_products.hpp" // the duals as products with I and with 1
+#include "ga_test_de_morgan.hpp"       // wedge and regressive wedge by complements
+#include "ga_test_dual_identities.hpp" // the duals, the wedge and the dot products
+#include "ga_test_dual_products.hpp"   // the duals as products with I and with 1
+#include "ga_test_foundations.hpp"     // the defining properties of the operations
 
 using namespace hd::ga;      // use ga types, constants, etc.
 using namespace hd::ga::ega; // use specific operations of EGA (Euclidean GA)
@@ -5469,6 +5474,158 @@ TEST_SUITE("EGA 2D Tests")
         dual_products::check_identities(c, 4);
         CHECK(c.no_reverse == 1);
         CHECK(c.wrong_side == 2);
+    }
+
+    TEST_CASE("ega2d: the dual links the wedge products and the dot product")
+    {
+        fmt::println("ega2d: the dual links the wedge products and the dot product");
+
+        // on every pair of basis blades; the equations are in
+        // ga_test_dual_identities.hpp
+        auto const c = dual_identities::mismatches<mvec2d, 2>(
+            mvec2d(I_2d), [](mvec2d const& x) { return l_dual(x); },
+            [](mvec2d const& x) { return r_dual(x); },
+            [](mvec2d const& x, mvec2d const& y) { return wdg(x, y); },
+            [](mvec2d const& x, mvec2d const& y) { return rwdg(x, y); },
+            [](mvec2d const& x, mvec2d const& y) { return dot(x, y); });
+        dual_identities::check_identities(c, 9, 4);
+        CHECK(c.left_dual == 4);
+        CHECK(c.first_unequal == 5);
+        CHECK(c.second_unequal == 5);
+    }
+
+    // ega2d for the checks of ga_test_foundations.hpp: the documented basis and the
+    // metric of its vectors, and the operations on the full multivector
+    struct ega2d_algebra {
+
+        using M = mvec2d;
+        static constexpr std::size_t n = 2;
+        static constexpr int det = 1;
+        static constexpr std::array<std::string_view, 4> names{"", "1", "2", "12"};
+        // orthonormal
+        static constexpr int g(int i, int j) { return i == j ? 1 : 0; }
+
+        static std::array<M, 4> constants()
+        {
+            return {M(one_2d), M(e1_2d), M(e2_2d), M(I_2d)};
+        }
+        static M parts()
+        {
+            return mvec2d(scalar2d(1.0), vec2d(2.0, 3.0), pscalar2d(4.0));
+        }
+        static auto graded()
+        {
+            return std::tuple(scalar2d(3.0), vec2d(2.0, -5.0), pscalar2d(-4.0));
+        }
+        static auto G() { return ega2d_metric_view(); }
+        static M one() { return M(one_2d); }
+        static M I() { return M(I_2d); }
+
+        static M lc(M const& u) { return M(ega::l_cmpl(u)); }
+        static M rc(M const& u) { return M(ega::r_cmpl(u)); }
+        static M ld(M const& u) { return M(ega::l_dual(u)); }
+        static M rd(M const& u) { return M(ega::r_dual(u)); }
+        static M gi(M const& u) { return M(ega::gr_inv(u)); }
+        static M rev(M const& u) { return M(ega::rev(u)); }
+        static M conj(M const& u) { return M(ega::conj(u)); }
+        static value_t nrm_sq(M const& u) { return value_t(ega::nrm_sq(u)); }
+
+        static M w(M const& a, M const& b) { return M(ega::wdg(a, b)); }
+        static M rw(M const& a, M const& b) { return M(ega::rwdg(a, b)); }
+        static M dot(M const& a, M const& b) { return M(ega::dot(a, b)); }
+        static M gp(M const& a, M const& b) { return M(a * b); }
+        static M lcon(M const& a, M const& b) { return M(a << b); }
+        static M rcon(M const& b, M const& a) { return M(b >> a); }
+
+        // the typed overloads, where a pair of types has one
+        static constexpr auto twdg1 = [](auto const& a, auto const& b)
+            requires requires { ega::twdg1(a, b); }
+        { return M(ega::twdg1(a, b)); };
+        static constexpr auto rtwdg1 = [](auto const& a, auto const& b)
+            requires requires { ega::rtwdg1(a, b); }
+        { return M(ega::rtwdg1(a, b)); };
+        static constexpr auto project = [](auto const& a, auto const& b) {
+            return ega::project_onto(a, b);
+        };
+        static constexpr auto reject = [](auto const& a, auto const& b) {
+            return ega::reject_from(a, b);
+        };
+    };
+
+    TEST_CASE("ega2d: the basis blades, their order and their squares")
+    {
+        fmt::println("ega2d: the basis blades, their order and their squares");
+
+        foundations::check_basis<ega2d_algebra>(-1);
+    }
+
+    TEST_CASE("ega2d: the complements on every basis blade")
+    {
+        fmt::println("ega2d: the complements on every basis blade");
+
+        foundations::check_complements<ega2d_algebra>();
+    }
+
+    TEST_CASE("ega2d: the extended metric is built from the vectors' metric")
+    {
+        fmt::println("ega2d: the extended metric is built from the vectors' metric");
+
+        foundations::check_metric<ega2d_algebra>();
+    }
+
+    TEST_CASE("ega2d: a dual is the complement of the metric's image")
+    {
+        fmt::println("ega2d: a dual is the complement of the metric's image");
+
+        foundations::check_duals<ega2d_algebra>();
+    }
+
+    TEST_CASE("ega2d: the reverses on every basis blade")
+    {
+        fmt::println("ega2d: the reverses on every basis blade");
+
+        foundations::check_reverses<ega2d_algebra>();
+    }
+
+    TEST_CASE("ega2d: the products on every pair of basis blades")
+    {
+        fmt::println("ega2d: the products on every pair of basis blades");
+
+        foundations::check_products<ega2d_algebra>();
+        foundations::check_contractions<ega2d_algebra>();
+    }
+
+    TEST_CASE("ega2d: the transwedge products of every order")
+    {
+        fmt::println("ega2d: the transwedge products of every order");
+
+        foundations::check_transwedge<ega2d_algebra>();
+    }
+
+    TEST_CASE("ega2d: the complements turn a vector by a quarter turn")
+    {
+        fmt::println("ega2d: the complements turn a vector by a quarter turn");
+
+        // the right complement by +90 degrees, the left one by -90
+        auto const u = vec2d(2.0, 1.0);
+        CHECK(r_cmpl(u) == vec2d(-1.0, 2.0));
+        CHECK(l_cmpl(u) == vec2d(1.0, -2.0));
+        CHECK(wdg(u, r_cmpl(u)) == 5.0 * e12_2d);
+        CHECK(wdg(l_cmpl(u), u) == 5.0 * e12_2d);
+
+        // the contraction with the plane element is the same turn: e1 to e2, e2 to -e1
+        CHECK((e12_2d >> e1_2d) == e2_2d);
+        CHECK((e12_2d >> e2_2d) == -e1_2d);
+        CHECK((e12_2d >> u) == r_cmpl(u));
+        CHECK((u << e12_2d) == l_cmpl(u));
+    }
+
+    TEST_CASE("ega2d: a projection in the forms of the documentation")
+    {
+        fmt::println("ega2d: a projection in the forms of the documentation");
+
+        foundations::check_projection<ega2d_algebra>(vec2d(1.0, 3.0), vec2d(2.0, -1.0));
+        foundations::check_projection<ega2d_algebra>(vec2d(-2.0, 1.0), vec2d(3.0, 4.0));
     }
 
 } // EGA 2D Tests

@@ -6,8 +6,10 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <iostream>
 #include <limits>
+#include <string_view>
 #include <tuple>
 #include <vector>
 
@@ -21,8 +23,10 @@
 
 #include "ga/ga_ega.hpp" // for hd::ga::ega::cmpl() and hd::ga::ega::dot()
 
-#include "ga_test_de_morgan.hpp"     // wedge and regressive wedge by complements
-#include "ga_test_dual_products.hpp" // the duals as products with I and with 1
+#include "ga_test_de_morgan.hpp"       // wedge and regressive wedge by complements
+#include "ga_test_dual_identities.hpp" // the duals, the wedge and the dot products
+#include "ga_test_dual_products.hpp"   // the duals as products with I and with 1
+#include "ga_test_foundations.hpp"     // the defining properties of the operations
 
 using namespace hd::ga;      // use ga types, constants, etc.
 using namespace hd::ga::pga; // use specific operations of PGA (Projective GA)
@@ -6840,6 +6844,349 @@ TEST_SUITE("PGA 3DP Tests")
         dual_products::check_identities(w, 8);
         CHECK(w.no_reverse == 4);
         CHECK(w.wrong_side == 4);
+    }
+
+    TEST_CASE("pga3dp: the duals link the wedge products and the dot products")
+    {
+        fmt::println("pga3dp: the duals link the wedge products and the dot products");
+
+        // on every pair of basis blades; the equations are in
+        // ga_test_dual_identities.hpp
+
+        // the bulk dual, with the dot product and the pseudoscalar
+        auto const c = dual_identities::mismatches<mvec3dp, 4>(
+            mvec3dp(I_3dp), [](mvec3dp const& x) { return l_bulk_dual(x); },
+            [](mvec3dp const& x) { return r_bulk_dual(x); },
+            [](mvec3dp const& x, mvec3dp const& y) { return wdg(x, y); },
+            [](mvec3dp const& x, mvec3dp const& y) { return rwdg(x, y); },
+            [](mvec3dp const& x, mvec3dp const& y) { return dot(x, y); });
+        dual_identities::check_identities(c, 27, 8);
+        CHECK(c.left_dual == 14);
+        CHECK(c.first_unequal == 19);
+        CHECK(c.second_unequal == 46);
+
+        // the weight dual, with the regressive dot product and the scalar 1
+        auto const w = dual_identities::mismatches<mvec3dp, 4>(
+            mvec3dp(one_3dp), [](mvec3dp const& x) { return l_weight_dual(x); },
+            [](mvec3dp const& x) { return r_weight_dual(x); },
+            [](mvec3dp const& x, mvec3dp const& y) { return rwdg(x, y); },
+            [](mvec3dp const& x, mvec3dp const& y) { return wdg(x, y); },
+            [](mvec3dp const& x, mvec3dp const& y) { return rdot(x, y); });
+        dual_identities::check_identities(w, 27, 8);
+        CHECK(w.left_dual == 14);
+        CHECK(w.first_unequal == 19);
+        CHECK(w.second_unequal == 46);
+    }
+
+    // pga3dp for the checks of ga_test_foundations.hpp: the documented basis and the
+    // metric of its vectors, and the operations on the full multivector
+    struct pga3dp_algebra {
+
+        using M = mvec3dp;
+        static constexpr std::size_t n = 4;
+        static constexpr int det = 0;
+        static constexpr std::array<std::string_view, 16> names{
+            "",   "1",  "2",  "3",   "4",   "41",  "42",  "43",
+            "23", "31", "12", "423", "431", "412", "321", "1234"};
+        // e4 squares to zero
+        static constexpr int g(int i, int j) { return (i == j && i < 3) ? 1 : 0; }
+
+        static std::array<M, 16> constants()
+        {
+            return {M(one_3dp),  M(e1_3dp),   M(e2_3dp),   M(e3_3dp),
+                    M(e4_3dp),   M(e41_3dp),  M(e42_3dp),  M(e43_3dp),
+                    M(e23_3dp),  M(e31_3dp),  M(e12_3dp),  M(e423_3dp),
+                    M(e431_3dp), M(e412_3dp), M(e321_3dp), M(I_3dp)};
+        }
+        static M parts()
+        {
+            return mvec3dp(scalar3dp(1.0), vec3dp(2.0, 3.0, 4.0, 5.0),
+                           bivec3dp(6.0, 7.0, 8.0, 9.0, 10.0, 11.0),
+                           trivec3dp(12.0, 13.0, 14.0, 15.0), pscalar3dp(16.0));
+        }
+        static auto graded()
+        {
+            return std::tuple(scalar3dp(3.0), vec3dp(2.0, -5.0, 7.0, 3.0),
+                              bivec3dp(4.0, 3.0, -2.0, 5.0, -1.0, 6.0),
+                              trivec3dp(-3.0, 2.0, 5.0, 7.0), pscalar3dp(-4.0));
+        }
+        static auto G() { return pga3dp_metric_view(); }
+        static auto rG() { return pga3dp_rmetric_view(); }
+        static M one() { return M(one_3dp); }
+        static M I() { return M(I_3dp); }
+
+        static M lc(M const& u) { return M(pga::l_cmpl(u)); }
+        static M rc(M const& u) { return M(pga::r_cmpl(u)); }
+        static M ld(M const& u) { return M(pga::l_bulk_dual(u)); }
+        static M rd(M const& u) { return M(pga::r_bulk_dual(u)); }
+        static M lwd(M const& u) { return M(pga::l_weight_dual(u)); }
+        static M rwd(M const& u) { return M(pga::r_weight_dual(u)); }
+        static M gi(M const& u) { return M(pga::gr_inv(u)); }
+        static M rev(M const& u) { return M(pga::rev(u)); }
+        static M conj(M const& u) { return M(pga::conj(u)); }
+        static M rrev(M const& u) { return M(pga::rrev(u)); }
+        static M bulk(M const& u) { return M(pga::bulk(u)); }
+        static M weight(M const& u) { return M(pga::weight(u)); }
+
+        static M w(M const& a, M const& b) { return M(pga::wdg(a, b)); }
+        static M rw(M const& a, M const& b) { return M(pga::rwdg(a, b)); }
+        static M dot(M const& a, M const& b) { return M(pga::dot(a, b)); }
+        static M rdot(M const& a, M const& b) { return M(pga::rdot(a, b)); }
+        static M rgp(M const& a, M const& b) { return M(pga::rgpr(a, b)); }
+        static M gp(M const& a, M const& b) { return M(a * b); }
+        static M lcon(M const& a, M const& b) { return M(a << b); }
+        static M rcon(M const& b, M const& a) { return M(b >> a); }
+
+        // the typed overloads, where a pair of types has one
+        static constexpr auto twdg1 = [](auto const& a, auto const& b)
+            requires requires { pga::twdg1(a, b); }
+        { return M(pga::twdg1(a, b)); };
+        static constexpr auto rtwdg1 = [](auto const& a, auto const& b)
+            requires requires { pga::rtwdg1(a, b); }
+        { return M(pga::rtwdg1(a, b)); };
+        static constexpr auto project = [](auto const& a, auto const& b) {
+            return pga::project_onto(a, b);
+        };
+        static constexpr auto reject = [](auto const& a, auto const& b) {
+            return pga::reject_from(a, b);
+        };
+    };
+
+    TEST_CASE("pga3dp: the basis blades, their order and their squares")
+    {
+        fmt::println("pga3dp: the basis blades, their order and their squares");
+
+        foundations::check_basis<pga3dp_algebra>(0);
+    }
+
+    TEST_CASE("pga3dp: the complements on every basis blade")
+    {
+        fmt::println("pga3dp: the complements on every basis blade");
+
+        foundations::check_complements<pga3dp_algebra>();
+    }
+
+    TEST_CASE("pga3dp: the extended metric is built from the vectors' metric")
+    {
+        fmt::println("pga3dp: the extended metric is built from the vectors' metric");
+
+        foundations::check_metric<pga3dp_algebra>();
+    }
+
+    TEST_CASE("pga3dp: a dual is the complement of the metric's image")
+    {
+        fmt::println("pga3dp: a dual is the complement of the metric's image");
+
+        foundations::check_duals<pga3dp_algebra>();
+    }
+
+    TEST_CASE("pga3dp: the reverses on every basis blade")
+    {
+        fmt::println("pga3dp: the reverses on every basis blade");
+
+        foundations::check_reverses<pga3dp_algebra>();
+    }
+
+    TEST_CASE("pga3dp: the products on every pair of basis blades")
+    {
+        fmt::println("pga3dp: the products on every pair of basis blades");
+
+        foundations::check_products<pga3dp_algebra>();
+        foundations::check_contractions<pga3dp_algebra>();
+    }
+
+    TEST_CASE("pga3dp: the transwedge products of every order")
+    {
+        fmt::println("pga3dp: the transwedge products of every order");
+
+        foundations::check_transwedge<pga3dp_algebra>();
+    }
+
+    TEST_CASE("pga3dp: points, lines, planes and the horizon")
+    {
+        fmt::println("pga3dp: points, lines, planes and the horizon");
+
+        // the line through P = (1, 0, 2) and Q = (2, 1, 3): its weight is the direction,
+        // its bulk p ^ l_v for every point p of the line
+        auto const P = vec3dp(1.0, 0.0, 2.0, 1.0);
+        auto const Q = vec3dp(2.0, 1.0, 3.0, 1.0);
+        auto const L = join(P, Q);
+        CHECK(L == bivec3dp(1.0, 1.0, 1.0, -2.0, 1.0, 1.0));
+        CHECK(is_simple(L));
+        auto const l_v = to_vec3d(L);
+        CHECK(l_v == vec3d(1.0, 1.0, 1.0));
+        for (value_t const s : {value_t(0.0), value_t(1.0), value_t(-2.0)}) {
+            vec3d const p = vec3d(1.0, 0.0, 2.0) + s * l_v;
+            CHECK(hd::ga::ega::wdg(p, l_v) == to_bivec3d(L));
+            CHECK(wdg(vec3dp(p, 1.0), L) == trivec3dp{});
+        }
+        CHECK(line3d(l_v, to_bivec3d(L)) == L);
+        CHECK(value_t(bulk_nrm(L)) == doctest::Approx(std::sqrt(6.0)));
+        // a direction outside the plane of the moment makes no line
+        CHECK(!is_simple(bivec3dp(1.0, 1.0, 1.0, 1.0, 1.0, 1.0)));
+
+        // the plane z = 2: from three points, and from a point and two directions
+        auto const T = join(join(vec3dp(0.0, 0.0, 2.0, 1.0), vec3dp(1.0, 0.0, 2.0, 1.0)),
+                            vec3dp(0.0, 1.0, 2.0, 1.0));
+        auto const P0 = vec3dp(0.0, 0.0, 2.0, 1.0);
+        CHECK(T == e412_3dp - 2.0 * e321_3dp);
+        CHECK(plane3d(point3d(0.0, 0.0, 2.0), point3d(1.0, 0.0, 2.0),
+                      point3d(0.0, 1.0, 2.0)) == T);
+        CHECK(wdg(wdg(P0, e1_3dp), e2_3dp) == T);
+        // moved by x = e3 it is the plane z = 3
+        CHECK(wdg(wdg(P0 + e3_3dp, e1_3dp), e2_3dp) == e412_3dp - 3.0 * e321_3dp);
+        CHECK(wdg(wdg(P0, e1_3dp), e2_3dp) + wdg(wdg(e3_3dp, e1_3dp), e2_3dp) ==
+              e412_3dp - 3.0 * e321_3dp);
+        // the normal and back: the left weight dual, and the right bulk dual for the
+        // parallel plane through the origin
+        CHECK(l_weight_dual(T) == e3_3dp);
+        CHECK(r_bulk_dual(e3_3dp) == e412_3dp);
+        CHECK(att(T) == e12_3dp);
+
+        // a plane in general position: n . p + t_w = 0 on it, its attitude and normal
+        auto const plane = trivec3dp(2.0, -1.0, 3.0, 5.0);
+        CHECK(att(plane) == 2.0 * e23_3dp - e31_3dp + 3.0 * e12_3dp);
+        CHECK(l_weight_dual(plane) == vec3dp(2.0, -1.0, 3.0, 0.0));
+        CHECK(r_bulk_dual(vec3dp(2.0, -1.0, 3.0, 0.0)) == trivec3dp(2.0, -1.0, 3.0, 0.0));
+        auto const X = vec3dp(1.0, 4.0, -2.0, 1.0);
+        CHECK(wdg(X, plane) == (2.0 - 4.0 - 6.0 + 5.0) * I_3dp);
+        CHECK(wdg(vec3dp(1.0, 4.0, -1.0, 1.0), plane) == pscalar3dp(0.0));
+
+        // the horizon is the complement of the origin, which has no bulk dual
+        CHECK(H_3dp == e321_3dp);
+        CHECK(H_3dp == r_cmpl(e4_3dp));
+        CHECK(wdg(O_3dp, H_3dp) == I_3dp);
+        CHECK(r_bulk_dual(e4_3dp) == trivec3dp{});
+        CHECK(r_weight_dual(e4_3dp) == e321_3dp);
+    }
+
+    TEST_CASE("pga3dp: the geometric norm is the bulk and the weight norm")
+    {
+        fmt::println("pga3dp: the geometric norm is the bulk and the weight norm");
+
+        // sqrt(u . u) as a scalar and the root of the regressive dot product as a
+        // pseudoscalar; their ratio is the distance from the origin
+        auto const check = [](auto const& u, value_t distance) {
+            value_t const b = std::sqrt(value_t(dot(u, u)));
+            value_t const w = std::sqrt(value_t(rdot(u, u)));
+            CHECK(geom_nrm(u) == dualnum3dp(b, w));
+            CHECK(value_t(bulk_nrm(u)) == doctest::Approx(b));
+            CHECK(value_t(weight_nrm(u)) == doctest::Approx(w));
+            CHECK(b / w == doctest::Approx(distance));
+        };
+        check(vec3dp(1.0, 2.0, -2.0, 2.0), value_t(1.5));
+        check(bivec3dp(1.0, 1.0, 1.0, -2.0, 1.0, 1.0), std::sqrt(value_t(2.0)));
+        check(trivec3dp(0.0, 0.0, 1.0, -2.0), value_t(2.0));
+    }
+
+    TEST_CASE("pga3dp: the projections in the forms of the documentation")
+    {
+        fmt::println("pga3dp: the projections in the forms of the documentation");
+
+        using A = pga3dp_algebra;
+        // the point (3, 1, 3) onto the plane x + 2z = 4, step by step
+        auto const a = vec3dp(3.0, 1.0, 3.0, 1.0);
+        auto const b = trivec3dp(2.0, 0.0, 4.0, -8.0);
+        CHECK(r_weight_dual(b) == vec3dp(-2.0, 0.0, -4.0, 0.0));
+        CHECK(l_weight_dual(b) == vec3dp(2.0, 0.0, 4.0, 0.0));
+        CHECK(rwdg(b, wdg(a, r_weight_dual(b))) == 20.0 * vec3dp(2.0, 1.0, 1.0, 1.0));
+        CHECK(weight_nrm_sq(b) == 20.0);
+        CHECK(project_onto(a, b) == vec3dp(2.0, 1.0, 1.0, 1.0));
+        CHECK(ortho_proj3dp(a, b) == project_onto(a, b));
+
+        auto const L = bivec3dp(1.0, 1.0, 1.0, -2.0, 1.0, 1.0);
+        foundations::check_projection<A>(a, vec3dp(2.0, -1.0, 3.0, 1.0));
+        foundations::check_projection<A>(a, L);
+        foundations::check_projection<A>(a, b);
+        foundations::check_projection<A>(L, b);
+    }
+
+    TEST_CASE("pga3dp: the constructions with one product expression")
+    {
+        fmt::println("pga3dp: the constructions with one product expression");
+
+        auto const P = vec3dp(1.0, 0.0, 2.0, 1.0);
+        auto const Q = vec3dp(2.0, 1.0, 3.0, 1.0);
+        auto const R = vec3dp(0.0, 3.0, 1.0, 1.0);
+        auto const l = join(P, Q);
+        auto const T = trivec3dp(2.0, 0.0, 4.0, -8.0);  // x + 2z = 4
+        auto const T2 = trivec3dp(1.0, 3.0, -1.0, 2.0); // x + 3y - z = -2
+        auto const zero_point = vec3dp{};
+        auto const zero_line = bivec3dp{};
+        auto const zero_plane = trivec3dp{};
+        auto const none = pscalar3dp(0.0);
+
+        // the line through two points; zero for one point twice
+        CHECK(wdg(P, l) == zero_plane);
+        CHECK(wdg(Q, l) == zero_plane);
+        CHECK(l != zero_line);
+        CHECK(join(P, P) == zero_line);
+
+        // the plane through three points, and through a line and a point; zero for a
+        // third point on the line
+        auto const PQR = join(join(P, Q), R);
+        CHECK(PQR == join(l, R));
+        CHECK(PQR != zero_plane);
+        CHECK(wdg(P, PQR) == none);
+        CHECK(wdg(Q, PQR) == none);
+        CHECK(wdg(R, PQR) == none);
+        CHECK(join(l, 2.0 * P - Q) == zero_plane);
+
+        // the line where two planes meet; ideal for parallel planes, zero for one plane
+        // twice
+        auto const m = meet(T, T2);
+        CHECK(is_simple(m));
+        CHECK(weight_nrm_sq(m) > 1.0);
+        CHECK(rwdg(m, T) == zero_point);
+        CHECK(rwdg(m, T2) == zero_point);
+        auto const parallel = meet(T, trivec3dp(2.0, 0.0, 4.0, 1.0));
+        CHECK(weight_nrm_sq(parallel) == 0.0);
+        CHECK(parallel != zero_line);
+        CHECK(meet(T, T) == zero_line);
+
+        // the point where a plane and a line meet; ideal for a line parallel to the
+        // plane, zero for a line in it
+        auto const X = meet(T2, l);
+        CHECK(X.w != 0.0);
+        CHECK(wdg(X, l) == zero_plane);
+        CHECK(wdg(X, T2) == none);
+        auto const along = vec3dp(0.0, 1.0, 0.0, 0.0); // a direction of T
+        auto const beside = meet(T, wdg(P, along));
+        CHECK(beside.w == 0.0);
+        CHECK(beside != zero_point);
+        CHECK(meet(T, wdg(vec3dp(4.0, 0.0, 0.0, 1.0), along)) == zero_point);
+
+        // two lines of one plane meet in a point found with any point off the plane;
+        // their meet itself is a scalar, zero exactly for coplanar lines
+        auto const l1 = join(P, Q);
+        auto const l2 = join(P, vec3dp(1.0, 5.0, 2.0, 1.0));
+        auto const crossing = meet(l1, join(l2, R + vec3dp(5.0, 0.0, 0.0, 0.0)));
+        CHECK(crossing.w != 0.0);
+        CHECK(is_close(unitize(crossing), P));
+        CHECK(value_t(rwdg(l1, l2)) == 0.0);
+        CHECK(value_t(rwdg(l1, join(R, vec3dp(4.0, 4.0, 1.0, 1.0)))) != 0.0);
+
+        // the line through a point perpendicular to a plane: it contains the point, and
+        // its direction is the plane's normal
+        auto const across = r_weight_expand3dp(P, T);
+        CHECK(across == wdg(P, r_weight_dual(T)));
+        CHECK(wdg(P, across) == zero_plane);
+        CHECK(hd::ga::ega::is_congruent(to_vec3d(across), to_vec3d(T)));
+
+        // the plane through a point perpendicular to a line
+        auto const wall = r_weight_expand3dp(P, m);
+        CHECK(wall == wdg(P, r_weight_dual(m)));
+        CHECK(wdg(P, wall) == none);
+        CHECK(hd::ga::ega::is_congruent(to_vec3d(wall), to_vec3d(m)));
+
+        // the plane containing a line perpendicular to a plane; zero for a line along
+        // the normal
+        auto const upright = r_weight_expand3dp(l, T);
+        CHECK(upright == wdg(l, r_weight_dual(T)));
+        CHECK(rwdg(upright, l) == zero_point);
+        CHECK(upright != zero_plane);
+        CHECK(value_t(hd::ga::ega::dot(to_vec3d(upright), to_vec3d(T))) == 0.0);
+        CHECK(r_weight_expand3dp(across, T) == zero_plane);
     }
 
 } // PGA 3DP Tests

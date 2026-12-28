@@ -3,13 +3,22 @@
 
 #include "doctest/doctest.h"
 
+#include <array>
+#include <bit>
+#include <cstddef>
+#include <numbers>
+#include <string_view>
+#include <tuple>
+
 #include "fmt/format.h" // formatting
 
 // include functions to be tested
 #include "ga/ga_cga.hpp"
 
-#include "ga_test_de_morgan.hpp"     // wedge and regressive wedge by complements
-#include "ga_test_dual_products.hpp" // the duals as products with I and with 1
+#include "ga_test_de_morgan.hpp"       // wedge and regressive wedge by complements
+#include "ga_test_dual_identities.hpp" // the duals, the wedge and the dot products
+#include "ga_test_dual_products.hpp"   // the duals as products with I and with 1
+#include "ga_test_foundations.hpp"     // the defining properties of the operations
 
 using namespace hd::ga;      // use ga types, constants, etc.
 using namespace hd::ga::cga; // use specific operations of CGA (Conformal Algebra)
@@ -1711,6 +1720,239 @@ TEST_SUITE("CGA 3dc Tests")
         dual_products::check_identities(w, 32);
         CHECK(w.no_reverse == 20);
         CHECK(w.wrong_side == 0);
+    }
+
+    TEST_CASE("cga3dc: the duals link the wedge products and the dot products")
+    {
+        fmt::println("cga3dc: the duals link the wedge products and the dot products");
+
+        // on every pair of basis blades; the equations are in
+        // ga_test_dual_identities.hpp. In an odd dimension the left and the right dual
+        // are one function (left_dual == 0)
+
+        // the dual, with the dot product and the pseudoscalar
+        auto const c = dual_identities::mismatches<mvec3dc, 5>(
+            mvec3dc(I_3dc), [](mvec3dc const& x) { return dual(x); },
+            [](mvec3dc const& x) { return dual(x); },
+            [](mvec3dc const& x, mvec3dc const& y) { return wdg(x, y); },
+            [](mvec3dc const& x, mvec3dc const& y) { return rwdg(x, y); },
+            [](mvec3dc const& x, mvec3dc const& y) { return dot(x, y); });
+        dual_identities::check_identities(c, 243, 32);
+        CHECK(c.left_dual == 0);
+        CHECK(c.first_unequal == 211);
+        CHECK(c.second_unequal == 211);
+
+        // the antidual, with the regressive dot product and the scalar 1
+        auto const w = dual_identities::mismatches<mvec3dc, 5>(
+            mvec3dc(one_3dc), [](mvec3dc const& x) { return antidual(x); },
+            [](mvec3dc const& x) { return antidual(x); },
+            [](mvec3dc const& x, mvec3dc const& y) { return rwdg(x, y); },
+            [](mvec3dc const& x, mvec3dc const& y) { return wdg(x, y); },
+            [](mvec3dc const& x, mvec3dc const& y) { return rdot(x, y); });
+        dual_identities::check_identities(w, 243, 32);
+        CHECK(w.left_dual == 0);
+        CHECK(w.first_unequal == 211);
+        CHECK(w.second_unequal == 211);
+    }
+
+    // cga3dc for the checks of ga_test_foundations.hpp: the documented basis and the
+    // metric of its vectors, and the operations on the full multivector
+    struct cga3dc_algebra {
+
+        using M = mvec3dc;
+        static constexpr std::size_t n = 5;
+        static constexpr int det = -1;
+        static constexpr std::array<std::string_view, 32> names{
+            "",    "1",   "2",    "3",    "4",    "5",    "41",   "42",
+            "43",  "23",  "31",   "12",   "15",   "25",   "35",   "45",
+            "415", "425", "435",  "235",  "315",  "125",  "423",  "431",
+            "412", "321", "4235", "4315", "4125", "3215", "1234", "12345"};
+        // e4 and e5 square to zero, e4 . e5 = -1
+        static constexpr int g(int i, int j)
+        {
+            return i < 3 ? (i == j ? 1 : 0) : (i + j == 7 && i != j ? -1 : 0);
+        }
+
+        static std::array<M, 32> constants()
+        {
+            return {M(one_3dc),   M(e1_3dc),    M(e2_3dc),    M(e3_3dc),    M(e4_3dc),
+                    M(e5_3dc),    M(e41_3dc),   M(e42_3dc),   M(e43_3dc),   M(e23_3dc),
+                    M(e31_3dc),   M(e12_3dc),   M(e15_3dc),   M(e25_3dc),   M(e35_3dc),
+                    M(e45_3dc),   M(e415_3dc),  M(e425_3dc),  M(e435_3dc),  M(e235_3dc),
+                    M(e315_3dc),  M(e125_3dc),  M(e423_3dc),  M(e431_3dc),  M(e412_3dc),
+                    M(e321_3dc),  M(e4235_3dc), M(e4315_3dc), M(e4125_3dc), M(e3215_3dc),
+                    M(e1234_3dc), M(I_3dc)};
+        }
+        static M parts()
+        {
+            return mvec3dc(
+                scalar3dc(1.0), vec3dc(2.0, 3.0, 4.0, 5.0, 6.0),
+                bivec3dc(7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0),
+                trivec3dc(17.0, 18.0, 19.0, 20.0, 21.0, 22.0, 23.0, 24.0, 25.0, 26.0),
+                quadvec3dc(27.0, 28.0, 29.0, 30.0, 31.0), pscalar3dc(32.0));
+        }
+        static auto graded()
+        {
+            return std::tuple(
+                scalar3dc(3.0), vec3dc(2.0, -5.0, 7.0, 3.0, -1.0),
+                bivec3dc(4.0, 3.0, -2.0, 5.0, -1.0, 6.0, 2.0, -3.0, 7.0, 1.0),
+                trivec3dc(-3.0, 2.0, 5.0, 7.0, 1.0, -4.0, 6.0, 3.0, -2.0, 5.0),
+                quadvec3dc(3.0, -1.0, 4.0, 2.0, -5.0), pscalar3dc(-4.0));
+        }
+        static auto G() { return cga3dc_metric_view(); }
+        static auto rG() { return cga3dc_rmetric_view(); }
+        static M one() { return M(one_3dc); }
+        static M I() { return M(I_3dc); }
+
+        static M lc(M const& u) { return M(cga::cmpl(u)); }
+        static M rc(M const& u) { return M(cga::cmpl(u)); }
+        static M ld(M const& u) { return M(cga::dual(u)); }
+        static M rd(M const& u) { return M(cga::dual(u)); }
+        static M lwd(M const& u) { return M(cga::antidual(u)); }
+        static M rwd(M const& u) { return M(cga::antidual(u)); }
+        static M gi(M const& u) { return M(cga::gr_inv(u)); }
+        static M rev(M const& u) { return M(cga::rev(u)); }
+        static M conj(M const& u) { return M(cga::conj(u)); }
+        static M rrev(M const& u) { return M(cga::rrev(u)); }
+
+        static M w(M const& a, M const& b) { return M(cga::wdg(a, b)); }
+        static M rw(M const& a, M const& b) { return M(cga::rwdg(a, b)); }
+        static M dot(M const& a, M const& b) { return M(cga::dot(a, b)); }
+        static M rdot(M const& a, M const& b) { return M(cga::rdot(a, b)); }
+        static M rgp(M const& a, M const& b) { return M(cga::rgpr(a, b)); }
+        static M gp(M const& a, M const& b) { return M(a * b); }
+        static M lcon(M const& a, M const& b) { return M(a << b); }
+        static M rcon(M const& b, M const& a) { return M(b >> a); }
+
+        // the typed overloads, where a pair of types has one
+        static constexpr auto twdg1 = [](auto const& a, auto const& b)
+            requires requires { cga::twdg1(a, b); }
+        { return M(cga::twdg1(a, b)); };
+        static constexpr auto rtwdg1 = [](auto const& a, auto const& b)
+            requires requires { cga::rtwdg1(a, b); }
+        { return M(cga::rtwdg1(a, b)); };
+    };
+
+    TEST_CASE("cga3dc: the basis blades, their order and their squares")
+    {
+        fmt::println("cga3dc: the basis blades, their order and their squares");
+
+        foundations::check_basis<cga3dc_algebra>(-1);
+    }
+
+    TEST_CASE("cga3dc: the complements on every basis blade")
+    {
+        fmt::println("cga3dc: the complements on every basis blade");
+
+        foundations::check_complements<cga3dc_algebra>();
+    }
+
+    TEST_CASE("cga3dc: the extended metric is built from the vectors' metric")
+    {
+        fmt::println("cga3dc: the extended metric is built from the vectors' metric");
+
+        foundations::check_metric<cga3dc_algebra>();
+    }
+
+    TEST_CASE("cga3dc: a dual is the complement of the metric's image")
+    {
+        fmt::println("cga3dc: a dual is the complement of the metric's image");
+
+        foundations::check_duals<cga3dc_algebra>();
+    }
+
+    TEST_CASE("cga3dc: the reverses on every basis blade")
+    {
+        fmt::println("cga3dc: the reverses on every basis blade");
+
+        foundations::check_reverses<cga3dc_algebra>();
+    }
+
+    TEST_CASE("cga3dc: the products on every pair of basis blades")
+    {
+        fmt::println("cga3dc: the products on every pair of basis blades");
+
+        foundations::check_products<cga3dc_algebra>();
+        foundations::check_contractions<cga3dc_algebra>();
+    }
+
+    TEST_CASE("cga3dc: the transwedge products of every order")
+    {
+        fmt::println("cga3dc: the transwedge products of every order");
+
+        // neither product has typed overloads with a quadvector (4 and 9 pairs of
+        // grades), and twdg1 has none for two trivectors
+        foundations::check_transwedge<cga3dc_algebra>(5, 9);
+    }
+
+    TEST_CASE("cga3dc: the objects from a center and a radius")
+    {
+        fmt::println("cga3dc: the objects from a center and a radius");
+
+        // center (3, -2, 1) and radius 4: p^2 = 14
+        vec3dc const embedded = round_point3dc(3.0, -2.0, 1.0, 0.0);
+        CHECK(embedded == vec3dc(3.0, -2.0, 1.0, 1.0, 7.0));
+        CHECK(mvec3dc(embedded * embedded) == mvec3dc{});
+        CHECK(round_point3dc(3.0, -2.0, 1.0, 4.0) == vec3dc(3.0, -2.0, 1.0, 1.0, 15.0));
+        CHECK(sphere3dc(3.0, -2.0, 1.0, 4.0) == quadvec3dc(3.0, -2.0, 1.0, 1.0, -1.0));
+
+        // a plane by its unit normal and distance, at weight one for every normal
+        value_t const t = value_t(1.0) / value_t(3.0);
+        CHECK(is_close(plane3dc(vec3d(2.0 * t, -t, 2.0 * t), value_t(5.0)),
+                       quadvec3dc(2.0 * t, -t, 2.0 * t, -5.0, 0.0)));
+        CHECK(plane3dc(0.0, 0.0, 1.0, 5.0) == quadvec3dc(0.0, 0.0, 1.0, -5.0, 0.0));
+
+        // a line by a point and a direction, with the moment p x v
+        CHECK(is_close(line3dc(1.0, 2.0, 3.0, 0.6, 0.0, 0.8),
+                       trivec3dc(0.6, 0.0, 0.8, 1.6, 1.0, -1.2, 0.0, 0.0, 0.0, 0.0)));
+
+        // the flat point is the projective point joined to infinity
+        CHECK(flat_point3dc(3.0, -2.0, 1.0) ==
+              bivec3dc(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 3.0, -2.0, 1.0, 1.0));
+        CHECK(flat_point3dc(3.0, -2.0, 1.0) ==
+              wdg(vec3dc(3.0, -2.0, 1.0, 1.0, 0.0), e5_3dc));
+
+        // the product of the origin and infinity has two parts
+        CHECK(mvec3dc(e4_3dc * e5_3dc) == mvec3dc(scalar3dc(-1.0)) + mvec3dc(e45_3dc));
+
+        // the orthonormal pair from the null pair
+        value_t const r = value_t(1.0) / std::numbers::sqrt2_v<value_t>;
+        CHECK(e_plus_3dc == r * (e4_3dc - e5_3dc));
+        CHECK(e_minus_3dc == r * (e4_3dc + e5_3dc));
+    }
+
+    TEST_CASE("cga3dc: the four parts by the basis blades")
+    {
+        fmt::println("cga3dc: the four parts by the basis blades");
+
+        // a component is flat when its blade contains the point at infinity e5 and
+        // belongs to the weight when it contains the origin e4
+        using A = cga3dc_algebra;
+        using M = mvec3dc;
+        auto const part = [](M const& u, bool infinity, bool origin) {
+            auto c = foundations::coefficients<A>(u);
+            for (std::size_t i = 0; i < c.size(); ++i) {
+                if (A::names[i].contains('5') != infinity ||
+                    A::names[i].contains('4') != origin)
+                    c[i] = value_t(0.0);
+            }
+            return std::bit_cast<M>(c);
+        };
+        auto const check = [&part](auto const& t) {
+            M const u(t);
+            CHECK(M(round_bulk(t)) == part(u, false, false));
+            CHECK(M(round_weight(t)) == part(u, false, true));
+            CHECK(M(flat_bulk(t)) == part(u, true, false));
+            CHECK(M(flat_weight(t)) == part(u, true, true));
+        };
+        std::apply(
+            [&check](auto const&, auto const&... t) {
+                auto const graded = [&check]([[maybe_unused]] auto const& x) {
+                    if constexpr (requires { round_bulk(x); }) check(x);
+                };
+                (graded(t), ...);
+            },
+            A::graded());
     }
 
 } // TEST_SUITE("CGA 3dc Tests")
