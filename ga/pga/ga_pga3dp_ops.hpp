@@ -593,11 +593,20 @@ constexpr MVec3dp_E<std::common_type_t<T, U>> get_motor_from_lines(BiVec3dp<T> c
 {
     // Return a motor that moves line l1 to line l2.
     //
-    // Line of rotation is l_rot = rcmt(l2, rrev(l1)).
-    // The operator rotating by 2*phi and moving by 2*dist is rgpr(l2, rrev(l1))
-    // Thus, rsqrt(rgpr(l2, rrev(l1))) is the motor we look for rotating by phi and moving
-    // by dist.
+    // It turns about the common perpendicular n of the two lines by the angle phi between
+    // them and moves along n by their distance dist. rgpr(l2, rrev(l1)), two half turns
+    // about the lines, is the motor about n by 2*phi and 2*dist, thus
+    // rsqrt(rgpr(l2, rrev(l1))) is the motor we look for.
     // (see Lengyel, "PGA Illuminated", p. 152)
+    //
+    // The bivector part of rgpr(l2, rrev(l1)) is
+    //
+    //     rcmt(l1, l2) = sin(phi) * n - dist * cos(phi) * r_weight_dual(n)
+    //
+    // a screw about n, and n itself, up to its magnitude, only for lines that intersect
+    // or are perpendicular to each other. For lines that are not parallel n is
+    // screw_axis(rcmt(l1, l2)).axis (ga_docu.pdf, "Rotors and motors from reflections and
+    // the exponential").
 
     // l1 and l2 need to be unitized to avoid surprises
     auto w_nrm_sq = weight_nrm_sq(l1);

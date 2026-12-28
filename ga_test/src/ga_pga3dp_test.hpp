@@ -7189,6 +7189,133 @@ TEST_SUITE("PGA 3DP Tests")
         CHECK(r_weight_expand3dp(across, T) == zero_plane);
     }
 
+    TEST_CASE("pga3dp: the common perpendicular of two lines")
+    {
+        fmt::println("pga3dp: the common perpendicular of two lines");
+
+        // Two half turns about unit lines l1 and l2 compose to a screw about their common
+        // perpendicular n, by twice the angle alpha and twice the distance d between
+        // them:
+        //
+        //     rgpr(l2, rrev(l1)) == get_motor(n, 2 * alpha, 2 * d)
+        //
+        // so rcmt(l1, l2) = sin(alpha) * n - d * cos(alpha) * r_weight_dual(n), a line
+        // only for d == 0 or alpha == 90 deg. n, alpha and d come from classical vector
+        // algebra here: the normal equations of the closest points, no PGA product in
+        // them.
+
+        using hd::ga::ega::dot;
+        using hd::ga::ega::normalize;
+        value_t const tol = 64.0 * eps_congruent;
+
+        auto const cross = [](vec3d const& a, vec3d const& b) {
+            return vec3d{a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z,
+                         a.x * b.y - a.y * b.x};
+        };
+        auto const line = [](vec3d const& q, vec3d const& u) {
+            return wdg(vec3dp(q, 1.0), vec3dp(u, 0.0));
+        };
+        // the half turn of a point about the line through q along the unit vector u
+        auto const half_turn = [](vec3d const& x, vec3d const& q, vec3d const& u) {
+            return vec3d{2.0 * (q + value_t(dot(x - q, u)) * u) - x};
+        };
+
+        struct pair_of_lines {
+            vec3d q1, u1, q2, u2; // a point on each line and its direction
+            bool is_line;         // is rcmt(l1, l2) a line?
+        };
+        std::array<pair_of_lines, 6> const pairs{{
+            // general position: an acute angle, an obtuse one, and l2 below l1 along n
+            {{1.0, 0.5, -0.3},
+             {1.0, 1.0, 0.7},
+             {-1.0, 2.0, 0.7},
+             {1.3, -0.4, 1.2},
+             false},
+            {{1.0, 0.5, -0.3},
+             {1.0, 1.0, 0.7},
+             {-1.0, 2.0, 0.7},
+             {-1.3, 0.4, -1.2},
+             false},
+            {{0.2, -1.0, 2.0}, {0.3, 1.0, 0.1}, {0.7, 0.4, -1.0}, {1.0, 0.8, 0.2}, false},
+            // the lines of the documentation's figure: 45 deg and 0.5 apart
+            {{1.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, {1.0, 0.0, 0.5}, {1.0, 1.0, 0.0}, false},
+            // perpendicular, and intersecting in q1
+            {{1.0, 0.5, -0.3}, {2.0, 1.0, -1.0}, {0.0, 2.0, 1.0}, {1.0, 0.0, 2.0}, true},
+            {{1.0, 0.5, -0.3}, {1.0, 1.0, 0.7}, {1.0, 0.5, -0.3}, {1.3, -0.4, 1.2}, true},
+        }};
+
+        for (auto const& c : pairs) {
+            vec3d const u1 = normalize(c.u1);
+            vec3d const u2 = normalize(c.u2);
+            vec3d const u1xu2 = cross(u1, u2);
+            vec3d const un = normalize(u1xu2);
+            value_t const cos_a = value_t(dot(u1, u2));
+            value_t const sin_a = value_t(dot(u1xu2, un));
+            value_t const alpha = std::atan2(sin_a, cos_a);
+            vec3d const q12 = c.q2 - c.q1;
+            value_t const d = value_t(dot(q12, un)); // signed, from l1 to l2 along n
+
+            // the closest points of the two lines
+            value_t const b1 = value_t(dot(q12, u1)), b2 = value_t(dot(q12, u2));
+            vec3d const f1 = c.q1 + ((b1 - cos_a * b2) / (sin_a * sin_a)) * u1;
+            vec3d const f2 = c.q2 + ((cos_a * b1 - b2) / (sin_a * sin_a)) * u2;
+            REQUIRE(std::abs(value_t(dot(f2 - f1, u1))) < tol);
+            REQUIRE(std::abs(value_t(dot(f2 - f1, u2))) < tol);
+
+            auto const l1 = line(c.q1, u1);
+            auto const l2 = line(c.q2, u2);
+            auto const n = line(f1, un);
+
+            // the product of the two lines, part by part
+            auto const B = rcmt(l1, l2);
+            CHECK(is_close(B, sin_a * n - d * cos_a * r_weight_dual(n), tol));
+            CHECK(is_simple(B) == c.is_line);
+            CHECK(is_congruent(B, n, tol) == c.is_line);
+            CHECK(std::abs(value_t(rwdg(l1, l2)) - d * sin_a) < tol);
+            CHECK(std::abs(value_t(rdot(l1, l2)) - cos_a) < tol);
+            CHECK(is_close(screw_axis(B).axis, n, tol));
+
+            // the two half turns are the screw about n, and move a point like them
+            auto const M = rgpr(l2, rrev(l1));
+            CHECK(is_close(M, get_motor(n, 2.0 * alpha, 2.0 * d), tol));
+            auto const x = vec3d{0.4, -1.2, 0.9};
+            CHECK(is_close(unitize(move3dp(vec3dp(x, 1.0), M)),
+                           vec3dp(half_turn(half_turn(x, c.q1, u1), c.q2, u2), 1.0),
+                           tol));
+
+            // each of them reverses n
+            CHECK(is_close(move3dp(n, mvec3dp_e(l1)), -n, tol));
+            CHECK(is_close(move3dp(n, mvec3dp_e(l2)), -n, tol));
+
+            // the motor by half the angle and half the distance carries l1 onto l2
+            auto const M12 = get_motor_from_lines(l1, l2);
+            CHECK(is_close(M12, get_motor(n, alpha, d), tol));
+            CHECK(is_close(move3dp(l1, M12), l2, tol));
+            // without the reverse the product is -M: the same motion, but its root
+            // carries l1 onto l2 with the direction reversed
+            CHECK(is_close(rgpr(l2, l1), -M, tol));
+            CHECK(is_close(move3dp(l1, rsqrt(rgpr(l2, l1))), -l2, tol));
+
+            // n as the meet of two planes, directed along the attitude of rcmt(l1, l2),
+            // and the points in which it meets the two lines
+            auto const dir = att(B);
+            CHECK(is_close(unitize(meet(join(l2, dir), join(l1, dir))), n, tol));
+            CHECK(is_close(unitize(meet(l1, join(l2, dir))), vec3dp(f1, 1.0), tol));
+            CHECK(is_close(unitize(meet(l2, join(l1, dir))), vec3dp(f2, 1.0), tol));
+        }
+
+        // parallel lines, l2 = l1 moved by 3 along e2: rcmt(l1, l2) is a line at
+        // infinity, the construction is zero, and the two half turns are a translation by
+        // twice the distance
+        auto const l1 = x_axis_3dp;
+        auto const l2 = line({0.0, 3.0, 0.0}, {1.0, 0.0, 0.0});
+        auto const B = rcmt(l1, l2);
+        CHECK(B == bivec3dp(0.0, 0.0, 0.0, 0.0, 3.0, 0.0));
+        CHECK(att(B) == vec3dp{});
+        CHECK(meet(join(l2, att(B)), join(l1, att(B))) == bivec3dp{});
+        CHECK(rgpr(l2, rrev(l1)) == get_motor(vec3dp(0.0, 6.0, 0.0, 0.0)));
+    }
+
 } // PGA 3DP Tests
 
 // | ⟑ | U+27D1 | (direct Unicode) | Geometric product |
