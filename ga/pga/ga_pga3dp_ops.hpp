@@ -46,6 +46,8 @@
 // - invert_on()                          -> inversions
 // - sup()                                -> point on line/plane that is nearest to origin
 // - att()                                -> object attitude
+// - normal_from_plane()                  -> the unit normal of a plane
+// - plane_from_normal()                  -> the plane with a normal, through a point
 //
 // - to_vec3d(), to_bivec3d()             -> the Euclidean (ega) part of an object
 //   to_scalar3d()
@@ -1461,6 +1463,77 @@ constexpr TriVec3dp<T> att(PScalar3dp<T> ps)
 
 
 ////////////////////////////////////////////////////////////////////////////////
+// a plane and its normal: normal_from_plane(), plane_from_normal()
+//
+// The normal n is a direction, a vector of zero weight. It points to the side on which
+// wdg(P, plane) is positive, and the two functions undo each other: for a plane t of
+// weight one
+//
+//     plane_from_normal(normal_from_plane(t), sup(t)) == t
+//
+// with sup(t) the point of t nearest to the origin. A line has no such pair in 3d: its
+// normal is not unique (expand() gives the plane through a point perpendicular to it).
+////////////////////////////////////////////////////////////////////////////////
+
+// the unit normal of a plane of any weight, its left weight dual (the right one is the
+// negated normal). A plane at infinity has no normal and is refused. The Euclidean normal
+// is to_vec3d(normal_from_plane(t)).
+template <typename T>
+    requires(numeric_type<T>)
+inline Vec3dp<T> normal_from_plane(TriVec3dp<T> const& t)
+{
+    return l_weight_dual(unitize(t));
+}
+
+// the plane of weight one with the normal n through the point P (default: the origin):
+// the attitude of the plane r_bulk_dual(n) through the origin, joined with P. In
+// components, for a unit normal and a unitized point,
+//
+//     TriVec3dp(n.x, n.y, n.z, -(n.x * P.x + n.y * P.y + n.z * P.z))
+//
+// Neither the length of n nor the weight of P moves the plane. A normal that carries
+// weight is a point and is refused, which also catches the two arguments exchanged; so
+// are a zero normal and a point at infinity.
+template <typename T>
+    requires(numeric_type<T>)
+inline TriVec3dp<T> plane_from_normal(Vec3dp<T> const& n, Vec3dp<T> const& P = O_3dp)
+{
+    if (detail::has_weight(n.w * n.w)) {
+        throw std::invalid_argument(
+            "plane_from_normal: the normal carries weight, so it is a point");
+    }
+    T const n_len = std::sqrt(n.x * n.x + n.y * n.y + n.z * n.z);
+    detail::check_nonzero<T>(n_len, "normal (plane_from_normal)");
+    return wdg(unitize(P), att(r_bulk_dual(T(1.0) / n_len * n)));
+}
+
+// the same from Euclidean arguments. Vec3d, and Vector3d and Point3d derived from it,
+// hold coordinates only, so the position of an argument decides what it is: the first one
+// is the normal, a direction, the second one a point. Exchanged arguments are therefore
+// not noticed here.
+template <typename T>
+    requires(numeric_type<T>)
+inline TriVec3dp<T> plane_from_normal(Vec3d<T> const& n, Vec3d<T> const& P = ega::O_3d)
+{
+    return plane_from_normal(Vec3dp<T>(n, T(0.0)), Vec3dp<T>(P, T(1.0)));
+}
+
+template <typename T>
+    requires(numeric_type<T>)
+inline TriVec3dp<T> plane_from_normal(Vec3dp<T> const& n, Vec3d<T> const& P)
+{
+    return plane_from_normal(n, Vec3dp<T>(P, T(1.0)));
+}
+
+template <typename T>
+    requires(numeric_type<T>)
+inline TriVec3dp<T> plane_from_normal(Vec3d<T> const& n, Vec3dp<T> const& P)
+{
+    return plane_from_normal(Vec3dp<T>(n, T(0.0)), P);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////
 // to_vec3d / to_bivec3d / to_scalar3d: the Euclidean content of a pga object
 //
 // A pga object is a Euclidean object plus the information of WHERE it is. These hand the
@@ -1480,8 +1553,8 @@ constexpr TriVec3dp<T> att(PScalar3dp<T> ps)
 //
 // The plane's two parts satisfy dot(normal, p) + offset == 0 for every point p on it, so
 // the offset is the negated signed distance times the normal's length: the plane z == 3
-// is TriVec3dp(0, 0, 1, -3). Neither part is normalized here -- bulk_normalize() the
-// plane first if a unit normal is wanted.
+// is TriVec3dp(0, 0, 1, -3). Neither part is normalized here -- unitize() the plane
+// first, or take normal_from_plane(), if a unit normal is wanted.
 //
 // to_vec3d(Vec3dp) is the only one that has to ask about the weight, and it does so the
 // way try_unitize() does: an object that carries weight is a POINT, so its position is
@@ -1679,9 +1752,7 @@ T convex_distance(std::span<TriVec3dp<std::type_identity_t<T>> const> faces,
 // -y, +z, -z.
 template <typename T>
     requires(numeric_type<T>)
-std::array<TriVec3dp<T>, 6> box_faces(T dx, T dy, T dz,
-                                      Vec3dp<T> const& centre = Vec3dp<T>(T(0.0), T(0.0),
-                                                                          T(0.0), T(1.0)))
+std::array<TriVec3dp<T>, 6> box_faces(T dx, T dy, T dz, Vec3dp<T> const& centre = O_3dp)
 {
     Vec3d<T> const c = to_vec3d(centre);
     T const hx = T(0.5) * dx, hy = T(0.5) * dy, hz = T(0.5) * dz;

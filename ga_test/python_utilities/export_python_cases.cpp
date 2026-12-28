@@ -407,6 +407,12 @@ void emit_pga_cases()
         add("pga_vec2dp_weight_dual", "pga", "weight_dual", weight_dual(a), a);
         // PGA2dp is odd-dimensional, so plain cmpl is defined (no l_/r_ split).
         add("pga_vec2dp_cmpl", "pga", "cmpl", cmpl(a), a);
+        // a line from its normal and a point, and the normal back
+        vec2dp n{3.0, 4.0, 0.0};
+        auto const l = line_from_normal(n, a);
+        add("pga_vec2dp_line_from_normal", "pga", "line_from_normal", l, n, a);
+        add("pga_bivec2dp_normal_from_line", "pga", "normal_from_line",
+            normal_from_line(l), l);
     }
 
     {
@@ -431,6 +437,12 @@ void emit_pga_cases()
         add("pga_vec3dp_l_weight_dual", "pga", "l_weight_dual", l_weight_dual(p), p);
         add("pga_vec3dp_bulk_nrm_sq", "pga", "bulk_nrm_sq", bulk_nrm_sq(p), p);
         add("pga_vec3dp_weight_nrm_sq", "pga", "weight_nrm_sq", weight_nrm_sq(p), p);
+        // a plane from its normal and a point, and the normal back
+        vec3dp n{2.0, -1.0, 2.0, 0.0};
+        auto const t = plane_from_normal(n, p);
+        add("pga_vec3dp_plane_from_normal", "pga", "plane_from_normal", t, n, p);
+        add("pga_trivec3dp_normal_from_plane", "pga", "normal_from_plane",
+            normal_from_plane(t), t);
     }
 
     // --- bivec3dp (line) ---

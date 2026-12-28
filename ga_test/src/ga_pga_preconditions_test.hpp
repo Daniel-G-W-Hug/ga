@@ -33,6 +33,44 @@ TEST_SUITE("PGA preconditions")
         CHECK(move3dp(vec3dp(1.0, 0.0, 0.5, 1.0), M) == vec3dp(1.0, 0.0, 0.5, 1.0));
     }
 
+    TEST_CASE("pga2dp / pga3dp: a normal is a direction, and it needs a finite plane")
+    {
+        // both arguments are vectors: exchanged, the point stands where the normal
+        // belongs, and its weight gives it away
+        vec3dp const P(0.0, 0.0, 2.0, 1.0);
+        CHECK_THROWS_WITH_AS((void)plane_from_normal(P, e3_3dp),
+                             doctest::Contains("plane_from_normal: the normal carries"),
+                             std::invalid_argument);
+        vec2dp const Q(0.0, 2.0, 1.0);
+        CHECK_THROWS_WITH_AS((void)line_from_normal(Q, e2_2dp),
+                             doctest::Contains("line_from_normal: the normal carries"),
+                             std::invalid_argument);
+#if defined(_HD_GA_EXTENDED_TEST_DIV_BY_ZERO)
+        // a zero normal, a point at infinity, the plane and the line at infinity
+        CHECK_THROWS_WITH_AS((void)plane_from_normal(vec3dp{}, P),
+                             doctest::Contains("normal (plane_from_normal) is zero"),
+                             std::runtime_error);
+        CHECK_THROWS_WITH_AS((void)line_from_normal(vec2dp{}, Q),
+                             doctest::Contains("normal (line_from_normal) is zero"),
+                             std::runtime_error);
+        CHECK_THROWS_AS((void)plane_from_normal(e3_3dp, e1_3dp), std::runtime_error);
+        CHECK_THROWS_AS((void)line_from_normal(e2_2dp, e1_2dp), std::runtime_error);
+        // the same with Euclidean arguments
+        CHECK_THROWS_AS((void)plane_from_normal(vec3d{}, vec3d(0.0, 0.0, 2.0)),
+                        std::runtime_error);
+        CHECK_THROWS_AS((void)plane_from_normal(vec3d(0.0, 0.0, 1.0), e1_3dp),
+                        std::runtime_error);
+        CHECK_THROWS_AS((void)line_from_normal(vec2d{}, vec2d(0.0, 2.0)),
+                        std::runtime_error);
+        CHECK_THROWS_AS((void)line_from_normal(vec2d(0.0, 1.0), e1_2dp),
+                        std::runtime_error);
+        CHECK_THROWS_AS((void)normal_from_plane(trivec3dp(0.0, 0.0, 0.0, 2.0)),
+                        std::runtime_error);
+        CHECK_THROWS_AS((void)normal_from_line(bivec2dp(0.0, 0.0, 2.0)),
+                        std::runtime_error);
+#endif
+    }
+
     TEST_CASE("pga2dp / pga3dp: an ideal line or plane has no angle")
     {
         // the angle is that of the unitized objects; one at infinity (zero weight) has

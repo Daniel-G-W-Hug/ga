@@ -270,6 +270,21 @@ print("line =", line3d)
 local support_pt = pga.sup(line3d)
 print("support point for 3D line =", support_pt)
 
+-- a plane from its normal and a point (default: the origin), and the normal back
+local z2 = pga.plane_from_normal(vec3dp.new(0, 0, 3, 0), vec3dp.new(0, 0, 2, 1))
+print("pga.plane_from_normal: z = 2 with the normal e3 =", z2)
+assert(z2 == trivec3dp.new(0, 0, 1, -2))
+assert(pga.normal_from_plane(z2) == vec3dp.new(0, 0, 1, 0))
+assert(pga.sup(z2) == vec3dp.new(0, 0, 2, 1))
+assert(pga.plane_from_normal(vec3dp.new(0, 0, 1, 0)) == trivec3dp.new(0, 0, 1, 0))
+-- Euclidean arguments, alone and beside a projective one
+assert(pga.plane_from_normal(vec3d.new(0, 0, 3), vec3d.new(0, 0, 2)) == z2)
+assert(pga.plane_from_normal(vector3d.new(0, 0, 3), point3d.new(0, 0, 2)) == z2)
+assert(pga.plane_from_normal(vec3dp.new(0, 0, 3, 0), point3d.new(0, 0, 2)) == z2)
+assert(pga.plane_from_normal(vector3d.new(0, 0, 3), vec3dp.new(0, 0, 2, 1)) == z2)
+assert(pga.plane_from_normal(vector3d.new(0, 0, 1)) == trivec3dp.new(0, 0, 1, 0))
+assert(not pcall(pga.plane_from_normal, vec3dp.new(0, 0, 2, 1), vec3dp.new(0, 0, 1, 0)))
+
 -- Test multivector operations
 print("\n15. Testing multivector operations:")
 print("----------------------------------")

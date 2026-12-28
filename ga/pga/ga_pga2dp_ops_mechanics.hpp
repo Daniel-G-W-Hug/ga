@@ -275,8 +275,7 @@ Inertia2dp<T> get_point_inertia(T m, Vec2dp<T> const& X)
 // joint (dynamic_system2dp::add_revolute_body) handles the pivot without either step.
 template <typename T>
     requires(numeric_type<T>)
-Inertia2dp<T> get_plate_inertia(T m, T w, T h,
-                                Vec2dp<T> const& P_pivot = Vec2dp<T>{T{0}, T{0}, T{1}})
+Inertia2dp<T> get_plate_inertia(T m, T w, T h, Vec2dp<T> const& P_pivot = O_2dp)
 {
     Inertia2dp<T> I;
     auto v = I.view();
@@ -319,8 +318,7 @@ Inertia2dp<T> get_plate_inertia(T m, T w, T h,
 // convention as get_plate_inertia -- only the scalar I[2,2] differs.
 template <typename T>
     requires(numeric_type<T>)
-Inertia2dp<T> get_disc_inertia(T m, T r,
-                               Vec2dp<T> const& P_pivot = Vec2dp<T>{T{0}, T{0}, T{1}})
+Inertia2dp<T> get_disc_inertia(T m, T r, Vec2dp<T> const& P_pivot = O_2dp)
 {
     Inertia2dp<T> I;
     auto v = I.view();

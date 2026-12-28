@@ -1919,3 +1919,14 @@
            not affected. BEHAVIOR: code that compares components, or reads a distance
            from the product of a point and a plane, gets the true value without dividing
            the weight out. Gated in ga_cga3dc_test.hpp.
+- 2026/12: PGA: normal_from_plane(plane) and plane_from_normal(n, P), and in the plane
+           normal_from_line(line) and line_from_normal(n, P): the unit normal of a plane
+           or a line, and the unitized plane or line with a normal through a point, by
+           default the origin. Neither the length of the normal nor the weight of the
+           point moves the result; sup(), which existed, is the point nearest to the
+           origin. The normal and the point may be projective or Euclidean (Vec3d,
+           Vector3d, Point3d), also mixed. They settle the signs: the left weight dual
+           of a plane is its normal, the right one the opposite, and a line's normal
+           lies to the right of its direction. A projective normal that carries weight
+           is refused, so exchanged projective arguments are too. In Python and Lua as
+           well.

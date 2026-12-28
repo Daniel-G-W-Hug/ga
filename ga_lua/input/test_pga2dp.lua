@@ -218,6 +218,20 @@ print("line =", line2d)
 local support_pt = pga.sup(line2d)
 print("support point (closest to origin) =", support_pt)
 
+-- a line from its normal and a point (default: the origin), and the normal back
+local y2 = pga.line_from_normal(vec2dp.new(0, 3, 0), vec2dp.new(0, 2, 1))
+print("pga.line_from_normal: y = 2 with the normal e2 =", y2)
+assert(y2 == bivec2dp.new(-1, 0, 2))
+assert(pga.normal_from_line(y2) == vec2dp.new(0, 1, 0))
+assert(pga.sup(y2) == vec2dp.new(0, 2, 1))
+assert(pga.line_from_normal(vec2dp.new(0, 1, 0)) == bivec2dp.new(-1, 0, 0))
+-- Euclidean arguments, alone and beside a projective one
+assert(pga.line_from_normal(vec2d.new(0, 3), vec2d.new(0, 2)) == y2)
+assert(pga.line_from_normal(vector2d.new(0, 3), point2d.new(0, 2)) == y2)
+assert(pga.line_from_normal(vec2dp.new(0, 3, 0), point2d.new(0, 2)) == y2)
+assert(pga.line_from_normal(vector2d.new(0, 3), vec2dp.new(0, 2, 1)) == y2)
+assert(pga.line_from_normal(vector2d.new(0, 1)) == bivec2dp.new(-1, 0, 0))
+
 -- Test multivector operations
 print("\n14. Testing multivector operations:")
 print("----------------------------------")

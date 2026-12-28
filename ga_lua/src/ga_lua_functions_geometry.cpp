@@ -50,6 +50,31 @@ void register_functions_geometry(sol::state& lua)
                                 sol::resolve<vec3dp(bivec3dp const&)>(sup),
                                 sol::resolve<vec3dp(trivec3dp const&)>(sup)));
 
+    // a plane (3dp) or a line (2dp) from its normal and a point, by default the origin,
+    // and the unit normal back
+    pga.set_function("normal_from_plane",
+                     sol::resolve<vec3dp(trivec3dp const&)>(normal_from_plane));
+    pga.set_function("normal_from_line",
+                     sol::resolve<vec2dp(bivec2dp const&)>(normal_from_line));
+    pga.set_function(
+        "plane_from_normal",
+        sol::overload(
+            [](vec3dp const& n) { return plane_from_normal(n); },
+            [](vec3d const& n) { return plane_from_normal(n); },
+            sol::resolve<trivec3dp(vec3dp const&, vec3dp const&)>(plane_from_normal),
+            sol::resolve<trivec3dp(vec3d const&, vec3d const&)>(plane_from_normal),
+            sol::resolve<trivec3dp(vec3dp const&, vec3d const&)>(plane_from_normal),
+            sol::resolve<trivec3dp(vec3d const&, vec3dp const&)>(plane_from_normal)));
+    pga.set_function(
+        "line_from_normal",
+        sol::overload(
+            [](vec2dp const& n) { return line_from_normal(n); },
+            [](vec2d const& n) { return line_from_normal(n); },
+            sol::resolve<bivec2dp(vec2dp const&, vec2dp const&)>(line_from_normal),
+            sol::resolve<bivec2dp(vec2d const&, vec2d const&)>(line_from_normal),
+            sol::resolve<bivec2dp(vec2dp const&, vec2d const&)>(line_from_normal),
+            sol::resolve<bivec2dp(vec2d const&, vec2dp const&)>(line_from_normal)));
+
     // the Euclidean (ega) content of a pga object -- the return trip of the lift, which
     // is a ctor (vec3dp(v, 1) for a point, vec3dp(v, 0) for a direction). WHICH part
     // comes back is decided by the RETURN TYPE, so each name needs no argument beyond

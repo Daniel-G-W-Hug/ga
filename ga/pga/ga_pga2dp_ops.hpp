@@ -11,6 +11,7 @@
 #include <array>       // std::array
 #include <numbers>     // std::numbers::pi_v
 #include <span>        // std::span
+#include <stdexcept>   // std::invalid_argument
 #include <type_traits> // std::type_identity_t
 #include <utility>     // std::forward
 #include <vector>      // std::vector
@@ -43,6 +44,8 @@
 // - invert_on()                         -> inversions
 // - sup()                               -> point on line that is nearest to origin
 // - att()                               -> object attitude
+// - normal_from_line()                  -> the unit normal of a line
+// - line_from_normal()                  -> the line with a normal, through a point
 //
 // - to_vec2d(), to_pscalar2d()          -> the Euclidean (ega) part of an object
 // - couple()                             -> a torque lifted to a bivector of zero weight
@@ -824,6 +827,75 @@ constexpr BiVec2dp<T> att(PScalar2dp<T> ps)
 
 
 ////////////////////////////////////////////////////////////////////////////////
+// a line and its normal: normal_from_line(), line_from_normal()
+//
+// The normal n is a direction, a vector of zero weight. It points to the side on which
+// wdg(P, line) is positive, to the RIGHT of the line's direction, and the two functions
+// undo each other: for a line l of weight one
+//
+//     line_from_normal(normal_from_line(l), sup(l)) == l
+//
+// with sup(l) the point of l nearest to the origin.
+////////////////////////////////////////////////////////////////////////////////
+
+// the unit normal of a line of any weight, its weight dual. The line at infinity has no
+// normal and is refused. The Euclidean normal is to_vec2d(normal_from_line(l)).
+template <typename T>
+    requires(numeric_type<T>)
+inline Vec2dp<T> normal_from_line(BiVec2dp<T> const& l)
+{
+    return weight_dual(unitize(l));
+}
+
+// the line of weight one with the normal n through the point P (default: the origin):
+// the attitude of the line bulk_dual(n) through the origin, joined with P. In
+// components, for a unit normal and a unitized point,
+//
+//     BiVec2dp(-n.y, n.x, n.x * P.x + n.y * P.y)
+//
+// Neither the length of n nor the weight of P moves the line. A normal that carries
+// weight is a point and is refused, which also catches the two arguments exchanged; so
+// are a zero normal and a point at infinity.
+template <typename T>
+    requires(numeric_type<T>)
+inline BiVec2dp<T> line_from_normal(Vec2dp<T> const& n, Vec2dp<T> const& P = O_2dp)
+{
+    if (detail::has_weight(n.z * n.z)) {
+        throw std::invalid_argument(
+            "line_from_normal: the normal carries weight, so it is a point");
+    }
+    T const n_len = std::sqrt(n.x * n.x + n.y * n.y);
+    detail::check_nonzero<T>(n_len, "normal (line_from_normal)");
+    return wdg(unitize(P), att(bulk_dual(T(1.0) / n_len * n)));
+}
+
+// the same from Euclidean arguments. Vec2d, and Vector2d and Point2d derived from it,
+// hold coordinates only, so the position of an argument decides what it is: the first one
+// is the normal, a direction, the second one a point. Exchanged arguments are therefore
+// not noticed here.
+template <typename T>
+    requires(numeric_type<T>)
+inline BiVec2dp<T> line_from_normal(Vec2d<T> const& n, Vec2d<T> const& P = ega::O_2d)
+{
+    return line_from_normal(Vec2dp<T>(n, T(0.0)), Vec2dp<T>(P, T(1.0)));
+}
+
+template <typename T>
+    requires(numeric_type<T>)
+inline BiVec2dp<T> line_from_normal(Vec2dp<T> const& n, Vec2d<T> const& P)
+{
+    return line_from_normal(n, Vec2dp<T>(P, T(1.0)));
+}
+
+template <typename T>
+    requires(numeric_type<T>)
+inline BiVec2dp<T> line_from_normal(Vec2d<T> const& n, Vec2dp<T> const& P)
+{
+    return line_from_normal(Vec2dp<T>(n, T(0.0)), P);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////
 // to_vec2d / to_pscalar2d: the Euclidean content of a pga object
 //
 // The 2dp counterpart of the 3dp family; the reasoning is stated there. WHICH part comes
@@ -994,8 +1066,7 @@ T convex_distance(std::span<BiVec2dp<std::type_identity_t<T>> const> faces,
 // (a point of any weight): unitized lines, normals outward, in the order +x, -x, +y, -y.
 template <typename T>
     requires(numeric_type<T>)
-std::array<BiVec2dp<T>, 4>
-box_faces(T dx, T dy, Vec2dp<T> const& centre = Vec2dp<T>(T(0.0), T(0.0), T(1.0)))
+std::array<BiVec2dp<T>, 4> box_faces(T dx, T dy, Vec2dp<T> const& centre = O_2dp)
 {
     Vec2d<T> const c = to_vec2d(centre);
     T const hx = T(0.5) * dx, hy = T(0.5) * dy;

@@ -391,6 +391,105 @@ TEST_SUITE("PGA contracts")
         CHECK(att(pscalar3dp(2.0)) == rwdg(pscalar3dp(2.0), H_3dp));
     }
 
+    TEST_CASE("pga2dp / pga3dp: a plane or a line from its normal, and the normal back")
+    {
+        fmt::println("pga2dp / pga3dp: a plane or a line from its normal, and the normal "
+                     "back");
+
+        // known answers: the plane z = 2, and the line y = 2, whose normal e2 makes it
+        // run towards -x (a line's normal lies to the right of its direction)
+        CHECK(plane_from_normal(e3_3dp, vec3dp(0.0, 0.0, 2.0, 1.0)) ==
+              trivec3dp(0.0, 0.0, 1.0, -2.0));
+        CHECK(plane_from_normal(e3_3dp) == trivec3dp(0.0, 0.0, 1.0, 0.0));
+        CHECK(normal_from_plane(trivec3dp(0.0, 0.0, 1.0, -2.0)) == e3_3dp);
+        CHECK(sup(trivec3dp(0.0, 0.0, 1.0, -2.0)) == vec3dp(0.0, 0.0, 2.0, 1.0));
+        CHECK(line_from_normal(e2_2dp, vec2dp(0.0, 2.0, 1.0)) ==
+              bivec2dp(-1.0, 0.0, 2.0));
+        CHECK(line_from_normal(e2_2dp) == bivec2dp(-1.0, 0.0, 0.0));
+        CHECK(normal_from_line(bivec2dp(-1.0, 0.0, 2.0)) == e2_2dp);
+        CHECK(normal_from_line(bivec2dp(1.0, 0.0, -2.0)) == value_t(-1.0) * e2_2dp);
+        CHECK(sup(bivec2dp(-1.0, 0.0, 2.0)) == vec2dp(0.0, 2.0, 1.0));
+
+        // (nx, ny, nz) of any length, a point (px, py, pz) of any weight
+        for (auto const& [nx, ny, nz, px, py, pz] :
+             {std::array{2.0, -1.0, 2.0, 0.5, 1.5, -0.7},
+              std::array{-0.3, 0.4, 0.1, 3.0, -2.0, 1.0},
+              std::array{0.0, -5.0, 0.0, -1.2, 0.8, 2.5},
+              std::array{1.0e-3, 2.0e-3, -4.0e-3, 0.0, 0.0, 0.0}}) {
+            CAPTURE(nx);
+            {
+                vec3dp const n(nx, ny, nz, 0.0);
+                vec3dp const P(px, py, pz, 1.0);
+                vec3dp const nu =
+                    value_t(1.0 / std::sqrt(nx * nx + ny * ny + nz * nz)) * n;
+                value_t const h = nu.x * P.x + nu.y * P.y + nu.z * P.z;
+                trivec3dp const t = plane_from_normal(n, P);
+                // the unit normal's components and the negated distance from the origin
+                CHECK(is_close(t, trivec3dp(nu.x, nu.y, nu.z, -h)));
+                CHECK(
+                    is_close(plane_from_normal(value_t(7.0) * n, value_t(-2.5) * P), t));
+                CHECK(std::abs(double(wdg(P, t))) < scaled_tol(1.0e-14));
+                // one step along the normal is one unit on the positive side
+                CHECK(double(wdg(P + nu, t)) == doctest::Approx(1.0));
+                // the normal back, from a plane of any positive weight; the negated plane
+                // has the negated normal
+                CHECK(is_close(normal_from_plane(value_t(3.0) * t), nu));
+                CHECK(is_close(normal_from_plane(value_t(-3.0) * t), value_t(-1.0) * nu));
+                // the point nearest to the origin lies at the distance h along the
+                // normal, and with the normal it gives the plane back
+                CHECK(is_close(sup(t), vec3dp(h * nu.x, h * nu.y, h * nu.z, 1.0)));
+                CHECK(is_close(plane_from_normal(normal_from_plane(t), sup(t)), t));
+                // a motion carries the plane and its normal alike
+                auto const M = rgpr(
+                    get_motor(vec3dp(0.4, -1.1, 0.3, 0.0)),
+                    get_motor(wdg(vec3dp(1.0, 2.0, 0.0, 1.0), e3_3dp), value_t(0.8)));
+                CHECK(is_close(normal_from_plane(move3dp(t, M)), move3dp(nu, M)));
+                // the right weight dual, the likely slip, is the negated normal
+                CHECK(is_close(r_weight_dual(t), value_t(-1.0) * nu));
+                // Euclidean arguments, alone and beside a projective one: the normal is
+                // read as a direction, the point as a point
+                vec3d const ne(nx, ny, nz);
+                vec3d const Pe(px, py, pz);
+                CHECK(plane_from_normal(ne, Pe) == t);
+                CHECK(plane_from_normal(n, Pe) == t);
+                CHECK(plane_from_normal(ne, P) == t);
+                CHECK(plane_from_normal(vector3d(ne), point3d(Pe)) == t);
+                CHECK(plane_from_normal(n, point3d(Pe)) == t);
+                CHECK(plane_from_normal(vector3d(ne), point3dp(P)) == t);
+                CHECK(plane_from_normal(ne) == plane_from_normal(n));
+                CHECK(is_close(vec3dp(to_vec3d(normal_from_plane(t)), 0.0), nu));
+            }
+            {
+                vec2dp const n(nx, ny, 0.0);
+                vec2dp const P(px, py, 1.0);
+                vec2dp const nu = value_t(1.0 / std::sqrt(nx * nx + ny * ny)) * n;
+                value_t const h = nu.x * P.x + nu.y * P.y;
+                bivec2dp const l = line_from_normal(n, P);
+                CHECK(is_close(l, bivec2dp(-nu.y, nu.x, h)));
+                CHECK(is_close(line_from_normal(value_t(7.0) * n, value_t(-2.5) * P), l));
+                CHECK(std::abs(double(wdg(P, l))) < scaled_tol(1.0e-14));
+                CHECK(double(wdg(P + nu, l)) == doctest::Approx(1.0));
+                CHECK(is_close(normal_from_line(value_t(3.0) * l), nu));
+                CHECK(is_close(normal_from_line(value_t(-3.0) * l), value_t(-1.0) * nu));
+                CHECK(is_close(sup(l), vec2dp(h * nu.x, h * nu.y, 1.0)));
+                CHECK(is_close(line_from_normal(normal_from_line(l), sup(l)), l));
+                auto const M = rgpr(get_motor(vec2dp(0.4, -1.1, 0.0)),
+                                    get_motor(vec2dp(1.0, 2.0, 1.0), value_t(0.8)));
+                CHECK(is_close(normal_from_line(move2dp(l, M)), move2dp(nu, M)));
+                vec2d const ne(nx, ny);
+                vec2d const Pe(px, py);
+                CHECK(line_from_normal(ne, Pe) == l);
+                CHECK(line_from_normal(n, Pe) == l);
+                CHECK(line_from_normal(ne, P) == l);
+                CHECK(line_from_normal(vector2d(ne), point2d(Pe)) == l);
+                CHECK(line_from_normal(n, point2d(Pe)) == l);
+                CHECK(line_from_normal(vector2d(ne), point2dp(P)) == l);
+                CHECK(line_from_normal(ne) == line_from_normal(n));
+                CHECK(is_close(vec2dp(to_vec2d(normal_from_line(l)), 0.0), nu));
+            }
+        }
+    }
+
     TEST_CASE("pga2dp / pga3dp: a translation motor from a Vector moves a point by it")
     {
         auto const M2 = get_motor(vector2d(vec2d(1.5, -2.0)));

@@ -83,17 +83,13 @@ void register_functions_pga(nb::module_& m)
     m.def(
         "box_faces",
         [](double a0, double a1, vec2dp const& a2) { return box_faces(a0, a1, a2); },
-        nb::arg("dx"), nb::arg("dy"),
-        nb::arg("centre") =
-            vec2dp(Vec2dp<double>(double(0.0), double(0.0), double(1.0))));
+        nb::arg("dx"), nb::arg("dy"), nb::arg("centre") = vec2dp(O_2dp));
     m.def(
         "box_faces",
         [](double a0, double a1, double a2, vec3dp const& a3) {
             return box_faces(a0, a1, a2, a3);
         },
-        nb::arg("dx"), nb::arg("dy"), nb::arg("dz"),
-        nb::arg("centre") =
-            vec3dp(Vec3dp<double>(double(0.0), double(0.0), double(0.0), double(1.0))));
+        nb::arg("dx"), nb::arg("dy"), nb::arg("dz"), nb::arg("centre") = vec3dp(O_3dp));
     m.def("bulk", [](scalar2dp const& a0) { return bulk(a0); });
     m.def("bulk", [](vec2dp const& a0) { return bulk(a0); });
     m.def("bulk", [](bivec2dp const& a0) { return bulk(a0); });
@@ -342,8 +338,7 @@ void register_functions_pga(nb::module_& m)
         [](double a0, double a1, vec2dp const& a2) {
             return get_disc_inertia(a0, a1, a2);
         },
-        nb::arg("m"), nb::arg("r"),
-        nb::arg("P_pivot") = vec2dp(Vec2dp<double>{double{0}, double{0}, double{1}}));
+        nb::arg("m"), nb::arg("r"), nb::arg("P_pivot") = vec2dp(O_2dp));
     m.def(
         "get_disc_inertia",
         [](double a0, double a1, double a2, bivec3dp const& a3) {
@@ -395,8 +390,7 @@ void register_functions_pga(nb::module_& m)
         [](double a0, double a1, double a2, vec2dp const& a3) {
             return get_plate_inertia(a0, a1, a2, a3);
         },
-        nb::arg("m"), nb::arg("w"), nb::arg("h"),
-        nb::arg("P_pivot") = vec2dp(Vec2dp<double>{double{0}, double{0}, double{1}}));
+        nb::arg("m"), nb::arg("w"), nb::arg("h"), nb::arg("P_pivot") = vec2dp(O_2dp));
     m.def("get_point_inertia",
           [](double a0, vec2dp const& a1) { return get_point_inertia(a0, a1); });
     m.def("get_point_inertia",
@@ -680,6 +674,18 @@ void register_functions_pga(nb::module_& m)
         "limit_outline",
         [](azimuthal_map const& a0, int a1) { return limit_outline(a0, a1); },
         nb::arg("m"), nb::arg("n") = int(360));
+    m.def(
+        "line_from_normal",
+        [](vec2dp const& a0, vec2dp const& a1) { return line_from_normal(a0, a1); },
+        nb::arg("n"), nb::arg("P") = vec2dp(O_2dp));
+    m.def(
+        "line_from_normal",
+        [](vec2d const& a0, vec2d const& a1) { return line_from_normal(a0, a1); },
+        nb::arg("n"), nb::arg("P") = vec2d(ega::O_2d));
+    m.def("line_from_normal",
+          [](vec2dp const& a0, vec2d const& a1) { return line_from_normal(a0, a1); });
+    m.def("line_from_normal",
+          [](vec2d const& a0, vec2dp const& a1) { return line_from_normal(a0, a1); });
     m.def("line_matrix", [](mvec3dp_e const& a0) { return line_matrix(a0); });
     m.def("line_matrix", [](mvec2dp_u const& a0) { return line_matrix(a0); });
     m.def(
@@ -784,6 +790,20 @@ void register_functions_pga(nb::module_& m)
           [](trivec3dp const& a0, mvec3dp_e const& a1) { return move3dp_opt(a0, a1); });
     m.def("move_inertia",
           [](inertia3dp const& a0, mvec3dp_e const& a1) { return move_inertia(a0, a1); });
+    m.def("normal_from_line", [](bivec2dp const& a0) { return normal_from_line(a0); });
+    m.def("normal_from_plane", [](trivec3dp const& a0) { return normal_from_plane(a0); });
+    m.def(
+        "plane_from_normal",
+        [](vec3dp const& a0, vec3dp const& a1) { return plane_from_normal(a0, a1); },
+        nb::arg("n"), nb::arg("P") = vec3dp(O_3dp));
+    m.def(
+        "plane_from_normal",
+        [](vec3d const& a0, vec3d const& a1) { return plane_from_normal(a0, a1); },
+        nb::arg("n"), nb::arg("P") = vec3d(ega::O_3d));
+    m.def("plane_from_normal",
+          [](vec3dp const& a0, vec3d const& a1) { return plane_from_normal(a0, a1); });
+    m.def("plane_from_normal",
+          [](vec3d const& a0, vec3dp const& a1) { return plane_from_normal(a0, a1); });
     m.def("plane_matrix", [](mvec3dp_e const& a0) { return plane_matrix(a0); });
     m.def("pose2dp_from_motor",
           [](mvec2dp_u const& a0) { return pose2dp_from_motor(a0); });
