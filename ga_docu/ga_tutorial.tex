@@ -63,6 +63,18 @@
 \newcommand{\Rplus}{\protect\hspace{-.1em}\protect\raisebox{.35ex}{\smaller{\smaller\textbf{+}}}}
 \newcommand{\Cpp}{\mbox{C\Rplus\Rplus}\xspace}
 
+% the name of an algebra, set as a word: \alg{STA}, \alg{PGA3DP}, in text and in a
+% formula. Between dollars alone the letters are three variables multiplied, each with its
+% own spacing, and read "ST A". Letters italic, digits upright, bold in a bold heading
+\makeatletter
+\def\alg@medium{m}
+\newcommand{\alg@name}[1]{{\mathcode`\2="0032 \mathcode`\3="0033 \mathcode`\4="0034
+    \mathit{#1}}}
+\DeclareRobustCommand{\alg}[1]{\ifmmode\alg@name{#1}\else
+    {\ifx\f@series\alg@medium\else\boldmath\fi$\alg@name{#1}$}\fi}
+\makeatother
+\pdfstringdefDisableCommands{\def\alg#1{#1}} % the PDF's bookmarks
+
 \begin{document}
 
 % no paragraph indentation on first line; a small gap between paragraphs instead
@@ -138,11 +150,11 @@ section~\ref{section:formula_sheet} a formula sheet. The documentation,
 it continues there.
 
 Sections~\ref{section:two_vectors_span_an_area} to~\ref{section:split_mirror_turn}
-calculate with vectors in the plane. The library calls this algebra $EGA2D$, for Euclidean
-geometric algebra. Sections~\ref{section:giving_vectors_a_place}
-to~\ref{section:one_object_for_every_motion} add points and lines ($PGA2DP$, projective
-geometric algebra), section~\ref{section:points_lines_planes_in_space} does the same in
-space ($PGA3DP$).
+calculate with vectors in the plane. The library calls this algebra \alg{EGA2D}, for
+Euclidean geometric algebra. Sections~\ref{section:giving_vectors_a_place}
+to~\ref{section:one_object_for_every_motion} add points and lines (\alg{PGA2DP},
+projective geometric algebra), section~\ref{section:points_lines_planes_in_space} does the
+same in space (\alg{PGA3DP}).
 
 \section{Two vectors span an area}
 \label{section:two_vectors_span_an_area}
@@ -375,15 +387,15 @@ A vector has a length and a direction, but no fixed location: the edge $a$ is th
 wherever it is drawn. What is the point $A$, and what the line through $A$ and $B$?
 
 \paragraph{Objects that contain the origin:}
-As a geometric object, a vector $a$ of $EGA2D$ is the line through the origin in its
-direction, and a bivector is the plane around the origin. Every object of $EGA2D$ contains
-the origin. The line through $A$ and $B$ does not, so $EGA2D$ has no element for it. The
-same holds in space: $EGA3D$ has the lines and planes through the origin and no others, at
-least not as algebraic objects directly represented in the algebra.
+As a geometric object, a vector $a$ of \alg{EGA2D} is the line through the origin in its
+direction, and a bivector is the plane around the origin. Every object of \alg{EGA2D}
+contains the origin. The line through $A$ and $B$ does not, so \alg{EGA2D} has no element
+for it. The same holds in space: \alg{EGA3D} has the lines and planes through the origin
+and no others, at least not as algebraic objects directly represented in the algebra.
 
 \paragraph{One axis more:}
-$PGA2DP$ adds a third basis vector $\bv{3}$ with the coordinate $z$, perpendicular to the
-plane, and draws in the plane $z = 1$, the \emph{projective plane}, at the height $1$
+\alg{PGA2DP} adds a third basis vector $\bv{3}$ with the coordinate $z$, perpendicular to
+the plane, and draws in the plane $z = 1$, the \emph{projective plane}, at the height $1$
 above the origin (fig.~\ref{fig:tutorial_points}). A vector now represents a \emph{ray},
 the line through the origin to both sides, oriented in the direction of the vector. A
 point of the drawing is where a ray cuts the drawing plane. The point is represented by
@@ -396,8 +408,8 @@ the vector that leads to it from the origin:
 Both have the same name: the \emph{point} $A$ is the place in the drawing, the
 \emph{vector} $A$ the arrow in space that stands for it. Calculations use the vector.
 
-The objects of $PGA2DP$ still contain the origin of the embedding space, but it no longer
-lies in the drawing. The origin of the drawing plane is $O_{2dp} =$
+The objects of \alg{PGA2DP} still contain the origin of the embedding space, but it no
+longer lies in the drawing. The origin of the drawing plane is $O_{2dp} =$
 \mbox{\path{vec2dp{0, 0, 1}}}, the end point of the unit basis vector \bv{3}. An object is
 seen where it cuts the drawing plane.
 
@@ -483,7 +495,7 @@ and $B$. This is the equation of the line:
     X \wedge A \wedge B = (x - 2y + 1)\,\bv{321} = 0
     \label{eq:tutorial_line_equation}
 \end{equation}
-In $PGA2DP$, the library orders the basis element with all three basis vectors as
+In \alg{PGA2DP}, the library orders the basis element with all three basis vectors as
 $\bv{321} = \bv{3} \wedge \bv{2} \wedge \bv{1}$. With this choice the triangle has the
 value $A \wedge B \wedge C = -6\,\bv{321}$, although its corners run counterclockwise.
 
@@ -502,8 +514,8 @@ both together fill the space, $u \wedge \rcmpl{u} = \bv{321}$:
 \end{center}
 A sum is treated term by term. The way back, $\lcmpl{\rcmpl{u}} = u$, is the complement
 from the other side, $\lcmpl{u} \wedge u = \bv{321}$, written with a bar below. In
-$PGA2DP$ it has the same values, and \path{cmpl(u)} is the call for both. The complement
-of $A \wedge B$ is again a vector, but one that does not stand for a point:
+\alg{PGA2DP} it has the same values, and \path{cmpl(u)} is the call for both. The
+complement of $A \wedge B$ is again a vector, but one that does not stand for a point:
 \begin{equation}
     \rcmpl{A \wedge B} = \rcmpl{2\,\bv{31} + \bv{32} - \bv{12}}
     = \bv{1} - 2\,\bv{2} + \bv{3}
@@ -653,7 +665,8 @@ Which point of the line through $B$ and $C$ is nearest to the origin \path{O_2dp
 ($(3, 0)$, at the distance $3$.)
 
 \paragraph{In the documentation:}
-``Projections and rejections''; ``Construction tasks in $V\!A$, $EGA$, $PGA$ and $CGA$''.
+``Projections and rejections''; ``Construction tasks in \alg{VA}, \alg{EGA}, \alg{PGA} and
+\alg{CGA}''.
 
 \section{One object for every motion}
 \label{section:one_object_for_every_motion}
@@ -663,7 +676,7 @@ Where is it then, and which single motion leads there?
 
 \paragraph{Mirrors with a place:}
 In section~\ref{section:split_mirror_turn} two mirrors through the origin turned a vector
-about the origin. The lines of $PGA2DP$ are mirrors that can lie anywhere. Two that
+about the origin. The lines of \alg{PGA2DP} are mirrors that can lie anywhere. Two that
 intersect turn by twice their angle about their intersection, two parallel ones shift by
 twice their distance, from the first toward the second (fig.~\ref{fig:tutorial_motion}a,
 b).
@@ -770,7 +783,7 @@ twice in eqn.~(\ref{eq:tutorial_sandwich}), so $-M$ is the same motion, the shif
 2)$.)
 
 \paragraph{In the documentation:}
-``Rotors and motors from reflections and the exponential''; ``Motion in $PGA$''.
+``Rotors and motors from reflections and the exponential''; ``Motion in \alg{PGA}''.
 
 \section{Points, lines and planes in space}
 \label{section:points_lines_planes_in_space}
@@ -796,7 +809,7 @@ line and a point are joined to the same plane, $(A \wedge B) \wedge C$
 (fig.~\ref{fig:tutorial_space}, left). A line in space has six components, three for its
 direction ($\bv{41}$, $\bv{42}$, $\bv{43}$) and three for its position ($\bv{23}$,
 $\bv{31}$, $\bv{12}$): $A \wedge B$ is \path{BiVec3dp(2, 1, 0, 0, 0, -1)}, the line of
-section~\ref{section:join_and_meet} expressed in $PGA3DP$, the algebra of projective
+section~\ref{section:join_and_meet} expressed in \alg{PGA3DP}, the algebra of projective
 geometry in three-dimensional space.
 
 \begin{figure}[!htbp]
@@ -821,7 +834,7 @@ Beside the classical calculation (the calls are in section~\ref{section:formula_
     \renewcommand{\arraystretch}{1.1}
     \setlength{\tabcolsep}{5pt}
     \begin{tabular}{l|l|l}
-         & vectors & $PGA3DP$ \\ \hline
+         & vectors & \alg{PGA3DP} \\ \hline
         plane & $n = (B - A) \times (C - A)$, \ $d = -n \cdot A$
             & $E = A \wedge B \wedge C$ \\
         line & $X = P + t\,(Q - P)$ & $L = P \wedge Q$ \\
@@ -847,7 +860,7 @@ section~\ref{section:formula_sheet}):
     \renewcommand{\arraystretch}{1.1}
     \setlength{\tabcolsep}{4pt}
     \begin{tabular}{l|l|l}
-         & in the plane, $PGA2DP$ & in space, $PGA3DP$ \\ \hline
+         & in the plane, \alg{PGA2DP} & in space, \alg{PGA3DP} \\ \hline
         meet & $L_1 \vee L_2$, a point & $L \vee E$, a point; $E_1 \vee E_2$, a line \\
         mirror & a line & a plane \\
         distance & $C \wedge L$, from a line & $C \wedge E$, from a plane \\
@@ -869,8 +882,8 @@ Where does the vertical line through $(2, 2, 0)$ pass through the plane? Its dir
 \path{e3_3dp}. ($(-12, -12, -3, -6)$: again in $(2, 2, 0.5)$.)
 
 \paragraph{In the documentation:}
-``Basis vectors for each modeled algebra''; ``Motion in $PGA$''; ``The roles of a
-bivector in $PGA3DP$''.
+``Basis vectors for each modeled algebra''; ``Motion in \alg{PGA}''; ``The roles of a
+bivector in \alg{PGA3DP}''.
 
 \section{Where to go next}
 \label{section:where_to_go_next}
@@ -880,16 +893,16 @@ the documentation, \path{ga_docu.pdf}, under ``Using the library''. The document
 continues with ``Reading an angle off a motor''; ``Modeling force and torque'', where a
 force is a line; ``Mechanics''
 and ``Robotics''. Its ``Glossary'' explains the terms. The library also has conformal
-geometric algebra ($CGA$), whose objects include circles and spheres, and spacetime
-algebra ($STA$).
+geometric algebra (\alg{CGA}), whose objects include circles and spheres, and spacetime
+algebra (\alg{STA}).
 
 Where only vectors are involved, the classical tools are as good: a dot product stays a
 dot product, and a matrix turns a list of vectors at least as fast as a rotor. The algebra
 is useful where objects have a place, where different kinds of objects move together, and
 where motions are chained.
 
-Other texts on $PGA$ describe a line of the plane, or a plane in space, by a vector; there
-the outer product is the meet. The results are the same (``Product types -- inner,
+Other texts on \alg{PGA} describe a line of the plane, or a plane in space, by a vector;
+there the outer product is the meet. The results are the same (``Product types -- inner,
 interior, outer, geometric'').
 
 \clearpage
@@ -913,7 +926,7 @@ interior, outer, geometric'').
     \setlength{\tabcolsep}{5.5pt}
     \begin{tabular}{l|l|l|l}
         symbol & meaning & call & example \\ \hline
-        \multicolumn{4}{l}{\textbf{vectors, $EGA2D$}} \\
+        \multicolumn{4}{l}{\textbf{vectors, \alg{EGA2D}}} \\
         $a \cdot b$ & dot product & \path{dot(a, b)} & $8$ \\
         $a \wedge b$ & outer product: the area & \path{wdg(a, b)}
             & $6\,\bv{12}$ \\
@@ -929,7 +942,7 @@ interior, outer, geometric'').
         $R \wedgedot a \wedgedot \rev{R}$ & $a$ turned by $\theta$ & \path{rotate(a, R)}
             & $(-1, 2)$ \\
         $R_2 \wedgedot R_1$ & first $R_1$, then $R_2$ & \path{R2 * R1} & \\ \hline
-        \multicolumn{4}{l}{\textbf{points and lines, $PGA2DP$}} \\
+        \multicolumn{4}{l}{\textbf{points and lines, \alg{PGA2DP}}} \\
         $A$ & point, weight $1$ & \path{point2dp{1, 1, 1}} & \\
         $a$ & direction, weight $0$ & \path{vec2dp{2, 1, 0}} & $B - A$ \\
         $A \wedge B$ & join: the line through both & \path{join(A, B)}
@@ -942,7 +955,7 @@ interior, outer, geometric'').
          & foot on the line & \path{project_onto(C, L)} & $(4.2, 2.6, 1)$ \\
         $\rcmpl{u}$, $\lcmpl{u}$ & complement, way back & \path{cmpl(u)}
             & $\rcmpl{L} = (1, -2, 1)$ \\ \hline
-        \multicolumn{4}{l}{\textbf{motions, $PGA2DP$}} \\
+        \multicolumn{4}{l}{\textbf{motions, \alg{PGA2DP}}} \\
         $M$ & motor, $\cos\frac{\theta}{2}\,\bv{321} + \sin\frac{\theta}{2}\,P$
             & \path{get_motor(P, theta)} & $(\bv{321} + B)/\sqrt{2}$ \\
          & center of the turn & \path{unitize(gr1(M))} & $(4, 3, 1)$ \\
@@ -951,7 +964,7 @@ interior, outer, geometric'').
         $M \veedot X \veedot \rrev{M}$ & $X$ moved
             & \path{move2dp(X, M)} & $C' = (2, 2, 1)$ \\
         $M_2 \veedot M_1$ & first $M_1$, then $M_2$ & \path{rgpr(M2, M1)} & \\ \hline
-        \multicolumn{4}{l}{\textbf{space, $PGA3DP$}} \\
+        \multicolumn{4}{l}{\textbf{space, \alg{PGA3DP}}} \\
         $P \wedge Q$ & line through two points & \path{join(P, Q)} & \\
         $A \wedge B \wedge C$ & plane through three points
             & \path{join(join(A, B), C)} & $(3, -6, 6, 3)$ \\
@@ -961,7 +974,7 @@ interior, outer, geometric'').
             & $1.333\,\bv{1234}$ \\
         $\rcmpl{u}$, $\lcmpl{u}$ & complement, way back & \path{r_cmpl(u)}, \path{l_cmpl(u)}
             & \\
-        $|a \wedge b|$ & area, $EGA3D$ & \path{nrm(wdg(a, b))} & \\
+        $|a \wedge b|$ & area, \alg{EGA3D} & \path{nrm(wdg(a, b))} & \\
         $M$ & motor, $\cos\frac{\theta}{2}\,\bv{1234} + \sin\frac{\theta}{2}\,L$
             & \path{get_motor(L, theta)} & \\
          & axis of the turn & \path{unitize(gr2(M))} & \\
@@ -982,11 +995,12 @@ direction of $x$. Where mistakes are made:
     \item A rotor and a motor contain half the angle; the calls take the full one.
     \item A meet is unitized before its coordinates are read. With the weight $0$, up to
     rounding, it is a direction or $0$, and \path{unitize} throws.
-    \item A counterclockwise area is $6\,\bv{12}$ in $EGA2D$, but $-6\,\bv{321}$ in
-    $PGA2DP$.
+    \item A counterclockwise area is $6\,\bv{12}$ in \alg{EGA2D}, but $-6\,\bv{321}$ in
+    \alg{PGA2DP}.
     \item The rotor has a minus before its sine, the motor a plus; both turn
     counterclockwise for a positive angle.
-    \item $\wedgedot$ turns vectors in $EGA$, $\veedot$ moves points and lines in $PGA$.
+    \item $\wedgedot$ turns vectors in \alg{EGA}, $\veedot$ moves points and lines in
+        \alg{PGA}.
 \end{itemize}
 
 \end{document}
