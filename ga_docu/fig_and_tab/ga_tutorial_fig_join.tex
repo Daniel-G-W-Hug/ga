@@ -57,6 +57,12 @@
         \node[anchor=north east] at (4.6,-0.4,1) {$z = 1$};
         \draw[gray] (1,1,1) -- (3,2,1) -- (3,5,1) -- cycle;
         \draw[thick, blue!70!black] (-0.8,0.1,1) -- (4.4,2.7,1);
+        % B - A, the direction of the line and with it its orientation
+        \draw[->, very thick, blue!70!black] (1,1,1) -- (3,2,1);
+        % the origin of the drawing plane, labeled from outside: the line runs just above it
+        \draw[thin] (-0.74,0,0.73) -- (0,0,1);
+        \node[anchor=east, inner sep=1pt] at (-0.74,0,0.69) {$O_{2dp}$};
+        \fill (0,0,1) circle (1.6pt);
         \fill (1,1,1) circle (1.6pt) node[above left=-1pt] {$A$};
         \fill (3,2,1) circle (1.6pt) node[below right=-1pt] {$B$};
         \fill (3,5,1) circle (1.6pt) node[right=1pt] {$C$};

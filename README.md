@@ -11,7 +11,7 @@
 - **ga_docu**: a short tutorial and the documentation, both as PDF
 
 Readers who do not know geometric algebra yet can start with the tutorial,
-[`ga_docu/ga_tutorial.pdf`](ga_docu/ga_tutorial.pdf): 15 pages on one triangle, from the
+[`ga_docu/ga_tutorial.pdf`](ga_docu/ga_tutorial.pdf): 16 pages on one triangle, from the
 area spanned by two vectors to motions and to a line through a plane in space. It assumes
 vectors and the dot product. The documentation,
 [`ga_docu/ga_docu.pdf`](ga_docu/ga_docu.pdf), continues from there.

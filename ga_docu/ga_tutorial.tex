@@ -1,6 +1,6 @@
 \documentclass[12pt,oneside,a4paper]{article}
 % A short tutorial: geometric algebra for readers who do not know it yet, on one triangle.
-% At most 15 pages. Every number in it is computed with the library.
+% At most 16 pages. Every number in it is computed with the library.
 %
 % Build:  latexmk -pdf -interaction=nonstopmode ga_tutorial.tex
 %
@@ -100,7 +100,8 @@ it moves.
 \noindent
 \begin{minipage}[c]{0.53\linewidth}
     \setlength{\parskip}{4pt plus 1pt}
-    This tutorial shows how on one triangle, with numbers small enough to check by hand:
+    This tutorial shows how. It uses one triangle, with numbers small enough to check by
+    hand:
     \begin{itemize}
         \setlength{\itemsep}{1pt}
         \setlength{\parskip}{0pt}
@@ -482,9 +483,9 @@ and $B$. This is the equation of the line:
     X \wedge A \wedge B = (x - 2y + 1)\,\bv{321} = 0
     \label{eq:tutorial_line_equation}
 \end{equation}
-The library orders the basis element with all three basis vectors as $\bv{321} = \bv{3}
-\wedge \bv{2} \wedge \bv{1}$. With this choice the triangle has the value $A \wedge B
-\wedge C = -6\,\bv{321}$, although its corners run counterclockwise.
+In $PGA2DP$, the library orders the basis element with all three basis vectors as
+$\bv{321} = \bv{3} \wedge \bv{2} \wedge \bv{1}$. With this choice the triangle has the
+value $A \wedge B \wedge C = -6\,\bv{321}$, although its corners run counterclockwise.
 
 \paragraph{What an object is missing:}
 A basis element contains some of the three basis vectors and is missing the others. The
@@ -500,9 +501,9 @@ both together fill the space, $u \wedge \rcmpl{u} = \bv{321}$:
     \end{tabular}
 \end{center}
 A sum is treated term by term. The way back, $\lcmpl{\rcmpl{u}} = u$, is the complement
-from the other side, $\lcmpl{u} \wedge u = \bv{321}$, written with a bar below. In the
-plane it has the same values, and \path{cmpl(u)} is the call for both. The complement of
-$A \wedge B$ is again a vector, but one that does not stand for a point:
+from the other side, $\lcmpl{u} \wedge u = \bv{321}$, written with a bar below. In
+$PGA2DP$ it has the same values, and \path{cmpl(u)} is the call for both. The complement
+of $A \wedge B$ is again a vector, but one that does not stand for a point:
 \begin{equation}
     \rcmpl{A \wedge B} = \rcmpl{2\,\bv{31} + \bv{32} - \bv{12}}
     = \bv{1} - 2\,\bv{2} + \bv{3}
@@ -510,12 +511,33 @@ $A \wedge B$ is again a vector, but one that does not stand for a point:
 \end{equation}
 Its components $(1, -2, 1)$ are the coefficients of the line's
 equation~(\ref{eq:tutorial_line_equation}): the complement of a line is the condition that
-the line imposes on its points.
+the line imposes on its points. As an arrow it is perpendicular to the plane of $A \wedge
+B$ (fig.~\ref{fig:tutorial_duality}a).
+
+A vector can therefore stand for a point or, as a complement, for a line, and its three
+numbers do not show which: read as a point, $(1, -2, 1)$ is the point $(1, -2)$, read as a
+complement the line $x - 2y + 1 = 0$. What it stands for follows from where it comes from.
+The library keeps a line as a bivector, \path{BiVec2dp}, so that its type tells it from a
+point, \path{Vec2dp}; only the result of \path{cmpl} has to be remembered as a
+complement.
+
+\begin{figure}[!htbp]
+    \centering
+    \input{fig_and_tab/ga_tutorial_fig_duality.tex}
+    \caption{(a) The line $L = A \wedge B$, the plane of the bivector (blue), and its
+    complement $\rcmpl{L} = (1, -2, 1)$ (red), perpendicular to this plane. The same
+    vector read as a point is $(1, -2)$. (b) The lines $L_1 = A \wedge B$ and $L_2 = B
+    \wedge C$: their complements span a plane (red), and the vector perpendicular to it
+    lies in the planes of both lines and leads to their intersection $B$. $\rcmpl{L_1}$
+    and $\rcmpl{L_2}$ are drawn shortened. The right angles are those of the drawing, with
+    equal units on the three axes.}
+    \label{fig:tutorial_duality}
+\end{figure}
 
 \paragraph{Two lines intersected in a point:}
 The intersection of two lines lies on both, so it fulfills both conditions. The outer
 product joins the two conditions, and the bar below leads back to the object that fulfills
-them, the \emph{meet} of the lines:
+them, the \emph{meet} of the lines (fig.~\ref{fig:tutorial_duality}b):
 \begin{equation}
     L_1 \vee L_2 = \lcmpl{\;\rcmpl{L_1} \wedge \rcmpl{L_2}\;}
     \label{eq:tutorial_meet}
@@ -815,7 +837,7 @@ section~\ref{section:formula_sheet}):
     \renewcommand{\arraystretch}{1.1}
     \setlength{\tabcolsep}{4pt}
     \begin{tabular}{l|l|l}
-         & in the plane & in space \\ \hline
+         & in the plane, $PGA2DP$ & in space, $PGA3DP$ \\ \hline
         meet & $L_1 \vee L_2$, a point & $L \vee E$, a point; $E_1 \vee E_2$, a line \\
         mirror & a line & a plane \\
         distance & $C \wedge L$, from a line & $C \wedge E$, from a plane \\
