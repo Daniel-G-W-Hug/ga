@@ -17,7 +17,8 @@
 // include functions to be tested
 #include "ga/ga_ega.hpp"
 
-#include "ga_test_de_morgan.hpp" // wedge and regressive wedge by complements
+#include "ga_test_de_morgan.hpp"     // wedge and regressive wedge by complements
+#include "ga_test_dual_products.hpp" // the duals as products with I and with 1
 
 using namespace hd::ga;      // use ga types, constants, etc.
 using namespace hd::ga::ega; // use specific operations of EGA (Euclidean GA)
@@ -5453,6 +5454,21 @@ TEST_SUITE("EGA 2D Tests")
         // result has an odd grade, on 4 of the 16 pairs
         CHECK(c.meet_one_sided == 4);
         CHECK(c.join_one_sided == 4);
+    }
+
+    TEST_CASE("ega2d: the dual as a product with the reverse")
+    {
+        fmt::println("ega2d: the dual as a product with the reverse");
+
+        // on every basis blade; the equations are in ga_test_dual_products.hpp
+        auto const c = dual_products::mismatches<mvec2d, 2>(
+            mvec2d(I_2d), [](mvec2d const& x) { return l_dual(x); },
+            [](mvec2d const& x) { return r_dual(x); },
+            [](mvec2d const& x) { return rev(x); },
+            [](mvec2d const& x, mvec2d const& y) { return x * y; });
+        dual_products::check_identities(c, 4);
+        CHECK(c.no_reverse == 1);
+        CHECK(c.wrong_side == 2);
     }
 
 } // EGA 2D Tests

@@ -22,7 +22,8 @@
 // include functions to be tested
 #include "ga/ga_sta.hpp"
 
-#include "ga_test_de_morgan.hpp" // wedge and regressive wedge by complements
+#include "ga_test_de_morgan.hpp"     // wedge and regressive wedge by complements
+#include "ga_test_dual_products.hpp" // the duals as products with I and with 1
 
 using namespace hd::ga;      // use ga types, constants, etc.
 using namespace hd::ga::sta; // use specific operations of STA (Space-Time Algebra)
@@ -4089,6 +4090,21 @@ TEST_SUITE("STA 3D Tests")
         // result has an odd grade, on 40 of the 256 pairs
         CHECK(c.meet_one_sided == 40);
         CHECK(c.join_one_sided == 40);
+    }
+
+    TEST_CASE("sta4ds: the dual as a product with the reverse")
+    {
+        fmt::println("sta4ds: the dual as a product with the reverse");
+
+        // on every basis blade; the equations are in ga_test_dual_products.hpp
+        auto const c = dual_products::mismatches<mvec4ds, 4>(
+            mvec4ds(I_4ds), [](mvec4ds const& x) { return l_dual(x); },
+            [](mvec4ds const& x) { return r_dual(x); },
+            [](mvec4ds const& x) { return rev(x); },
+            [](mvec4ds const& x, mvec4ds const& y) { return x * y; });
+        dual_products::check_identities(c, 16);
+        CHECK(c.no_reverse == 10);
+        CHECK(c.wrong_side == 8);
     }
 
 } // STA 3D Tests

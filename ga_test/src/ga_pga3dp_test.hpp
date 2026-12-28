@@ -21,7 +21,8 @@
 
 #include "ga/ga_ega.hpp" // for hd::ga::ega::cmpl() and hd::ga::ega::dot()
 
-#include "ga_test_de_morgan.hpp" // wedge and regressive wedge by complements
+#include "ga_test_de_morgan.hpp"     // wedge and regressive wedge by complements
+#include "ga_test_dual_products.hpp" // the duals as products with I and with 1
 
 using namespace hd::ga;      // use ga types, constants, etc.
 using namespace hd::ga::pga; // use specific operations of PGA (Projective GA)
@@ -6812,6 +6813,33 @@ TEST_SUITE("PGA 3DP Tests")
         // result has an odd grade, on 40 of the 256 pairs
         CHECK(c.meet_one_sided == 40);
         CHECK(c.join_one_sided == 40);
+    }
+
+    TEST_CASE("pga3dp: the duals as products with the reverse")
+    {
+        fmt::println("pga3dp: the duals as products with the reverse");
+
+        // on every basis blade; the equations are in ga_test_dual_products.hpp
+
+        // the bulk dual, with the pseudoscalar
+        auto const c = dual_products::mismatches<mvec3dp, 4>(
+            mvec3dp(I_3dp), [](mvec3dp const& x) { return l_bulk_dual(x); },
+            [](mvec3dp const& x) { return r_bulk_dual(x); },
+            [](mvec3dp const& x) { return rev(x); },
+            [](mvec3dp const& x, mvec3dp const& y) { return x * y; });
+        dual_products::check_identities(c, 8);
+        CHECK(c.no_reverse == 4);
+        CHECK(c.wrong_side == 4);
+
+        // the weight dual, with the scalar 1
+        auto const w = dual_products::mismatches<mvec3dp, 4>(
+            mvec3dp(one_3dp), [](mvec3dp const& x) { return l_weight_dual(x); },
+            [](mvec3dp const& x) { return r_weight_dual(x); },
+            [](mvec3dp const& x) { return rrev(x); },
+            [](mvec3dp const& x, mvec3dp const& y) { return rgpr(x, y); });
+        dual_products::check_identities(w, 8);
+        CHECK(w.no_reverse == 4);
+        CHECK(w.wrong_side == 4);
     }
 
 } // PGA 3DP Tests

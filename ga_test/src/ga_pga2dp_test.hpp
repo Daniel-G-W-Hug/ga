@@ -20,7 +20,8 @@
 
 #include "ga/ga_ega.hpp" // e.g. for nrm_sq(vec2d)
 
-#include "ga_test_de_morgan.hpp" // wedge and regressive wedge by complements
+#include "ga_test_de_morgan.hpp"     // wedge and regressive wedge by complements
+#include "ga_test_dual_products.hpp" // the duals as products with I and with 1
 
 using namespace hd::ga;      // use ga types, constants, etc.
 using namespace hd::ga::pga; // use specific operations of PGA (Projective GA)
@@ -4649,6 +4650,35 @@ TEST_SUITE("PGA 2DP Tests")
             [](mvec2dp const& x, mvec2dp const& y) { return wdg(x, y); },
             [](mvec2dp const& x, mvec2dp const& y) { return rwdg(x, y); });
         de_morgan::check_identities(c, 27);
+    }
+
+    TEST_CASE("pga2dp: the duals as products with the reverse")
+    {
+        fmt::println("pga2dp: the duals as products with the reverse");
+
+        // on every basis blade; the equations are in ga_test_dual_products.hpp. In an odd
+        // dimension the left and the right dual are one function, and the product from
+        // the other side gives it too (wrong_side == 0)
+
+        // the bulk dual, with the pseudoscalar
+        auto const c = dual_products::mismatches<mvec2dp, 3>(
+            mvec2dp(I_2dp), [](mvec2dp const& x) { return bulk_dual(x); },
+            [](mvec2dp const& x) { return bulk_dual(x); },
+            [](mvec2dp const& x) { return rev(x); },
+            [](mvec2dp const& x, mvec2dp const& y) { return x * y; });
+        dual_products::check_identities(c, 4);
+        CHECK(c.no_reverse == 1);
+        CHECK(c.wrong_side == 0);
+
+        // the weight dual, with the scalar 1
+        auto const w = dual_products::mismatches<mvec2dp, 3>(
+            mvec2dp(one_2dp), [](mvec2dp const& x) { return weight_dual(x); },
+            [](mvec2dp const& x) { return weight_dual(x); },
+            [](mvec2dp const& x) { return rrev(x); },
+            [](mvec2dp const& x, mvec2dp const& y) { return rgpr(x, y); });
+        dual_products::check_identities(w, 4);
+        CHECK(w.no_reverse == 1);
+        CHECK(w.wrong_side == 0);
     }
 
 } // PGA 2DP Tests

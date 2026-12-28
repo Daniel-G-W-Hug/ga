@@ -11,7 +11,8 @@
 // include functions to be tested
 #include "ga/ga_cga.hpp"
 
-#include "ga_test_de_morgan.hpp" // wedge and regressive wedge by complements
+#include "ga_test_de_morgan.hpp"     // wedge and regressive wedge by complements
+#include "ga_test_dual_products.hpp" // the duals as products with I and with 1
 
 using namespace hd::ga;      // use ga types, constants, etc.
 using namespace hd::ga::cga; // use specific operations of CGA (Conformal Algebra)
@@ -1656,6 +1657,33 @@ TEST_SUITE("CGA 2dc Tests")
         // result has an odd grade, on 40 of the 256 pairs
         CHECK(c.meet_one_sided == 40);
         CHECK(c.join_one_sided == 40);
+    }
+
+    TEST_CASE("cga2dc: the duals as products with the reverse")
+    {
+        fmt::println("cga2dc: the duals as products with the reverse");
+
+        // on every basis blade; the equations are in ga_test_dual_products.hpp
+
+        // the dual, with the pseudoscalar
+        auto const c = dual_products::mismatches<mvec2dc, 4>(
+            mvec2dc(I_2dc), [](mvec2dc const& x) { return l_dual(x); },
+            [](mvec2dc const& x) { return r_dual(x); },
+            [](mvec2dc const& x) { return rev(x); },
+            [](mvec2dc const& x, mvec2dc const& y) { return x * y; });
+        dual_products::check_identities(c, 16);
+        CHECK(c.no_reverse == 10);
+        CHECK(c.wrong_side == 8);
+
+        // the antidual, with the scalar 1
+        auto const w = dual_products::mismatches<mvec2dc, 4>(
+            mvec2dc(one_2dc), [](mvec2dc const& x) { return l_antidual(x); },
+            [](mvec2dc const& x) { return r_antidual(x); },
+            [](mvec2dc const& x) { return rrev(x); },
+            [](mvec2dc const& x, mvec2dc const& y) { return rgpr(x, y); });
+        dual_products::check_identities(w, 16);
+        CHECK(w.no_reverse == 10);
+        CHECK(w.wrong_side == 8);
     }
 
 } // TEST_SUITE("CGA 2dc Tests")

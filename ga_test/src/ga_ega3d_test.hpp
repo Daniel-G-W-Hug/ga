@@ -16,7 +16,8 @@
 // include functions to be tested
 #include "ga/ga_ega.hpp"
 
-#include "ga_test_de_morgan.hpp" // wedge and regressive wedge by complements
+#include "ga_test_de_morgan.hpp"     // wedge and regressive wedge by complements
+#include "ga_test_dual_products.hpp" // the duals as products with I and with 1
 
 using namespace hd::ga;      // use ga types, constants, etc.
 using namespace hd::ga::ega; // use specific operations of EGA (Euclidean GA)
@@ -7818,6 +7819,23 @@ TEST_SUITE("EGA 3D Tests")
             [](mvec3d const& x, mvec3d const& y) { return wdg(x, y); },
             [](mvec3d const& x, mvec3d const& y) { return rwdg(x, y); });
         de_morgan::check_identities(c, 27);
+    }
+
+    TEST_CASE("ega3d: the dual as a product with the reverse")
+    {
+        fmt::println("ega3d: the dual as a product with the reverse");
+
+        // on every basis blade; the equations are in ga_test_dual_products.hpp. In an odd
+        // dimension the left and the right dual are one function, and the product from
+        // the other side gives it too (wrong_side == 0)
+        auto const c = dual_products::mismatches<mvec3d, 3>(
+            mvec3d(I_3d), [](mvec3d const& x) { return dual(x); },
+            [](mvec3d const& x) { return dual(x); },
+            [](mvec3d const& x) { return rev(x); },
+            [](mvec3d const& x, mvec3d const& y) { return x * y; });
+        dual_products::check_identities(c, 8);
+        CHECK(c.no_reverse == 4);
+        CHECK(c.wrong_side == 0);
     }
 
 } // EGA 3D Tests

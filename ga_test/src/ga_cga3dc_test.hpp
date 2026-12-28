@@ -8,7 +8,8 @@
 // include functions to be tested
 #include "ga/ga_cga.hpp"
 
-#include "ga_test_de_morgan.hpp" // wedge and regressive wedge by complements
+#include "ga_test_de_morgan.hpp"     // wedge and regressive wedge by complements
+#include "ga_test_dual_products.hpp" // the duals as products with I and with 1
 
 using namespace hd::ga;      // use ga types, constants, etc.
 using namespace hd::ga::cga; // use specific operations of CGA (Conformal Algebra)
@@ -1661,6 +1662,35 @@ TEST_SUITE("CGA 3dc Tests")
             [](mvec3dc const& x, mvec3dc const& y) { return wdg(x, y); },
             [](mvec3dc const& x, mvec3dc const& y) { return rwdg(x, y); });
         de_morgan::check_identities(c, 243);
+    }
+
+    TEST_CASE("cga3dc: the duals as products with the reverse")
+    {
+        fmt::println("cga3dc: the duals as products with the reverse");
+
+        // on every basis blade; the equations are in ga_test_dual_products.hpp. In an odd
+        // dimension the left and the right dual are one function, and the product from
+        // the other side gives it too (wrong_side == 0)
+
+        // the dual, with the pseudoscalar
+        auto const c = dual_products::mismatches<mvec3dc, 5>(
+            mvec3dc(I_3dc), [](mvec3dc const& x) { return dual(x); },
+            [](mvec3dc const& x) { return dual(x); },
+            [](mvec3dc const& x) { return rev(x); },
+            [](mvec3dc const& x, mvec3dc const& y) { return x * y; });
+        dual_products::check_identities(c, 32);
+        CHECK(c.no_reverse == 20);
+        CHECK(c.wrong_side == 0);
+
+        // the antidual, with the scalar 1
+        auto const w = dual_products::mismatches<mvec3dc, 5>(
+            mvec3dc(one_3dc), [](mvec3dc const& x) { return antidual(x); },
+            [](mvec3dc const& x) { return antidual(x); },
+            [](mvec3dc const& x) { return rrev(x); },
+            [](mvec3dc const& x, mvec3dc const& y) { return rgpr(x, y); });
+        dual_products::check_identities(w, 32);
+        CHECK(w.no_reverse == 20);
+        CHECK(w.wrong_side == 0);
     }
 
 } // TEST_SUITE("CGA 3dc Tests")
