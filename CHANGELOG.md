@@ -1930,3 +1930,9 @@
            lies to the right of its direction. A projective normal that carries weight
            is refused, so exchanged projective arguments are too. In Python and Lua as
            well.
+- 2026/12: ga_prdxpr --output=code: the bulk dual of a pseudoscalar (pga2dp, pga3dp) is
+           emitted with its result type, a scalar; it was a pseudoscalar, since the type
+           was read off the components that are not zero, and here all are. A complement
+           or dual takes its result type from the grade now. The weight dual of a scalar,
+           zero as well, is emitted with [[maybe_unused]]. The library had all six
+           functions right, and the default output is unchanged.

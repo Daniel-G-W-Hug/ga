@@ -1169,19 +1169,20 @@ void ConfigurableGenerator::emit_unary_products_code(AlgebraData const& algebra,
     // Input types in the library dual-section order: the graded types first, then the
     // aggregate (multivector) types (emitted as grade-wise delegations). Missing filters
     // (e.g. no mv_u in ega2d) are skipped via registry.has().
-    std::vector<std::string> filters;
+    std::vector<std::string> graded_filters;
     if (algebra.dimension == 2) {
-        filters = {"s", "vec", "ps"};
+        graded_filters = {"s", "vec", "ps"};
     }
     else if (algebra.dimension == 3) {
-        filters = {"s", "vec", "bivec", "ps"};
+        graded_filters = {"s", "vec", "bivec", "ps"};
     }
     else if (algebra.dimension == 4) {
-        filters = {"s", "vec", "bivec", "trivec", "ps"};
+        graded_filters = {"s", "vec", "bivec", "trivec", "ps"};
     }
     else {
-        filters = {"s", "vec", "bivec", "trivec", "quadvec", "ps"};
+        graded_filters = {"s", "vec", "bivec", "trivec", "quadvec", "ps"};
     }
+    std::vector<std::string> filters = graded_filters;
     filters.insert(filters.end(), {"mv_e", "mv_u", "mv"});
 
     for (auto const& op : ops) {
@@ -1277,13 +1278,24 @@ void ConfigurableGenerator::emit_unary_products_code(AlgebraData const& algebra,
                 out[j] = expr;
             }
 
-            auto result_filter = suggest_minimal_result_type(algebra, out);
-            if (!result_filter || !registry.has(*result_filter)) {
-                fmt::println("// SKIP {} {} :: {} -- no result type (degenerate/zero)",
+            // A complement or dual takes grade g to grade n - g, and that decides the
+            // result type. It is not read off the non-zero components of `out`: a
+            // degenerate metric leaves none for the bulk dual of a pseudoscalar, which
+            // is a scalar all the same.
+            std::set<int> out_grades;
+            for (int g : grade_set_of(fname))
+                out_grades.insert(n - g);
+            auto const result_it = std::find_if(
+                graded_filters.begin(), graded_filters.end(), [&](std::string const& f) {
+                    return registry.has(f) && grade_set_of(f) == out_grades;
+                });
+            if (result_it == graded_filters.end()) {
+                fmt::println("// SKIP {} {} :: {} -- no matching graded result",
                              algebra.name, op.product_name, fname);
                 continue;
             }
-            auto const& result_info = registry.get(*result_filter);
+            std::string const& result_filter = *result_it;
+            auto const& result_info = registry.get(result_filter);
 
             std::string input_param;
             try {
@@ -1305,7 +1317,7 @@ void ConfigurableGenerator::emit_unary_products_code(AlgebraData const& algebra,
                 continue;
             }
             fmt::println("// {} {} :: {} -> {}", algebra.name, op.product_name, fname,
-                         *result_filter);
+                         result_filter);
             fmt::print("{}", *rendered);
             fmt::println("");
         }

@@ -523,7 +523,10 @@ emit_unary_function(std::string const& func_name, TypeInfo const& input_info,
     os << "template <typename T>\n";
     os << "    requires(numeric_type<T>)\n";
     os << "constexpr " << result_info.cpp_type << "<T> " << func_name << "("
-       << render_param(input_info, "T", input_param) << ")\n";
+       << (is_zero_result(result_info, out_mv)
+               ? render_param_anon(input_info, "T")
+               : render_param(input_info, "T", input_param))
+       << ")\n";
     os << "{\n";
     os << "    return " << result_info.cpp_type << "<T>("
        << render_args(out_wrapped, result_info.basis_indices) << ");\n";

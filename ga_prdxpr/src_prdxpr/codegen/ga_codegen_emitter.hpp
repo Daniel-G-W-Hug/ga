@@ -79,10 +79,11 @@ std::optional<std::string> emit_function(configurable::AlgebraData const& algebr
 // Emit a complete C++ function for one UNARY operation (complement / dual), i.e. a
 // single-operand, single-type-parameter (T) function. `out_mv` holds the result
 // expression at every full-basis position (the input components scattered through the
-// complement/dual rule, with signs); `result_info` is the result type (from
-// suggest_minimal_result_type on out_mv). The body is an inline flat constructor (no
-// temp-vars, no `using ctype`) matching the hand-coded *_ops_basics.hpp style; for a
-// Scalar/PScalar input the bare value is wrapped as T(name).
+// complement/dual rule, with signs); `result_info` is the result type (grade n - g for
+// an input of grade g). The body is an inline flat constructor (no temp-vars, no `using
+// ctype`) matching the hand-coded *_ops_basics.hpp style; for a Scalar/PScalar input the
+// bare value is wrapped as T(name). A result that is zero in every component leaves the
+// input unnamed and [[maybe_unused]], as emit_function does.
 //
 // Returns nullopt (with *skip_reason) for a Composite result, which only arises for
 // aggregate inputs (mv/mv_e/mv_u) -- those stay hand-written delegations.

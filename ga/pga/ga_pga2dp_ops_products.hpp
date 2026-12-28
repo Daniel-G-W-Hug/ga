@@ -2101,7 +2101,6 @@ constexpr Vec2dp<std::common_type_t<T, U>> operator>>(Vec2dp<T> const& v, Scalar
     ctype const c1 = v.y * ctype(s);
     ctype const c2 = v.z * ctype(s);
     return Vec2dp<ctype>(c0, c1, c2);
-    ;
 }
 
 // pga2dp r_bulk_contract :: r_bulk_contract(s,vec) -> 0
