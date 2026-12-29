@@ -19,10 +19,11 @@
 // include functions to be tested
 #include "ga/ga_ega.hpp"
 
-#include "ga_test_de_morgan.hpp"       // wedge and regressive wedge by complements
-#include "ga_test_dual_identities.hpp" // the duals, the wedge and the dot products
-#include "ga_test_dual_products.hpp"   // the duals as products with I and with 1
-#include "ga_test_foundations.hpp"     // the defining properties of the operations
+#include "ga_test_de_morgan.hpp"         // wedge and regressive wedge by complements
+#include "ga_test_dual_identities.hpp"   // the duals, the wedge and the dot products
+#include "ga_test_dual_products.hpp"     // the duals as products with I and with 1
+#include "ga_test_foundations.hpp"       // the defining properties of the operations
+#include "ga_test_polynomial_fields.hpp" // fields the differences reproduce
 
 using namespace hd::ga;      // use ga types, constants, etc.
 using namespace hd::ga::ega; // use specific operations of EGA (Euclidean GA)
@@ -7265,6 +7266,583 @@ TEST_SUITE("EGA 3D Tests")
     }
 
 
+    TEST_CASE("ega3d calculus: the second derivatives and the product rules with the "
+              "contraction")
+    {
+        fmt::println("ega3d calculus: the second derivatives and the product rules with "
+                     "the contraction");
+        using namespace polynomial_fields;
+
+        // ga_docu.pdf, "Identities", in the form printed there. The case "Jancewicz P28
+        // product rules" checks them on the graded parts of the geometric product; here
+        // they stand with the library's right contraction and dot product. With A, B
+        // vector fields, C a bivector field and (A . nabla) = sum_i A_i d_i,
+        //
+        //     nabla . (C >> A) = -(nabla ^ A) . C - A . (nabla . C)
+        //     nabla ^ (A . B)  = (A . nabla) B + (B . nabla) A
+        //                          - (nabla ^ A) >> B - (nabla ^ B) >> A
+        //     nabla . (A ^ B)  = B (nabla . A) - A (nabla . B)
+        //                          + (A . nabla) B - (B . nabla) A
+        //     nabla . (A ^ C)  = (nabla . A) C + (A . nabla) C - A ^ (nabla . C)
+        //                          - cmt(C, nabla ^ A) - sum_i e^i ^ (C >> d_i A)
+        //
+        vec3d const x0{0.7, -0.4, 0.5};
+        value_t const h = coarse;
+        double const tol = scaled_tol(1.0e-13);
+        std::array<vec3d, 3> const e{e1_3d, e2_3d, e3_3d};
+
+        draws draw{0x3d01u};
+        {
+            std::vector<cubic<3>> c;
+            for (int i = 0; i < 8; ++i)
+                c.emplace_back(draw);
+            auto at = [&](std::size_t i, vec3d const& r) {
+                return c[i]({r.x, r.y, r.z});
+            };
+            auto phi = [&](vec3d const& r) { return scalar3d(at(0, r)); };
+            auto V = [&](vec3d const& r) { return vec3d{at(1, r), at(2, r), at(3, r)}; };
+            auto F = [&](vec3d const& r) {
+                return bivec3d{at(4, r), at(5, r), at(6, r)};
+            };
+            auto P = [&](vec3d const& r) { return pscalar3d(at(7, r)); };
+
+            // twice the outer and twice the inner derivative, at every grade that has
+            // them
+            auto outer_twice = [&](auto const& f) {
+                return nabla_wdg<4>([&](vec3d const& r) { return nabla_wdg<4>(f, r, h); },
+                                    x0, h);
+            };
+            auto inner_twice = [&](auto const& f) {
+                return nabla_dot<4>([&](vec3d const& r) { return nabla_dot<4>(f, r, h); },
+                                    x0, h);
+            };
+            CHECK(nrm(outer_twice(phi)) < tol); // measured at most 9e-16
+            CHECK(nrm(outer_twice(V)) < tol);
+            CHECK(nrm(inner_twice(F)) < tol);
+            CHECK(nrm(inner_twice(P)) < tol);
+            CHECK(nrm(nabla_wdg<4>(V, x0, h)) > value_t(0.1));
+            CHECK(nrm(nabla_dot<4>(F, x0, h)) > value_t(0.1));
+            // so J = nabla v for a vector field v only if nabla ^ <J>_2 = 0, a condition
+            // that a bivector field in general does not meet
+            CHECK(nrm(nabla_wdg<4>(F, x0, h)) > value_t(0.1));
+        }
+
+        std::vector<polynomial<3>> p;
+        for (int i = 0; i < 9; ++i)
+            p.emplace_back(draw);
+        auto at = [&](std::size_t i, vec3d const& r) { return p[i]({r.x, r.y, r.z}); };
+        auto A = [&](vec3d const& r) { return vec3d{at(0, r), at(1, r), at(2, r)}; };
+        auto B = [&](vec3d const& r) { return vec3d{at(3, r), at(4, r), at(5, r)}; };
+        auto C = [&](vec3d const& r) { return bivec3d{at(6, r), at(7, r), at(8, r)}; };
+        auto partial = [&](auto const& f, std::size_t i) {
+            return d1([&](value_t s) { return f(x0 + s * e[i]); });
+        };
+        auto along = [&](vec3d const& a, auto const& f) {
+            return a.x * partial(f, 0) + a.y * partial(f, 1) + a.z * partial(f, 2);
+        };
+        vec3d const a = A(x0), b = B(x0);
+        bivec3d const c = C(x0);
+        value_t const div_A = value_t(nabla_dot<4>(A, x0, h));
+        value_t const div_B = value_t(nabla_dot<4>(B, x0, h));
+        bivec3d const wdg_A = nabla_wdg<4>(A, x0, h), wdg_B = nabla_wdg<4>(B, x0, h);
+        vec3d const div_C = nabla_dot<4>(C, x0, h);
+        {
+            double const left = double(value_t(
+                nabla_dot<4>([&](vec3d const& r) { return C(r) >> A(r); }, x0, h)));
+            double const first = double(value_t(dot(wdg_A, c)));
+            double const second = double(value_t(dot(a, div_C)));
+            CHECK(std::abs(left - (-first - second)) < tol);
+            CHECK(std::abs(left - (first - second)) > 0.1); // the sign of the first term
+        }
+        {
+            vec3d const left =
+                nabla_wdg<4>([&](vec3d const& r) { return dot(A(r), B(r)); }, x0, h);
+            vec3d const both = along(a, B) + along(b, A);
+            CHECK(gap(left, both - (wdg_A >> b) - (wdg_B >> a)) < tol);
+            CHECK(gap(left, both + (wdg_A >> b) + (wdg_B >> a)) > 0.1);
+        }
+        {
+            vec3d const left =
+                nabla_dot<4>([&](vec3d const& r) { return wdg(A(r), B(r)); }, x0, h);
+            vec3d const outer = div_A * b - div_B * a;
+            CHECK(gap(left, outer + along(a, B) - along(b, A)) < tol);
+            CHECK(gap(left, outer - along(a, B) + along(b, A)) > 0.1);
+        }
+        {
+            bivec3d const left =
+                nabla_dot<4>([&](vec3d const& r) { return wdg(A(r), C(r)); }, x0, h);
+            bivec3d sum{};
+            for (std::size_t i = 0; i < 3; ++i)
+                sum = sum + wdg(e[i], c >> partial(A, i));
+            bivec3d const rest = div_A * c + along(a, C) - wdg(a, div_C) - sum;
+            CHECK(gap(left, rest - cmt(c, wdg_A)) < tol);
+            CHECK(gap(left, rest + cmt(c, wdg_A)) > 0.1);
+        }
+    }
+
+    TEST_CASE(
+        "ega3d calculus: the reflection of a field in a plane, and the image past a "
+        "conducting wall")
+    {
+        fmt::println(
+            "ega3d calculus: the reflection of a field in a plane, and the image "
+            "past a conducting wall");
+        using namespace polynomial_fields;
+
+        // ga_docu.pdf, "Fields on a grid": the reflection in the plane with the unit
+        // normal a, on a grade-k part
+        //
+        //     R(A_k) = (-1)^k a A_k a,
+        //
+        // changes the sign of a blade that contains a and keeps every other; it preserves
+        // the geometric product; and the reflected field g(x) = R(f(xm)), xm the mirror
+        // point of x, has nabla g(x) = R((nabla f)(xm)). The image past a conductor is
+        // its negative, f(xm) = -R(f(x)), so a ^ f = 0 on the wall.
+        double const tol = scaled_tol(1.0e-13);
+        auto R = [](vec3d const& a, mvec3d const& M) {
+            return mvec3d(mvec3d(a) * gr_inv(M) * mvec3d(a));
+        };
+
+        // the sign of every blade for a wall normal to e1, exactly
+        for (auto const& kept :
+             {mvec3d(scalar3d(1.0)), mvec3d(e2_3d), mvec3d(e3_3d), mvec3d(e23_3d)}) {
+            CHECK(R(e1_3d, kept) == kept);
+        }
+        for (auto const& changed :
+             {mvec3d(e1_3d), mvec3d(e31_3d), mvec3d(e12_3d), mvec3d(I_3d)}) {
+            CHECK(R(e1_3d, changed) == -changed);
+        }
+
+        draws draw{0x3d02u};
+        auto drawn = [&draw] {
+            value_t c[8];
+            for (value_t& u : c)
+                u = draw();
+            return mvec3d(scalar3d(c[0]), vec3d{c[1], c[2], c[3]},
+                          bivec3d{c[4], c[5], c[6]}, pscalar3d(c[7]));
+        };
+        vec3d const a = normalize(vec3d{0.3, -0.8, 0.5}); // a wall in general position
+        mvec3d const U = drawn(), V = drawn();
+        CHECK(gap(R(a, U * V), R(a, U) * R(a, V)) < tol); // measured 6e-16
+        CHECK(gap(R(a, U * V), R(a, V) * R(a, U)) > 0.1);
+
+        std::vector<cubic<3>> c;
+        for (int i = 0; i < 8; ++i)
+            c.emplace_back(draw);
+        auto f = [&](vec3d const& r) {
+            auto at = [&](std::size_t i) { return c[i]({r.x, r.y, r.z}); };
+            return mvec3d(scalar3d(at(0)), vec3d{at(1), at(2), at(3)},
+                          bivec3d{at(4), at(5), at(6)}, pscalar3d(at(7)));
+        };
+        auto mirrored = [&](vec3d const& r) {
+            return vec3d(r - value_t(2.0) * value_t(dot(a, r)) * a);
+        };
+        auto g = [&](vec3d const& r) { return R(a, f(mirrored(r))); };
+        vec3d const x0{0.7, -0.4, 0.5};
+        mvec3d const at_mirror = nabla<4>(f, mirrored(x0), coarse);
+        CHECK(gap(nabla<4>(g, x0, coarse), R(a, at_mirror)) < tol); // measured 4e-15
+        CHECK(gap(nabla<4>(g, x0, coarse), at_mirror) > 0.1);
+
+        // a value that is its own image, f = -R(f), has no part on the blades without a
+        mvec3d const on_wall = value_t(0.5) * (V - R(a, V));
+        CHECK(gap(on_wall, value_t(-1.0) * R(a, on_wall)) < tol);
+        CHECK(nrm(wdg(mvec3d(a), on_wall)) < tol);
+        CHECK(nrm(wdg(mvec3d(a), V)) > value_t(0.1));
+        // of E and dual(b): no tangential E, no normal b
+        CHECK(nrm(wdg(a, gr1(on_wall))) < tol);
+        CHECK(std::abs(value_t(dot(a, dual(gr2(on_wall))))) < tol);
+        CHECK(nrm(gr1(on_wall)) > value_t(0.1));
+        CHECK(nrm(gr2(on_wall)) > value_t(0.1));
+    }
+
+    TEST_CASE("ega3d calculus: the wave operator as two first-order factors")
+    {
+        fmt::println("ega3d calculus: the wave operator as two first-order factors");
+        using namespace polynomial_fields;
+
+        // ga_docu.pdf, "The spacetime derivative": for a constant speed u
+        //
+        //     (d_t / u + nabla)(d_t / u - nabla) = d_t^2 / u^2 - laplacian
+        //
+        // on a field of every grade that solves no equation, at u = 2.5: the two factors
+        // in either order, and the four terms, of which the two in the middle cancel.
+        value_t const u = 2.5, t0 = 0.3;
+        vec3d const x0{0.7, -0.4, 0.5};
+        double const tol = scaled_tol(1.0e-12);
+
+        draws draw{0x3d03u};
+        std::vector<cubic<4>> c;
+        for (int i = 0; i < 8; ++i)
+            c.emplace_back(draw);
+        auto X = [&](vec3d const& r, value_t t) {
+            auto at = [&](std::size_t i) { return c[i]({r.x, r.y, r.z, t}); };
+            return mvec3d(scalar3d(at(0)), vec3d{at(1), at(2), at(3)},
+                          bivec3d{at(4), at(5), at(6)}, pscalar3d(at(7)));
+        };
+        auto dt = [](auto const& f) {
+            return [&f](vec3d const& r, value_t t) {
+                return mvec3d(d1([&](value_t k) { return f(r, t + k); }));
+            };
+        };
+        auto del = [](auto const& f) {
+            return [&f](vec3d const& r, value_t t) {
+                return nabla<4>([&](vec3d const& y) { return f(y, t); }, r, coarse);
+            };
+        };
+        auto factor = [&](value_t sign, auto const& f) {
+            return [&f, &dt, &del, sign, u](vec3d const& r, value_t t) {
+                return mvec3d(dt(f)(r, t) / u + sign * del(f)(r, t));
+            };
+        };
+        auto const minus = factor(-1.0, X), plus = factor(1.0, X);
+        mvec3d const left = factor(1.0, minus)(x0, t0);
+        mvec3d const other_order = factor(-1.0, plus)(x0, t0);
+        mvec3d const squared = factor(1.0, plus)(x0, t0);
+
+        // the right-hand side by second differences, without a product of the algebra
+        mvec3d const tt = d2([&](value_t k) { return X(x0, t0 + k); });
+        mvec3d lap{};
+        for (vec3d const& e : {e1_3d, e2_3d, e3_3d})
+            lap = lap + d2([&](value_t k) { return X(x0 + k * e, t0); });
+        mvec3d const wave = tt / (u * u) - lap;
+        CHECK(gap(left, wave) < tol); // measured 4e-14
+        CHECK(gap(other_order, wave) < tol);
+        CHECK(gap(squared, wave) > 0.1); // the same sign in both factors
+
+        auto const dX = dt(X);
+        auto const nX = del(X);
+        mvec3d const dt_nabla = dt(nX)(x0, t0), nabla_dt = del(dX)(x0, t0);
+        mvec3d const nabla_nabla = del(nX)(x0, t0);
+        CHECK(gap(dt_nabla, nabla_dt) < tol);
+        CHECK(nrm(dt_nabla) > value_t(0.1));
+        CHECK(gap(left, tt / (u * u) - dt_nabla / u + nabla_dt / u - nabla_nabla) < tol);
+    }
+
+    TEST_CASE(
+        "ega3d calculus: Maxwell's four laws are the four grades of one equation, in "
+        "SI form")
+    {
+        fmt::println("ega3d calculus: Maxwell's four laws are the four grades of one "
+                     "equation, in SI form");
+        using namespace polynomial_fields;
+
+        // ga_docu.pdf, "The spacetime derivative": with f = E/c + dual(b)
+        //
+        //     (d_t / c + nabla) f = mu0 (c rho - J) + 0 + 0
+        //
+        // On fields E and b of space and time that obey no law, the four grades of the
+        // left side are the four classical expressions (mu0 eps0 = 1/c^2), here at c = 2:
+        //
+        //     grade 0   div E / c                       = mu0 c rho      Gauss
+        //     grade 1   d_t E / c^2 - curl b            = -mu0 J         Ampere-Maxwell
+        //     grade 2   dual(curl E + d_t b) / c        = 0              Faraday
+        //     grade 3   (div b) I                       = 0              no poles
+        //
+        value_t const c0 = 2.0, t0 = 0.3;
+        vec3d const x0{0.7, -0.4, 0.5};
+        double const tol = scaled_tol(1.0e-13);
+        std::array<vec3d, 3> const e{e1_3d, e2_3d, e3_3d};
+
+        draws draw{0x3d04u};
+        std::vector<cubic<4>> c;
+        for (int i = 0; i < 6; ++i)
+            c.emplace_back(draw);
+        auto at = [&](std::size_t i, vec3d const& r, value_t t) {
+            return c[i]({r.x, r.y, r.z, t});
+        };
+        auto E = [&](vec3d const& r, value_t t) {
+            return vec3d{at(0, r, t), at(1, r, t), at(2, r, t)};
+        };
+        auto b = [&](vec3d const& r, value_t t) {
+            return vec3d{at(3, r, t), at(4, r, t), at(5, r, t)};
+        };
+        auto f = [&](vec3d const& r, value_t t) {
+            return mvec3d(E(r, t) / c0) + mvec3d(dual(b(r, t)));
+        };
+        auto left = [&](vec3d const& r, value_t t) {
+            return mvec3d(d1([&](value_t k) { return f(r, t + k); }) / c0 +
+                          nabla<4>([&](vec3d const& y) { return f(y, t); }, r, coarse));
+        };
+        // the classical side from the components alone
+        auto jacobian = [&](auto const& v) {
+            std::array<vec3d, 3> d;
+            for (std::size_t i = 0; i < 3; ++i)
+                d[i] = d1([&](value_t k) { return v(x0 + k * e[i], t0); });
+            return d;
+        };
+        auto div = [](std::array<vec3d, 3> const& d) { return d[0].x + d[1].y + d[2].z; };
+        auto curl = [](std::array<vec3d, 3> const& d) {
+            return vec3d{d[1].z - d[2].y, d[2].x - d[0].z, d[0].y - d[1].x};
+        };
+        auto const dE = jacobian(E), db = jacobian(b);
+        vec3d const E_t = d1([&](value_t k) { return E(x0, t0 + k); });
+        vec3d const b_t = d1([&](value_t k) { return b(x0, t0 + k); });
+
+        mvec3d const L = left(x0, t0);
+        CHECK(std::abs(value_t(gr0(L)) - div(dE) / c0) < tol); // measured at most 1e-15
+        CHECK(gap(gr1(L), E_t / (c0 * c0) - curl(db)) < tol);
+        CHECK(gap(gr2(L), dual((curl(dE) + b_t) / c0)) < tol);
+        CHECK(gap(gr3(L), div(db) * I_3d) < tol);
+        // every term counts: the curls and the time derivatives are of size 1
+        CHECK(nrm(E_t) / (c0 * c0) > value_t(0.1));
+        CHECK(nrm(b_t) / c0 > value_t(0.1));
+        CHECK(nrm(curl(dE)) > value_t(0.1));
+        CHECK(nrm(curl(db)) > value_t(0.1));
+
+        // the other factor applied to both sides: a wave equation for f
+        mvec3d const wave =
+            d1([&](value_t k) { return left(x0, t0 + k); }) / c0 -
+            nabla<4>([&](vec3d const& y) { return left(y, t0); }, x0, coarse);
+        mvec3d box = d2([&](value_t k) { return f(x0, t0 + k); }) / (c0 * c0);
+        for (vec3d const& n : e)
+            box = box - d2([&](value_t k) { return f(x0 + k * n, t0); });
+        CHECK(gap(wave, box) < scaled_tol(1.0e-12)); // measured 4e-14
+        CHECK(nrm(box) > value_t(0.1));
+    }
+
+    TEST_CASE("ega3d calculus: the integral theorem's surface terms in classical form")
+    {
+        fmt::println("ega3d calculus: the integral theorem's surface terms in classical "
+                     "form");
+        using polynomial_fields::gap;
+
+        // ga_docu.pdf, "The integral theorem and the Green's function": the integrand
+        // n A = n . A + n ^ A of the surface integral, whose bivector part is the dual of
+        // the classical n x A, and the same with the normal on the right
+        double const tol = scaled_tol(1.0e-15);
+        vec3d const n = normalize(vec3d{0.4, 0.7, -0.2}), a{0.3, -1.1, 0.8};
+        bivec3d const B{0.9, 0.2, -0.5};
+        auto cross = [](vec3d const& u, vec3d const& v) {
+            return vec3d{u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z,
+                         u.x * v.y - u.y * v.x};
+        };
+        CHECK(gap(wdg(n, a), dual(cross(n, a))) <= tol);
+        CHECK(gap(n * a, mvec3d_e(dot(n, a), wdg(n, a))) <= tol);
+        CHECK(gap(a * n, mvec3d_e(dot(n, a), -wdg(n, a))) <= tol);
+        // on grades one and two the normal on the right is the Clifford conjugate
+        mvec3d const X = mvec3d(a) + mvec3d(B), N = mvec3d(n);
+        CHECK(gap(X * N, conj(N * X)) <= tol);
+        CHECK(gap(X * N, N * X) > 0.1);
+        // the area element as a bivector, dA = dual(n) |dA|: E ^ dA = (E . n) I |dA|
+        CHECK(gap(wdg(a, dual(n)), value_t(dot(a, n)) * I_3d) <= tol);
+
+        // the curl theorem in its classical form on a box of the grid: the field is of
+        // degree 2, on which the rules and the differences of order 4 are exact.
+        // V = (y^2, z^2 + x, x y): curl V = (x - 2 z, -y, 1 - 2 y)
+        using GB = grid_boundary;
+        grid_field<vec3d, 3> V({7, 6, 8}, {0.25, 0.25, 0.125}, {0.5, -0.25, 0.0},
+                               {GB::bounded, GB::bounded, GB::bounded});
+        V.sample(
+            [](vec3d const& r) { return vec3d{r.y * r.y, r.z * r.z + r.x, r.x * r.y}; });
+        auto curl = grid_like<vec3d>(V);
+        curl.sample([](vec3d const& r) {
+            return vec3d{r.x - value_t(2.0) * r.z, -r.y,
+                         value_t(1.0) - value_t(2.0) * r.y};
+        });
+        grid_field<vec3d, 3>::index const lo{1, 0, 2}, hi{6, 4, 7};
+        vec3d const surface = dual(gr2(grid_surface_integral(V, lo, hi, 4)));
+        vec3d const volume = grid_integral(curl, lo, hi, 4);
+        CHECK(gap(surface, volume) < scaled_tol(1.0e-13));
+        CHECK(nrm(volume) > value_t(0.1));
+    }
+
+    TEST_CASE("ega3d calculus: the rates of the spherical frame from their definition")
+    {
+        fmt::println("ega3d calculus: the rates of the spherical frame from their "
+                     "definition");
+        using polynomial_fields::d1;
+        using polynomial_fields::gap;
+
+        // ga_docu.pdf, "Curvilinear coordinates and the Green's function in space": the
+        // rotor R = R_phi R_theta turns the unit frame u_i = R e_i rev(R), and
+        //
+        //     d_q u = cmt(u, W_q),   W_q = -2 (d_q R) rev(R):
+        //     W_phi = e12,  W_theta = R_phi e31 rev(R_phi),  W_r = 0
+        //
+        // with the rates taken from the rotor's own derivative here. The classical form
+        // is d_q u = w_q x u about the axis w_q = dual(W_q).
+        value_t const r = 1.7, th = 0.9, ph = 0.5;
+        value_t const h = per_precision(1.0e-3, 5.0e-2);
+        double const tol = per_precision(1.0e-11, 1.0e-4); // measured 3e-13
+        auto rotor = [](value_t t, value_t p) {
+            return mvec3d_e(get_rotor(e12_3d, p) * get_rotor(e31_3d, t));
+        };
+        mvec3d_e const R = rotor(th, ph);
+        auto rate = [&](auto const& along) {
+            return mvec3d_e(value_t(-2.0) * (d1(along, h) * rev(R)));
+        };
+        mvec3d_e const W_th = rate([&](value_t k) { return rotor(th + k, ph); });
+        mvec3d_e const W_ph = rate([&](value_t k) { return rotor(th, ph + k); });
+        CHECK(gap(W_th, mvec3d_e(rotate(e31_3d, get_rotor(e12_3d, ph)))) < tol);
+        CHECK(gap(W_ph, mvec3d_e(e12_3d)) < tol);
+        CHECK(gap(W_th, mvec3d_e(e31_3d)) > 0.1);
+        CHECK(gap(dual(gr2(W_ph)), e3_3d) < tol);
+
+        auto cross = [](vec3d const& u, vec3d const& v) {
+            return vec3d{u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z,
+                         u.x * v.y - u.y * v.x};
+        };
+        for (vec3d const& e : {e1_3d, e2_3d, e3_3d}) {
+            vec3d const u = rotate(e, R);
+            vec3d const u_th =
+                d1([&](value_t k) { return rotate(e, rotor(th + k, ph)); }, h);
+            vec3d const u_ph =
+                d1([&](value_t k) { return rotate(e, rotor(th, ph + k)); }, h);
+            CHECK(gap(u_th, cmt(u, gr2(W_th))) < tol);
+            CHECK(gap(u_ph, cmt(u, gr2(W_ph))) < tol);
+            CHECK(gap(u_th, cross(dual(gr2(W_th)), u)) < tol);
+            CHECK(gap(u_ph, cross(dual(gr2(W_ph)), u)) < tol);
+        }
+
+        // the coordinate frame, the derivatives of the position: e_r = u_3, e_theta = r
+        // u_1, e_phi = r sin(theta) u_2, and the two of its derivatives that come from
+        // the scale factors alone
+        auto place = [&](value_t rr, value_t t, value_t p) {
+            return vec3d(rr * rotate(e3_3d, rotor(t, p)));
+        };
+        auto e_th = [&](value_t rr, value_t t) {
+            return vec3d(rr * rotate(e1_3d, rotor(t, ph)));
+        };
+        auto e_ph = [&](value_t rr, value_t t) {
+            return vec3d(rr * std::sin(t) * rotate(e2_3d, rotor(t, ph)));
+        };
+        CHECK(gap(d1([&](value_t k) { return place(r, th + k, ph); }, h), e_th(r, th)) <
+              tol);
+        CHECK(gap(d1([&](value_t k) { return place(r, th, ph + k); }, h), e_ph(r, th)) <
+              tol);
+        CHECK(gap(d1([&](value_t k) { return e_th(r + k, th); }, h), e_th(r, th) / r) <
+              tol);
+        CHECK(gap(d1([&](value_t k) { return e_ph(r, th + k); }, h),
+                  (std::cos(th) / std::sin(th)) * e_ph(r, th)) < tol);
+
+        // the gradient of phi = x^2 y + z^2 from its derivatives along r, theta and phi:
+        // with the reciprocal of the coordinate frame it is the gradient, with the unit
+        // frame, which is its own reciprocal, it is not
+        auto phi = [](vec3d const& x) { return x.x * x.x * x.y + x.z * x.z; };
+        vec3d const x = place(r, th, ph);
+        vec3d const grad{value_t(2.0) * x.x * x.y, x.x * x.x, value_t(2.0) * x.z};
+        value_t const d_r = d1([&](value_t k) { return phi(place(r + k, th, ph)); }, h);
+        value_t const d_th = d1([&](value_t k) { return phi(place(r, th + k, ph)); }, h);
+        value_t const d_ph = d1([&](value_t k) { return phi(place(r, th, ph + k)); }, h);
+        vec3d const u1 = rotate(e1_3d, R), u2 = rotate(e2_3d, R), u3 = rotate(e3_3d, R);
+        CHECK(gap(grad, d_r * u3 + d_th * inv(e_th(r, th)) + d_ph * inv(e_ph(r, th))) <
+              per_precision(1.0e-10, 1.0e-3));
+        CHECK(gap(grad, d_r * u3 + d_th * u1 + d_ph * u2) > 0.1);
+    }
+
+    TEST_CASE(
+        "ega3d calculus: a ball of uniform vorticity has no vector field of its own")
+    {
+        fmt::println("ega3d calculus: a ball of uniform vorticity has no vector field of "
+                     "its own");
+        using polynomial_fields::gap;
+
+        // ga_docu.pdf, "Curvilinear coordinates and the Green's function in space": the
+        // superposition of the kernel G3(x) = x / (4 pi |x|^3) with a uniform density J
+        // over a ball of radius r0 is, outside, G3(x) J times the volume. For a vorticity
+        // J = w0 B that is a vector and the trivector
+        //
+        //     4/3 pi r0^3 w0 G3(x) ^ B,
+        //
+        // zero only in the plane of B through the center: nabla ^ <J>_2 is not zero at
+        // the ball's surface, and no vector field has this J. The integral is taken by
+        // Gauss's rule in r and cos(theta) and the trapezoid rule in phi
+        value_t const r0 = 0.8, w0 = 1.4;
+        bivec3d const B = normalize(bivec3d{0.2, -0.5, 0.7});
+        auto kernel = [](vec3d const& y) {
+            value_t const d = nrm(y);
+            return vec3d(y / (value_t(4.0 * pi) * d * d * d));
+        };
+        auto superposed = [&](vec3d const& x) {
+            auto const& gl = hd::ga::detail::gauss_legendre12();
+            int const N = 48;
+            mvec3d_u sum{};
+            for (std::size_t i = 0; i < gl.x.size(); ++i) {
+                value_t const r = value_t(0.5) * r0 * (value_t(1.0) + gl.x[i]);
+                for (std::size_t j = 0; j < gl.x.size(); ++j) {
+                    value_t const c = gl.x[j], s = std::sqrt(value_t(1.0) - c * c);
+                    vec3d ring{};
+                    for (int k = 0; k < N; ++k) {
+                        value_t const p = value_t(2.0 * pi * k / N);
+                        ring = ring +
+                               kernel(x - r * vec3d{s * std::cos(p), s * std::sin(p), c});
+                    }
+                    value_t const w = value_t(0.5) * r0 * gl.w[i] * gl.w[j] * r * r *
+                                      value_t(2.0 * pi / N);
+                    sum = sum + w * (ring * (w0 * B));
+                }
+            }
+            return sum;
+        };
+        value_t const volume = value_t(4.0 * pi / 3.0) * r0 * r0 * r0;
+        double const tol = per_precision(1.0e-8, 1.0e-5);
+        vec3d const x{1.3, 0.9, -0.6};
+        mvec3d_u const v = superposed(x);
+        CHECK(gap(gr1(v), volume * w0 * (B >> kernel(x))) < tol); // measured 1.2e-10
+        CHECK(gap(gr3(v), volume * w0 * wdg(kernel(x), B)) < tol);
+        CHECK(std::abs(value_t(gr3(v))) > value_t(0.01)); // -0.0341
+        // in the plane of B the trivector is gone and the vector is not
+        mvec3d_u const flat = superposed(project_onto(x, B));
+        CHECK(std::abs(value_t(gr3(flat))) < tol);
+        CHECK(nrm(gr1(flat)) > value_t(0.01));
+    }
+
+    TEST_CASE("ega3d calculus: the default step and the size of the position, in numbers")
+    {
+        if constexpr (!value_t_is_double) {
+            MESSAGE("skipped with value_t = float: the numbers are those of double");
+            return;
+        }
+        fmt::println("ega3d calculus: the default step and the size of the position, in "
+                     "numbers");
+
+        // ga_docu.pdf, "Evaluating the derivative numerically": the default step grows
+        // with |r|, and the gradient of sin x loses its digits with it; with the length 1
+        // on which the field changes it keeps them. The document prints
+        //
+        //     x          0.37       1000.37    1e6 + 0.37
+        //     default    1.2e-11    2.9e-6     0.93
+        //     length 1              2.2e-10    1.5e-7
+        //
+        // The errors are partly rounding, so all but the two large ones are bounded, not
+        // pinned.
+        auto s = [](vec3d const& r) { return scalar3d(std::sin(r.x)); };
+        auto error = [&](double x, auto... step) {
+            vec3d const g = nabla_wdg(s, vec3d{value_t(x), 0.0, 0.0}, step...);
+            return std::abs(double(g.x) - std::cos(x));
+        };
+        double const x2 = 1000.37, x3 = 1.0e6 + 0.37;
+        CHECK(error(0.37) < 5.0e-11);
+        CHECK(std::abs(error(x2) / 2.9e-6 - 1.0) < 0.02);
+        CHECK(std::abs(error(x3) - 0.93) < 0.005);
+        CHECK(error(x2, field_length(1.0)) < 1.0e-9);
+        CHECK(error(x3, field_length(1.0)) < 5.0e-7);
+        // the steps behind them
+        auto const sc = central_scheme(1, 2);
+        CHECK(std::abs(fd_step(sc, x3) / 8.7 - 1.0) < 0.01);
+        CHECK(std::abs(fd_step(sc, x3, field_length(1.0)) / 8.7e-4 - 1.0) < 0.01);
+
+        // the document's program: a field the differences do not reproduce, each order at
+        // its own default step -- 1.5e-11, 1.8e-13, 2.1e-14 printed
+        auto B = [](vec3d const& r) {
+            return vec3d{std::sin(r.x) * r.y, r.x * r.z, std::cos(r.z)};
+        };
+        vec3d const r0{0.37, -0.62, 0.81};
+        double const div_B = std::cos(double(r0.x)) * r0.y - std::sin(double(r0.z));
+        auto program = [&](int order) {
+            return std::abs(double(value_t(gr0(nabla(B, r0, central_scheme(1, order))))) -
+                            div_B);
+        };
+        CHECK(program(2) < 1.0e-10);
+        CHECK(program(4) < 2.0e-12);
+        CHECK(program(6) < 3.0e-13);
+        // and the field A = x (e1 + e2), reproduced to rounding
+        auto A = [](vec3d const& r) { return vec3d{r.x, r.x, 0.0}; };
+        CHECK(nrm(nabla(A, r0) - mvec3d(scalar3d(1.0), vec3d{}, e12_3d, pscalar3d(0.0))) <
+              1.0e-10);
+        CHECK(nrm(dual(nabla_wdg(A, r0)) - e3_3d) < 1.0e-10);
+    }
+
     TEST_CASE("Vec3d: reciprocal_frame")
     {
         fmt::println("Vec3d: reciprocal_frame");
@@ -7279,6 +7857,8 @@ TEST_SUITE("EGA 3D Tests")
                 CHECK(std::abs(value_t(dot(r[i], a[j])) - (i == j ? 1.0 : 0.0)) < eps);
             }
         }
+        // from the metric of the frame
+        foundations::reciprocal_by_metric(std::array{a1, a2, a3}, r, scaled_tol(1.0e-14));
         // orthonormal: the reciprocal frame is the frame itself
         auto ro = reciprocal_frame(e1_3d, e2_3d, e3_3d);
         CHECK(is_close(ro[0], e1_3d));
@@ -7290,6 +7870,7 @@ TEST_SUITE("EGA 3D Tests")
         CHECK(is_close(rb[0], inv(b1)));
         CHECK(is_close(rb[1], inv(b2)));
         CHECK(is_close(rb[2], inv(b3)));
+        CHECK(is_close(rb[0], b1 / value_t(dot(b1, b1))));
         // a degenerate frame is rejected explicitly, not left to produce infinities
         CHECK_THROWS_AS(reciprocal_frame(e1_3d, e2_3d, e1_3d + e2_3d),
                         std::invalid_argument);
@@ -7714,6 +8295,62 @@ TEST_SUITE("EGA 3D Tests")
                              std::invalid_argument);
     }
 
+    TEST_CASE("ega3d calculus: the field of a potential at a wall that prescribes it")
+    {
+        // ga_docu.pdf, "Boundary conditions": for E = -nabla phi a dirichlet condition
+        // phi = g fixes the tangential part of the field at the wall, n ^ E = -n ^ nabla
+        // g, a neumann condition d_n phi = q the normal one, n . E = -q. On the grid: the
+        // wall x = 0 with the data g(y, z), the wall x = 1 with q(y, z), both
+        // inhomogeneous; the normal part is the datum to the bit, the tangential one the
+        // differences of g along the wall, at the scheme's order.
+        using GB = grid_boundary;
+        auto phi = [](vec3d const& r) {
+            return scalar3d(std::exp(value_t(0.5) * r.x) * std::sin(r.y + value_t(0.3)) *
+                            std::cos(r.z));
+        };
+        auto q = [&](vec3d const& r) { return scalar3d(value_t(0.5) * value_t(phi(r))); };
+        // the gradient of g along the wall x = 0, g = sin(y + 0.3) cos z
+        auto grad_g = [](vec3d const& r) {
+            return vec3d{0.0, std::cos(r.y + value_t(0.3)) * std::cos(r.z),
+                         -std::sin(r.y + value_t(0.3)) * std::sin(r.z)};
+        };
+        auto worst = [&](std::size_t m, int order) {
+            value_t const h = value_t(1.0) / value_t(m - 1);
+            grid_field<scalar3d, 3> u(
+                {m, m, m}, {h, h, h}, {},
+                {axis_boundary{GB::dirichlet, GB::neumann}, GB::bounded, GB::bounded});
+            u.sample(phi);
+            grid_boundary_data<scalar3d, 3> data;
+            data.set(0, grid_side::lo, phi);
+            data.set(0, grid_side::hi, q);
+            auto const G = nabla_wdg(u, data, order);
+            std::ptrdiff_t const last = std::ptrdiff_t(m) - 1;
+            double tangential = 0.0;
+            int normal_off = 0;
+            for (std::ptrdiff_t j = 0; j <= last; ++j) {
+                for (std::ptrdiff_t k = 0; k <= last; ++k) {
+                    vec3d const n_lo = -e1_3d, E_lo = -G(0, j, k);
+                    bivec3d const want = -wdg(n_lo, grad_g(u.point({0, j, k})));
+                    tangential =
+                        std::max(tangential, double(nrm(wdg(n_lo, E_lo) - want)));
+                    vec3d const E_hi = -G(last, j, k);
+                    if (value_t(dot(e1_3d, E_hi)) != -value_t(q(u.point({last, j, k}))))
+                        ++normal_off;
+                }
+            }
+            CHECK(normal_off == 0);
+            return tangential;
+        };
+        // measured 1.2e-3 at order 2 and 2.8e-6 at order 4 on 17 nodes, falling at the
+        // rates 1.99 and 3.97; the tangential field itself is about 1
+        CHECK(worst(17, 2) < 2.0e-3);
+        CHECK(worst(17, 4) < 1.0e-5);
+        if constexpr (value_t_is_double) {
+            CHECK(std::abs(std::log2(worst(17, 2) / worst(33, 2)) - 2.0) < 0.1);
+            CHECK(std::abs(std::log2(worst(17, 4) / worst(33, 4)) - 4.0) < 0.1);
+        }
+    }
+
     TEST_CASE("ega3d: Poisson's equation on a grid -- a charge between grounded and "
               "insulating walls, its field, and Gauss's law")
     {
@@ -7741,7 +8378,8 @@ TEST_SUITE("EGA 3D Tests")
                 return scalar3d(value_t(-std::exp(-d2 / (2.0 * sig * sig)) /
                                         (std::pow(2.0 * pi, 1.5) * sig * sig * sig)));
             });
-            auto const phi = grid_poisson_solve(rho);
+            grid_solve_report report;
+            auto const phi = grid_poisson_solve(rho, {}, {}, &report);
             auto const E = grid_map(
                 nabla_wdg(phi), [](vec3d const& g) { return vec3d{-g.x, -g.y, -g.z}; });
             std::ptrdiff_t const lo = std::ptrdiff_t((n - 1) / 4);
@@ -7751,6 +8389,15 @@ TEST_SUITE("EGA 3D Tests")
                 -double(value_t(grid_integral(rho, {lo, lo, lo}, {hi, hi, hi})));
             // measured: 5.0e-15 / 1.0e-14 (double), 8.9e-7 / 6.6e-6 (float)
             CHECK(std::abs(flux - charge) < per_precision(1.0e-12, 2.0e-5));
+            // what the document's program prints on 33^3 nodes: the flux, 128 iterations
+            // and a residual of 2.0e-13
+            if (n == 33) {
+                CHECK(std::abs(flux - 0.961128539422) < per_precision(1.0e-11, 2.0e-5));
+                if constexpr (value_t_is_double) {
+                    CHECK(std::abs(double(report.iterations) - 128.0) < 10.0);
+                    CHECK(report.residual < 1.0e-12);
+                }
+            }
             err[j] = std::abs(charge - enclosed);
             // the walls: no normal field on the insulating ones, no potential on the
             // grounded ones -- exactly

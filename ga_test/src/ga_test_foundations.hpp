@@ -43,13 +43,18 @@
 
 #include "doctest/doctest.h"
 
+#include "ga/detail/ga_solver.hpp" // lu_solve
+
 #include "ga_test_transwedge.hpp" // the basis blades as full multivectors
 
+#include <algorithm>
 #include <array>
 #include <bit>
+#include <cmath>
 #include <cstddef>
 #include <string_view>
 #include <tuple>
+#include <vector>
 
 namespace foundations {
 
@@ -809,6 +814,53 @@ void check_projection(S const& source, T const& target)
             CHECK(A::gp(A::w(a, b), A::rev(b)) == bb * rejection);
         }
     }
+}
+
+/////////////////////////////////////////////////////////////////////////////////////////
+// the reciprocal basis by the metric (ga_docu.pdf, section "Calculus")
+/////////////////////////////////////////////////////////////////////////////////////////
+
+// With g_ij = b_i . b_j the metric of the basis b and g^ij the entries of the inverse
+// matrix, the reciprocal basis b^i, defined by b^i . b_j = delta^i_j, is
+//
+//     b^i = sum_j g^ij b_j,    g^ij = b^i . b^j
+//
+// b is a basis that is NOT orthonormal, r what reciprocal_frame() returned for it. The
+// inverse is solved for here, column by column, without a product of the algebra.
+template <typename V, std::size_t N>
+void reciprocal_by_metric(std::array<V, N> const& b, std::array<V, N> const& r,
+                          double tol)
+{
+    std::vector<value_t> g(N * N);
+    for (std::size_t i = 0; i < N; ++i)
+        for (std::size_t j = 0; j < N; ++j)
+            g[i * N + j] = value_t(dot(b[i], b[j]));
+    std::vector<value_t> inverse(N * N);
+    for (std::size_t j = 0; j < N; ++j) {
+        std::vector<value_t> unit(N, value_t(0.0));
+        unit[j] = value_t(1.0);
+        std::vector<value_t> const column = hd::ga::lu_solve(g, unit, N);
+        for (std::size_t i = 0; i < N; ++i)
+            inverse[i * N + j] = column[i];
+    }
+    auto size_of = [](V const& v) {
+        return std::sqrt(double(value_t(hd::ga::detail::coeff_sq(v))));
+    };
+    double by_inverse = 0.0, entries = 0.0, by_metric = 0.0;
+    for (std::size_t i = 0; i < N; ++i) {
+        V raised{}, not_inverted{};
+        for (std::size_t j = 0; j < N; ++j) {
+            raised = raised + inverse[i * N + j] * b[j];
+            not_inverted = not_inverted + g[i * N + j] * b[j];
+            entries = std::max(entries, std::abs(double(value_t(dot(r[i], r[j]))) -
+                                                 double(inverse[i * N + j])));
+        }
+        by_inverse = std::max(by_inverse, size_of(raised - r[i]));
+        by_metric = std::max(by_metric, size_of(not_inverted - r[i]));
+    }
+    CHECK(by_inverse < tol);
+    CHECK(entries < tol);
+    CHECK(by_metric > 0.1); // the metric in the place of its inverse
 }
 
 } // namespace foundations

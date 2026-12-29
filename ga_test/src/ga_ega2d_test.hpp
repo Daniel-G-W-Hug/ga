@@ -20,10 +20,11 @@
 // include functions to be tested
 #include "ga/ga_ega.hpp"
 
-#include "ga_test_de_morgan.hpp"       // wedge and regressive wedge by complements
-#include "ga_test_dual_identities.hpp" // the duals, the wedge and the dot products
-#include "ga_test_dual_products.hpp"   // the duals as products with I and with 1
-#include "ga_test_foundations.hpp"     // the defining properties of the operations
+#include "ga_test_de_morgan.hpp"         // wedge and regressive wedge by complements
+#include "ga_test_dual_identities.hpp"   // the duals, the wedge and the dot products
+#include "ga_test_dual_products.hpp"     // the duals as products with I and with 1
+#include "ga_test_foundations.hpp"       // the defining properties of the operations
+#include "ga_test_polynomial_fields.hpp" // fields the differences reproduce
 
 using namespace hd::ga;      // use ga types, constants, etc.
 using namespace hd::ga::ega; // use specific operations of EGA (Euclidean GA)
@@ -5262,6 +5263,203 @@ TEST_SUITE("EGA 2D Tests")
     }
 
 
+    TEST_CASE("ega2d calculus: the second derivatives and the product rules")
+    {
+        fmt::println("ega2d calculus: the second derivatives and the product rules");
+        using namespace polynomial_fields;
+
+        // ga_docu.pdf, "Identities": the outer derivative twice and the inner derivative
+        // twice are zero, and the rules for the derivative of a product, written with the
+        // library's right contraction. With A, B vector fields, C a bivector field and
+        // (A . nabla) = sum_i A_i d_i,
+        //
+        //     nabla . (C >> A) = -(nabla ^ A) . C - A . (nabla . C)
+        //     nabla ^ (A . B)  = (A . nabla) B + (B . nabla) A
+        //                          - (nabla ^ A) >> B - (nabla ^ B) >> A
+        //     nabla . (A ^ B)  = B (nabla . A) - A (nabla . B)
+        //                          + (A . nabla) B - (B . nabla) A
+        //
+        // (nabla . X is nabla_dot, a contraction). The fields are polynomials the scheme
+        // differentiates exactly.
+        vec2d const x0{0.7, -0.4};
+        value_t const h = coarse;
+        double const tol = scaled_tol(1.0e-13);
+
+        draws draw{0x2d01u};
+        cubic<2> const c0(draw), c1(draw), c2(draw), c3(draw);
+        auto phi = [&](vec2d const& r) { return scalar2d(c0({r.x, r.y})); };
+        auto V = [&](vec2d const& r) { return vec2d{c1({r.x, r.y}), c2({r.x, r.y})}; };
+        auto P = [&](vec2d const& r) { return pscalar2d(c3({r.x, r.y})); };
+
+        // measured 0 and 2.2e-16, beside first derivatives of about 1
+        auto grad = [&](vec2d const& r) { return nabla_wdg<4>(phi, r, h); };
+        auto turned = [&](vec2d const& r) { return nabla_dot<4>(P, r, h); };
+        CHECK(std::abs(double(value_t(nabla_wdg<4>(grad, x0, h)))) < tol);
+        CHECK(std::abs(double(value_t(nabla_dot<4>(turned, x0, h)))) < tol);
+        CHECK(std::abs(double(value_t(nabla_wdg<4>(V, x0, h)))) > 0.1);
+        CHECK(std::abs(double(value_t(nabla_dot<4>(V, x0, h)))) > 0.1);
+
+        polynomial<2> const p0(draw), p1(draw), p2(draw), p3(draw), p4(draw);
+        auto A = [&](vec2d const& r) { return vec2d{p0({r.x, r.y}), p1({r.x, r.y})}; };
+        auto B = [&](vec2d const& r) { return vec2d{p2({r.x, r.y}), p3({r.x, r.y})}; };
+        auto C = [&](vec2d const& r) { return pscalar2d(p4({r.x, r.y})); };
+        auto along = [&](vec2d const& a, auto const& f) {
+            return a.x * d1([&](value_t s) { return f(x0 + s * e1_2d); }) +
+                   a.y * d1([&](value_t s) { return f(x0 + s * e2_2d); });
+        };
+        vec2d const a = A(x0), b = B(x0);
+        value_t const div_A = value_t(nabla_dot<4>(A, x0, h));
+        value_t const div_B = value_t(nabla_dot<4>(B, x0, h));
+        pscalar2d const wdg_A = nabla_wdg<4>(A, x0, h), wdg_B = nabla_wdg<4>(B, x0, h);
+        {
+            double const left = double(value_t(
+                nabla_dot<4>([&](vec2d const& r) { return C(r) >> A(r); }, x0, h)));
+            double const first = double(value_t(dot(wdg_A, C(x0))));
+            double const second = double(value_t(dot(a, nabla_dot<4>(C, x0, h))));
+            CHECK(std::abs(left - (-first - second)) < tol);
+            CHECK(std::abs(left - (first - second)) > 0.1); // the sign of the first term
+        }
+        {
+            vec2d const left =
+                nabla_wdg<4>([&](vec2d const& r) { return dot(A(r), B(r)); }, x0, h);
+            vec2d const both = along(a, B) + along(b, A);
+            CHECK(gap(left, both - (wdg_A >> b) - (wdg_B >> a)) < tol);
+            CHECK(gap(left, both + (wdg_A >> b) + (wdg_B >> a)) > 0.1);
+        }
+        {
+            vec2d const left =
+                nabla_dot<4>([&](vec2d const& r) { return wdg(A(r), B(r)); }, x0, h);
+            vec2d const outer = div_A * b - div_B * a;
+            CHECK(gap(left, outer + along(a, B) - along(b, A)) < tol);
+            CHECK(gap(left, outer - along(a, B) + along(b, A)) > 0.1);
+        }
+
+        // ln|r| solves Laplace's equation away from the origin, |r| does not: its
+        // laplacian is 1/|r|. Measured 3.1e-11 (float 2.6e-3 at the larger step)
+        value_t const hl = per_precision(4.0e-3, 5.0e-2);
+        auto lap = [&](auto const& f) {
+            return double(value_t(gr0(mvec2d(laplacian<6>(f, x0, hl)))));
+        };
+        auto ln_r = [](vec2d const& r) { return scalar2d(std::log(nrm(r))); };
+        auto abs_r = [](vec2d const& r) { return scalar2d(nrm(r)); };
+        double const lap_tol = per_precision(1.0e-9, 2.0e-2);
+        CHECK(std::abs(lap(ln_r)) < lap_tol);
+        CHECK(std::abs(lap(abs_r) - 1.0 / double(nrm(x0))) < lap_tol);
+    }
+
+    TEST_CASE("ega2d calculus: polar example 1 - the reciprocal frame by the duals")
+    {
+        fmt::println("ega2d calculus: polar example 1 - the reciprocal frame by the "
+                     "duals");
+        using polynomial_fields::gap;
+
+        // with a1 ^ a2 = A e12, a^1 = l_dual(a2) / A is a2 turned by -90 degrees and a^2
+        // = r_dual(a1) / A is a1 turned by +90, each divided by the area
+        double const tol = scaled_tol(1.0e-15);
+        vec2d const a1{0.8, 0.3}, a2{-0.2, 1.1};
+        pscalar2d const plane = wdg(a1, a2);
+        value_t const area = value_t(plane);
+        auto const rec = reciprocal_frame(a1, a2);
+        CHECK(gap(rec[0], l_dual(a2) / area) <= tol);
+        CHECK(gap(rec[1], r_dual(a1) / area) <= tol);
+        CHECK(gap(rec[0], r_dual(a2) / area) > 1.0); // the other dual turns the other way
+        // e12 anticommutes with every vector: the inverse on the left gives -a^1
+        CHECK(gap(a2 * inv(plane), rec[0]) <= tol);
+        CHECK(gap(inv(plane) * a2, -rec[0]) <= tol);
+
+        // the outflow and the circulation of A = x (e1 + e2) edge by edge around the unit
+        // cell: with the outward normal n and the counterclockwise tangent t = r_dual(n),
+        // n A = n . A + (t . A) e12. The field is linear, so an edge's midpoint gives its
+        // integral. From the bottom edge on: the outflow -1/2, 1, 1/2, 0, the circulation
+        // 1/2, 1, -1/2, 0; in total 1 + e12 = nabla A
+        auto shear = [](vec2d const& r) { return vec2d{r.x, r.x}; };
+        struct edge {
+            vec2d mid, normal;
+            value_t outflow, circulation;
+        };
+        std::array<edge, 4> const edges{edge{{0.5, 0.0}, {0.0, -1.0}, -0.5, 0.5},
+                                        edge{{1.0, 0.5}, {1.0, 0.0}, 1.0, 1.0},
+                                        edge{{0.5, 1.0}, {0.0, 1.0}, 0.5, -0.5},
+                                        edge{{0.0, 0.5}, {-1.0, 0.0}, 0.0, 0.0}};
+        mvec2d_e total{};
+        for (auto const& s : edges) {
+            vec2d const v = shear(s.mid);
+            mvec2d_e const nv = s.normal * v;
+            CHECK(value_t(gr0(nv)) == s.outflow);
+            CHECK(value_t(gr2(nv)) == s.circulation);
+            CHECK(value_t(dot(r_dual(s.normal), v)) == s.circulation);
+            total = total + nv;
+        }
+        CHECK(total == mvec2d_e(scalar2d(1.0), pscalar2d(1.0)));
+        CHECK(gap(nabla(shear, vec2d{0.5, 0.5}), mvec2d(total)) <
+              per_precision(1.0e-9, 1.0e-3));
+    }
+
+    TEST_CASE("ega2d calculus: polar example 3 - polar components returned as they are")
+    {
+        fmt::println(
+            "ega2d calculus: polar example 3 - polar components returned as they "
+            "are");
+        using namespace polar_example;
+
+        // a callable that returns the POLAR components (r^2, r) compiles, and nabla
+        // differentiates the vector with these components on the fixed basis. At 30
+        // degrees and r = 0.5, 1, 2 the document prints 1.366 + 0.366 e12, 2.232 - 0.134
+        // e12 and 3.964 - 1.134 e12, where the field itself has 3r + 3r e12
+        value_t const fd_tol = per_precision(5.0e-4, 1.0e-3); // the printed digits
+        auto components = [](vec2d const& x) {
+            value_t const r = nrm(x);
+            return vec2d{r * r, r};
+        };
+        struct row {
+            value_t r, scalar, plane;
+        };
+        for (auto const& p :
+             {row{0.5, 1.366, 0.366}, row{1.0, 2.232, -0.134}, row{2.0, 3.964, -1.134}}) {
+            auto const N = nabla(components, position(p.r, from_deg(30.0)));
+            CHECK(std::abs(value_t(gr0(N)) - p.scalar) < fd_tol);
+            CHECK(std::abs(value_t(gr2(N)) - p.plane) < fd_tol);
+        }
+    }
+
+    TEST_CASE("ega2d calculus: polar example 4 - the outer field by its totals, and the "
+              "core's edge")
+    {
+        fmt::println("ega2d calculus: polar example 4 - the outer field by its totals, "
+                     "and the core's edge");
+        using namespace polar_example;
+        using polynomial_fields::gap;
+
+        // outside the core the field knows only the total source S = pi r0^2 s0 and the
+        // total vorticity W = pi r0^2 w0 (the document's Gamma), its circulation:
+        //
+        //     v = 1 / (2 pi) x^{-1} (S + W e12)
+        //
+        double const tol = scaled_tol(1.0e-14);
+        mvec2d_e const J = core_density();
+        value_t const area = value_t(pi) * core_radius() * core_radius();
+        mvec2d_e const totals = area * J;
+        mvec2d_e const reversed = rev(totals);
+        auto by_totals = [](vec2d const& x, mvec2d_e const& T) {
+            return vec2d((value_t(1.0) / value_t(2.0 * pi)) * inv(x) * T);
+        };
+        for (value_t const d : {value_t(20.0), value_t(130.0), value_t(290.0)}) {
+            vec2d const x = position(1.7, from_deg(d));
+            CHECK(gap(core_field(x), by_totals(x, totals)) < tol); // measured 1.1e-16
+            CHECK(gap(core_field(x), by_totals(x, reversed)) > 0.1);
+            // n v is the same all around the circle: the totals over its length
+            mvec2d_e const nv = (x / nrm(x)) * core_field(x);
+            CHECK(gap(value_t(2.0 * pi) * nrm(x) * nv, totals) < value_t(10.0) * tol);
+        }
+
+        // on the core's edge the samples straddle the jump of nabla v: along the radius
+        // one of the two lies outside, and nabla returns the blend 0.50 + 1.00 e12
+        auto const N = nabla(core_field, vec2d{1.0, 0.0});
+        value_t const blend = per_precision(1.0e-4, 5.0e-2);
+        CHECK(std::abs(value_t(gr0(N)) - value_t(0.5)) < blend);
+        CHECK(std::abs(value_t(gr2(N)) - value_t(1.0)) < blend);
+    }
+
     TEST_CASE("Vec2d: reciprocal_frame")
     {
         fmt::println("Vec2d: reciprocal_frame");
@@ -5279,6 +5477,15 @@ TEST_SUITE("EGA 2D Tests")
         auto ro = reciprocal_frame(e1_2d, e2_2d);
         CHECK(is_close(ro[0], e1_2d));
         CHECK(is_close(ro[1], e2_2d));
+        // from the metric of the skewed frame, and b^i = b_i / (b_i . b_i) = inv(b_i) for
+        // an orthogonal one
+        foundations::reciprocal_by_metric(std::array{a1, a2}, r, scaled_tol(1.0e-14));
+        vec2d const b1{1.5, 2.0}, b2{-0.8, 0.6};
+        auto rb = reciprocal_frame(b1, b2);
+        CHECK(is_close(rb[0], b1 / value_t(dot(b1, b1))));
+        CHECK(is_close(rb[1], b2 / value_t(dot(b2, b2))));
+        CHECK(is_close(rb[0], inv(b1)));
+        CHECK(is_close(rb[1], inv(b2)));
         CHECK_THROWS_AS(reciprocal_frame(e1_2d, value_t(2.0) * e1_2d),
                         std::invalid_argument);
     }

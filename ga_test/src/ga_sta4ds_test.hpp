@@ -25,10 +25,11 @@
 // include functions to be tested
 #include "ga/ga_sta.hpp"
 
-#include "ga_test_de_morgan.hpp"       // wedge and regressive wedge by complements
-#include "ga_test_dual_identities.hpp" // the duals, the wedge and the dot products
-#include "ga_test_dual_products.hpp"   // the duals as products with I and with 1
-#include "ga_test_foundations.hpp"     // the defining properties of the operations
+#include "ga_test_de_morgan.hpp"         // wedge and regressive wedge by complements
+#include "ga_test_dual_identities.hpp"   // the duals, the wedge and the dot products
+#include "ga_test_dual_products.hpp"     // the duals as products with I and with 1
+#include "ga_test_foundations.hpp"       // the defining properties of the operations
+#include "ga_test_polynomial_fields.hpp" // fields the differences reproduce
 
 using namespace hd::ga;      // use ga types, constants, etc.
 using namespace hd::ga::sta; // use specific operations of STA (Space-Time Algebra)
@@ -3163,6 +3164,21 @@ TEST_SUITE("STA 3D Tests")
                 CHECK(std::abs(value_t(dot(rb[i], b[j])) - (i == j ? 1.0 : 0.0)) < eps);
             }
         }
+        // from the metric, for this frame and for one in general position; the boosted
+        // basis is orthogonal, so b^i = b_i / (b_i . b_i) there: -b_k and +b_4
+        foundations::reciprocal_by_metric(std::array{b[0], b[1], b[2], b[3]}, rb,
+                                          scaled_tol(1.0e-14));
+        vec4ds const c[4] = {vec4ds{1.0, 0.2, -0.3, 0.4}, vec4ds{0.1, 0.9, 0.5, -0.2},
+                             vec4ds{-0.4, 0.3, 1.1, 0.6}, vec4ds{0.3, -0.5, 0.2, 1.3}};
+        foundations::reciprocal_by_metric(std::array{c[0], c[1], c[2], c[3]},
+                                          reciprocal_frame(c[0], c[1], c[2], c[3]),
+                                          scaled_tol(1.0e-12));
+        vec4ds const o[4] = {b[0], transform(g2_4ds, R), b[2], b[3]};
+        auto ro = reciprocal_frame(o[0], o[1], o[2], o[3]);
+        for (int i = 0; i < 4; ++i) {
+            CHECK(is_close(ro[i], o[i] / value_t(dot(o[i], o[i]))));
+            CHECK(is_close(ro[i], i < 3 ? -o[i] : o[i]));
+        }
         CHECK_THROWS_AS(reciprocal_frame(g1_4ds, g2_4ds, g3_4ds, g1_4ds + g2_4ds),
                         std::invalid_argument);
     }
@@ -3628,6 +3644,310 @@ TEST_SUITE("STA 3D Tests")
 
         fmt::println("nabla F = J from a Lorenz-gauge potential; grade 1 = sources, "
                      "grade 3 = no monopoles");
+    }
+
+    TEST_CASE("sta4ds calculus: the second derivatives, the product rules and the "
+              "standard fields")
+    {
+        fmt::println("sta4ds calculus: the second derivatives, the product rules and the "
+                     "standard fields");
+        using namespace polynomial_fields;
+
+        // ga_docu.pdf, "Identities", in four dimensions and an indefinite metric: the
+        // rules of the ega3d case hold as they stand, with the reciprocal basis g^i in
+        // the last term of
+        //
+        //     nabla . (A ^ C) = (nabla . A) C + (A . nabla) C - A ^ (nabla . C)
+        //                         - cmt(C, nabla ^ A) - sum_i g^i ^ (C >> d_i A)
+        //
+        vec4ds const x0{0.7, -0.4, 0.5, 0.3};
+        value_t const h = coarse;
+        double const tol = scaled_tol(1.0e-13);
+        std::array<vec4ds, 4> const g{g1_4ds, g2_4ds, g3_4ds, g4_4ds};
+        std::array<vec4ds, 4> const g_up{-g1_4ds, -g2_4ds, -g3_4ds, g4_4ds};
+        auto size = [](auto const& u) {
+            return std::sqrt(double(value_t(hd::ga::detail::coeff_sq(u))));
+        };
+
+        draws draw{0x4d01u};
+        {
+            std::vector<cubic<4>> c;
+            for (int i = 0; i < 16; ++i)
+                c.emplace_back(draw);
+            auto at = [&](std::size_t i, vec4ds const& r) {
+                return c[i]({r.x, r.y, r.z, r.w});
+            };
+            auto phi = [&](vec4ds const& r) { return scalar4ds(at(0, r)); };
+            auto V = [&](vec4ds const& r) {
+                return vec4ds{at(1, r), at(2, r), at(3, r), at(4, r)};
+            };
+            auto F = [&](vec4ds const& r) {
+                return bivec4ds{at(5, r), at(6, r), at(7, r),
+                                at(8, r), at(9, r), at(10, r)};
+            };
+            auto T = [&](vec4ds const& r) {
+                return trivec4ds{at(11, r), at(12, r), at(13, r), at(14, r)};
+            };
+            auto P = [&](vec4ds const& r) { return pscalar4ds(at(15, r)); };
+            auto outer_twice = [&](auto const& f) {
+                return size(nabla_wdg<4>(
+                    [&](vec4ds const& r) { return nabla_wdg<4>(f, r, h); }, x0, h));
+            };
+            auto inner_twice = [&](auto const& f) {
+                return size(nabla_dot<4>(
+                    [&](vec4ds const& r) { return nabla_dot<4>(f, r, h); }, x0, h));
+            };
+            // measured at most 2.0e-15
+            CHECK(outer_twice(phi) < tol);
+            CHECK(outer_twice(V) < tol);
+            CHECK(outer_twice(F) < tol);
+            CHECK(inner_twice(F) < tol); // the conservation of the charge
+            CHECK(inner_twice(T) < tol);
+            CHECK(inner_twice(P) < tol);
+            CHECK(size(nabla_wdg<4>(F, x0, h)) > 0.1);
+            CHECK(size(nabla_dot<4>(T, x0, h)) > 0.1);
+        }
+
+        std::vector<polynomial<4>> p;
+        for (int i = 0; i < 14; ++i)
+            p.emplace_back(draw);
+        auto at = [&](std::size_t i, vec4ds const& r) {
+            return p[i]({r.x, r.y, r.z, r.w});
+        };
+        auto A = [&](vec4ds const& r) {
+            return vec4ds{at(0, r), at(1, r), at(2, r), at(3, r)};
+        };
+        auto B = [&](vec4ds const& r) {
+            return vec4ds{at(4, r), at(5, r), at(6, r), at(7, r)};
+        };
+        auto C = [&](vec4ds const& r) {
+            return bivec4ds{at(8, r),  at(9, r),  at(10, r),
+                            at(11, r), at(12, r), at(13, r)};
+        };
+        auto partial = [&](auto const& f, std::size_t i) {
+            return d1([&](value_t s) { return f(x0 + s * g[i]); });
+        };
+        auto along = [&](vec4ds const& a, auto const& f) {
+            return a.x * partial(f, 0) + a.y * partial(f, 1) + a.z * partial(f, 2) +
+                   a.w * partial(f, 3);
+        };
+        vec4ds const a = A(x0), b = B(x0);
+        bivec4ds const c = C(x0);
+        value_t const div_A = value_t(nabla_dot<4>(A, x0, h));
+        value_t const div_B = value_t(nabla_dot<4>(B, x0, h));
+        bivec4ds const wdg_A = nabla_wdg<4>(A, x0, h), wdg_B = nabla_wdg<4>(B, x0, h);
+        vec4ds const div_C = nabla_dot<4>(C, x0, h);
+        {
+            double const left = double(value_t(
+                nabla_dot<4>([&](vec4ds const& r) { return C(r) >> A(r); }, x0, h)));
+            double const first = double(value_t(dot(wdg_A, c)));
+            double const second = double(value_t(dot(a, div_C)));
+            CHECK(std::abs(left - (-first - second)) < tol);
+            CHECK(std::abs(left - (first - second)) > 0.1); // the sign of the first term
+        }
+        {
+            vec4ds const left =
+                nabla_wdg<4>([&](vec4ds const& r) { return dot(A(r), B(r)); }, x0, h);
+            vec4ds const both = along(a, B) + along(b, A);
+            CHECK(gap(left, both - (wdg_A >> b) - (wdg_B >> a)) < tol);
+            CHECK(gap(left, both + (wdg_A >> b) + (wdg_B >> a)) > 0.1);
+        }
+        {
+            vec4ds const left =
+                nabla_dot<4>([&](vec4ds const& r) { return wdg(A(r), B(r)); }, x0, h);
+            vec4ds const outer = div_A * b - div_B * a;
+            CHECK(gap(left, outer + along(a, B) - along(b, A)) < tol);
+            CHECK(gap(left, outer - along(a, B) + along(b, A)) > 0.1);
+        }
+        {
+            bivec4ds const left =
+                nabla_dot<4>([&](vec4ds const& r) { return wdg(A(r), C(r)); }, x0, h);
+            bivec4ds reciprocal{}, fixed{};
+            for (std::size_t i = 0; i < 4; ++i) {
+                vec4ds const cut = c >> partial(A, i);
+                reciprocal = reciprocal + wdg(g_up[i], cut);
+                fixed = fixed + wdg(g[i], cut);
+            }
+            bivec4ds const rest = div_A * c + along(a, C) - wdg(a, div_C) - cmt(c, wdg_A);
+            CHECK(gap(left, rest - reciprocal) < tol);
+            CHECK(gap(left, rest - fixed) > 0.1); // g_i in the place of g^i
+        }
+
+        // the standard fields in n = 4 dimensions: nabla x = n, nabla . (k ^ x) =
+        // -(n - 1) k and nabla . (K ^ x) = (n - 2) K for a constant vector and bivector
+        vec4ds const k{0.3, -0.2, 0.9, 0.6};
+        bivec4ds const K{0.4, -0.7, 0.2, 0.5, 0.1, -0.3};
+        auto position = [](vec4ds const& r) { return r; };
+        CHECK(gap(nabla<4>(position, x0, h), mvec4ds(scalar4ds(4.0))) < tol);
+        CHECK(gap(nabla_dot<4>([&](vec4ds const& r) { return wdg(k, r); }, x0, h),
+                  value_t(-3.0) * k) < tol);
+        CHECK(gap(nabla_dot<4>([&](vec4ds const& r) { return wdg(K, r); }, x0, h),
+                  value_t(2.0) * K) < tol);
+    }
+
+    TEST_CASE("sta4ds calculus: the relative vectors factor the d'Alembertian")
+    {
+        fmt::println("sta4ds calculus: the relative vectors factor the d'Alembertian");
+        using namespace polynomial_fields;
+
+        // ga_docu.pdf, "The spacetime derivative": the relative vectors g_k4 square to +1
+        // and anticommute, and on a field of every grade
+        //
+        //     g4 nabla = d_4 + sum_k g_k4 d_k,    nabla g4 = d_4 - sum_k g_k4 d_k,
+        //     box = (nabla g4)(g4 nabla)
+        //
+        value_t const h = coarse;
+        double const tol = scaled_tol(1.0e-13);
+        std::array<bivec4ds, 3> const s{g14_4ds, g24_4ds, g34_4ds};
+        for (std::size_t i = 0; i < 3; ++i) {
+            CHECK(s[i] * s[i] == mvec4ds_e(scalar4ds(1.0)));
+            std::size_t const j = (i + 1) % 3;
+            CHECK(s[i] * s[j] == value_t(-1.0) * (s[j] * s[i]));
+        }
+
+        draws draw{0x4d02u};
+        std::vector<cubic<4>> c;
+        for (int i = 0; i < 16; ++i)
+            c.emplace_back(draw);
+        auto X = [&](vec4ds const& r) {
+            auto at = [&](std::size_t i) { return c[i]({r.x, r.y, r.z, r.w}); };
+            return mvec4ds(scalar4ds(at(0)), vec4ds{at(1), at(2), at(3), at(4)},
+                           bivec4ds{at(5), at(6), at(7), at(8), at(9), at(10)},
+                           trivec4ds{at(11), at(12), at(13), at(14)}, pscalar4ds(at(15)));
+        };
+        mvec4ds const g4 = mvec4ds(g4_4ds);
+        auto g4_nabla = [&](auto const& f, vec4ds const& r) {
+            return mvec4ds(g4 * nabla<4>(f, r, h));
+        };
+        auto nabla_g4 = [&](auto const& f, vec4ds const& r) { // nabla (g4 f)
+            return nabla<4>([&](vec4ds const& y) { return mvec4ds(g4 * f(y)); }, r, h);
+        };
+        vec4ds const x0{0.7, -0.4, 0.5, 0.3};
+        auto partial = [&](vec4ds const& e) {
+            return mvec4ds(d1([&](value_t k) { return X(x0 + k * e); }));
+        };
+        mvec4ds const time = partial(g4_4ds);
+        mvec4ds const space = mvec4ds(s[0]) * partial(g1_4ds) +
+                              mvec4ds(s[1]) * partial(g2_4ds) +
+                              mvec4ds(s[2]) * partial(g3_4ds);
+        CHECK(gap(g4_nabla(X, x0), time + space) < tol); // measured 3e-15
+        CHECK(gap(nabla_g4(X, x0), time - space) < tol);
+        CHECK(gap(g4_nabla(X, x0), time - space) > 0.1);
+
+        // measured 5e-14: second differences
+        double const tol2 = scaled_tol(1.0e-12);
+        mvec4ds const box = dalembertian<4>(X, x0, h);
+        auto inner = [&](vec4ds const& r) { return g4_nabla(X, r); };
+        CHECK(gap(nabla_g4(inner, x0), box) < tol2);
+        CHECK(gap(g4_nabla(inner, x0), box) > 0.1); // the same factor twice
+    }
+
+    TEST_CASE("sta4ds calculus: time-dependent potentials in SI form -- the fields, the "
+              "Lorenz condition and the current")
+    {
+        fmt::println("sta4ds calculus: time-dependent potentials in SI form -- the "
+                     "fields, the Lorenz condition and the current");
+        using namespace polynomial_fields;
+
+        // ga_docu.pdf, "The spacetime derivative": with x4 = c t and the four-potential
+        // A = (phi / c) g4 + sum_k A_k g_k,
+        //
+        //     F = nabla ^ A,    E = -grad phi - d_t A,    b = curl A
+        //     nabla . A = d_t phi / c^2 + div A                    (zero: Lorenz)
+        //     nabla F = box A = mu0 J,    J = c rho g4 + sum_k J_k g_k
+        //
+        // so mu0 J = (div E / c) g4 + (curl b - d_t E / c^2). The classical side is
+        // evaluated in space and time by the ega3d operators, at c = 3. The potentials
+        // are polynomials: with
+        //
+        //     A = (x^2 t, y z t^2, z^2 x),    div A = 2 x t + z t^2 + 2 z x
+        //
+        // the scalar potential below solves d_t phi = -c^2 div A
+        value_t const c = 3.0;
+        auto vector_potential = [](vec3d const& r, value_t t) {
+            return vec3d{r.x * r.x * t, r.y * r.z * t * t, r.z * r.z * r.x};
+        };
+        auto scalar_potential = [c](vec3d const& r, value_t t) {
+            return -c * c *
+                       (r.x * t * t + r.z * t * t * t / value_t(3.0) +
+                        value_t(2.0) * r.z * r.x * t) +
+                   r.x * r.y * r.z - r.y * r.y;
+        };
+        // extra t^2 in phi breaks the Lorenz condition by 2 extra t / c^2
+        auto four_potential = [&](value_t extra) {
+            return [&, extra](vec4ds const& e) {
+                vec3d const r{e.x, e.y, e.z};
+                value_t const t = e.w / c;
+                vec3d const k = vector_potential(r, t);
+                return vec4ds{k.x, k.y, k.z,
+                              (scalar_potential(r, t) + extra * t * t) / c};
+            };
+        };
+        auto lorenz = four_potential(0.0), other = four_potential(5.0);
+
+        value_t const h = coarse, t0 = 0.2;
+        double const tol = scaled_tol(1.0e-13), tol2 = scaled_tol(1.0e-12);
+        vec3d const r0{0.7, -0.4, 0.5};
+        vec4ds const x0{r0.x, r0.y, r0.z, c * t0};
+
+        // the classical fields
+        auto E = [&](vec3d const& r, value_t t) {
+            vec3d const grad = ega::nabla_wdg<4>(
+                [&](vec3d const& y) { return scalar3d(scalar_potential(y, t)); }, r, h);
+            return vec3d(-grad -
+                         d1([&](value_t k) { return vector_potential(r, t + k); }));
+        };
+        auto b = [&](vec3d const& r, value_t t) {
+            return ega::dual(ega::nabla_wdg<4>(
+                [&](vec3d const& y) { return vector_potential(y, t); }, r, h));
+        };
+
+        bivec4ds const F = nabla_wdg<4>(lorenz, x0, h);
+        CHECK(gap(electric_field(F, c), E(r0, t0)) < tol); // measured 1e-15
+        CHECK(gap(magnetic_field(F), b(r0, t0)) < tol);
+        CHECK(gap(F, faraday_bivector(E(r0, t0), b(r0, t0), c)) < tol);
+        // without d_t A the electric field is another one
+        CHECK(gap(electric_field(F, c), E(r0, t0) + d1([&](value_t k) {
+                                            return vector_potential(r0, t0 + k);
+                                        })) > 0.1);
+
+        // the divergence of the four-potential, with and without the Lorenz condition
+        value_t const d_phi = d1([&](value_t k) { return scalar_potential(r0, t0 + k); });
+        value_t const div_A = value_t(ega::nabla_dot<4>(
+            [&](vec3d const& y) { return vector_potential(y, t0); }, r0, h));
+        CHECK(std::abs(d_phi) > value_t(0.1));
+        CHECK(std::abs(d_phi / (c * c) + div_A) < tol);
+        CHECK(std::abs(value_t(nabla_dot<4>(lorenz, x0, h))) < tol);
+        value_t const broken = value_t(2.0) * value_t(5.0) * t0 / (c * c);
+        CHECK(std::abs(value_t(nabla_dot<4>(other, x0, h)) - broken) < tol);
+
+        // nabla F = box A under the condition, and only under it
+        auto field = [&](vec4ds const& e) { return nabla_wdg<4>(lorenz, e, h); };
+        auto other_field = [&](vec4ds const& e) { return nabla_wdg<4>(other, e, h); };
+        mvec4ds const nF = nabla<4>(field, x0, h);
+        CHECK(gap(nF, mvec4ds(dalembertian<4>(lorenz, x0, h))) < tol2);
+        CHECK(gap(nabla<4>(other_field, x0, h), mvec4ds(dalembertian<4>(other, x0, h))) >
+              0.1);
+
+        // the current of the classical laws
+        vec3d const curl_b =
+            ega::dual(ega::nabla_wdg<4>([&](vec3d const& y) { return b(y, t0); }, r0, h));
+        value_t const div_E =
+            value_t(ega::nabla_dot<4>([&](vec3d const& y) { return E(y, t0); }, r0, h));
+        vec3d const dE = d1([&](value_t k) { return E(r0, t0 + k); });
+        vec3d const mu0_J = curl_b - dE / (c * c);
+        CHECK(std::abs(div_E) > value_t(0.1));
+        CHECK(gap(dE, vec3d{}) > 0.1);
+        CHECK(gap(nF, mvec4ds(vec4ds{mu0_J.x, mu0_J.y, mu0_J.z, div_E / c})) < tol2);
+
+        // applied once more: the wave equation box F = mu0 nabla J, whose scalar part is
+        // the conservation of the charge
+        auto current = [&](vec4ds const& e) { return gr1(nabla<4>(field, e, h)); };
+        mvec4ds const nJ = nabla<4>(current, x0, h);
+        CHECK(gap(mvec4ds(dalembertian<4>(field, x0, h)), nJ) <
+              scaled_tol(1.0e-11)); // measured 5e-14: third differences
+        CHECK(std::abs(value_t(nabla_dot<4>(current, x0, h))) < tol2);
+        CHECK(gap(nJ, mvec4ds(scalar4ds(0.0))) > 0.1);
     }
 
     TEST_CASE("MVec4ds_E: the null rotor -- the third kind of Lorentz transformation")

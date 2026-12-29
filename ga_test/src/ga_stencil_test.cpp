@@ -1061,6 +1061,40 @@ TEST_SUITE("fd stencil generator")
             e = std::max(e, std::abs(fp[i] - std::cos(x[i])));
         CHECK(e == doctest::Approx(max_err(161, 0, 4)).epsilon(1.0e-9));
     }
+
+    TEST_CASE("fd_scheme: the order test tells a derivative from a nearly right one")
+    {
+        // ga_docu.pdf, "Evaluating the derivative numerically": the central first
+        // derivative of sin at x = 1. Against cos 1 the error falls by 4 per halving of
+        // the step down to h = 1e-4; against a reference off by 1e-7 the ratio falls
+        // toward 1: 3.69, 2.06 and 1.10 in the document. The step h0 of the second
+        // derivative, (48 eps)^(1/4) = 3.2e-4, stands beside cbrt(3 eps) = 8.7e-6 for the
+        // first.
+        auto const sc = central_scheme(1, 2);
+        auto residual = [&](double h, double off) {
+            double const got =
+                apply_scheme<double>(sc, [](double s) { return std::sin(1.0 + s); }, h);
+            return std::abs(got - (std::cos(1.0) + off));
+        };
+        auto ratio = [&](double h, double off) {
+            return residual(h, off) / residual(h / 2.0, off);
+        };
+        // rounding is 1e-16 / h against a residual of 0.09 h^2: 1e-4 is in the ratio at
+        // h = 2e-4 (measured 3.999 to 4.000)
+        for (double h : {0.1, 1.0e-2, 1.0e-3, 2.0e-4}) {
+            CAPTURE(h);
+            CHECK(std::abs(ratio(h, 0.0) - 4.0) < 0.02);
+        }
+        CHECK(std::abs(ratio(6.25e-3, 1.0e-7) - 3.69) < 0.01);
+        CHECK(std::abs(ratio(1.5625e-3, 1.0e-7) - 2.06) < 0.01);
+        CHECK(std::abs(ratio(3.90625e-4, 1.0e-7) - 1.10) < 0.01);
+        CHECK(residual(8.7e-6, 0.0) < 5.0e-11); // near the best step
+
+        double const e = std::numeric_limits<double>::epsilon();
+        double const h0 = fd_step(central_scheme(2, 2), 1.0);
+        CHECK(std::abs(h0 / std::pow(48.0 * e, 0.25) - 1.0) < 1.0e-9);
+        CHECK(std::abs(h0 / 3.2e-4 - 1.0) < 0.01);
+    }
 }
 
 
@@ -4674,6 +4708,36 @@ TEST_SUITE("grid derivative")
             }
         }
     }
+
+    TEST_CASE("fd schemes: the phase speed of a wave at eight points per wavelength")
+    {
+        // ga_docu.pdf, "Fields on a grid": a scheme turns exp(ikx) into i k' exp(ikx)
+        // with its effective wavenumber k', and a discrete wave travels at c k'/k. At kh
+        // = pi/4 the centered schemes of order 2 and 4 are 10 % and 1.2 % low, the
+        // staggered ones 2.6 % and 0.17 %. At order 2, k'h = sin(kh) centered and 2
+        // sin(kh/2) staggered; at the zigzag kh = pi that is 0 and 2.
+        auto effective = [](fd_scheme const& sc, double kh) {
+            double sum = 0.0;
+            for (std::size_t i = 0; i < sc.nodes.size(); ++i)
+                sum += sc.weights[i] * std::sin(sc.nodes[i] * kh);
+            return sum;
+        };
+        double const kh = hd::ga::pi / 4.0;
+        auto low = [&](fd_scheme const& sc) { // in percent
+            return 100.0 * (1.0 - effective(sc, kh) / kh);
+        };
+        CHECK(std::abs(low(central_scheme(1, 2)) - 9.97) < 0.01);
+        CHECK(std::abs(low(central_scheme(1, 4)) - 1.18) < 0.01);
+        CHECK(std::abs(low(staggered_scheme(1, 2)) - 2.55) < 0.01);
+        CHECK(std::abs(low(staggered_scheme(1, 4)) - 0.172) < 0.001);
+        for (double const w : {0.3, kh, 2.0, double(hd::ga::pi)}) {
+            CAPTURE(w);
+            CHECK(std::abs(effective(central_scheme(1, 2), w) - std::sin(w)) < 1.0e-14);
+            CHECK(std::abs(effective(staggered_scheme(1, 2), w) -
+                           2.0 * std::sin(w / 2.0)) < 1.0e-14);
+        }
+        CHECK(std::abs(effective(central_scheme(1, 6), hd::ga::pi)) < 1.0e-14);
+    }
 }
 
 TEST_SUITE("the layouts of a discretized field")
@@ -6481,6 +6545,68 @@ TEST_SUITE("the boundary-value problem on a grid")
             CHECK(what.ends_with(" against 2.2e-13"));
         }
         CHECK(thrown);
+    }
+
+    TEST_CASE("grid_poisson_solve: one problem at three orders, in numbers")
+    {
+        // ga_docu.pdf, "Boundary conditions", the table of one problem at three orders: u
+        // = cos(2x + 0.3) e^y sin(z + 0.4) + x^3 y^2 in the unit cube, dirichlet walls in
+        // x, at y = 1 and at z = 0, neumann walls at y = 0 and z = 1. The largest error
+        // is 2.6e-6 at order 4 and 9.0e-9 at order 6, both on 17^3 nodes, and 5.3e-6 at
+        // order 2 on 129^3. That last solve takes seconds and is ga_bench_poisson_grid's;
+        // here order 2 runs on 17^3 and 33^3, whose errors fall to it at their order.
+        // The iterations, 128 and 136 for the two, grow with the nodes per axis.
+        auto wave = [](vec3d const& r) {
+            return std::cos(2.0 * r.x + 0.3) * std::exp(r.y) * std::sin(r.z + 0.4);
+        };
+        auto u = [&](vec3d const& r) {
+            return value_t(wave(r) + r.x * r.x * r.x * r.y * r.y);
+        };
+        struct run {
+            double error;
+            double iterations;
+        };
+        auto solve = [&](std::size_t n, int order) {
+            value_t const h = 1.0 / value_t(n - 1);
+            grid_field<value_t, 3> rho({n, n, n}, {h, h, h}, {},
+                                       {GB::dirichlet,
+                                        axis_boundary{GB::neumann, GB::dirichlet},
+                                        axis_boundary{GB::dirichlet, GB::neumann}});
+            rho.sample([&](vec3d const& r) { // -4 + 1 - 1 times the wave
+                return value_t(-4.0 * wave(r) + 6.0 * r.x * r.y * r.y +
+                               2.0 * r.x * r.x * r.x);
+            });
+            grid_boundary_data<value_t, 3> bc;
+            bc.set(0, grid_side::lo, u);
+            bc.set(0, grid_side::hi, u);
+            bc.set(1, grid_side::hi, u);
+            bc.set(2, grid_side::lo, u);
+            bc.set(1, grid_side::lo, [&](vec3d const& r) { // the outward normal is -e2
+                return value_t(-(wave(r) + 2.0 * r.x * r.x * r.x * r.y));
+            });
+            bc.set(2, grid_side::hi, [](vec3d const& r) {
+                return value_t(std::cos(2.0 * r.x + 0.3) * std::exp(r.y) *
+                               std::cos(r.z + 0.4));
+            });
+            grid_solve_options opt;
+            opt.order = order;
+            grid_solve_report report;
+            auto const s = grid_poisson_solve(rho, bc, opt, &report);
+            double worst = 0.0;
+            for (std::size_t lin = 0; lin < s.size(); ++lin)
+                worst = std::max(worst,
+                                 std::abs(s.values()[lin] - u(s.point(s.index_of(lin)))));
+            return run{worst, double(report.iterations)};
+        };
+        run const four = solve(17, 4), six = solve(17, 6);
+        CHECK(std::abs(four.error / 2.6e-6 - 1.0) < 0.02);
+        CHECK(std::abs(six.error / 9.0e-9 - 1.0) < 0.02);
+        CHECK(std::abs(four.iterations - 128.0) < 10.0);
+        CHECK(std::abs(six.iterations - 136.0) < 10.0);
+        run const coarse = solve(17, 2), fine = solve(33, 2);
+        CHECK(std::abs(std::log2(coarse.error / fine.error) - 2.0) < 0.05);
+        CHECK(std::abs(fine.error / 16.0 / 5.3e-6 - 1.0) < 0.05); // on 129^3
+        CHECK(std::abs(fine.iterations / coarse.iterations - 2.0) < 0.2);
     }
 }
 
