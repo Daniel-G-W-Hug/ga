@@ -3248,6 +3248,47 @@ TEST_SUITE("STA 3D Tests")
         CHECK_NOTHROW((void)dalembertian(sc, x0, central_scheme(2, 2)));
     }
 
+    TEST_CASE("sta4ds calculus: the inner derivative is a sum of contractions")
+    {
+        fmt::println("sta4ds calculus: the inner derivative is a sum of contractions");
+
+        // nabla multiplies like a vector, v * X = (X >> v) + (v ^ X), term by term with
+        // the reciprocal vector e^i for v and the partial derivative d_i X for X:
+        //
+        //     nabla_dot(X) = sum_i (d_i X) >> e^i,    nabla_wdg(X) = sum_i e^i ^ (d_i X)
+        //
+        // for a field of any grade. The fields are linear, X = sum_i x_i D_i, so that the
+        // D_i are their partial derivatives.
+        // The reciprocal vectors carry the signature here: g^k = -g_k for k = 1, 2, 3.
+        auto const x0 = vec4ds{0.31, -0.22, 0.44, 0.57};
+        auto const g = reciprocal_frame(g1_4ds, g2_4ds, g3_4ds, g4_4ds);
+        auto const off = [](auto const& a, auto const& b) {
+            return std::sqrt(
+                double(value_t(hd::ga::detail::coeff_sq(mvec4ds(a) - mvec4ds(b)))));
+        };
+        double const tol = per_precision(1.0e-8, 1.0e-4);
+        auto const check = [&](auto const& D1, auto const& D2, auto const& D3,
+                               auto const& D4) {
+            auto const X = [&](vec4ds const& x) {
+                return x.x * D1 + x.y * D2 + x.z * D3 + x.w * D4;
+            };
+            CHECK(off(nabla_dot(X, x0),
+                      (D1 >> g[0]) + (D2 >> g[1]) + (D3 >> g[2]) + (D4 >> g[3])) < tol);
+            CHECK(off(nabla_wdg(X, x0), wdg(g[0], D1) + wdg(g[1], D2) + wdg(g[2], D3) +
+                                            wdg(g[3], D4)) < tol);
+        };
+        check(scalar4ds(0.7), scalar4ds(-1.3), scalar4ds(0.4), scalar4ds(0.9));
+        check(vec4ds{0.7, -0.2, 1.1, 0.5}, vec4ds{-0.5, 0.9, 0.3, -0.4},
+              vec4ds{1.2, 0.6, -0.8, 0.1}, vec4ds{0.2, -1.0, 0.4, 0.8});
+        check(bivec4ds{0.7, -0.2, 1.1, 0.5, 0.3, -0.6},
+              bivec4ds{-0.5, 0.9, 0.3, -0.4, 1.3, 0.2},
+              bivec4ds{1.2, 0.6, -0.8, 0.1, -0.7, 0.4},
+              bivec4ds{0.2, -1.0, 0.4, 0.8, 0.6, -0.3});
+        check(trivec4ds{0.7, -0.2, 1.1, 0.5}, trivec4ds{-0.5, 0.9, 0.3, -0.4},
+              trivec4ds{1.2, 0.6, -0.8, 0.1}, trivec4ds{0.2, -1.0, 0.4, 0.8});
+        check(pscalar4ds(0.7), pscalar4ds(-1.3), pscalar4ds(0.4), pscalar4ds(0.9));
+    }
+
     TEST_CASE("sta4ds calculus: the default step at an event on the light cone")
     {
         if constexpr (!value_t_is_double) {

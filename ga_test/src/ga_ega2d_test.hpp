@@ -3413,6 +3413,33 @@ TEST_SUITE("EGA 2D Tests")
     } // namespace polar_example
 
 
+    TEST_CASE("ega2d calculus: the inner derivative is a sum of contractions")
+    {
+        fmt::println("ega2d calculus: the inner derivative is a sum of contractions");
+
+        // nabla multiplies like a vector, v * X = (X >> v) + (v ^ X), term by term with
+        // the reciprocal vector e^i for v and the partial derivative d_i X for X:
+        //
+        //     nabla_dot(X) = sum_i (d_i X) >> e^i,    nabla_wdg(X) = sum_i e^i ^ (d_i X)
+        //
+        // for a field of any grade. The fields are linear, X = sum_i x_i D_i, so that the
+        // D_i are their partial derivatives.
+        auto const r0 = vec2d{0.37, -0.62};
+        auto const off = [](auto const& a, auto const& b) {
+            return std::sqrt(
+                double(value_t(hd::ga::detail::coeff_sq(mvec2d(a) - mvec2d(b)))));
+        };
+        double const tol = per_precision(1.0e-8, 1.0e-4);
+        auto const check = [&](auto const& D1, auto const& D2) {
+            auto const X = [&](vec2d const& r) { return r.x * D1 + r.y * D2; };
+            CHECK(off(nabla_dot(X, r0), (D1 >> e1_2d) + (D2 >> e2_2d)) < tol);
+            CHECK(off(nabla_wdg(X, r0), wdg(e1_2d, D1) + wdg(e2_2d, D2)) < tol);
+        };
+        check(scalar2d(0.7), scalar2d(-1.3));
+        check(vec2d{0.7, -0.2}, vec2d{-0.5, 0.9});
+        check(pscalar2d(0.7), pscalar2d(-1.3));
+    }
+
     TEST_CASE("ega2d calculus: a field's length in the place of the step")
     {
         // far from the origin, or for a field that changes over a short length, the

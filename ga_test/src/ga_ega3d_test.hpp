@@ -3893,9 +3893,64 @@ TEST_SUITE("EGA 3D Tests")
         CHECK(nrm(nabla_dot(Tf, r0) - dual(gt)) < fd_tol);
         CHECK(std::abs(value_t(nabla_wdg(Tf, r0))) < eps);
 
+        // a scalar, a vector and a bivector field that vary along x alone, so that nabla
+        // is the product with e1, (d_x X >> e1) + (e1 ^ d_x X): 0 + e1, 1 + e12, e2 +
+        // e123
+        auto const Sx = [](vec3d const& r) { return scalar3d(r.x); };
+        auto const Ax = [](vec3d const& r) { return r.x * (e1_3d + e2_3d); };
+        auto const Bx = [](vec3d const& r) { return r.x * (e12_3d + e23_3d); };
+        CHECK((scalar3d(1.0) >> e1_3d) == scalar3d(0.0));
+        CHECK(((e1_3d + e2_3d) >> e1_3d) == scalar3d(1.0));
+        CHECK(((e12_3d + e23_3d) >> e1_3d) == e2_3d);
+        CHECK(std::abs(value_t(nabla_dot(Sx, r0))) < eps);
+        CHECK(nrm(nabla_wdg(Sx, r0) - e1_3d) < fd_tol);
+        CHECK(std::abs(value_t(nabla_dot(Ax, r0)) - 1.0) < fd_tol);
+        CHECK(nrm(nabla_wdg(Ax, r0) - e12_3d) < fd_tol);
+        CHECK(nrm(nabla_dot(Bx, r0) - e2_3d) < fd_tol);
+        CHECK(std::abs(value_t(nabla_wdg(Bx, r0)) - 1.0) < fd_tol);
+        CHECK(nrm(nabla(Sx, r0) - mvec3d(e1_3d)) < fd_tol);
+        CHECK(nrm(nabla(Ax, r0) - e1_3d * (e1_3d + e2_3d)) < fd_tol);
+        CHECK(nrm(nabla(Bx, r0) - e1_3d * (e12_3d + e23_3d)) < fd_tol);
+
         // the Laplacian is a scalar operator: it preserves the grade of the field
         CHECK(nrm(gr0(laplacian(A, r0))) < fd_tol);
         CHECK(nrm(gr2(laplacian(A, r0))) < fd_tol);
+    }
+
+    TEST_CASE("ega3d calculus: the inner derivative is a sum of contractions")
+    {
+        fmt::println("ega3d calculus: the inner derivative is a sum of contractions");
+
+        // nabla multiplies like a vector, v * X = (X >> v) + (v ^ X), term by term with
+        // the reciprocal vector e^i for v and the partial derivative d_i X for X:
+        //
+        //     nabla_dot(X) = sum_i (d_i X) >> e^i,    nabla_wdg(X) = sum_i e^i ^ (d_i X)
+        //
+        // for a field of any grade. The fields are linear, X = sum_i x_i D_i, so that the
+        // D_i are their partial derivatives.
+        auto const r0 = vec3d{0.37, -0.62, 0.81};
+        auto const off = [](auto const& a, auto const& b) {
+            return std::sqrt(
+                double(value_t(hd::ga::detail::coeff_sq(mvec3d(a) - mvec3d(b)))));
+        };
+        double const tol = per_precision(1.0e-8, 1.0e-4);
+        auto const check = [&](auto const& D1, auto const& D2, auto const& D3) {
+            auto const X = [&](vec3d const& r) { return r.x * D1 + r.y * D2 + r.z * D3; };
+            CHECK(off(nabla_dot(X, r0), (D1 >> e1_3d) + (D2 >> e2_3d) + (D3 >> e3_3d)) <
+                  tol);
+            CHECK(off(nabla_wdg(X, r0),
+                      wdg(e1_3d, D1) + wdg(e2_3d, D2) + wdg(e3_3d, D3)) < tol);
+        };
+        check(scalar3d(0.7), scalar3d(-1.3), scalar3d(0.4));
+        check(vec3d{0.7, -0.2, 1.1}, vec3d{-0.5, 0.9, 0.3}, vec3d{1.2, 0.6, -0.8});
+        check(bivec3d{0.7, -0.2, 1.1}, bivec3d{-0.5, 0.9, 0.3}, bivec3d{1.2, 0.6, -0.8});
+        check(pscalar3d(0.7), pscalar3d(-1.3), pscalar3d(0.4));
+
+        // for a vector field the contraction is the dot product; for a bivector field the
+        // dot product is zero and the contraction is not
+        CHECK((vec3d{0.7, -0.2, 1.1} >> e1_3d) == dot(e1_3d, vec3d{0.7, -0.2, 1.1}));
+        CHECK(dot(mvec3d(e1_3d), mvec3d(e12_3d)) == scalar3d(0.0));
+        CHECK((e12_3d >> e1_3d) == e2_3d);
     }
 
     TEST_CASE("ega3d calculus: nabla identities and rotation covariance")
