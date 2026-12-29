@@ -3713,6 +3713,29 @@ TEST_SUITE("EGA 2D Tests")
                 double(r), double(d), double(nrm(et)), double(nrm(rec[1])));
         }
 
+        // the reciprocal vectors are the gradients of the coordinates, nabla q^i = b^i:
+        // nabla r = e^r and nabla theta = e^theta, in any frame of coordinates, here also
+        // the oblique one q^1 = r, q^2 = theta - r, whose curves of constant q^2 are
+        // spirals: b_1 = e_r + e_theta, b_2 = e_theta
+        auto radius = [](vec2d const& x) { return scalar2d(nrm(x)); };
+        auto angle_of = [](vec2d const& x) { return scalar2d(std::atan2(x.y, x.x)); };
+        auto spiral = [&](vec2d const& x) { return angle_of(x) - radius(x); };
+        // measured at most 5.7e-11 (float 5.2e-4)
+        double const grad_tol = per_precision(1.0e-9, 5.0e-3);
+        for (auto const& [r, d] : {std::pair{value_t(0.5), value_t(30.0)},
+                                   std::pair{value_t(1.0), value_t(150.0)},
+                                   std::pair{value_t(2.0), value_t(240.0)}}) {
+            value_t const th = from_deg(d);
+            vec2d const x = position(r, th), er = frame_r(th), et = frame_th(r, th);
+            auto const polar = reciprocal_frame(er, et);
+            CHECK(nrm(nabla_wdg<4>(radius, x) - polar[0]) < grad_tol);
+            CHECK(nrm(nabla_wdg<4>(angle_of, x) - polar[1]) < grad_tol);
+            auto const oblique = reciprocal_frame(er + et, et);
+            CHECK(nrm(nabla_wdg<4>(radius, x) - oblique[0]) < grad_tol);
+            CHECK(nrm(nabla_wdg<4>(spiral, x) - oblique[1]) < grad_tol);
+            CHECK(nrm(nabla_wdg<4>(spiral, x) - et) > value_t(0.1)); // b^2 is not b_2
+        }
+
         // the frame derivatives at (1.2, 40 deg), central differences against the
         // products: d_theta e_r = e_r e12 = e_theta / r, d_theta e_theta = -r e_r,
         // d_r e_theta = e_theta / r, d_r e_r = 0
