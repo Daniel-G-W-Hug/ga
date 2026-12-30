@@ -4505,6 +4505,34 @@ TEST_SUITE("EGA 3D Tests")
                      "f*rev(f) carry the invariants and the energy/Poynting pair");
     }
 
+    TEST_CASE("ega3d: the Lorentz force is a contraction of the flux density's bivector")
+    {
+        fmt::println("ega3d: the Lorentz force is a contraction of the flux density's "
+                     "bivector");
+
+        // q (E + v x b) = q (E + (v << dual(b))): the cross product is the dual of the
+        // wedge, and the dual of a wedge is the regressive wedge of the duals, which is
+        // the left contraction. The reference is written out in components.
+        value_t const q = -1.6;
+        vec3d const E{0.7, 0.2, -1.1}, b{1.1, 0.4, -0.6}, v{0.3, -1.2, 0.8};
+        vec3d const v_x_b{v.y * b.z - v.z * b.y, v.z * b.x - v.x * b.z,
+                          v.x * b.y - v.y * b.x};
+        value_t const tol = scaled_tol(1.0e-14);
+
+        CHECK(nrm(dual(wdg(v, b)) - v_x_b) < tol);
+        CHECK(nrm(rwdg(dual(v), dual(b)) - v_x_b) < tol);
+        CHECK(nrm((v << dual(b)) - v_x_b) < tol);
+        CHECK(nrm(q * (E + (v << dual(b))) - q * (E + v_x_b)) < tol);
+
+        // the magnetic force lies in the plane of dual(b) and is perpendicular to v
+        CHECK(std::abs(value_t(wdg(v << dual(b), dual(b)))) < tol);
+        CHECK(std::abs(value_t(dot(v << dual(b), v))) < tol);
+
+        // falsify: the other contraction has the opposite sign
+        CHECK(nrm((dual(b) >> v) + v_x_b) < tol);
+        CHECK(nrm((dual(b) >> v) - v_x_b) > 1.0);
+    }
+
     TEST_CASE("ega3d calculus: the pointwise nabla cannot see a delta function")
     {
         fmt::println("ega3d calculus: the pointwise nabla cannot see a delta function");

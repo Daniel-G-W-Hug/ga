@@ -3649,6 +3649,91 @@ TEST_SUITE("STA 3D Tests")
                      "grade 3 = no monopoles");
     }
 
+    TEST_CASE("sta4ds calculus: the parts of nabla F are the four classical laws")
+    {
+        fmt::println("sta4ds calculus: the parts of nabla F are the four classical laws");
+
+        // For ANY fields E and b, solutions of Maxwell's equations or not, in units with
+        // c != 1:
+        //
+        //     gr1(nabla F) = sum_k (curl b - d_t E / c^2)_k g_k + (div E / c) g4
+        //
+        //     gr3(nabla F) = sum_k ((curl E + d_t b) / c)_k dual(g_k) + div b g123
+        //
+        // so nabla F = mu0 J says Gauss's and Ampere's laws in its vector part, no
+        // magnetic charge and Faraday's law in its trivector part. The fields are linear
+        // in position and time, each component with derivatives of its own, so that every
+        // term of the four laws is non-zero and the differences are exact to rounding.
+        value_t const c = 2.5;
+        struct linear_field {
+            std::array<vec3d, 3> grad; // the gradient of each component
+            vec3d rate;                // the time derivative
+
+            vec3d at(vec3d const& r, value_t t) const
+            {
+                auto along = [&r](vec3d const& g) {
+                    return g.x * r.x + g.y * r.y + g.z * r.z;
+                };
+                return vec3d{along(grad[0]) + rate.x * t, along(grad[1]) + rate.y * t,
+                             along(grad[2]) + rate.z * t};
+            }
+            value_t div() const { return grad[0].x + grad[1].y + grad[2].z; }
+            vec3d curl() const
+            {
+                return vec3d{grad[2].y - grad[1].z, grad[0].z - grad[2].x,
+                             grad[1].x - grad[0].y};
+            }
+        };
+        linear_field const E{
+            {vec3d{0.7, -0.2, 1.1}, vec3d{0.5, 0.3, -0.6}, vec3d{-0.9, 0.4, 1.3}},
+            vec3d{0.8, -1.7, 0.6}};
+        linear_field const b{
+            {vec3d{-0.4, 1.2, 0.35}, vec3d{0.9, -0.8, 0.15}, vec3d{0.25, -1.1, 0.55}},
+            vec3d{-0.3, 0.45, 1.9}};
+        auto F = [&](vec4ds const& x) {
+            vec3d const r{x.x, x.y, x.z};
+            value_t const t = x.w / c;
+            return faraday_bivector(E.at(r, t), b.at(r, t), c);
+        };
+
+        vec4ds const x0{0.31, -0.22, 0.44, 0.57};
+        auto const N = nabla(F, x0, per_precision(1.0e-2, 1.0e-1));
+        double const tol = per_precision(1.0e-12, 1.0e-4);
+        auto size = [](auto const& u) {
+            return std::sqrt(double(value_t(hd::ga::detail::coeff_sq(u))));
+        };
+
+        vec3d const ampere = b.curl() - (value_t(1.0) / (c * c)) * E.rate;
+        vec3d const faraday = (value_t(1.0) / c) * (E.curl() + b.rate);
+        vec4ds const sources{ampere.x, ampere.y, ampere.z, E.div() / c};
+        trivec4ds const no_sources = faraday.x * r_dual(g1_4ds) +
+                                     faraday.y * r_dual(g2_4ds) +
+                                     faraday.z * r_dual(g3_4ds) + b.div() * g123_4ds;
+        CHECK(size(gr1(N) - sources) < tol);
+        CHECK(size(gr3(N) - no_sources) < tol);
+
+        // falsify: Ampere's law without Maxwell's term, Faraday's without the changing
+        // flux density
+        vec4ds const no_displacement{b.curl().x, b.curl().y, b.curl().z, E.div() / c};
+        CHECK(size(gr1(N) - no_displacement) > 0.1);
+        CHECK(size(gr3(N) - (no_sources - (b.rate.x / c) * r_dual(g1_4ds))) > 0.1);
+
+        // the force of the field on a charge is one contraction, q (u << F), and its
+        // spatial part is gamma q (E + v x b)
+        {
+            value_t const q = -1.6;
+            vec3d const Ev{0.7, 0.2, -1.1}, bv{1.1, 0.4, -0.6}, v{0.3, -1.2, 0.8};
+            auto const Fv = faraday_bivector(Ev, bv, c);
+            auto const u = four_velocity(v, c);
+            vec4ds const K = q * (u << Fv);
+            CHECK(size(K - lorentz_force(Fv, u, q)) < tol);
+            value_t const gq = q * u.w / c; // gamma q
+            CHECK(std::abs(K.x - gq * (Ev.x + v.y * bv.z - v.z * bv.y)) < tol);
+            CHECK(std::abs(K.y - gq * (Ev.y + v.z * bv.x - v.x * bv.z)) < tol);
+            CHECK(std::abs(K.z - gq * (Ev.z + v.x * bv.y - v.y * bv.x)) < tol);
+        }
+    }
+
     TEST_CASE("sta4ds calculus: the second derivatives, the product rules and the "
               "standard fields")
     {
