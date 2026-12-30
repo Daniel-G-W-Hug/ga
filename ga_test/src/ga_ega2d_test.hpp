@@ -5433,9 +5433,9 @@ TEST_SUITE("EGA 2D Tests")
 
         // a callable that returns the POLAR components (r^2, r) compiles, and nabla
         // differentiates the vector with these components on the fixed basis. At 30
-        // degrees and r = 0.5, 1, 2 the document prints 1.366 + 0.366 e12, 2.232 - 0.134
-        // e12 and 3.964 - 1.134 e12, where the field itself has 3r + 3r e12
-        value_t const fd_tol = per_precision(5.0e-4, 1.0e-3); // the printed digits
+        // degrees and r = 0.5, 1, 2 that is 1.366 + 0.366 e12, 2.232 - 0.134 e12 (quoted
+        // in the document) and 3.964 - 1.134 e12, where the field itself has 3r + 3r e12
+        value_t const fd_tol = per_precision(5.0e-4, 1.0e-3); // the quoted digits
         auto components = [](vec2d const& x) {
             value_t const r = nrm(x);
             return vec2d{r * r, r};

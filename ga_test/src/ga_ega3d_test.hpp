@@ -4951,9 +4951,6 @@ TEST_SUITE("EGA 3D Tests")
     }
 
 
-    // The step in space of ga_docu.pdf, "Curvilinear coordinates and the Green's function
-    // in space"; the planar steps are the cases "ega2d calculus: polar example 1" to "6"
-    // in ga_ega2d_test.hpp, and -tc='*polar example*' runs all seven.
     TEST_CASE("ega3d calculus: nabla on a grid field -- a vacuum plane wave")
     {
         // f = E0 + dual(b0) (c = 1) as a plane wave on a periodic 3D grid of period 1:
@@ -7195,6 +7192,9 @@ TEST_SUITE("EGA 3D Tests")
         CHECK(exact(acc, bivec3d{0.0, -2.0, 1.0}));
     }
 
+    // The step in space of ga_docu.pdf, "Curvilinear coordinates and the Green's function
+    // in space"; the planar steps are the cases "ega2d calculus: polar example 1" to "6"
+    // in ga_ega2d_test.hpp, and -tc='*polar example*' runs all seven.
     TEST_CASE("ega3d calculus: polar example 7 - an outlook to 3D")
     {
         fmt::println("ega3d calculus: polar example 7 - an outlook to 3D");
