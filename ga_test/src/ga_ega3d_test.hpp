@@ -7730,6 +7730,101 @@ TEST_SUITE("EGA 3D Tests")
         CHECK(gap(grad, d_r * u3 + d_th * u1 + d_ph * u2) > 0.1);
     }
 
+    TEST_CASE("ega3d calculus: the split of nabla in a frame that changes from point to "
+              "point")
+    {
+        fmt::println("ega3d calculus: the split of nabla in a frame that changes from "
+                     "point to point");
+        using polynomial_fields::d1;
+        using polynomial_fields::gap;
+
+        // ga_docu.pdf, "Inner and outer derivative": the split
+        //
+        //     nabla . X = sum_i (d_i X) >> b^i,    nabla ^ X = sum_i b^i ^ (d_i X)
+        //
+        // holds in every frame of coordinates, here the spherical one, with the
+        // reciprocal vectors b^i of the point and d_i X the derivative of the whole field
+        // along the coordinate q^i, basis vectors included. The fields of every grade are
+        // given by their components on the frame; the library differentiates them along
+        // the fixed Cartesian basis.
+        using coordinates = std::array<value_t, 3>; // r, theta, phi
+        auto frame = [](coordinates const& q) {
+            value_t const r = q[0], st = std::sin(q[1]), ct = std::cos(q[1]);
+            value_t const sp = std::sin(q[2]), cp = std::cos(q[2]);
+            return std::array<vec3d, 3>{vec3d{st * cp, st * sp, ct},
+                                        r * vec3d{ct * cp, ct * sp, -st},
+                                        r * st * vec3d{-sp, cp, 0.0}};
+        };
+        auto chart = [](vec3d const& x) {
+            value_t const r = nrm(x);
+            return coordinates{r, std::acos(x.z / r), std::atan2(x.y, x.x)};
+        };
+        // each field takes its components at q and its basis vectors at p
+        auto phi = [](coordinates const& q, coordinates const&) {
+            return scalar3d(q[0] * q[0] * std::cos(q[1]) + q[2]);
+        };
+        auto A = [&](coordinates const& q, coordinates const& p) {
+            auto const b = frame(p);
+            return vec3d(q[0] * q[1] * b[0] + std::sin(q[2]) * b[1] + q[0] * q[2] * b[2]);
+        };
+        auto B = [&](coordinates const& q, coordinates const& p) {
+            auto const b = frame(p);
+            return bivec3d(q[1] * wdg(b[1], b[2]) + q[0] * q[2] * wdg(b[2], b[0]) +
+                           std::cos(q[1]) * wdg(b[0], b[1]));
+        };
+        auto T = [&](coordinates const& q, coordinates const& p) {
+            auto const b = frame(p);
+            return pscalar3d((q[1] + q[2]) * wdg(wdg(b[0], b[1]), b[2]));
+        };
+
+        coordinates const q0{1.3, 0.9, 0.5};
+        auto const b0 = frame(q0);
+        auto const rec = reciprocal_frame(b0[0], b0[1], b0[2]);
+        vec3d const x0 = q0[0] * b0[0];
+        value_t const h = per_precision(1.0e-3, 5.0e-2);
+        // measured at most 1.5e-11 (float 1.4e-4)
+        double const tol = per_precision(1.0e-9, 5.0e-3);
+
+        // the two sums; with a frame that moves along, and held at the point
+        auto d_i = [&](auto const& X, std::size_t i, bool moving) {
+            return d1(
+                [&](value_t k) {
+                    coordinates q = q0;
+                    q[i] += k;
+                    return X(q, moving ? q : q0);
+                },
+                h);
+        };
+        auto inner = [&](auto const& X, bool moving) {
+            return (d_i(X, 0, moving) >> rec[0]) + (d_i(X, 1, moving) >> rec[1]) +
+                   (d_i(X, 2, moving) >> rec[2]);
+        };
+        auto outer = [&](auto const& X, bool moving) {
+            return wdg(rec[0], d_i(X, 0, moving)) + wdg(rec[1], d_i(X, 1, moving)) +
+                   wdg(rec[2], d_i(X, 2, moving));
+        };
+        auto cartesian = [&](auto const& X) {
+            return [&X, &chart](vec3d const& x) { return X(chart(x), chart(x)); };
+        };
+        auto const f = cartesian(phi);
+        auto const a = cartesian(A);
+        auto const b = cartesian(B);
+        auto const t = cartesian(T);
+
+        CHECK(gap(nabla_wdg<4>(f, x0), outer(phi, true)) < tol);
+        CHECK(gap(nabla_dot<4>(a, x0), inner(A, true)) < tol);
+        CHECK(gap(nabla_wdg<4>(a, x0), outer(A, true)) < tol);
+        CHECK(gap(nabla_dot<4>(b, x0), inner(B, true)) < tol);
+        CHECK(gap(nabla_wdg<4>(b, x0), outer(B, true)) < tol);
+        CHECK(gap(nabla_dot<4>(t, x0), inner(T, true)) < tol);
+        // without the derivatives of the basis vectors
+        CHECK(gap(nabla_dot<4>(a, x0), inner(A, false)) > 0.1);
+        CHECK(gap(nabla_wdg<4>(a, x0), outer(A, false)) > 0.1);
+        CHECK(gap(nabla_dot<4>(b, x0), inner(B, false)) > 0.1);
+        CHECK(gap(nabla_wdg<4>(b, x0), outer(B, false)) > 0.1);
+        CHECK(gap(nabla_dot<4>(t, x0), inner(T, false)) > 0.1);
+    }
+
     TEST_CASE(
         "ega3d calculus: a ball of uniform vorticity has no vector field of its own")
     {
