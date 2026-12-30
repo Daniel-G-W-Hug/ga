@@ -3,8 +3,11 @@
 
 #include "doctest/doctest.h"
 
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <iostream>
+#include <limits>
 #include <tuple>
 #include <vector>
 
@@ -141,6 +144,135 @@ TEST_SUITE("PGA2DP: application tests")
                            -rad2deg(angle(axis_r, axis_rl)));
                 fmt::println(", phi_rr = {:>-5.1f}°", -rad2deg(angle(axis_r, axis_rr)));
             }
+        }
+        fmt::println("");
+    }
+
+    TEST_CASE("pga2dp: application tests - turning circle with rear wheel steering")
+    {
+        fmt::println(
+            "pga2dp: application tests - turning circle with rear wheel steering");
+
+        // How much smaller does the turning circle of a car get when its rear wheels turn
+        // by up to 5 degrees against the front wheels, at the same largest steering angle
+        // of the front wheels?
+        //
+        // Every wheel rolls perpendicular to its axle, so the car turns about the point
+        // in which all axles meet. Two of them determine it: the inner front wheel's,
+        // which reaches the largest steering angle first, and the rear one, taken at the
+        // middle between the rear wheels. The turning circle (curb to curb) is the circle
+        // of the wheel farthest from that point, the outer front wheel.
+        //
+        // The car is a typical passenger car: x points to the right, y forward, the
+        // origin is the middle between the rear wheels, and it turns left.
+        constexpr double track = 1.6;
+        constexpr double wheelbase = 2.9;
+        auto const p_rl = point2dp{-0.5 * track, 0, 1};
+        auto const p_rr = point2dp{0.5 * track, 0, 1};
+        auto const p_fl = point2dp{-0.5 * track, wheelbase, 1}; // the inner front wheel
+        auto const p_fr = point2dp{0.5 * track, wheelbase, 1};  // the outer front wheel
+
+        // the axle of a wheel at P with the steering angle phi, positive to the left
+        auto const axle = [](point2dp const& P, double phi) {
+            return wdg(P, vec2dp{cos(phi), sin(phi), 0});
+        };
+        // the turning center, a point at infinity (weight zero) when the axles are
+        // parallel: the car then moves straight on, without a case of its own
+        auto const turn_center = [&](double phi_front, double phi_rear) {
+            return rwdg(axle(p_fl, phi_front), axle(O_2dp, phi_rear));
+        };
+        auto const turning_circle = [&](double phi_front, double phi_rear) {
+            auto const ctr = unitize(turn_center(phi_front, phi_rear));
+            double radius = 0.0;
+            for (auto const& wheel : {p_rl, p_rr, p_fl, p_fr}) {
+                radius = std::max(radius, double(to_val(bulk_nrm(wheel - ctr))));
+            }
+            return 2.0 * radius;
+        };
+        // the same from the two right triangles of a drawing, without the algebra; it
+        // divides by zero where the axles are parallel
+        auto const turning_circle_ref = [&](double phi_front, double phi_rear) {
+            double const tf = std::tan(phi_front);
+            double const tr = std::tan(phi_rear);
+            double const x =
+                (wheelbase + 0.5 * track * tf) / (tf - tr); // left of the car
+            double const y = -x * tr;                       // ahead of the rear wheels
+            return 2.0 * std::hypot(x + 0.5 * track, wheelbase - y);
+        };
+
+        double const phi_front = deg2rad(40.0); // the largest angle of the front wheels
+        double const phi_rear = deg2rad(5.0);   // the largest angle of the rear wheels
+
+        double const classical = turning_circle(phi_front, 0.0);
+        double const opposite = turning_circle(phi_front, -phi_rear);
+        double const same = turning_circle(phi_front, phi_rear);
+        fmt::println("    front wheels {:.0f}°, rear wheels fixed:             {:5.2f} m",
+                     rad2deg(phi_front), classical);
+        fmt::println(
+            "    front wheels {:.0f}°, rear wheels {:.0f}° the other way:  {:5.2f} m",
+            rad2deg(phi_front), rad2deg(phi_rear), opposite);
+        fmt::println(
+            "    front wheels {:.0f}°, rear wheels {:.0f}° the same way:   {:5.2f} m",
+            rad2deg(phi_front), rad2deg(phi_rear), same);
+
+        // one meter less against the front wheels, which is what a car does when it is
+        // parked; more with them, which is what it does at high speed
+        CHECK(std::abs(classical - 11.66) < 0.005);
+        CHECK(std::abs(opposite - 10.63) < 0.005);
+        CHECK(std::abs(same - 12.93) < 0.005);
+
+        // the rear wheels bring the turning center closer to the car and move it forward
+        auto const ctr_classical = unitize(turn_center(phi_front, 0.0));
+        auto const ctr_opposite = unitize(turn_center(phi_front, -phi_rear));
+        fmt::println("    turning center: {:.3f} -> {:.3f}", ctr_classical, ctr_opposite);
+        CHECK(std::abs(ctr_classical.x + 4.256) < 0.0005);
+        CHECK(std::abs(ctr_classical.y) < eps);
+        CHECK(std::abs(ctr_opposite.x + 3.854) < 0.0005);
+        CHECK(std::abs(ctr_opposite.y - 0.337) < 0.0005);
+
+        // The other wheels follow: the axle of each is its join with the turning center.
+        // The outer front wheel turns less than the inner one, the inner rear wheel more
+        // than the outer one.
+        auto const steering_angle = [&](point2dp const& P, vec2dp const& ctr) {
+            auto const a = att(wdg(ctr, P)); // from the center to the wheel
+            return rad2deg(std::atan2(a.y, a.x));
+        };
+        double const deg_fl = steering_angle(p_fl, ctr_opposite);
+        double const deg_fr = steering_angle(p_fr, ctr_opposite);
+        double const deg_rl = steering_angle(p_rl, ctr_opposite);
+        double const deg_rr = steering_angle(p_rr, ctr_opposite);
+        fmt::println("    steering angles: front {:.1f}° and {:.1f}°, rear {:.1f}° and "
+                     "{:.1f}°",
+                     deg_fl, deg_fr, deg_rl, deg_rr);
+        CHECK(std::abs(deg_fl - 40.0) < 1.0e-10);
+        CHECK(deg_fr < deg_fl);
+        CHECK(deg_rl < -5.0);
+        CHECK(deg_rr > -5.0);
+
+        // the smaller the largest angle of the front wheels, the more the rear ones help
+        fmt::println("    front   rear fixed   rear {:.0f}°   smaller by",
+                     rad2deg(phi_rear));
+        double last_gain = std::numeric_limits<double>::max();
+        for (int deg = 20; deg <= 50; deg += 5) {
+            double const phi = deg2rad(double(deg));
+            double const d0 = turning_circle(phi, 0.0);
+            double const d5 = turning_circle(phi, -phi_rear);
+            fmt::println("    {:>4}°   {:7.2f} m   {:5.2f} m   {:.2f} m, {:4.1f} %", deg,
+                         d0, d5, d0 - d5, 100.0 * (1.0 - d5 / d0));
+            CHECK(std::abs(d0 - turning_circle_ref(phi, 0.0)) < 1.0e-12);
+            CHECK(std::abs(d5 - turning_circle_ref(phi, -phi_rear)) < 1.0e-12);
+            CHECK(d0 - d5 > 0.0);
+            CHECK(d0 - d5 < last_gain);
+            last_gain = d0 - d5;
+        }
+
+        // All wheels at the same angle: the axles are parallel, and their meet is the
+        // point at infinity in the axles' direction. The car moves sideways without
+        // turning. Straight ahead is the same case with the angle zero.
+        for (double const phi : {0.0, phi_rear}) {
+            auto const ctr = turn_center(phi, phi);
+            CHECK(std::abs(ctr.z) < eps);
+            CHECK(is_congruent(ctr, vec2dp{cos(phi), sin(phi), 0}));
         }
         fmt::println("");
     }

@@ -1953,3 +1953,8 @@
            equation with values and normal derivatives given on the walls. Two more
            integrate a derivative along a curve and over a box. Part of ga_stencil_test;
            alone with -tc='derivative example*'.
+- 2026/12: ga_test/src/ga_appl2dp_appl_test.hpp: a third steering example, the turning
+           circle of a car whose rear wheels turn by up to 5 degrees. The turning center
+           is the meet of two axles; against the front wheels the circle of a typical
+           passenger car gets one meter smaller (11.66 m to 10.63 m), with them larger.
+           Parallel axles meet at infinity, so driving straight on is no special case.
