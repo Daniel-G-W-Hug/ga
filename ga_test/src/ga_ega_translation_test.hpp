@@ -210,7 +210,7 @@ TEST_SUITE("EGA translation: the literature's notation")
         // the inner product gives -(n - 1) a, and d (x / |x|) = 2/|x| = d |x|^2 where
         // d^2 |x| is meant.
         //
-        // nabla, nabla_dot, nabla_wdg and laplacian difference a callable with the
+        // nabla, nabla_contract, nabla_wdg and laplacian difference a callable with the
         // 2nd-order central scheme, which is EXACT on a field of degree 2 (the laplacian
         // on degree 3): those rows hold to rounding at the coarse step h = 0.25,
         // measured at most 4.4e-16, without fused multiply-add 1.3e-15. Every other row
@@ -269,7 +269,7 @@ TEST_SUITE("EGA translation: the literature's notation")
                        value_t(2.0) * x0));
             exact("3d (2-1.33)", off3(nabla_wdg(id, x0, coarse), bivec3d{}));
             exact("3d (2-1.34) d x", off3(nabla(id, x0, coarse), scalar3d(n)));
-            exact("3d (2-1.34) d . x", off3(nabla_dot(id, x0, coarse), scalar3d(n)));
+            exact("3d (2-1.34) d . x", off3(nabla_contract(id, x0, coarse), scalar3d(n)));
             exact("3d (2-1.38) r = 1, NFCM (2-8.37)",
                   off3(nabla([&a](vec3d const& x) { return dot(x, a); }, x0, coarse), a));
             exact("3d (2-1.38) r = 2",
@@ -299,7 +299,8 @@ TEST_SUITE("EGA translation: the literature's notation")
                        scalar3d(2.0 * n)));
             // d . (a ^ x) = -(n - 1) a: the Tutorial's Fig. 6 prints +(n - 1) a
             exact("3d d . (a ^ x)",
-                  off3(nabla_dot([&a](vec3d const& x) { return wdg(a, x); }, x0, coarse),
+                  off3(nabla_contract([&a](vec3d const& x) { return wdg(a, x); }, x0,
+                                      coarse),
                        -(n - 1.0) * a));
             // NFCM (2-8.5): a . d x = a, a vector field's directional derivative
             auto along = [](auto const& F, vec3d const& x, vec3d const& dir, value_t h) {
@@ -406,9 +407,9 @@ TEST_SUITE("EGA translation: the literature's notation")
                 nabla([&](vec3d const& x) { return x / value_t(std::pow(mag(x), 2)); },
                       x0, value_t(0.01)),
                 scalar3d((n - 2.0 - 1.0) / (r0 * r0)));
-            value_t const fig6_wdg =
-                off3(nabla_dot([&a](vec3d const& x) { return wdg(a, x); }, x0, coarse),
-                     (n - 1.0) * a);
+            value_t const fig6_wdg = off3(
+                nabla_contract([&a](vec3d const& x) { return wdg(a, x); }, x0, coarse),
+                (n - 1.0) * a);
             value_t const cubic =
                 off3(nabla([&](vec3d const& x) { return scalar3d(std::pow(mag(x), 3)); },
                            x0, coarse),
@@ -434,7 +435,7 @@ TEST_SUITE("EGA translation: the literature's notation")
                        value_t(2.0) * x0));
             exact("2d (2-1.33)", off2(nabla_wdg(id, x0, coarse), pscalar2d(0.0)));
             exact("2d (2-1.34) d x", off2(nabla(id, x0, coarse), scalar2d(n)));
-            exact("2d (2-1.34) d . x", off2(nabla_dot(id, x0, coarse), scalar2d(n)));
+            exact("2d (2-1.34) d . x", off2(nabla_contract(id, x0, coarse), scalar2d(n)));
             exact("2d (2-1.38) r = 1",
                   off2(nabla([&a](vec2d const& x) { return dot(x, a); }, x0, coarse), a));
             exact("2d (2-1.38) r = 2",

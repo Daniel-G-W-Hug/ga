@@ -3216,7 +3216,7 @@ TEST_SUITE("STA 3D Tests")
         // Maxwell in one equation, and its two grade halves: sources and monopoles
         if constexpr (value_t_is_double) { // steps chosen for double's round-off
             CHECK(is_zero(nabla(F, x0, 1.0e-5), 1.0e-8));
-            CHECK(is_zero(mvec4ds(nabla_dot(F, x0, 1.0e-5)), 1.0e-8));
+            CHECK(is_zero(mvec4ds(nabla_contract(F, x0, 1.0e-5)), 1.0e-8));
             CHECK(is_zero(mvec4ds(nabla_wdg(F, x0, 1.0e-5)), 1.0e-8));
             CHECK(is_zero(dalembertian(F, x0, 1.0e-3), 1.0e-5));
         }
@@ -3249,7 +3249,7 @@ TEST_SUITE("STA 3D Tests")
         auto ps = [](vec4ds const& x) { return pscalar4ds(x.x * x.w); };
         auto sc = [](vec4ds const& x) { return scalar4ds(x.y); };
         CHECK(std::abs(value_t(nabla_wdg(ps, x0))) < eps);
-        CHECK(std::abs(value_t(nabla_dot(sc, x0))) < eps);
+        CHECK(std::abs(value_t(nabla_contract(sc, x0))) < eps);
         CHECK_THROWS_AS(nabla(sc, x0, compact_scheme(1)), std::invalid_argument);
 
         // a scheme for another derivative than the operator's is refused: it used to be
@@ -3271,7 +3271,8 @@ TEST_SUITE("STA 3D Tests")
         // nabla multiplies like a vector, v * X = (X >> v) + (v ^ X), term by term with
         // the reciprocal vector e^i for v and the partial derivative d_i X for X:
         //
-        //     nabla_dot(X) = sum_i (d_i X) >> e^i,    nabla_wdg(X) = sum_i e^i ^ (d_i X)
+        //     nabla_contract(X) = sum_i (d_i X) >> e^i,    nabla_wdg(X) = sum_i e^i ^
+        //     (d_i X)
         //
         // for a field of any grade. The fields are linear, X = sum_i x_i D_i, so that the
         // D_i are their partial derivatives.
@@ -3288,7 +3289,7 @@ TEST_SUITE("STA 3D Tests")
             auto const X = [&](vec4ds const& x) {
                 return x.x * D1 + x.y * D2 + x.z * D3 + x.w * D4;
             };
-            CHECK(off(nabla_dot(X, x0),
+            CHECK(off(nabla_contract(X, x0),
                       (D1 >> g[0]) + (D2 >> g[1]) + (D3 >> g[2]) + (D4 >> g[3])) < tol);
             CHECK(off(nabla_wdg(X, x0), wdg(g[0], D1) + wdg(g[1], D2) + wdg(g[2], D3) +
                                             wdg(g[3], D4)) < tol);
@@ -3377,9 +3378,9 @@ TEST_SUITE("STA 3D Tests")
             CHECK(off(l * nabla<4>(A, r, len), gA) < tol1);
             CHECK(off(l * nabla(A, r, central_scheme(1, 4), len), gA) < tol1);
             CHECK(off(l * nabla(A, r, staggered_scheme(1, 4), len), gA) < tol1);
-            CHECK(
-                off(l * mvec4ds(nabla_dot(A, r, len)) + l * mvec4ds(nabla_wdg(A, r, len)),
-                    gA) < tol1);
+            CHECK(off(l * mvec4ds(nabla_contract(A, r, len)) +
+                          l * mvec4ds(nabla_wdg(A, r, len)),
+                      gA) < tol1);
             CHECK(off(l * nabla([&](vec4ds const& q) { return mvec4ds(A(q)); }, r, len),
                       gA) < tol1);
             mvec4ds const lA = (value_t(-(0.49 - 1.0 - 0.25 - 0.64)) * s) * mvec4ds(dir);
@@ -3411,7 +3412,7 @@ TEST_SUITE("STA 3D Tests")
             auto const as_mv = [&](vec4ds const& r) { return mvec4ds(f(r)); };
             static_assert(std::is_same_v<decltype(nabla(f, vec4ds{})), mvec4ds>);
             static_assert(
-                std::is_same_v<decltype(nabla_dot(f, vec4ds{})), decltype(low)>);
+                std::is_same_v<decltype(nabla_contract(f, vec4ds{})), decltype(low)>);
             static_assert(
                 std::is_same_v<decltype(nabla_wdg(f, vec4ds{})), decltype(high)>);
             // rounding of the samples over the step, the only difference there may be
@@ -3426,7 +3427,7 @@ TEST_SUITE("STA 3D Tests")
                 CAPTURE(i);
                 for (value_t const h : {value_t(0.01), value_t(0.3)}) {
                     CHECK(near_by(nabla(f, r, h), nabla(as_mv, r, h), h, 1));
-                    CHECK(near_by(nabla_dot(f, r, h) + mvec4ds(nabla_wdg(f, r, h)),
+                    CHECK(near_by(nabla_contract(f, r, h) + mvec4ds(nabla_wdg(f, r, h)),
                                   nabla(as_mv, r, h), h, 1));
                     for (auto const& sc : {central_scheme(1, 2), central_scheme(1, 4),
                                            staggered_scheme(1, 4)}) {
@@ -3447,8 +3448,9 @@ TEST_SUITE("STA 3D Tests")
                               nabla(as_mv, r, central_scheme(1, 4), hc), hc, 1));
                 CHECK(near_by(nabla<6>(f, r, hc),
                               nabla(as_mv, r, central_scheme(1, 6), hc), hc, 1));
-                CHECK(near_by(nabla_dot<4>(f, r, hc) + mvec4ds(nabla_wdg<4>(f, r, hc)),
-                              nabla<4>(as_mv, r, hc), hc, 1));
+                CHECK(
+                    near_by(nabla_contract<4>(f, r, hc) + mvec4ds(nabla_wdg<4>(f, r, hc)),
+                            nabla<4>(as_mv, r, hc), hc, 1));
                 CHECK(near_by(dalembertian<4>(f, r, hc),
                               dalembertian(as_mv, r, central_scheme(2, 4), hc), hc, 2));
                 CHECK(near_by(nabla(f, r, changed, hc), nabla(as_mv, r, changed, hc), hc,
@@ -3549,9 +3551,9 @@ TEST_SUITE("STA 3D Tests")
 
         // The existing calculus case above solves the SOURCE-FREE equation. This one
         // closes the other half: a four-potential in Lorenz gauge, its Faraday bivector
-        // F = nabla ^ A, and the four-current it carries.
+        // F = nabla_^ A, and the four-current it carries.
         //
-        //   Griffiths (12.133)  F^{mu nu} = d^mu A^nu - d^nu A^mu     ->  F = nabla ^ A
+        //   Griffiths (12.133)  F^{mu nu} = d^mu A^nu - d^nu A^mu     ->  F = nabla_^ A
         //   Griffiths (12.136)  d_mu A^mu = 0        (Lorenz gauge)  ->  nabla . A = 0
         //   Griffiths (12.127)  d_nu F^{mu nu} = mu0 J^mu            ->  gr1(nabla F) = J
         //                       d_nu G^{mu nu} = 0   (no monopoles)  ->  gr3(nabla F) = 0
@@ -3586,7 +3588,8 @@ TEST_SUITE("STA 3D Tests")
         auto x0 = vec4ds{0.31, -0.22, 0.44, 0.57}; // (x, y, z, t)
 
         // ---- the gauge condition, and the four-current from the wave operator -------
-        CHECK(std::abs(value_t(nabla_dot(A, x0, h))) < per_precision(1.0e-9, 1.0e-4));
+        CHECK(std::abs(value_t(nabla_contract(A, x0, h))) <
+              per_precision(1.0e-9, 1.0e-4));
         auto const J = gr1(dalembertian(A, x0, h));
         CHECK(J.x == doctest::Approx(0.0).epsilon(per_precision(1.0e-9, 1.0e-4)));
         CHECK(J.y == doctest::Approx(0.0).epsilon(per_precision(1.0e-9, 1.0e-4)));
@@ -3635,7 +3638,7 @@ TEST_SUITE("STA 3D Tests")
                 0.0, 0.0, value_t(0.5 * (y.x * y.x + y.y * y.y)),
                 value_t(0.5 * (y.x * y.x + y.y * y.y + y.z * y.z) + 0.7 * y.w * y.z)};
         };
-        CHECK(std::abs(value_t(nabla_dot(Ag, x0, h))) > 0.1); // gauge broken
+        CHECK(std::abs(value_t(nabla_contract(Ag, x0, h))) > 0.1); // gauge broken
         auto Fg = [&](vec4ds const& y) { return nabla_wdg(Ag, y, h); };
         // NOTE the componentwise form: the difference here has nrm_sq = -0.49, so a
         // "> 0.1" test on nrm_sq FAILS on a residual that is plainly non-zero
@@ -3657,8 +3660,8 @@ TEST_SUITE("STA 3D Tests")
         // rules of the ega3d case hold as they stand, with the reciprocal basis g^i in
         // the last term of
         //
-        //     nabla . (A ^ C) = (nabla . A) C + (A . nabla) C - A ^ (nabla . C)
-        //                         - cmt(C, nabla ^ A) - sum_i g^i ^ (C >> d_i A)
+        //     nabla_>> (A ^ C) = (nabla . A) C + (A . nabla) C - A ^ (nabla_>> C)
+        //                          - cmt(C, nabla_^ A) - sum_i g^i ^ (C >> d_i A)
         //
         vec4ds const x0{0.7, -0.4, 0.5, 0.3};
         value_t const h = coarse;
@@ -3694,8 +3697,8 @@ TEST_SUITE("STA 3D Tests")
                     [&](vec4ds const& r) { return nabla_wdg<4>(f, r, h); }, x0, h));
             };
             auto inner_twice = [&](auto const& f) {
-                return size(nabla_dot<4>(
-                    [&](vec4ds const& r) { return nabla_dot<4>(f, r, h); }, x0, h));
+                return size(nabla_contract<4>(
+                    [&](vec4ds const& r) { return nabla_contract<4>(f, r, h); }, x0, h));
             };
             // measured at most 2.0e-15
             CHECK(outer_twice(phi) < tol);
@@ -3705,7 +3708,7 @@ TEST_SUITE("STA 3D Tests")
             CHECK(inner_twice(T) < tol);
             CHECK(inner_twice(P) < tol);
             CHECK(size(nabla_wdg<4>(F, x0, h)) > 0.1);
-            CHECK(size(nabla_dot<4>(T, x0, h)) > 0.1);
+            CHECK(size(nabla_contract<4>(T, x0, h)) > 0.1);
         }
 
         std::vector<polynomial<4>> p;
@@ -3733,13 +3736,13 @@ TEST_SUITE("STA 3D Tests")
         };
         vec4ds const a = A(x0), b = B(x0);
         bivec4ds const c = C(x0);
-        value_t const div_A = value_t(nabla_dot<4>(A, x0, h));
-        value_t const div_B = value_t(nabla_dot<4>(B, x0, h));
+        value_t const div_A = value_t(nabla_contract<4>(A, x0, h));
+        value_t const div_B = value_t(nabla_contract<4>(B, x0, h));
         bivec4ds const wdg_A = nabla_wdg<4>(A, x0, h), wdg_B = nabla_wdg<4>(B, x0, h);
-        vec4ds const div_C = nabla_dot<4>(C, x0, h);
+        vec4ds const div_C = nabla_contract<4>(C, x0, h);
         {
             double const left = double(value_t(
-                nabla_dot<4>([&](vec4ds const& r) { return C(r) >> A(r); }, x0, h)));
+                nabla_contract<4>([&](vec4ds const& r) { return C(r) >> A(r); }, x0, h)));
             double const first = double(value_t(dot(wdg_A, c)));
             double const second = double(value_t(dot(a, div_C)));
             CHECK(std::abs(left - (-first - second)) < tol);
@@ -3753,15 +3756,15 @@ TEST_SUITE("STA 3D Tests")
             CHECK(gap(left, both + (wdg_A >> b) + (wdg_B >> a)) > 0.1);
         }
         {
-            vec4ds const left =
-                nabla_dot<4>([&](vec4ds const& r) { return wdg(A(r), B(r)); }, x0, h);
+            vec4ds const left = nabla_contract<4>(
+                [&](vec4ds const& r) { return wdg(A(r), B(r)); }, x0, h);
             vec4ds const outer = div_A * b - div_B * a;
             CHECK(gap(left, outer + along(a, B) - along(b, A)) < tol);
             CHECK(gap(left, outer - along(a, B) + along(b, A)) > 0.1);
         }
         {
-            bivec4ds const left =
-                nabla_dot<4>([&](vec4ds const& r) { return wdg(A(r), C(r)); }, x0, h);
+            bivec4ds const left = nabla_contract<4>(
+                [&](vec4ds const& r) { return wdg(A(r), C(r)); }, x0, h);
             bivec4ds reciprocal{}, fixed{};
             for (std::size_t i = 0; i < 4; ++i) {
                 vec4ds const cut = c >> partial(A, i);
@@ -3773,15 +3776,15 @@ TEST_SUITE("STA 3D Tests")
             CHECK(gap(left, rest - fixed) > 0.1); // g_i in the place of g^i
         }
 
-        // the standard fields in n = 4 dimensions: nabla x = n, nabla . (k ^ x) =
-        // -(n - 1) k and nabla . (K ^ x) = (n - 2) K for a constant vector and bivector
+        // the standard fields in n = 4 dimensions: nabla x = n, nabla_>> (k ^ x) =
+        // -(n - 1) k and nabla_>> (K ^ x) = (n - 2) K for a constant vector and bivector
         vec4ds const k{0.3, -0.2, 0.9, 0.6};
         bivec4ds const K{0.4, -0.7, 0.2, 0.5, 0.1, -0.3};
         auto position = [](vec4ds const& r) { return r; };
         CHECK(gap(nabla<4>(position, x0, h), mvec4ds(scalar4ds(4.0))) < tol);
-        CHECK(gap(nabla_dot<4>([&](vec4ds const& r) { return wdg(k, r); }, x0, h),
+        CHECK(gap(nabla_contract<4>([&](vec4ds const& r) { return wdg(k, r); }, x0, h),
                   value_t(-3.0) * k) < tol);
-        CHECK(gap(nabla_dot<4>([&](vec4ds const& r) { return wdg(K, r); }, x0, h),
+        CHECK(gap(nabla_contract<4>([&](vec4ds const& r) { return wdg(K, r); }, x0, h),
                   value_t(2.0) * K) < tol);
     }
 
@@ -3852,7 +3855,7 @@ TEST_SUITE("STA 3D Tests")
         // ga_docu.pdf, "The spacetime derivative": with x4 = c t and the four-potential
         // A = (phi / c) g4 + sum_k A_k g_k,
         //
-        //     F = nabla ^ A,    E = -grad phi - d_t A,    b = curl A
+        //     F = nabla_^ A,    E = -grad phi - d_t A,    b = curl A
         //     nabla . A = d_t phi / c^2 + div A                    (zero: Lorenz)
         //     nabla F = box A = mu0 J,    J = c rho g4 + sum_k J_k g_k
         //
@@ -3913,13 +3916,13 @@ TEST_SUITE("STA 3D Tests")
 
         // the divergence of the four-potential, with and without the Lorenz condition
         value_t const d_phi = d1([&](value_t k) { return scalar_potential(r0, t0 + k); });
-        value_t const div_A = value_t(ega::nabla_dot<4>(
+        value_t const div_A = value_t(ega::nabla_contract<4>(
             [&](vec3d const& y) { return vector_potential(y, t0); }, r0, h));
         CHECK(std::abs(d_phi) > value_t(0.1));
         CHECK(std::abs(d_phi / (c * c) + div_A) < tol);
-        CHECK(std::abs(value_t(nabla_dot<4>(lorenz, x0, h))) < tol);
+        CHECK(std::abs(value_t(nabla_contract<4>(lorenz, x0, h))) < tol);
         value_t const broken = value_t(2.0) * value_t(5.0) * t0 / (c * c);
-        CHECK(std::abs(value_t(nabla_dot<4>(other, x0, h)) - broken) < tol);
+        CHECK(std::abs(value_t(nabla_contract<4>(other, x0, h)) - broken) < tol);
 
         // nabla F = box A under the condition, and only under it
         auto field = [&](vec4ds const& e) { return nabla_wdg<4>(lorenz, e, h); };
@@ -3932,8 +3935,8 @@ TEST_SUITE("STA 3D Tests")
         // the current of the classical laws
         vec3d const curl_b =
             ega::dual(ega::nabla_wdg<4>([&](vec3d const& y) { return b(y, t0); }, r0, h));
-        value_t const div_E =
-            value_t(ega::nabla_dot<4>([&](vec3d const& y) { return E(y, t0); }, r0, h));
+        value_t const div_E = value_t(
+            ega::nabla_contract<4>([&](vec3d const& y) { return E(y, t0); }, r0, h));
         vec3d const dE = d1([&](value_t k) { return E(r0, t0 + k); });
         vec3d const mu0_J = curl_b - dE / (c * c);
         CHECK(std::abs(div_E) > value_t(0.1));
@@ -3946,7 +3949,7 @@ TEST_SUITE("STA 3D Tests")
         mvec4ds const nJ = nabla<4>(current, x0, h);
         CHECK(gap(mvec4ds(dalembertian<4>(field, x0, h)), nJ) <
               scaled_tol(1.0e-11)); // measured 5e-14: third differences
-        CHECK(std::abs(value_t(nabla_dot<4>(current, x0, h))) < tol2);
+        CHECK(std::abs(value_t(nabla_contract<4>(current, x0, h))) < tol2);
         CHECK(gap(nJ, mvec4ds(scalar4ds(0.0))) > 0.1);
     }
 

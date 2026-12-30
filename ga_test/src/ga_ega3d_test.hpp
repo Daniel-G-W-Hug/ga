@@ -3872,10 +3872,10 @@ TEST_SUITE("EGA 3D Tests")
         CHECK(nrm(nabla_wdg(phi, r0) - vec3d{std::cos(r0.x) * r0.y * r0.y,
                                              2 * std::sin(r0.x) * r0.y, 2 * r0.z}) <
               fd_tol);
-        CHECK(std::abs(value_t(nabla_dot(phi, r0))) < eps);
+        CHECK(std::abs(value_t(nabla_contract(phi, r0))) < eps);
 
         // vector field: inner = div, outer = dual(curl)
-        CHECK(std::abs(value_t(nabla_dot(A, r0)) - divA(r0)) < fd_tol);
+        CHECK(std::abs(value_t(nabla_contract(A, r0)) - divA(r0)) < fd_tol);
         CHECK(nrm(nabla_wdg(A, r0) - dual(curlA(r0))) < fd_tol);
 
         // the relations here are pinned with dual(), the map that carries the metric and
@@ -3886,12 +3886,12 @@ TEST_SUITE("EGA 3D Tests")
         CHECK(is_close(cmpl(nabla_wdg(A, r0)), dual(nabla_wdg(A, r0))));
 
         // bivector field: inner = -curl of its dual, outer = div of its dual
-        CHECK(nrm(nabla_dot(Bf, r0) - (-curlA(r0))) < fd_tol);
+        CHECK(nrm(nabla_contract(Bf, r0) - (-curlA(r0))) < fd_tol);
         CHECK(std::abs(value_t(nabla_wdg(Bf, r0)) - divA(r0)) < fd_tol);
 
         // trivector field: inner = dual(grad of its coeff), outer vanishes (no grade 4)
         auto gt = vec3d{-std::sin(r0.x) * r0.y, std::cos(r0.x), 2 * r0.z};
-        CHECK(nrm(nabla_dot(Tf, r0) - dual(gt)) < fd_tol);
+        CHECK(nrm(nabla_contract(Tf, r0) - dual(gt)) < fd_tol);
         CHECK(std::abs(value_t(nabla_wdg(Tf, r0))) < eps);
 
         // a scalar, a vector and a bivector field that vary along x alone, so that nabla
@@ -3903,11 +3903,11 @@ TEST_SUITE("EGA 3D Tests")
         CHECK((scalar3d(1.0) >> e1_3d) == scalar3d(0.0));
         CHECK(((e1_3d + e2_3d) >> e1_3d) == scalar3d(1.0));
         CHECK(((e12_3d + e23_3d) >> e1_3d) == e2_3d);
-        CHECK(std::abs(value_t(nabla_dot(Sx, r0))) < eps);
+        CHECK(std::abs(value_t(nabla_contract(Sx, r0))) < eps);
         CHECK(nrm(nabla_wdg(Sx, r0) - e1_3d) < fd_tol);
-        CHECK(std::abs(value_t(nabla_dot(Ax, r0)) - 1.0) < fd_tol);
+        CHECK(std::abs(value_t(nabla_contract(Ax, r0)) - 1.0) < fd_tol);
         CHECK(nrm(nabla_wdg(Ax, r0) - e12_3d) < fd_tol);
-        CHECK(nrm(nabla_dot(Bx, r0) - e2_3d) < fd_tol);
+        CHECK(nrm(nabla_contract(Bx, r0) - e2_3d) < fd_tol);
         CHECK(std::abs(value_t(nabla_wdg(Bx, r0)) - 1.0) < fd_tol);
         CHECK(nrm(nabla(Sx, r0) - mvec3d(e1_3d)) < fd_tol);
         CHECK(nrm(nabla(Ax, r0) - e1_3d * (e1_3d + e2_3d)) < fd_tol);
@@ -3925,7 +3925,8 @@ TEST_SUITE("EGA 3D Tests")
         // nabla multiplies like a vector, v * X = (X >> v) + (v ^ X), term by term with
         // the reciprocal vector e^i for v and the partial derivative d_i X for X:
         //
-        //     nabla_dot(X) = sum_i (d_i X) >> e^i,    nabla_wdg(X) = sum_i e^i ^ (d_i X)
+        //     nabla_contract(X) = sum_i (d_i X) >> e^i,    nabla_wdg(X) = sum_i e^i ^
+        //     (d_i X)
         //
         // for a field of any grade. The fields are linear, X = sum_i x_i D_i, so that the
         // D_i are their partial derivatives.
@@ -3937,8 +3938,8 @@ TEST_SUITE("EGA 3D Tests")
         double const tol = per_precision(1.0e-8, 1.0e-4);
         auto const check = [&](auto const& D1, auto const& D2, auto const& D3) {
             auto const X = [&](vec3d const& r) { return r.x * D1 + r.y * D2 + r.z * D3; };
-            CHECK(off(nabla_dot(X, r0), (D1 >> e1_3d) + (D2 >> e2_3d) + (D3 >> e3_3d)) <
-                  tol);
+            CHECK(off(nabla_contract(X, r0),
+                      (D1 >> e1_3d) + (D2 >> e2_3d) + (D3 >> e3_3d)) < tol);
             CHECK(off(nabla_wdg(X, r0),
                       wdg(e1_3d, D1) + wdg(e2_3d, D2) + wdg(e3_3d, D3)) < tol);
         };
@@ -3964,19 +3965,19 @@ TEST_SUITE("EGA 3D Tests")
         };
         auto Bf = [&](vec3d const& r) { return cmpl(A(r)); };
 
-        // nabla ^ (nabla ^ M) = 0 and nabla . (nabla . M) = 0 -- these contain
+        // nabla_^ (nabla_^ M) = 0 and nabla_>> (nabla_>> M) = 0 -- these contain
         // curl(grad) = 0 and div(curl) = 0 as their classical cases
         auto outer = [&](vec3d const& q) { return nabla_wdg(A, q, 1.0e-3); };
-        auto inner = [&](vec3d const& q) { return nabla_dot(Bf, q, 1.0e-3); };
+        auto inner = [&](vec3d const& q) { return nabla_contract(Bf, q, 1.0e-3); };
         CHECK(std::abs(value_t(nabla_wdg(outer, r0, 1.0e-3))) < 1.0e-4);
-        CHECK(std::abs(value_t(nabla_dot(inner, r0, 1.0e-3))) < 1.0e-4);
+        CHECK(std::abs(value_t(nabla_contract(inner, r0, 1.0e-3))) < 1.0e-4);
 
-        // nabla . (nabla ^ X) + nabla ^ (nabla . X) = laplacian X: the vector derivative
-        // is a square root of the Laplacian
+        // nabla_>> (nabla_^ X) + nabla_^ (nabla_>> X) = laplacian X: the vector
+        // derivative is a square root of the Laplacian
         auto cA = [&](vec3d const& q) { return nabla_wdg(A, q, 1.0e-3); };
-        auto dA = [&](vec3d const& q) { return nabla_dot(A, q, 1.0e-3); };
+        auto dA = [&](vec3d const& q) { return nabla_contract(A, q, 1.0e-3); };
         if constexpr (value_t_is_double) { // h = 1e-3 twice over: round-off 0.1 in float
-            CHECK(nrm(nabla_dot(cA, r0, 1.0e-3) + nabla_wdg(dA, r0, 1.0e-3) -
+            CHECK(nrm(nabla_contract(cA, r0, 1.0e-3) + nabla_wdg(dA, r0, 1.0e-3) -
                       gr1(laplacian(A, r0, 1.0e-3))) < 1.0e-3);
         }
 
@@ -3988,11 +3989,11 @@ TEST_SUITE("EGA 3D Tests")
         CHECK(std::abs(value_t(gr0(nabla(fr, r0))) - value_t(gr0(N))) < fd_tol);
         CHECK(nrm(gr2(nabla(fr, r0)) - rotate(gr2(N), R)) < fd_tol);
 
-        // book problems: nabla . r = 3, nabla ^ r = 0, laplacian(1/r) = 0, nabla x_1 = e1
+        // book problems: nabla . r = 3, nabla_^ r = 0, laplacian(1/r) = 0, nabla x_1 = e1
         auto rf = [](vec3d const& q) { return q; };
         // linear fields: exact up to rounding, which the step divides
         value_t const lin_tol = per_precision(1.0e-8, 1.0e-4);
-        CHECK(std::abs(value_t(nabla_dot(rf, r0)) - 3.0) < lin_tol);
+        CHECK(std::abs(value_t(nabla_contract(rf, r0)) - 3.0) < lin_tol);
         CHECK(nrm(nabla_wdg(rf, r0)) < lin_tol);
         auto inv_r = [](vec3d const& q) { return scalar3d(1.0 / nrm(q)); };
         CHECK(std::abs(value_t(gr0(laplacian(inv_r, r0)))) <
@@ -4140,7 +4141,8 @@ TEST_SUITE("EGA 3D Tests")
             CHECK(off(l * nabla<4>(A, r, len), gA) < tol1);
             CHECK(off(l * nabla(A, r, central_scheme(1, 4), len), gA) < tol1);
             CHECK(off(l * nabla(A, r, staggered_scheme(1, 4), len), gA) < tol1);
-            CHECK(off(l * mvec3d(nabla_dot(A, r, len)) + l * mvec3d(nabla_wdg(A, r, len)),
+            CHECK(off(l * mvec3d(nabla_contract(A, r, len)) +
+                          l * mvec3d(nabla_wdg(A, r, len)),
                       gA) < tol1);
             CHECK(off(l * nabla([&](vec3d const& q) { return mvec3d(A(q)); }, r, len),
                       gA) < tol1);
@@ -4189,7 +4191,8 @@ TEST_SUITE("EGA 3D Tests")
             using T = std::remove_cvref_t<decltype(f(vec3d{}))>;
             auto const as_mv = [&](vec3d const& r) { return mvec3d(f(r)); };
             static_assert(std::is_same_v<decltype(nabla(f, vec3d{})), mvec3d>);
-            static_assert(std::is_same_v<decltype(nabla_dot(f, vec3d{})), decltype(low)>);
+            static_assert(
+                std::is_same_v<decltype(nabla_contract(f, vec3d{})), decltype(low)>);
             static_assert(
                 std::is_same_v<decltype(nabla_wdg(f, vec3d{})), decltype(high)>);
             // rounding of the samples over the step, the only difference there may be
@@ -4204,7 +4207,7 @@ TEST_SUITE("EGA 3D Tests")
                 CAPTURE(i);
                 for (value_t const h : {value_t(0.01), value_t(0.3)}) {
                     CHECK(near_by(nabla(f, r, h), nabla(as_mv, r, h), h, 1));
-                    CHECK(near_by(nabla_dot(f, r, h) + mvec3d(nabla_wdg(f, r, h)),
+                    CHECK(near_by(nabla_contract(f, r, h) + mvec3d(nabla_wdg(f, r, h)),
                                   nabla(as_mv, r, h), h, 1));
                     for (auto const& sc : {central_scheme(1, 2), central_scheme(1, 4),
                                            staggered_scheme(1, 4)}) {
@@ -4224,8 +4227,9 @@ TEST_SUITE("EGA 3D Tests")
                               nabla(as_mv, r, central_scheme(1, 4), hc), hc, 1));
                 CHECK(near_by(nabla<6>(f, r, hc),
                               nabla(as_mv, r, central_scheme(1, 6), hc), hc, 1));
-                CHECK(near_by(nabla_dot<4>(f, r, hc) + mvec3d(nabla_wdg<4>(f, r, hc)),
-                              nabla<4>(as_mv, r, hc), hc, 1));
+                CHECK(
+                    near_by(nabla_contract<4>(f, r, hc) + mvec3d(nabla_wdg<4>(f, r, hc)),
+                            nabla<4>(as_mv, r, hc), hc, 1));
                 CHECK(near_by(laplacian<4>(f, r, hc),
                               laplacian(as_mv, r, central_scheme(2, 4), hc), hc, 2));
                 CHECK(near_by(nabla(f, r, changed, hc), nabla(as_mv, r, changed, hc), hc,
@@ -4514,7 +4518,7 @@ TEST_SUITE("EGA 3D Tests")
         // any geometric algebra, and both reference books use delta symbolically. But
         // the consequence for THIS layer is a live trap and is pinned here: a field's
         // singular sources are invisible to the pointwise operator, so a numerical Gauss
-        // law must be evaluated as a FLUX, never as a volume integral of nabla_dot.
+        // law must be evaluated as a FLUX, never as a volume integral of nabla_contract.
         auto E = [](vec3d const& r) { return r / std::pow(nrm(r), value_t(3.0)); };
 
         // (a) the pointwise divergence, summed over a ball that CONTAINS the source
@@ -4529,7 +4533,7 @@ TEST_SUITE("EGA 3D Tests")
                                   value_t(-R + (j + 0.5) * hc),
                                   value_t(-R + (k + 0.5) * hc)};
                     if (nrm(c) > R) continue;
-                    vol_sum += value_t(nabla_dot(E, c, 1.0e-4)) * hc * hc * hc;
+                    vol_sum += value_t(nabla_contract(E, c, 1.0e-4)) * hc * hc * hc;
                 }
             }
         }
@@ -4554,10 +4558,10 @@ TEST_SUITE("EGA 3D Tests")
 
         // (d) and sampling AT the singularity returns a finite-difference artefact of
         // order 1/h^2, not a delta: ~3e12 for h = 1e-4. Never read it as a value.
-        CHECK(std::abs(value_t(nabla_dot(E, vec3d{}, 1.0e-4))) > 1.0e10);
+        CHECK(std::abs(value_t(nabla_contract(E, vec3d{}, 1.0e-4))) > 1.0e10);
 
         fmt::println("delta trap: div = 0 pointwise, flux = 4 pi; a numerical Gauss law "
-                     "must be a flux, never a volume integral of nabla_dot");
+                     "must be a flux, never a volume integral of nabla_contract");
     }
 
     TEST_CASE("ega3d calculus: Jancewicz P28 product rules and P29")
@@ -4624,12 +4628,12 @@ TEST_SUITE("EGA 3D Tests")
             auto Bbr = Bb(r);
             auto Abr = Ab(r);
             auto curlA = nabla_wdg(A, r, h);
-            auto divA = value_t(nabla_dot(A, r, h));
+            auto divA = value_t(nabla_contract(A, r, h));
             auto curlB = nabla_wdg(B, r, h);
-            auto divB = value_t(nabla_dot(B, r, h));
-            auto divBb = nabla_dot(Bb, r, h); // vector
-            auto wdgBb = nabla_wdg(Bb, r, h); // pseudoscalar
-            auto divAb = nabla_dot(Ab, r, h);
+            auto divB = value_t(nabla_contract(B, r, h));
+            auto divBb = nabla_contract(Bb, r, h); // vector
+            auto wdgBb = nabla_wdg(Bb, r, h);      // pseudoscalar
+            auto divAb = nabla_contract(Ab, r, h);
 
             vec3d t1{}, t2{}, u1{}, u2{};
             bivec3d s1{};
@@ -4650,16 +4654,16 @@ TEST_SUITE("EGA 3D Tests")
 
             std::vector<value_t> d;
             d.push_back(
-                std::abs(value_t(nabla_dot(AdotBb, r, h)) -
+                std::abs(value_t(nabla_contract(AdotBb, r, h)) -
                          (value_t(gr0(Mv(curlA) * Mv(Bbr))) - value_t(dot(Ar, divBb)))));
             d.push_back(nrm(
                 nabla_wdg(
                     [&](vec3d const& p) { return scalar3d(value_t(dot(A(p), B(p)))); }, r,
                     h) -
                 (t1 + t2 - gr1(Mv(Br) * Mv(curlA)) - gr1(Mv(Ar) * Mv(curlB)))));
-            d.push_back(
-                nrm(nabla_dot([&](vec3d const& p) { return wdg(A(p), B(p)); }, r, h) -
-                    (divA * Br - divB * Ar + t1 - t2)));
+            d.push_back(nrm(
+                nabla_contract([&](vec3d const& p) { return wdg(A(p), B(p)); }, r, h) -
+                (divA * Br - divB * Ar + t1 - t2)));
 
             Mv lhs_iv{};
             for (int i = 0; i < 3; ++i)
@@ -4672,9 +4676,9 @@ TEST_SUITE("EGA 3D Tests")
 
             d.push_back(nrm(nabla_wdg(AdotBb, r, h) -
                             (divA * Bbr - gr2(Mv(Ar) * Mv(wdgBb)) + s1 - s2b)));
-            d.push_back(
-                nrm(nabla_dot([&](vec3d const& p) { return wdg(A(p), Bb(p)); }, r, h) -
-                    (s1 + s2b - cmt(Bbr, curlA) - wdg(Ar, divBb))));
+            d.push_back(nrm(
+                nabla_contract([&](vec3d const& p) { return wdg(A(p), Bb(p)); }, r, h) -
+                (s1 + s2b - cmt(Bbr, curlA) - wdg(Ar, divBb))));
 
             Mv lhs29{}, gA{}, gB{};
             for (int i = 0; i < 3; ++i) {
@@ -4754,18 +4758,18 @@ TEST_SUITE("EGA 3D Tests")
         // P34: div(a^r) = -2a and curl(a^r) = 0 -- note div is NOT zero although a is
         // constant: the r factor carries the divergence
         auto awr = [&](vec3d const& p) { return wdg(a, p); };
-        CHECK(nrm(nabla_dot(awr, r, h) - (-2.0) * a) < tight);
+        CHECK(nrm(nabla_contract(awr, r, h) - (-2.0) * a) < tight);
         CHECK(std::abs(value_t(nabla_wdg(awr, r, h))) < tight);
 
         // P34 with a constant BIVECTOR: div(Bc^r) = Bc and curl(r.Bc) = 2 Bc, div(r.Bc) =
         // 0. The factors 1 and 2 follow from the contraction convention; they are exact
         // rationals here, which is why they can be pinned at roundoff.
-        CHECK(
-            nrm(gr2(nabla_dot([&](vec3d const& p) { return wdg(Mv(Bc), Mv(p)); }, r, h)) -
-                Bc) < tight);
+        CHECK(nrm(gr2(nabla_contract([&](vec3d const& p) { return wdg(Mv(Bc), Mv(p)); },
+                                     r, h)) -
+                  Bc) < tight);
         auto rdB = [&](vec3d const& p) { return gr1(Mv(p) * Mv(Bc)); };
         CHECK(nrm(nabla_wdg(rdB, r, h) - 2.0 * Bc) < tight);
-        CHECK(std::abs(value_t(nabla_dot(rdB, r, h))) < tight);
+        CHECK(std::abs(value_t(nabla_contract(rdB, r, h))) < tight);
 
         // P35: the full Clifford derivatives. grad r = 3 is the divergence of the
         // position field; grad(ar) and grad(ra) differ because a and r do not commute.
@@ -4963,12 +4967,12 @@ TEST_SUITE("EGA 3D Tests")
         }
         CHECK(error(32, 4) < per_precision(2.0e-3, 1.0e-2) * kn); // measured 9.8e-4 kn
 
-        // the grade split of a vector field: nabla_dot + nabla_wdg = nabla, exactly,
+        // the grade split of a vector field: nabla_contract + nabla_wdg = nabla, exactly,
         // and the divergence of the transverse E converges to zero at the order
         grid_field<vec3d, 3> gE({32, 32, 6}, {1.0 / 32.0, 1.0 / 32.0, 1.0 / 6.0});
         gE.sample([&](vec3d const& r) { return E0 * std::cos(value_t(dot(k, r))); });
         auto const DE = nabla(gE, 4);
-        auto const div = nabla_dot(gE, 4);
+        auto const div = nabla_contract(gE, 4);
         auto const curl = nabla_wdg(gE, 4);
         value_t split = 0.0, div_max = 0.0;
         for (std::size_t lin = 0; lin < gE.size(); ++lin) {
@@ -5041,7 +5045,7 @@ TEST_SUITE("EGA 3D Tests")
                 }
             }
             auto const N = nabla(g, data, order);
-            auto const lo = nabla_dot(g, data, order);
+            auto const lo = nabla_contract(g, data, order);
             auto const hi = nabla_wdg(g, data, order);
             auto const L = laplacian(g, data, order);
             static_assert(std::is_same_v<decltype(N), grid_field<mvec3d, 3> const>);
@@ -5107,12 +5111,13 @@ TEST_SUITE("EGA 3D Tests")
         }
     }
 
-    TEST_CASE("ega3d calculus: nabla_wdg and nabla_dot on a staggered field -- Yee's "
-              "placement")
+    TEST_CASE(
+        "ega3d calculus: nabla_wdg and nabla_contract on a staggered field -- Yee's "
+        "placement")
     {
         using B3 = grid_boundary;
         // the expected values as the collocated operators define them: grade k + 1
-        // (nabla_wdg) and grade k - 1 (nabla_dot) of sum_i e_i * d_i f, from the
+        // (nabla_wdg) and grade k - 1 (nabla_contract) of sum_i e_i * d_i f, from the
         // analytic partials, sampled at each result component's own position
         auto vec_sum = [](vec3d const& dx, vec3d const& dy, vec3d const& dz) {
             return mvec3d{e1_3d} * mvec3d{dx} + mvec3d{e2_3d} * mvec3d{dy} +
@@ -5193,8 +5198,8 @@ TEST_SUITE("EGA 3D Tests")
 
             CAPTURE(order);
             exact = std::max(exact, worst(nabla_wdg(E, order), curl));
-            exact = std::max(exact, worst(nabla_dot(E, order), div));
-            exact = std::max(exact, worst(nabla_dot(B, order), dotB));
+            exact = std::max(exact, worst(nabla_contract(E, order), div));
+            exact = std::max(exact, worst(nabla_contract(B, order), dotB));
             exact = std::max(exact, worst(nabla_wdg(B, order), wdgB));
             exact = std::max(exact, worst(nabla_wdg(phi, order), grad));
         }
@@ -5258,12 +5263,14 @@ TEST_SUITE("EGA 3D Tests")
                     w = std::max(w, value_t(nrm(v)));
                 return w;
             };
-            value_t const scale = biggest(nabla_dot(nabla_wdg(E, order), order));
+            value_t const scale = biggest(nabla_contract(nabla_wdg(E, order), order));
             value_t zero = 0.0;
             zero = std::max(zero, biggest(nabla_wdg(nabla_wdg(phi, order), order)));
             zero = std::max(zero, biggest(nabla_wdg(nabla_wdg(E, order), order)));
-            zero = std::max(zero, biggest(nabla_dot(nabla_dot(B, order), order)));
-            zero = std::max(zero, biggest(nabla_dot(nabla_dot(psi, order), order)));
+            zero =
+                std::max(zero, biggest(nabla_contract(nabla_contract(B, order), order)));
+            zero = std::max(zero,
+                            biggest(nabla_contract(nabla_contract(psi, order), order)));
             identity = std::max(identity, zero / scale);
             curl_curl = std::min(curl_curl, scale);
         }
@@ -5288,7 +5295,7 @@ TEST_SUITE("EGA 3D Tests")
         staggered_field<vec3d, 3> E({10, 9, 8}, {0.1, 0.12, 0.09}, {},
                                     {B3::bounded, B3::periodic, B3::bounded});
         E.sample([&](vec3d const&) { return vec3d{draw(), draw(), draw()}; });
-        auto const div2 = nabla_dot(E, 2);
+        auto const div2 = nabla_contract(E, 2);
         value_t identity = 0.0;
         for (auto const& box : {std::array<sidx, 2>{sidx{1, 2, 1}, sidx{8, 6, 6}},
                                 std::array<sidx, 2>{sidx{2, -3, 1}, sidx{7, 4, 6}}}) {
@@ -5301,7 +5308,7 @@ TEST_SUITE("EGA 3D Tests")
         // ... while the wider stencil of order 4 does not telescope to this flux
         value_t const off =
             std::abs(value_t(grid_flux(E, {1, 2, 1}, {8, 6, 6})) -
-                     value_t(grid_integral(nabla_dot(E, 4), {1, 2, 1}, {8, 6, 6})));
+                     value_t(grid_integral(nabla_contract(E, 4), {1, 2, 1}, {8, 6, 6})));
         CHECK(off > 1.0e-3); // measured 0.087
 
         // ---- 2. collocated: a polynomial field is integrated exactly, so the flux
@@ -5315,8 +5322,8 @@ TEST_SUITE("EGA 3D Tests")
         value_t poly = 0.0;
         for (int order : {2, 4}) {
             value_t const flux = value_t(grid_flux(P, {0, 0, 0}, {8, 7, 9}, order));
-            value_t const vol =
-                value_t(grid_integral(nabla_dot(P, order), {0, 0, 0}, {8, 7, 9}, order));
+            value_t const vol = value_t(
+                grid_integral(nabla_contract(P, order), {0, 0, 0}, {8, 7, 9}, order));
             poly = std::max(poly, std::abs(flux - vol));
         }
         CHECK(poly < scaled_tol(1.0e-14)); // measured 5.0e-16
@@ -5335,9 +5342,9 @@ TEST_SUITE("EGA 3D Tests")
                              std::sin(r.z + r.x)};
             });
             std::ptrdiff_t const n = std::ptrdiff_t(m) - 1;
-            return std::abs(
-                value_t(grid_flux(g, {0, 0, 0}, {n, n, n}, order)) -
-                value_t(grid_integral(nabla_dot(g, order), {0, 0, 0}, {n, n, n}, order)));
+            return std::abs(value_t(grid_flux(g, {0, 0, 0}, {n, n, n}, order)) -
+                            value_t(grid_integral(nabla_contract(g, order), {0, 0, 0},
+                                                  {n, n, n}, order)));
         };
         if constexpr (value_t_is_double) {
             for (int order : {2, 4}) {
@@ -5418,8 +5425,8 @@ TEST_SUITE("EGA 3D Tests")
                 return w;
             };
             return std::array<value_t, 4>{
-                biggest(nabla_dot(g, 4)), biggest(nabla_wdg(g, 4)),
-                biggest(nabla_dot(s, 2)), biggest(nabla_wdg(s, 2))};
+                biggest(nabla_contract(g, 4)), biggest(nabla_wdg(g, 4)),
+                biggest(nabla_contract(s, 2)), biggest(nabla_wdg(s, 2))};
         };
         if constexpr (value_t_is_double) {
             auto const w64 = off_source(64);
@@ -5899,14 +5906,14 @@ TEST_SUITE("EGA 3D Tests")
         // composition with order 4 has the smallest, 0.389; maxwell_max_dt)
         value_t const h = value_t(1.0) / value_t(N), dt = value_t(0.35) * h;
 
-        // collocated: grade 0 of nabla f is div E / c, grade 3 is nabla ^ B
+        // collocated: grade 0 of nabla f is div E / c, grade 3 is nabla_^ B
         grid_field<vec3d, 3> Ec({N, N, N}, {h, h, h});
         Ec.sample(Ef);
         auto Bc = grid_like<bivec3d>(Ec);
         Bc.sample(Bf);
         auto constraints = [](grid_field<vec3d, 3> const& e,
                               grid_field<bivec3d, 3> const& b) {
-            auto const div = nabla_dot(e, 4);
+            auto const div = nabla_contract(e, 4);
             auto const mono = nabla_wdg(b, 4);
             std::vector<value_t> v;
             for (std::size_t lin = 0; lin < div.size(); ++lin) {
@@ -5927,17 +5934,17 @@ TEST_SUITE("EGA 3D Tests")
         CHECK(size > 1.0);                        // the constraints are not zero
         CHECK(kept < scaled_tol(1.0e-13) * size); // measured 8.7e-16 relative
 
-        // staggered: nabla_dot(E) at the nodes, nabla_wdg(B) in the cells
+        // staggered: nabla_contract(E) at the nodes, nabla_wdg(B) in the cells
         for (int order : {2, 4}) {
             staggered_field<vec3d, 3> E({N, N, N}, {h, h, h});
             E.sample(Ef);
             auto B = grid_like<bivec3d>(E);
             B.sample(Bf);
-            auto const d0 = nabla_dot(E, order);
+            auto const d0 = nabla_contract(E, order);
             auto const m0 = nabla_wdg(B, order);
             for (int n = 0; n < 30; ++n)
                 maxwell_step(E, B, dt, value_t(1.0), order, order);
-            auto const d1 = nabla_dot(E, order);
+            auto const d1 = nabla_contract(E, order);
             auto const m1 = nabla_wdg(B, order);
             value_t skept = 0.0, ssize = 0.0;
             for (std::size_t lin = 0; lin < E.size(); ++lin) {
@@ -5957,7 +5964,7 @@ TEST_SUITE("EGA 3D Tests")
               "of the grid operators, on any boundary")
     {
         // One collocated step against the classical RK4 written with the operators on
-        // grid fields (nabla_dot, nabla_wdg: grid_derivative's rows and the generic
+        // grid fields (nabla_contract, nabla_wdg: grid_derivative's rows and the generic
         // products): the step's fused sweep -- the rows folded at conducting walls, the
         // common rows inside, each order's fixed-length path, the stage inputs kept
         // together -- gives the same field to rounding, on mixed boundaries and unequal
@@ -5987,9 +5994,9 @@ TEST_SUITE("EGA 3D Tests")
                 B.sample(Bf);
                 hd::ga::detail::maxwell_zero_walls(E);
                 hd::ga::detail::maxwell_zero_walls(B);
-                // the reference: d_t E = -c^2 nabla . B, d_t B = -nabla ^ E
+                // the reference: d_t E = -c^2 nabla_>> B, d_t B = -nabla_^ E
                 auto rate = [&](EG const& e, BG const& b) {
-                    EG ke = nabla_dot(b, order);
+                    EG ke = nabla_contract(b, order);
                     BG kb = nabla_wdg(e, order);
                     for (std::size_t i = 0; i < e.size(); ++i) {
                         ke.values()[i] = (-c * c) * ke.values()[i];
@@ -6112,7 +6119,7 @@ TEST_SUITE("EGA 3D Tests")
 
     TEST_CASE(
         "ega3d: Maxwell's equations on a grid -- the staggered step is the leapfrog "
-        "of nabla_wdg and nabla_dot")
+        "of nabla_wdg and nabla_contract")
     {
         // The staggered step updates the field in place, each kick and drift one sweep
         // whose sum goes straight into the update; written out with the operators on
@@ -6152,7 +6159,7 @@ TEST_SUITE("EGA 3D Tests")
                             Br.values()[i] - (value_t(0.5) * tau) * W.values()[i];
                 };
                 kick();
-                auto const Dv = nabla_dot(Br, order);
+                auto const Dv = nabla_contract(Br, order);
                 for (std::size_t i = 0; i < Er.size(); ++i)
                     Er.values()[i] = Er.values()[i] - (c * c * tau) * Dv.values()[i];
                 kick();
@@ -6189,7 +6196,7 @@ TEST_SUITE("EGA 3D Tests")
         // part has no divergence, so eps0 nabla . E is the grid's charge and the step
         // conserves it. Checked node by node from random fields, with a current that
         // varies in time (RK4 samples it at t, t + dt/2, t + dt; the leapfrog at each
-        // drift's midpoint), and nabla ^ B, which takes no source, unchanged. Between
+        // drift's midpoint), and nabla_^ B, which takes no source, unchanged. Between
         // conducting walls the step zeroes the wall components of E, B and the current
         // (no tangential current on a conductor); the reference does the same.
         using B3 = grid_boundary;
@@ -6234,14 +6241,14 @@ TEST_SUITE("EGA 3D Tests")
             B.sample(Bf);
             maxwell_zero_walls(E);
             maxwell_zero_walls(B);
-            auto const d0 = nabla_dot(E, 4);
+            auto const d0 = nabla_contract(E, 4);
             auto const m0 = nabla_wdg(B, 4);
             auto expect = grid_like<scalar3d>(E);
             auto div_J = [&](value_t t) {
                 auto J = grid_like<vec3d>(E);
                 J.sample([&](vec3d const& r) { return current(r, t); });
                 maxwell_zero_walls(J);
-                return nabla_dot(J, 4);
+                return nabla_contract(J, 4);
             };
             maxwell_workspace3d work;
             auto source = [&](value_t t, grid_field<vec3d, 3>& J) {
@@ -6260,7 +6267,7 @@ TEST_SUITE("EGA 3D Tests")
                 }
                 maxwell_step(E, B, dt, c, 4, work, source, t);
             }
-            auto const d1 = nabla_dot(E, 4);
+            auto const d1 = nabla_contract(E, 4);
             auto change = grid_like<scalar3d>(E);
             for (std::size_t i = 0; i < E.size(); ++i)
                 change.values()[i] = d1.values()[i] - d0.values()[i];
@@ -6281,7 +6288,7 @@ TEST_SUITE("EGA 3D Tests")
             maxwell_workspace3d fresh;
             maxwell_step(Es, Bs, dt, c, 4, work, source, value_t(0.0));
             maxwell_step(Ef2, Bf2, dt, c, 4, fresh, source, value_t(0.0));
-            CHECK(worst_rel(nabla_dot(Es, 4), nabla_dot(Ef2, 4)) == 0.0);
+            CHECK(worst_rel(nabla_contract(Es, 4), nabla_contract(Ef2, 4)) == 0.0);
             auto const before = Es.values();
             auto resize = [](value_t, grid_field<vec3d, 3>& J) {
                 J = grid_field<vec3d, 3>({5, 5, 5}, {1.0, 1.0, 1.0});
@@ -6302,7 +6309,7 @@ TEST_SUITE("EGA 3D Tests")
             B.sample(Bf);
             maxwell_zero_walls(E);
             maxwell_zero_walls(B);
-            auto const d0 = nabla_dot(E, order);
+            auto const d0 = nabla_contract(E, order);
             auto const m0 = nabla_wdg(B, order);
             auto expect = grid_like<scalar3d>(E);
             auto drift = [&](value_t t0, value_t tau) {
@@ -6310,7 +6317,7 @@ TEST_SUITE("EGA 3D Tests")
                 J.sample(
                     [&](vec3d const& r) { return current(r, t0 + value_t(0.5) * tau); });
                 maxwell_zero_walls(J);
-                auto const dj = nabla_dot(J, order);
+                auto const dj = nabla_contract(J, order);
                 for (std::size_t i = 0; i < E.size(); ++i)
                     expect.values()[i] =
                         expect.values()[i] - (c * c * tau) * dj.values()[i];
@@ -6330,7 +6337,7 @@ TEST_SUITE("EGA 3D Tests")
                 }
                 maxwell_step(E, B, dt, c, order, time_order, source, t);
             }
-            auto const d1 = nabla_dot(E, order);
+            auto const d1 = nabla_contract(E, order);
             auto change = grid_like<scalar3d>(E);
             for (std::size_t i = 0; i < E.size(); ++i)
                 change.values()[i] = d1.values()[i] - d0.values()[i];
@@ -6388,7 +6395,7 @@ TEST_SUITE("EGA 3D Tests")
             };
             for (int s = 0; s < steps; ++s)
                 maxwell_step(E, B, dt, c, 2, 2, source, value_t(s) * dt);
-            auto const div = nabla_dot(E, 2);
+            auto const div = nabla_contract(E, 2);
             CHECK(std::abs(box_sum(div, {a1 - 2, w - 3, w - 3}, {a1 + 2, w + 3, w + 3}) -
                            charge) < scaled_tol(1.0e-13) * charge);
             CHECK(std::abs(box_sum(div, {a0 - 2, w - 3, w - 3}, {a0 + 2, w + 3, w + 3}) +
@@ -6421,7 +6428,7 @@ TEST_SUITE("EGA 3D Tests")
             };
             for (int s = 0; s < steps; ++s)
                 maxwell_step(E, B, dt, c, 4, work, source, value_t(s) * dt);
-            auto const div = nabla_dot(E, 4);
+            auto const div = nabla_contract(E, 4);
             CHECK(std::abs(box_sum(div, {a1 - 2, w - 3, w - 3}, {a1 + 2, w + 3, w + 3}) -
                            charge) < scaled_tol(1.0e-13) * charge);
             CHECK(std::abs(box_sum(div, {a0 - 2, w - 3, w - 3}, {a0 + 2, w + 3, w + 3}) +
@@ -6862,9 +6869,11 @@ TEST_SUITE("EGA 3D Tests")
             for (int order : {2, 4}) {
                 ops = std::max(
                     {ops, worst_on_A(nabla_wdg(sE, order), nabla_wdg(sEm, order), true),
-                     worst_on_A(nabla_dot(sE, order), nabla_dot(sEm, order), true),
+                     worst_on_A(nabla_contract(sE, order), nabla_contract(sEm, order),
+                                true),
                      worst_on_A(nabla_wdg(sB, order), nabla_wdg(sBm, order), true),
-                     worst_on_A(nabla_dot(sB, order), nabla_dot(sBm, order), true),
+                     worst_on_A(nabla_contract(sB, order), nabla_contract(sBm, order),
+                                true),
                      worst_on_A(to_nodes(sE, order), to_nodes(sEm, order), false),
                      worst_on_A(to_nodes(sB, order), to_nodes(sBm, order), false),
                      worst_on_A(to_staggered(g, order), to_staggered(gm, order), true)});
@@ -6974,9 +6983,11 @@ TEST_SUITE("EGA 3D Tests")
             for (int order : {2, 4}) {
                 CAPTURE(order);
                 CHECK(worst_all(nabla_wdg(gE, order), nabla_wdg(sE, order)) == 0.0);
-                CHECK(worst_all(nabla_dot(gE, order), nabla_dot(sE, order)) == 0.0);
+                CHECK(worst_all(nabla_contract(gE, order), nabla_contract(sE, order)) ==
+                      0.0);
                 CHECK(worst_all(nabla_wdg(gB, order), nabla_wdg(sB, order)) == 0.0);
-                CHECK(worst_all(nabla_dot(gB, order), nabla_dot(sB, order)) == 0.0);
+                CHECK(worst_all(nabla_contract(gB, order), nabla_contract(sB, order)) ==
+                      0.0);
             }
             maxwell_step(sE, sB, dt, c, 4, 4);
             maxwell_step(gE, gB, dt, c, 4, 4);
@@ -7278,14 +7289,15 @@ TEST_SUITE("EGA 3D Tests")
         // they stand with the library's right contraction and dot product. With A, B
         // vector fields, C a bivector field and (A . nabla) = sum_i A_i d_i,
         //
-        //     nabla . (C >> A) = -(nabla ^ A) . C - A . (nabla . C)
-        //     nabla ^ (A . B)  = (A . nabla) B + (B . nabla) A
-        //                          - (nabla ^ A) >> B - (nabla ^ B) >> A
-        //     nabla . (A ^ B)  = B (nabla . A) - A (nabla . B)
+        //     nabla . (C >> A) = -(nabla_^ A) . C - A . (nabla_>> C)
+        //     nabla_^ (A . B)  = (A . nabla) B + (B . nabla) A
+        //                          - (nabla_^ A) >> B - (nabla_^ B) >> A
+        //     nabla_>> (A ^ B) = B (nabla . A) - A (nabla . B)
         //                          + (A . nabla) B - (B . nabla) A
-        //     nabla . (A ^ C)  = (nabla . A) C + (A . nabla) C - A ^ (nabla . C)
-        //                          - cmt(C, nabla ^ A) - sum_i e^i ^ (C >> d_i A)
+        //     nabla_>> (A ^ C) = (nabla . A) C + (A . nabla) C - A ^ (nabla_>> C)
+        //                          - cmt(C, nabla_^ A) - sum_i e^i ^ (C >> d_i A)
         //
+        // nabla_>> is nabla_contract(), on a vector field nabla . A; nabla_^ nabla_wdg().
         vec3d const x0{0.7, -0.4, 0.5};
         value_t const h = coarse;
         double const tol = scaled_tol(1.0e-13);
@@ -7313,16 +7325,16 @@ TEST_SUITE("EGA 3D Tests")
                                     x0, h);
             };
             auto inner_twice = [&](auto const& f) {
-                return nabla_dot<4>([&](vec3d const& r) { return nabla_dot<4>(f, r, h); },
-                                    x0, h);
+                return nabla_contract<4>(
+                    [&](vec3d const& r) { return nabla_contract<4>(f, r, h); }, x0, h);
             };
             CHECK(nrm(outer_twice(phi)) < tol); // measured at most 9e-16
             CHECK(nrm(outer_twice(V)) < tol);
             CHECK(nrm(inner_twice(F)) < tol);
             CHECK(nrm(inner_twice(P)) < tol);
             CHECK(nrm(nabla_wdg<4>(V, x0, h)) > value_t(0.1));
-            CHECK(nrm(nabla_dot<4>(F, x0, h)) > value_t(0.1));
-            // so J = nabla v for a vector field v only if nabla ^ <J>_2 = 0, a condition
+            CHECK(nrm(nabla_contract<4>(F, x0, h)) > value_t(0.1));
+            // so J = nabla v for a vector field v only if nabla_^ <J>_2 = 0, a condition
             // that a bivector field in general does not meet
             CHECK(nrm(nabla_wdg<4>(F, x0, h)) > value_t(0.1));
         }
@@ -7342,13 +7354,13 @@ TEST_SUITE("EGA 3D Tests")
         };
         vec3d const a = A(x0), b = B(x0);
         bivec3d const c = C(x0);
-        value_t const div_A = value_t(nabla_dot<4>(A, x0, h));
-        value_t const div_B = value_t(nabla_dot<4>(B, x0, h));
+        value_t const div_A = value_t(nabla_contract<4>(A, x0, h));
+        value_t const div_B = value_t(nabla_contract<4>(B, x0, h));
         bivec3d const wdg_A = nabla_wdg<4>(A, x0, h), wdg_B = nabla_wdg<4>(B, x0, h);
-        vec3d const div_C = nabla_dot<4>(C, x0, h);
+        vec3d const div_C = nabla_contract<4>(C, x0, h);
         {
             double const left = double(value_t(
-                nabla_dot<4>([&](vec3d const& r) { return C(r) >> A(r); }, x0, h)));
+                nabla_contract<4>([&](vec3d const& r) { return C(r) >> A(r); }, x0, h)));
             double const first = double(value_t(dot(wdg_A, c)));
             double const second = double(value_t(dot(a, div_C)));
             CHECK(std::abs(left - (-first - second)) < tol);
@@ -7363,14 +7375,14 @@ TEST_SUITE("EGA 3D Tests")
         }
         {
             vec3d const left =
-                nabla_dot<4>([&](vec3d const& r) { return wdg(A(r), B(r)); }, x0, h);
+                nabla_contract<4>([&](vec3d const& r) { return wdg(A(r), B(r)); }, x0, h);
             vec3d const outer = div_A * b - div_B * a;
             CHECK(gap(left, outer + along(a, B) - along(b, A)) < tol);
             CHECK(gap(left, outer - along(a, B) + along(b, A)) > 0.1);
         }
         {
             bivec3d const left =
-                nabla_dot<4>([&](vec3d const& r) { return wdg(A(r), C(r)); }, x0, h);
+                nabla_contract<4>([&](vec3d const& r) { return wdg(A(r), C(r)); }, x0, h);
             bivec3d sum{};
             for (std::size_t i = 0; i < 3; ++i)
                 sum = sum + wdg(e[i], c >> partial(A, i));
@@ -7740,7 +7752,7 @@ TEST_SUITE("EGA 3D Tests")
 
         // ga_docu.pdf, "Inner and outer derivative": the split
         //
-        //     nabla . X = sum_i (d_i X) >> b^i,    nabla ^ X = sum_i b^i ^ (d_i X)
+        //     nabla_>> X = sum_i (d_i X) >> b^i,    nabla_^ X = sum_i b^i ^ (d_i X)
         //
         // holds in every frame of coordinates, here the spherical one, with the
         // reciprocal vectors b^i of the point and d_i X the derivative of the whole field
@@ -7812,17 +7824,17 @@ TEST_SUITE("EGA 3D Tests")
         auto const t = cartesian(T);
 
         CHECK(gap(nabla_wdg<4>(f, x0), outer(phi, true)) < tol);
-        CHECK(gap(nabla_dot<4>(a, x0), inner(A, true)) < tol);
+        CHECK(gap(nabla_contract<4>(a, x0), inner(A, true)) < tol);
         CHECK(gap(nabla_wdg<4>(a, x0), outer(A, true)) < tol);
-        CHECK(gap(nabla_dot<4>(b, x0), inner(B, true)) < tol);
+        CHECK(gap(nabla_contract<4>(b, x0), inner(B, true)) < tol);
         CHECK(gap(nabla_wdg<4>(b, x0), outer(B, true)) < tol);
-        CHECK(gap(nabla_dot<4>(t, x0), inner(T, true)) < tol);
+        CHECK(gap(nabla_contract<4>(t, x0), inner(T, true)) < tol);
         // without the derivatives of the basis vectors
-        CHECK(gap(nabla_dot<4>(a, x0), inner(A, false)) > 0.1);
+        CHECK(gap(nabla_contract<4>(a, x0), inner(A, false)) > 0.1);
         CHECK(gap(nabla_wdg<4>(a, x0), outer(A, false)) > 0.1);
-        CHECK(gap(nabla_dot<4>(b, x0), inner(B, false)) > 0.1);
+        CHECK(gap(nabla_contract<4>(b, x0), inner(B, false)) > 0.1);
         CHECK(gap(nabla_wdg<4>(b, x0), outer(B, false)) > 0.1);
-        CHECK(gap(nabla_dot<4>(t, x0), inner(T, false)) > 0.1);
+        CHECK(gap(nabla_contract<4>(t, x0), inner(T, false)) > 0.1);
     }
 
     TEST_CASE(
@@ -7839,7 +7851,7 @@ TEST_SUITE("EGA 3D Tests")
         //
         //     4/3 pi r0^3 w0 G3(x) ^ B,
         //
-        // zero only in the plane of B through the center: nabla ^ <J>_2 is not zero at
+        // zero only in the plane of B through the center: nabla_^ <J>_2 is not zero at
         // the ball's surface, and no vector field has this J. The integral is taken by
         // Gauss's rule in r and cos(theta) and the trapezoid rule in phi
         value_t const r0 = 0.8, w0 = 1.4;

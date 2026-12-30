@@ -16,7 +16,7 @@
 // provides sta4ds differential operations on multivector FIELDS:
 //
 // - nabla()                        -> the vector derivative, sum_mu e^mu * d_mu f
-// - nabla_dot()                    -> inner derivative  (grade-lowering part of nabla)
+// - nabla_contract()               -> inner derivative  (grade-lowering part of nabla)
 // - nabla_wdg()                    -> outer derivative  (grade-raising part of nabla)
 // - dalembertian()                 -> the wave operator, nabla . nabla
 //
@@ -134,7 +134,7 @@ inline Vec4ds<value_t> sta4ds_raise(std::array<Scalar4ds<value_t>, 4> const& d)
 }
 inline BiVec4ds<value_t> sta4ds_raise(std::array<Vec4ds<value_t>, 4> const& d)
 {
-    // for a potential A the field bivector F = nabla ^ A
+    // for a potential A the field bivector F = nabla_^ A
     return BiVec4ds<value_t>(-d[0].w - d[3].x, -d[1].w - d[3].y, -d[2].w - d[3].z,
                              d[2].y - d[1].z, d[0].z - d[2].x, d[1].x - d[0].y);
 }
@@ -201,7 +201,7 @@ namespace hd::ga::sta {
 // The grade split is the same as everywhere: for a grade-k field the inner derivative
 // is gr_{k-1}(nabla f) and the outer one gr_{k+1}(nabla f). For the Faraday bivector
 // F those two parts are the two halves of Maxwell's equation, nabla F = J, with
-// nabla . F = J (sources) and nabla ^ F = 0 (no magnetic monopoles).
+// nabla_contract(F) = J (sources) and nabla_^ F = 0 (no magnetic monopoles).
 //
 // NAMING -- why these are not called div and curl
 //
@@ -214,7 +214,8 @@ namespace hd::ga::sta {
 //
 // Three consequences:
 //
-//   - nabla_dot is a divergence at exactly one grade. On a bivector field it returns a
+//   - nabla_contract is a divergence at exactly one grade. On a bivector field it returns
+//   a
 //     vector, on a trivector field a bivector; neither is a divergence in any classical
 //     sense. Likewise nabla_wdg is a gradient only on a scalar field.
 //   - nabla_wdg(A) is not curl A but its DUAL: the two carry the same components and
@@ -225,11 +226,16 @@ namespace hd::ga::sta {
 //   - curl is 3d-only. The outer derivative of a vector field is a pseudoscalar in 2d
 //     and, as in 3d, a bivector in sta4ds -- but there its dual is a bivector again,
 //     with no axis vector to call the curl. So the name would mean something different,
-//     or nothing, per algebra; nabla_dot / nabla_wdg mean the same in all of them.
+//     or nothing, per algebra; nabla_contract / nabla_wdg mean the same in all of them.
+//
+// nabla_contract carries the name of its product, the right contraction (d_mu f) >> e^mu,
+// as nabla_wdg carries the name of the outer one. The literature on geometric calculus
+// writes nabla . f for it, with a dot that lowers the grade (nabla . F = J); dot() is
+// zero between different grades, and the two agree for a vector field alone.
 //
 // A COMMON MISREADING: "gradient = divergence + curl". The identity is
 //
-//     nabla A = nabla . A + nabla ^ A          for a VECTOR field A
+//     nabla A = nabla . A + nabla_^ A          for a VECTOR field A
 //
 // whose left side is the vector derivative, not the gradient, and whose second term is
 // the dual of the curl. For a SCALAR field the inner part vanishes identically, so
@@ -305,9 +311,9 @@ inline auto nabla(F&& f, Vec4ds<value_t> const& x, detail::op_step step = {})
 // from the callable's return type. The extreme cases are identically zero: a scalar
 // field has no inner derivative, a pseudoscalar field no outer one.
 
-// inner derivative: nabla . f  (grade lowering)
+// inner derivative: sum_mu (d_mu f) >> e^mu  (grade lowering)
 template <int Order = 2, typename F>
-inline auto nabla_dot(F&& f, Vec4ds<value_t> const& x, detail::op_step step = {})
+inline auto nabla_contract(F&& f, Vec4ds<value_t> const& x, detail::op_step step = {})
 {
     using ret_t = detail::sta4ds_field_t<F>;
 
@@ -327,7 +333,7 @@ inline auto nabla_dot(F&& f, Vec4ds<value_t> const& x, detail::op_step step = {}
     }
 }
 
-// outer derivative: nabla ^ f  (grade raising)
+// outer derivative: nabla_^ f  (grade raising)
 template <int Order = 2, typename F>
 inline auto nabla_wdg(F&& f, Vec4ds<value_t> const& x, detail::op_step step = {})
 {

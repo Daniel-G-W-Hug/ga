@@ -169,7 +169,7 @@ TEST_SUITE("magnetostatics 3d")
         double worst[2] = {0.0, 0.0};
         for (int k = 0; k < 2; ++k)
             for (vec3d const r : {vec3d{0.5, 0.0, 0.0}, vec3d{-0.3, 0.4, 0.2}}) {
-                // nabla ^ A = dual(curl A), and the dual twice is the identity in 3D
+                // nabla_^ A = dual(curl A), and the dual twice is the identity in 3D
                 vec3d const curl = dual(ega::nabla_wdg(A, r, k == 0 ? 1e-3 : 1e-4));
                 worst[k] = std::max(worst[k], rel(curl, b_segment(r, s)));
             }

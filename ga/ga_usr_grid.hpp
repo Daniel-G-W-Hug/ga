@@ -57,7 +57,7 @@
 // A field made from another (grid_like, grid_map, the operators' results) keeps its
 // boundary kinds, and every operator and time step reads them from the field; a field
 // pair (E and B) must share them. One kind does not carry over: a first derivative's
-// result (grid_derivative with d = 1, nabla, nabla_dot, nabla_wdg) has a BOUNDED end
+// result (grid_derivative with d = 1, nabla, nabla_contract, nabla_wdg) has a BOUNDED end
 // where its operand had a neumann one. There u's normal derivative is prescribed, not
 // that of its gradient, and an operator applied to the gradient would take it as zero.
 // A second derivative (laplacian) keeps the kinds, so the part of its result with the
@@ -1638,7 +1638,7 @@ HD_GA_GRID_FORCE_INLINE void sweep_entries(grid_field<G, D, P> const& g,
 // finish(entry, sum). Per entry and axis every picked component is summed in one pass
 // over the samples, in double, in the rows' order. On a staggered field a component whose
 // position lies past the end of another, bounded or conducting axis is off the grid and
-// counts zero (along the axis itself its row is empty). nabla_wdg and nabla_dot on a
+// counts zero (along the axis itself its row is empty). nabla_wdg and nabla_contract on a
 // staggered field are this sweep with finish storing the sum; a time step's finish
 // updates the field instead, so no derivative grid is ever stored. finish is a function
 // object whose operator() should be forced inline (see sweep_entries).
@@ -2083,8 +2083,8 @@ inline grid_field<T, D> node_laplacian(grid_field<T, D> const& f,
 }
 
 // The staggered field of the sum over the axes of Op(e_i, D_i f) (see axis_sweep):
-// nabla_wdg (WithAxis false, Op the outer product) and nabla_dot (WithAxis true, Op the
-// lower grade of the geometric product) on a staggered field.
+// nabla_wdg (WithAxis false, Op the outer product) and nabla_contract (WithAxis true, Op
+// the lower grade of the geometric product) on a staggered field.
 template <typename R, bool WithAxis, typename Op, typename T, std::size_t D>
 inline staggered_field<R, D> stagger_sum(staggered_field<T, D> const& f, int order)
 {

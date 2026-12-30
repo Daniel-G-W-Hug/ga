@@ -1936,3 +1936,11 @@
            or dual takes its result type from the grade now. The weight dual of a scalar,
            zero as well, is emitted with [[maybe_unused]]. The library had all six
            functions right, and the default output is unchanged.
+- 2026/12: nabla_dot() is called nabla_contract() now, in ega2d, ega3d and sta4ds, for
+           fields given as functions and on grids. The inner derivative is the right
+           contraction sum_i (d_i f) >> e_i, a (k-1)-vector for a field of k-vectors;
+           dot() is zero between different grades, so the former name promised another
+           product. For a vector field alone the two agree, nabla . A = div A. BEHAVIOR:
+           a caller renames the function; arguments and results are unchanged. The
+           documentation writes the two halves of nabla X with the product as a
+           subscript, nabla_>> X (nabla_contract) and nabla_^ X (nabla_wdg).

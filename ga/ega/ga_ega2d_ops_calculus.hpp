@@ -19,7 +19,7 @@
 // provides ega2d differential operations on multivector FIELDS:
 //
 // - nabla()                        -> the vector derivative, sum_i e_i * d_i f
-// - nabla_dot()                    -> inner derivative  (grade-lowering part of nabla)
+// - nabla_contract()               -> inner derivative  (grade-lowering part of nabla)
 // - nabla_wdg()                    -> outer derivative  (grade-raising part of nabla)
 // - laplacian()                    -> the scalar (grade-preserving) operator sum_i d_i^2
 // - d_dt()                         -> the time derivative of a time-dependent field
@@ -31,10 +31,10 @@
 // The 2d counterpart of ga_ega3d_ops_calculus.hpp; see that header for the reasoning.
 // In 2d the grade ladder is shorter, so:
 //
-//     scalar field  phi : nabla ^ phi = grad phi              (a vector)
+//     scalar field  phi : nabla_^ phi = grad phi              (a vector)
 //     vector field  A   : nabla . A   = div A                 (a scalar)
-//                         nabla ^ A   = the scalar curl       (a pseudoscalar)
-//     pseudoscalar  p   : nabla . p                           (a vector)
+//                         nabla_^ A   = the scalar curl       (a pseudoscalar)
+//     pseudoscalar  p   : nabla_contract(p)                   (a vector)
 //
 // NAMING -- why these are not called div and curl
 //
@@ -47,7 +47,8 @@
 //
 // Three consequences:
 //
-//   - nabla_dot is a divergence at exactly one grade. On a bivector field it returns a
+//   - nabla_contract is a divergence at exactly one grade. On a bivector field it returns
+//   a
 //     vector, on a trivector field a bivector; neither is a divergence in any classical
 //     sense. Likewise nabla_wdg is a gradient only on a scalar field.
 //   - nabla_wdg(A) is not curl A but its DUAL: the two carry the same components and
@@ -58,11 +59,16 @@
 //   - curl is 3d-only. The outer derivative of a vector field is a pseudoscalar in 2d
 //     and, as in 3d, a bivector in sta4ds -- but there its dual is a bivector again,
 //     with no axis vector to call the curl. So the name would mean something different,
-//     or nothing, per algebra; nabla_dot / nabla_wdg mean the same in all of them.
+//     or nothing, per algebra; nabla_contract / nabla_wdg mean the same in all of them.
+//
+// nabla_contract carries the name of its product, the right contraction (d_i f) >> e_i,
+// as nabla_wdg carries the name of the outer one. The literature on geometric calculus
+// writes nabla . f for it, with a dot that lowers the grade; dot() is zero between
+// different grades, and the two agree for a vector field alone: nabla . A = div A.
 //
 // A COMMON MISREADING: "gradient = divergence + curl". The identity is
 //
-//     nabla A = nabla . A + nabla ^ A          for a VECTOR field A
+//     nabla A = nabla . A + nabla_^ A          for a VECTOR field A
 //
 // whose left side is the vector derivative, not the gradient, and whose second term is
 // the dual of the curl. For a SCALAR field the inner part vanishes identically, so
@@ -77,18 +83,18 @@
 // a template argument: nabla<4>(f, r). The default is order 2. A field of one grade costs
 // what the classical expressions written out by hand cost.
 //
-// nabla, nabla_dot, nabla_wdg and laplacian also take a GRID field, grid_field<T, 2>
+// nabla, nabla_contract, nabla_wdg and laplacian also take a GRID field, grid_field<T, 2>
 // of ga_usr_grid.hpp, and an even scheme order, and return a grid of the same
 // geometry: the same sums at every node, the differences grid_derivative()'s.
 //
-// nabla_wdg and nabla_dot also take a STAGGERED field, staggered_field<T, 2>, each
+// nabla_wdg and nabla_contract also take a STAGGERED field, staggered_field<T, 2>, each
 // component at the center of its blade's cell -- Yee's lattice, E on the edges, B = B_z
 // e12 on the faces -- and return a staggered field again, without interpolation (see the
 // section at the end).
 //
 // grid_flux(E, lo, hi[, order]) is the outward flux of a vector field through the surface
 // of a box of nodes, the integral of E ^ dA (a pseudoscalar) -- with grid_integral of
-// nabla_dot(E) the discrete Gauss law, exact on a staggered field at order 2.
+// nabla_contract(E) the discrete Gauss law, exact on a staggered field at order 2.
 //
 // grid_surface_integral(f, lo, hi[, order]) is the integral of n f |dl| over the box's
 // boundary, n the outward normal, for a field of any grade -- with grid_integral of
@@ -111,11 +117,11 @@ template <typename T> constexpr Vec2d<T> ega2d_basis(int i)
 }
 
 // The products of the basis vector of axis A with a staggered field's component that
-// its nabla_wdg and nabla_dot sum over the axes, for detail::axis_sweep, which evaluates
-// them on the basis blades at compile time and applies them as the signed permutations
-// they are: the outer product, and the grade-lowering part of the geometric product --
-// not the contraction e_i << d, which differs from it by a sign on the pseudoscalar
-// (e1 << e12 = -e2, while e1 * e12 = e2).
+// its nabla_wdg and nabla_contract sum over the axes, for detail::axis_sweep, which
+// evaluates them on the basis blades at compile time and applies them as the signed
+// permutations they are: the outer product, and the grade-lowering part of the geometric
+// product -- the right contraction d >> e_i. The left one, e_i << d, differs from it by a
+// sign on the pseudoscalar (e1 << e12 = -e2, while e12 >> e1 = e1 * e12 = e2).
 struct ega2d_basis_wdg {
     template <std::size_t A, typename T>
     constexpr auto operator()(std::integral_constant<std::size_t, A>, T const& d) const
@@ -308,9 +314,9 @@ inline auto nabla(F&& f, Vec2d<value_t> const& r, value_t t, detail::op_step ste
 // from the callable's return type. The extreme cases are identically zero (a scalar
 // field has no inner derivative, a pseudoscalar field no outer one in 2d).
 
-// inner derivative: nabla . f  (grade lowering)
+// inner derivative: sum_i (d_i f) >> e_i  (grade lowering)
 template <int Order = 2, typename F>
-inline auto nabla_dot(F&& f, Vec2d<value_t> const& r, detail::op_step step = {})
+inline auto nabla_contract(F&& f, Vec2d<value_t> const& r, detail::op_step step = {})
 {
     using ret_t = detail::ega2d_field_t<F>;
 
@@ -330,7 +336,7 @@ inline auto nabla_dot(F&& f, Vec2d<value_t> const& r, detail::op_step step = {})
     }
 }
 
-// outer derivative: nabla ^ f  (grade raising)
+// outer derivative: nabla_^ f  (grade raising)
 template <int Order = 2, typename F>
 inline auto nabla_wdg(F&& f, Vec2d<value_t> const& r, detail::op_step step = {})
 {
@@ -457,9 +463,9 @@ inline auto d_dt(F&& f, Vec2d<value_t> const& r, value_t t, detail::op_step step
 //
 // A field of one grade is differentiated in one pass over the nodes, in its own
 // components (detail::node_part and its neighbours). nabla returns a full multivector per
-// node; where one part is wanted, nabla_dot and nabla_wdg return it in its own type, and
-// compute and store nothing else. laplacian keeps the field's grade and its type, so its
-// result can be a solve's right-hand side (grid_poisson_solve).
+// node; where one part is wanted, nabla_contract and nabla_wdg return it in its own type,
+// and compute and store nothing else. laplacian keeps the field's grade and its type, so
+// its result can be a solve's right-hand side (grid_poisson_solve).
 
 template <typename T>
 inline grid_field<MVec2d<value_t>, 2>
@@ -504,8 +510,8 @@ inline grid_field<MVec2d<value_t>, 2> nabla(grid_field<T, 2> const& f, int order
 }
 
 template <typename T>
-inline auto nabla_dot(grid_field<T, 2> const& f, grid_boundary_data<T, 2> const& data,
-                      int order = 2)
+inline auto nabla_contract(grid_field<T, 2> const& f,
+                           grid_boundary_data<T, 2> const& data, int order = 2)
 {
     if constexpr (std::is_same_v<T, Scalar2d<value_t>>) {
         // nothing below the scalar; the refusals are the derivative's
@@ -522,9 +528,9 @@ inline auto nabla_dot(grid_field<T, 2> const& f, grid_boundary_data<T, 2> const&
     }
 }
 
-template <typename T> inline auto nabla_dot(grid_field<T, 2> const& f, int order = 2)
+template <typename T> inline auto nabla_contract(grid_field<T, 2> const& f, int order = 2)
 {
-    return nabla_dot(f, grid_boundary_data<T, 2>{}, order);
+    return nabla_contract(f, grid_boundary_data<T, 2>{}, order);
 }
 
 template <typename T>
@@ -578,7 +584,7 @@ template <typename T> inline auto laplacian(grid_field<T, 2> const& f, int order
 // the operators on a STAGGERED grid field (Yee's placement, ga_usr_grid.hpp)
 ////////////////////////////////////////////////////////////////////////////////
 //
-// nabla_wdg and nabla_dot of a field whose components sit at the centers of their
+// nabla_wdg and nabla_contract of a field whose components sit at the centers of their
 // blades' cells. Each partial derivative is taken where its component sits and lands
 // half a spacing along its axis -- where e_i ^ (the component's blade), resp. the
 // lower grade of e_i * (the blade), sits -- so the result is again a staggered field,
@@ -588,8 +594,8 @@ template <typename T> inline auto laplacian(grid_field<T, 2> const& f, int order
 // order at the ends of a bounded axis.
 //
 // The divergence of a curl vanishes identically -- nabla_wdg(nabla_wdg(f)) and
-// nabla_dot(nabla_dot(f)) are zero at every order, on either boundary kind -- because
-// the derivatives along different axes commute.
+// nabla_contract(nabla_contract(f)) are zero at every order, on either boundary kind --
+// because the derivatives along different axes commute.
 
 template <typename T> inline auto nabla_wdg(staggered_field<T, 2> const& f, int order = 2)
 {
@@ -603,14 +609,15 @@ template <typename T> inline auto nabla_wdg(staggered_field<T, 2> const& f, int 
     }
 }
 
-template <typename T> inline auto nabla_dot(staggered_field<T, 2> const& f, int order = 2)
+template <typename T>
+inline auto nabla_contract(staggered_field<T, 2> const& f, int order = 2)
 {
     if constexpr (std::is_same_v<T, Scalar2d<value_t>>) {
         (void)order;
         return grid_like<Scalar2d<value_t>>(f); // nothing below the scalar
     }
     else {
-        // the grade-lowering part of e_i * d, as the collocated nabla_dot takes it
+        // d >> e_i, as the collocated nabla_contract takes it
         using R = decltype(detail::ega2d_basis_lower{}(
             std::integral_constant<std::size_t, 0>{}, T{}));
         return detail::stagger_sum<R, true, detail::ega2d_basis_lower>(f, order);
@@ -648,8 +655,8 @@ inline PScalar2d<value_t> grid_flux(grid_field<Vec2d<value_t>, 2> const& E,
 
 // A staggered (edge) field: the sides of the DUAL box around the nodes lo .. hi, half a
 // spacing outside the outer nodes, where E's normal components sit at every side's
-// midpoint -- the midpoint rule; with nabla_dot of order 2 the discrete Gauss law holds
-// exactly (see the 3D form). On a bounded axis the nodes must lie in 1 .. n - 2.
+// midpoint -- the midpoint rule; with nabla_contract of order 2 the discrete Gauss law
+// holds exactly (see the 3D form). On a bounded axis the nodes must lie in 1 .. n - 2.
 inline PScalar2d<value_t> grid_flux(staggered_field<Vec2d<value_t>, 2> const& E,
                                     staggered_field<Vec2d<value_t>, 2>::index const& lo,
                                     staggered_field<Vec2d<value_t>, 2>::index const& hi)
@@ -702,7 +709,7 @@ inline PScalar2d<value_t> grid_flux(staggered_field<Vec2d<value_t>, 2> const& E,
 //
 //     grid_flux(E, lo, hi, p) == I gr0(grid_surface_integral(E, lo, hi, p))
 //
-// and the pseudoscalar part is oint n ^ E |dl| = int_D nabla ^ E dA, the circulation
+// and the pseudoscalar part is oint n ^ E |dl| = int_D nabla_^ E dA, the circulation
 // (n ^ E = (E . t) I, t the counterclockwise tangent; Stokes's theorem in the plane).
 //
 // Each side is integrated by grid_integral's rule of the given even order at its own

@@ -40,7 +40,7 @@
 //
 // THE FIELD EQUATION. nabla b = mu0 dual(J), in 2D and 3D alike: its scalar part is
 // div b = 0, its bivector part (in 2D the pseudoscalar part) the curl,
-// nabla ^ b = dual(curl b).
+// nabla_^ b = dual(curl b).
 //
 // THE 2D KERNEL. The field of a line current is the right dual of the vector inverse,
 //

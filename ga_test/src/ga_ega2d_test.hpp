@@ -3205,24 +3205,24 @@ TEST_SUITE("EGA 2D Tests")
         value_t const fd_tol = per_precision(1.0e-6, 1.0e-4);
         CHECK(nrm(nabla_wdg(phi, r0) - vec2d{value_t(std::cos(r0.x) * r0.y * r0.y + 1.0),
                                              2 * std::sin(r0.x) * r0.y}) < fd_tol);
-        CHECK(std::abs(value_t(nabla_dot(phi, r0))) < eps);
+        CHECK(std::abs(value_t(nabla_contract(phi, r0))) < eps);
 
         // vector field: inner = div; outer = the SCALAR curl, carried by the
         // pseudoscalar -- the grade ladder is one rung shorter than in 3d
-        CHECK(std::abs(value_t(nabla_dot(A, r0)) - std::sin(r0.x)) < fd_tol);
+        CHECK(std::abs(value_t(nabla_contract(A, r0)) - std::sin(r0.x)) < fd_tol);
         CHECK(std::abs(value_t(nabla_wdg(A, r0)) - (std::cos(r0.x) * r0.y - 2 * r0.y)) <
               fd_tol);
 
         // pseudoscalar field: inner derivative is a vector, outer one vanishes (no grade
         // 3)
-        CHECK(nrm(nabla_dot(P, r0)) > 1.0e-6);
+        CHECK(nrm(nabla_contract(P, r0)) > 1.0e-6);
         CHECK(std::abs(value_t(nabla_wdg(P, r0))) < eps);
 
         // curl(grad) = 0, and div(grad phi) = laplacian phi
         auto g = [&](vec2d const& q) { return nabla_wdg(phi, q, 1.0e-3); };
         CHECK(std::abs(value_t(nabla_wdg(g, r0, 1.0e-3))) < 1.0e-4);
         if constexpr (value_t_is_double) { // h = 1e-3 twice over: round-off 0.1 in float
-            CHECK(std::abs(value_t(nabla_dot(g, r0, 1.0e-3)) -
+            CHECK(std::abs(value_t(nabla_contract(g, r0, 1.0e-3)) -
                            value_t(gr0(laplacian(phi, r0, 1.0e-3)))) < 1.0e-4);
         }
         // the Laplacian is a scalar operator: it preserves the grade
@@ -3421,7 +3421,8 @@ TEST_SUITE("EGA 2D Tests")
         // nabla multiplies like a vector, v * X = (X >> v) + (v ^ X), term by term with
         // the reciprocal vector e^i for v and the partial derivative d_i X for X:
         //
-        //     nabla_dot(X) = sum_i (d_i X) >> e^i,    nabla_wdg(X) = sum_i e^i ^ (d_i X)
+        //     nabla_contract(X) = sum_i (d_i X) >> e^i,    nabla_wdg(X) = sum_i e^i ^
+        //     (d_i X)
         //
         // for a field of any grade. The fields are linear, X = sum_i x_i D_i, so that the
         // D_i are their partial derivatives.
@@ -3433,7 +3434,7 @@ TEST_SUITE("EGA 2D Tests")
         double const tol = per_precision(1.0e-8, 1.0e-4);
         auto const check = [&](auto const& D1, auto const& D2) {
             auto const X = [&](vec2d const& r) { return r.x * D1 + r.y * D2; };
-            CHECK(off(nabla_dot(X, r0), (D1 >> e1_2d) + (D2 >> e2_2d)) < tol);
+            CHECK(off(nabla_contract(X, r0), (D1 >> e1_2d) + (D2 >> e2_2d)) < tol);
             CHECK(off(nabla_wdg(X, r0), wdg(e1_2d, D1) + wdg(e2_2d, D2)) < tol);
         };
         check(scalar2d(0.7), scalar2d(-1.3));
@@ -3480,7 +3481,8 @@ TEST_SUITE("EGA 2D Tests")
             CHECK(off(l * nabla<4>(A, r, len), gA) < tol1);
             CHECK(off(l * nabla(A, r, central_scheme(1, 4), len), gA) < tol1);
             CHECK(off(l * nabla(A, r, staggered_scheme(1, 4), len), gA) < tol1);
-            CHECK(off(l * mvec2d(nabla_dot(A, r, len)) + l * mvec2d(nabla_wdg(A, r, len)),
+            CHECK(off(l * mvec2d(nabla_contract(A, r, len)) +
+                          l * mvec2d(nabla_wdg(A, r, len)),
                       gA) < tol1);
             CHECK(off(l * nabla([&](vec2d const& q) { return mvec2d(A(q)); }, r, len),
                       gA) < tol1);
@@ -3526,7 +3528,8 @@ TEST_SUITE("EGA 2D Tests")
             using T = std::remove_cvref_t<decltype(f(vec2d{}))>;
             auto const as_mv = [&](vec2d const& r) { return mvec2d(f(r)); };
             static_assert(std::is_same_v<decltype(nabla(f, vec2d{})), mvec2d>);
-            static_assert(std::is_same_v<decltype(nabla_dot(f, vec2d{})), decltype(low)>);
+            static_assert(
+                std::is_same_v<decltype(nabla_contract(f, vec2d{})), decltype(low)>);
             static_assert(
                 std::is_same_v<decltype(nabla_wdg(f, vec2d{})), decltype(high)>);
             // rounding of the samples over the step, the only difference there may be
@@ -3540,7 +3543,7 @@ TEST_SUITE("EGA 2D Tests")
                 CAPTURE(i);
                 for (value_t const h : {value_t(0.01), value_t(0.3)}) {
                     CHECK(near_by(nabla(f, r, h), nabla(as_mv, r, h), h, 1));
-                    CHECK(near_by(nabla_dot(f, r, h) + mvec2d(nabla_wdg(f, r, h)),
+                    CHECK(near_by(nabla_contract(f, r, h) + mvec2d(nabla_wdg(f, r, h)),
                                   nabla(as_mv, r, h), h, 1));
                     for (auto const& sc : {central_scheme(1, 2), central_scheme(1, 4),
                                            staggered_scheme(1, 4)}) {
@@ -3560,8 +3563,9 @@ TEST_SUITE("EGA 2D Tests")
                               nabla(as_mv, r, central_scheme(1, 4), hc), hc, 1));
                 CHECK(near_by(nabla<6>(f, r, hc),
                               nabla(as_mv, r, central_scheme(1, 6), hc), hc, 1));
-                CHECK(near_by(nabla_dot<4>(f, r, hc) + mvec2d(nabla_wdg<4>(f, r, hc)),
-                              nabla<4>(as_mv, r, hc), hc, 1));
+                CHECK(
+                    near_by(nabla_contract<4>(f, r, hc) + mvec2d(nabla_wdg<4>(f, r, hc)),
+                            nabla<4>(as_mv, r, hc), hc, 1));
                 CHECK(near_by(laplacian<4>(f, r, hc),
                               laplacian(as_mv, r, central_scheme(2, 4), hc), hc, 2));
                 CHECK(near_by(nabla(f, r, changed, hc), nabla(as_mv, r, changed, hc), hc,
@@ -3969,7 +3973,7 @@ TEST_SUITE("EGA 2D Tests")
             g.sample(
                 [&](vec2d const& r) { return scalar2d(std::cos(value_t(dot(k, r)))); });
             auto const G = nabla_wdg(g, order);
-            auto const Z = nabla_dot(g, order);
+            auto const Z = nabla_contract(g, order);
             value_t worst = 0.0, zero = 0.0;
             for (std::size_t lin = 0; lin < g.size(); ++lin) {
                 vec2d const r = g.point(g.index_of(lin));
@@ -3990,13 +3994,13 @@ TEST_SUITE("EGA 2D Tests")
         }
         CHECK(grad_error(32, 4) < per_precision(2.0e-3, 1.0e-2) * kn);
 
-        // a vector field: nabla_dot + nabla_wdg = nabla, node by node, exactly
+        // a vector field: nabla_contract + nabla_wdg = nabla, node by node, exactly
         grid_field<vec2d, 2> gA({16, 16}, {1.0 / 16.0, 1.0 / 16.0});
         gA.sample([&](vec2d const& r) {
             return vec2d{-k.y, k.x} * std::cos(value_t(dot(k, r)));
         });
         auto const N = nabla(gA, 2);
-        auto const div = nabla_dot(gA, 2);
+        auto const div = nabla_contract(gA, 2);
         auto const curl = nabla_wdg(gA, 2);
         value_t split = 0.0;
         for (std::size_t lin = 0; lin < gA.size(); ++lin) {
@@ -4047,7 +4051,7 @@ TEST_SUITE("EGA 2D Tests")
                 }
             }
             auto const N = nabla(g, data, order);
-            auto const lo = nabla_dot(g, data, order);
+            auto const lo = nabla_contract(g, data, order);
             auto const hi = nabla_wdg(g, data, order);
             auto const L = laplacian(g, data, order);
             static_assert(std::is_same_v<decltype(N), grid_field<mvec2d, 2> const>);
@@ -4110,8 +4114,9 @@ TEST_SUITE("EGA 2D Tests")
         }
     }
 
-    TEST_CASE("ega2d calculus: nabla_wdg and nabla_dot on a staggered field -- Yee's "
-              "TE placement")
+    TEST_CASE(
+        "ega2d calculus: nabla_wdg and nabla_contract on a staggered field -- Yee's "
+        "TE placement")
     {
         using B2 = grid_boundary;
         // E on the edges, B = B_z e12 on the faces, a scalar phi at the nodes; the
@@ -4171,8 +4176,8 @@ TEST_SUITE("EGA 2D Tests")
 
             CAPTURE(order);
             exact = std::max(exact, worst(nabla_wdg(E, order), curl));
-            exact = std::max(exact, worst(nabla_dot(E, order), div));
-            exact = std::max(exact, worst(nabla_dot(B, order), dotB));
+            exact = std::max(exact, worst(nabla_contract(E, order), div));
+            exact = std::max(exact, worst(nabla_contract(B, order), dotB));
             exact = std::max(exact, worst(nabla_wdg(phi, order), grad));
         }
         CHECK(exact < scaled_tol(1.0e-11)); // values to 1e2; measured 2026-12-13: 1.2e-12
@@ -4226,9 +4231,10 @@ TEST_SUITE("EGA 2D Tests")
                     w = std::max(w, value_t(nrm(v)));
                 return w;
             };
-            value_t const scale = biggest(nabla_dot(nabla_wdg(E, order), order));
-            value_t zero = std::max(biggest(nabla_wdg(nabla_wdg(phi, order), order)),
-                                    biggest(nabla_dot(nabla_dot(B, order), order)));
+            value_t const scale = biggest(nabla_contract(nabla_wdg(E, order), order));
+            value_t zero =
+                std::max(biggest(nabla_wdg(nabla_wdg(phi, order), order)),
+                         biggest(nabla_contract(nabla_contract(B, order), order)));
             identity = std::max(identity, zero / scale);
             curl_curl = std::min(curl_curl, scale);
         }
@@ -4258,7 +4264,7 @@ TEST_SUITE("EGA 2D Tests")
             CHECK(g.boundary(0) == B::bounded);
             CHECK(g.boundary(1) == B::periodic);
             double const at_wall = -double(pi) * double(pi);
-            err[j] = std::abs(double(value_t(nabla_dot(g)(0, 3))) - at_wall);
+            err[j] = std::abs(double(value_t(nabla_contract(g)(0, 3))) - at_wall);
             // the second derivative of u itself, which keeps the kinds and the grade: it
             // is the right-hand side of a solve on the same walls, which gives u back
             auto const l = laplacian(u);
@@ -4273,7 +4279,7 @@ TEST_SUITE("EGA 2D Tests")
             // the falsifier: the gradient on neumann ends
             grid_field<vec2d, 2> gn({n, 9}, {h, h}, {}, {B::neumann, B::periodic});
             gn.values() = g.values();
-            wrong[j] = std::abs(double(value_t(nabla_dot(gn)(0, 3))) - at_wall);
+            wrong[j] = std::abs(double(value_t(nabla_contract(gn)(0, 3))) - at_wall);
         }
         // measured: 6.1e-2, 1.6e-2; on neumann ends 9.87 at both
         CHECK(std::abs(std::log2(err[0] / err[1]) - 2.0) < 0.15);
@@ -4308,7 +4314,7 @@ TEST_SUITE("EGA 2D Tests")
         staggered_field<vec2d, 2> E({11, 10}, {0.1, 0.12}, {},
                                     {B2::bounded, B2::periodic});
         E.sample([&](vec2d const&) { return vec2d{draw(), draw()}; });
-        auto const div2 = nabla_dot(E, 2);
+        auto const div2 = nabla_contract(E, 2);
         value_t identity = 0.0;
         for (auto const& box : {std::array<sidx, 2>{sidx{1, 2}, sidx{9, 7}},
                                 std::array<sidx, 2>{sidx{2, -4}, sidx{8, 3}}}) {
@@ -4319,7 +4325,7 @@ TEST_SUITE("EGA 2D Tests")
         CHECK(identity < scaled_tol(1.0e-14)); // measured 2026-12-13: 1.1e-16
         value_t const off =
             std::abs(value_t(grid_flux(E, {1, 2}, {9, 7})) -
-                     value_t(grid_integral(nabla_dot(E, 4), {1, 2}, {9, 7})));
+                     value_t(grid_integral(nabla_contract(E, 4), {1, 2}, {9, 7})));
         CHECK(off > 1.0e-3); // measured 0.059
 
         // ---- 2. collocated: exact on a polynomial field; on a smooth one the gap closes
@@ -4331,8 +4337,8 @@ TEST_SUITE("EGA 2D Tests")
         for (int order : {2, 4}) {
             poly =
                 std::max(poly, std::abs(value_t(grid_flux(P, {0, 0}, {8, 10}, order)) -
-                                        value_t(grid_integral(nabla_dot(P, order), {0, 0},
-                                                              {8, 10}, order))));
+                                        value_t(grid_integral(nabla_contract(P, order),
+                                                              {0, 0}, {8, 10}, order))));
         }
         CHECK(poly < scaled_tol(1.0e-14)); // measured 0
         auto gauss_gap = [](std::size_t N, int order) {
@@ -4346,7 +4352,7 @@ TEST_SUITE("EGA 2D Tests")
             std::ptrdiff_t const n = std::ptrdiff_t(m) - 1;
             return std::abs(
                 value_t(grid_flux(g, {0, 0}, {n, n}, order)) -
-                value_t(grid_integral(nabla_dot(g, order), {0, 0}, {n, n}, order)));
+                value_t(grid_integral(nabla_contract(g, order), {0, 0}, {n, n}, order)));
         };
         if constexpr (value_t_is_double) {
             for (int order : {2, 4}) {
@@ -4422,8 +4428,8 @@ TEST_SUITE("EGA 2D Tests")
                 return w;
             };
             return std::array<value_t, 4>{
-                biggest(nabla_dot(g, 4)), biggest(nabla_wdg(g, 4)),
-                biggest(nabla_dot(s, 2)), biggest(nabla_wdg(s, 2))};
+                biggest(nabla_contract(g, 4)), biggest(nabla_wdg(g, 4)),
+                biggest(nabla_contract(s, 2)), biggest(nabla_wdg(s, 2))};
         };
         if constexpr (value_t_is_double) {
             auto const w64 = off_source(64);
@@ -4790,7 +4796,7 @@ TEST_SUITE("EGA 2D Tests")
         });
         auto div = [](grid_field<vec2d, 2> const& q) {
             std::vector<value_t> v;
-            for (auto const& d : nabla_dot(q, 4).values())
+            for (auto const& d : nabla_contract(q, 4).values())
                 v.push_back(value_t(d));
             return v;
         };
@@ -4811,10 +4817,10 @@ TEST_SUITE("EGA 2D Tests")
         Bs.sample([&](vec2d const& r) {
             return pscalar2d{value_t(std::cos(tp * (r.x - r.y)))};
         });
-        auto const d0 = nabla_dot(Es, 2);
+        auto const d0 = nabla_contract(Es, 2);
         for (int n = 0; n < 30; ++n)
             maxwell_step(Es, Bs, dtm, value_t(1.0));
-        auto const d1 = nabla_dot(Es, 2);
+        auto const d1 = nabla_contract(Es, 2);
         value_t skept = 0.0, ssize = 0.0;
         for (std::size_t lin = 0; lin < Es.size(); ++lin) {
             skept =
@@ -4829,10 +4835,10 @@ TEST_SUITE("EGA 2D Tests")
               "of the grid operators, on any boundary")
     {
         // As in 3D: one collocated step of the transverse electric field against the
-        // classical RK4 written with nabla_dot and nabla_wdg on grid fields, on mixed
-        // boundaries and unequal spacings -- the same field to rounding. The step zeroes
-        // the wall components first, so the reference starts from the field that holds
-        // the wall condition.
+        // classical RK4 written with nabla_contract and nabla_wdg on grid fields, on
+        // mixed boundaries and unequal spacings -- the same field to rounding. The step
+        // zeroes the wall components first, so the reference starts from the field that
+        // holds the wall condition.
         using B2 = grid_boundary;
         value_t const c = 2.0, dt = 0.015;
         auto Ef = [](vec2d const& r) {
@@ -4855,7 +4861,7 @@ TEST_SUITE("EGA 2D Tests")
                 hd::ga::detail::maxwell_zero_walls(E);
                 hd::ga::detail::maxwell_zero_walls(B);
                 auto rate = [&](EG const& e, BG const& b) {
-                    EG ke = nabla_dot(b, order);
+                    EG ke = nabla_contract(b, order);
                     BG kb = nabla_wdg(e, order);
                     for (std::size_t i = 0; i < e.size(); ++i) {
                         ke.values()[i] = (-c * c) * ke.values()[i];
@@ -4952,13 +4958,13 @@ TEST_SUITE("EGA 2D Tests")
             B.sample(Bf);
             maxwell_zero_walls(E);
             maxwell_zero_walls(B);
-            auto const d0 = nabla_dot(E, 4);
+            auto const d0 = nabla_contract(E, 4);
             auto expect = grid_like<scalar2d>(E);
             auto div_J = [&](value_t t) {
                 auto J = grid_like<vec2d>(E);
                 J.sample([&](vec2d const& r) { return current(r, t); });
                 maxwell_zero_walls(J);
-                return nabla_dot(J, 4);
+                return nabla_contract(J, 4);
             };
             maxwell_workspace2d work;
             auto source = [&](value_t t, grid_field<vec2d, 2>& J) {
@@ -4977,7 +4983,7 @@ TEST_SUITE("EGA 2D Tests")
                 }
                 maxwell_step(E, B, dt, c, 4, work, source, t);
             }
-            auto change = nabla_dot(E, 4);
+            auto change = nabla_contract(E, 4);
             for (std::size_t i = 0; i < E.size(); ++i)
                 change.values()[i] = change.values()[i] - d0.values()[i];
             CHECK(worst_rel(change, expect) < scaled_tol(1.0e-13)); // measured 2.0e-15
@@ -4989,7 +4995,7 @@ TEST_SUITE("EGA 2D Tests")
             B.sample(Bf);
             maxwell_zero_walls(E);
             maxwell_zero_walls(B);
-            auto const d0 = nabla_dot(E, 2);
+            auto const d0 = nabla_contract(E, 2);
             auto expect = grid_like<scalar2d>(E);
             auto source = [&](value_t t, staggered_field<vec2d, 2>& J) {
                 J.sample([&](vec2d const& r) { return current(r, t); });
@@ -5000,13 +5006,13 @@ TEST_SUITE("EGA 2D Tests")
                 J.sample(
                     [&](vec2d const& r) { return current(r, t + value_t(0.5) * dt); });
                 maxwell_zero_walls(J);
-                auto const dj = nabla_dot(J, 2);
+                auto const dj = nabla_contract(J, 2);
                 for (std::size_t i = 0; i < E.size(); ++i)
                     expect.values()[i] =
                         expect.values()[i] - (c * c * dt) * dj.values()[i];
                 maxwell_step(E, B, dt, c, 2, 2, source, t);
             }
-            auto change = nabla_dot(E, 2);
+            auto change = nabla_contract(E, 2);
             for (std::size_t i = 0; i < E.size(); ++i)
                 change.values()[i] = change.values()[i] - d0.values()[i];
             CHECK(worst_rel(change, expect) < scaled_tol(1.0e-13)); // measured 3.3e-15
@@ -5296,14 +5302,14 @@ TEST_SUITE("EGA 2D Tests")
         // library's right contraction. With A, B vector fields, C a bivector field and
         // (A . nabla) = sum_i A_i d_i,
         //
-        //     nabla . (C >> A) = -(nabla ^ A) . C - A . (nabla . C)
-        //     nabla ^ (A . B)  = (A . nabla) B + (B . nabla) A
-        //                          - (nabla ^ A) >> B - (nabla ^ B) >> A
-        //     nabla . (A ^ B)  = B (nabla . A) - A (nabla . B)
+        //     nabla . (C >> A) = -(nabla_^ A) . C - A . (nabla_>> C)
+        //     nabla_^ (A . B)  = (A . nabla) B + (B . nabla) A
+        //                          - (nabla_^ A) >> B - (nabla_^ B) >> A
+        //     nabla_>> (A ^ B) = B (nabla . A) - A (nabla . B)
         //                          + (A . nabla) B - (B . nabla) A
         //
-        // (nabla . X is nabla_dot, a contraction). The fields are polynomials the scheme
-        // differentiates exactly.
+        // nabla_>> is nabla_contract(), for a vector field also nabla . A, and nabla_^ is
+        // nabla_wdg(). The fields are polynomials the scheme differentiates exactly.
         vec2d const x0{0.7, -0.4};
         value_t const h = coarse;
         double const tol = scaled_tol(1.0e-13);
@@ -5316,11 +5322,11 @@ TEST_SUITE("EGA 2D Tests")
 
         // measured 0 and 2.2e-16, beside first derivatives of about 1
         auto grad = [&](vec2d const& r) { return nabla_wdg<4>(phi, r, h); };
-        auto turned = [&](vec2d const& r) { return nabla_dot<4>(P, r, h); };
+        auto turned = [&](vec2d const& r) { return nabla_contract<4>(P, r, h); };
         CHECK(std::abs(double(value_t(nabla_wdg<4>(grad, x0, h)))) < tol);
-        CHECK(std::abs(double(value_t(nabla_dot<4>(turned, x0, h)))) < tol);
+        CHECK(std::abs(double(value_t(nabla_contract<4>(turned, x0, h)))) < tol);
         CHECK(std::abs(double(value_t(nabla_wdg<4>(V, x0, h)))) > 0.1);
-        CHECK(std::abs(double(value_t(nabla_dot<4>(V, x0, h)))) > 0.1);
+        CHECK(std::abs(double(value_t(nabla_contract<4>(V, x0, h)))) > 0.1);
 
         polynomial<2> const p0(draw), p1(draw), p2(draw), p3(draw), p4(draw);
         auto A = [&](vec2d const& r) { return vec2d{p0({r.x, r.y}), p1({r.x, r.y})}; };
@@ -5331,14 +5337,14 @@ TEST_SUITE("EGA 2D Tests")
                    a.y * d1([&](value_t s) { return f(x0 + s * e2_2d); });
         };
         vec2d const a = A(x0), b = B(x0);
-        value_t const div_A = value_t(nabla_dot<4>(A, x0, h));
-        value_t const div_B = value_t(nabla_dot<4>(B, x0, h));
+        value_t const div_A = value_t(nabla_contract<4>(A, x0, h));
+        value_t const div_B = value_t(nabla_contract<4>(B, x0, h));
         pscalar2d const wdg_A = nabla_wdg<4>(A, x0, h), wdg_B = nabla_wdg<4>(B, x0, h);
         {
             double const left = double(value_t(
-                nabla_dot<4>([&](vec2d const& r) { return C(r) >> A(r); }, x0, h)));
+                nabla_contract<4>([&](vec2d const& r) { return C(r) >> A(r); }, x0, h)));
             double const first = double(value_t(dot(wdg_A, C(x0))));
-            double const second = double(value_t(dot(a, nabla_dot<4>(C, x0, h))));
+            double const second = double(value_t(dot(a, nabla_contract<4>(C, x0, h))));
             CHECK(std::abs(left - (-first - second)) < tol);
             CHECK(std::abs(left - (first - second)) > 0.1); // the sign of the first term
         }
@@ -5351,7 +5357,7 @@ TEST_SUITE("EGA 2D Tests")
         }
         {
             vec2d const left =
-                nabla_dot<4>([&](vec2d const& r) { return wdg(A(r), B(r)); }, x0, h);
+                nabla_contract<4>([&](vec2d const& r) { return wdg(A(r), B(r)); }, x0, h);
             vec2d const outer = div_A * b - div_B * a;
             CHECK(gap(left, outer + along(a, B) - along(b, A)) < tol);
             CHECK(gap(left, outer - along(a, B) + along(b, A)) > 0.1);

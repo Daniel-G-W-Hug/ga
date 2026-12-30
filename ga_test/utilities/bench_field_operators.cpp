@@ -9,7 +9,7 @@
 //                                        with the step chosen by fd_step()'s rule in
 //                                        both, of order 4, and by a scheme passed at run
 //                                        time
-//   nabla_dot of it                      against the divergence alone
+//   nabla_contract of it                 against the divergence alone
 //   nabla of a bivector field in 3D      against divergence and curl of its dual
 //   laplacian of a scalar field in 3D    against the seven-point sum
 //   nabla of a bivector field in STA     against Maxwell's two pairs of equations
@@ -244,9 +244,9 @@ void cases(std::vector<vec3d> const& R, std::vector<vec4ds> const& X)
                [=](auto& r) {
                    return sum(nabla([=](vec3d const& q) { return mvec3d(a(q)); }, r, h));
                })},
-         {"nabla_dot and nabla_wdg", over(R, [=](auto& r) {
+         {"nabla_contract and nabla_wdg", over(R, [=](auto& r) {
               bivec3d const w = nabla_wdg(a, r, h);
-              return double(nabla_dot(a, r, h)) + w.x + w.y + w.z;
+              return double(nabla_contract(a, r, h)) + w.x + w.y + w.z;
           })}});
     static fd_scheme const s2 = central_scheme(1, 2), s4 = central_scheme(1, 4);
     static double const h0 = fd_step(s2, 0.0);
@@ -273,8 +273,8 @@ void cases(std::vector<vec3d> const& R, std::vector<vec4ds> const& X)
           over(R, [=](auto& r) { return sum(nabla(a, r, s2, h)); })}});
     report("nabla . A" + kind,
            {{"divergence", over(R, [=](auto& r) { return divergence(a, r); })},
-            {"nabla_dot(A, r, h)",
-             over(R, [=](auto& r) { return double(nabla_dot(a, r, h)); })}});
+            {"nabla_contract(A, r, h)",
+             over(R, [=](auto& r) { return double(nabla_contract(a, r, h)); })}});
     report("nabla B, a bivector field in 3D" + kind,
            {{"divergence and curl of its dual", over(R,
                                                      [=](auto& r) {
@@ -450,8 +450,8 @@ template <int P> void grid_cases(size_t n)
     auto sq = [](auto const& v) { return double(v) * double(v); };
     std::vector<grid_arm> const arms{
         {"divergence", [&] { return some(grid_div<P>(A, w1)); }, 0},
-        {"nabla_dot(A)", [&, sq] { return some_of(nabla_dot(A, order).values(), sq); },
-         0},
+        {"nabla_contract(A)",
+         [&, sq] { return some_of(nabla_contract(A, order).values(), sq); }, 0},
         {"curl", [&, length_sq] { return some_of(grid_curl<P>(A, w1), length_sq); }, 2},
         {"nabla_wdg(A)",
          [&, length_sq] { return some_of(nabla_wdg(A, order).values(), length_sq); }, 2},

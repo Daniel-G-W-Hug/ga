@@ -31,7 +31,7 @@
 //     (1/c) d_t f + nabla f = 0
 //
 // Its grades are Gauss's law (0: nabla . E = 0), Ampere's law (1), Faraday's law (2) and
-// the absence of monopoles (3: nabla ^ B = 0). Grades 1 and 2 evolve the field; grades 0
+// the absence of monopoles (3: nabla_^ B = 0). Grades 1 and 2 evolve the field; grades 0
 // and 3 are constraints, and the evolution keeps them, because the divergence of a curl
 // vanishes, on a grid as in the continuum. In EGA2D the transverse electric field
 // f = E/c + B_z e12 obeys the same equation.
@@ -40,7 +40,7 @@
 // zero grade is stored or computed. Grade 1 of the equation moves E, grade 2 moves B:
 //
 //     d_t E = -c^2 <nabla B>_1 = -c^2 sum_i <e_i d_i B>_1
-//     d_t B = -nabla ^ E       = -sum_i e_i ^ d_i E
+//     d_t B = -nabla_^ E       = -sum_i e_i ^ d_i E
 //
 // A SOURCE. With a charge density rho and a current density J the equation reads
 //
@@ -49,7 +49,7 @@
 // Grade 1 takes the current, d_t E = -c^2 (<nabla B>_1 + mu0 J); grade 0 is Gauss's law,
 // nabla . E = rho / eps0, and needs no term of its own: since the divergence of the curl
 // part vanishes, a step changes the grid's nabla . E (with the step's own derivatives,
-// nabla_dot of the same order) by exactly -c^2 times the integrator's quadrature of
+// nabla_contract of the same order) by exactly -c^2 times the integrator's quadrature of
 // nabla . (mu0 J) over the step. That is the discrete continuity equation, d_t rho +
 // nabla . J = 0 with eps0 nabla . E as the grid's charge: the charge a current carries
 // in or out is conserved by the step to rounding, and Gauss's law holds as long as it
@@ -67,9 +67,9 @@
 //                  the derivatives by staggered schemes of even order, the time by the
 //                  symmetric leapfrog (kick, drift, kick)
 //
-//                      B -= (dt/2) nabla ^ E
-//                      E -= c^2 dt nabla . B
-//                      B -= (dt/2) nabla ^ E
+//                      B -= (dt/2) nabla_^ E
+//                      E -= c^2 dt <nabla B>_1
+//                      B -= (dt/2) nabla_^ E
 //
 //                  or by Yoshida's fourth-order composition of three such steps
 //                  (time_order 4)
@@ -659,7 +659,7 @@ inline void collocated_rk4(grid_field<E_t, D>& E, grid_field<B_t, D>& B, value_t
 // The symmetric leapfrog of a staggered pair, or Yoshida's composition of three: each
 // kick and drift one sweep, its sum subtracted in place (the sweep reads one grade and
 // writes the other). With a source the drift takes mu0 J at its midpoint time,
-// E -= c^2 tau (nabla . B + mu0 J).
+// E -= c^2 tau (<nabla B>_1 + mu0 J).
 template <typename OpW, typename OpL, typename E_t, typename B_t, std::size_t D,
           typename Src = no_source>
 inline void yee_step(staggered_field<E_t, D>& E, staggered_field<B_t, D>& B, value_t dt,
