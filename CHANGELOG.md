@@ -1944,3 +1944,12 @@
            a caller renames the function; arguments and results are unchanged. The
            documentation writes the two halves of nabla X with the product as a
            subscript, nabla_>> X (nabla_contract) and nabla_^ X (nabla_wdg).
+- 2026/12: ga_test/src/ga_derivative_examples_test.hpp: examples to be read for
+           ga_docu.pdf, "Evaluating the derivative numerically", "Fields on a grid" and
+           "Boundary conditions". The test cases follow the text, make the calls it
+           describes, compute the numbers it states and name the cases that test the
+           subject in detail: schemes, the step, quadrature, the conducting wall, the two
+           placements, derivatives on a grid, the discrete Gauss law, and Poisson's
+           equation with values and normal derivatives given on the walls. Two more
+           integrate a derivative along a curve and over a box. Part of ga_stencil_test;
+           alone with -tc='derivative example*'.

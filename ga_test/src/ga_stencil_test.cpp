@@ -6610,4 +6610,5 @@ TEST_SUITE("the boundary-value problem on a grid")
     }
 }
 
+#include "ga_derivative_examples_test.hpp" // ga_docu.pdf's examples
 #include "ga_numerics_preconditions_test.hpp"

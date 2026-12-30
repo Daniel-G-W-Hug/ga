@@ -7957,21 +7957,21 @@ TEST_SUITE("EGA 3D Tests")
         CHECK(std::abs(fd_step(sc, x3) / 8.7 - 1.0) < 0.01);
         CHECK(std::abs(fd_step(sc, x3, field_length(1.0)) / 8.7e-4 - 1.0) < 0.01);
 
-        // the document's program: a field the differences do not reproduce, each order at
-        // its own default step -- 1.5e-11, 1.8e-13, 2.1e-14 printed
+        // a field the differences do not reproduce, each order at its own default step --
+        // measured 1.5e-11, 1.8e-13, 2.1e-14
         auto B = [](vec3d const& r) {
             return vec3d{std::sin(r.x) * r.y, r.x * r.z, std::cos(r.z)};
         };
         vec3d const r0{0.37, -0.62, 0.81};
         double const div_B = std::cos(double(r0.x)) * r0.y - std::sin(double(r0.z));
-        auto program = [&](int order) {
+        auto at_order = [&](int order) {
             return std::abs(double(value_t(gr0(nabla(B, r0, central_scheme(1, order))))) -
                             div_B);
         };
-        CHECK(program(2) < 1.0e-10);
-        CHECK(program(4) < 2.0e-12);
-        CHECK(program(6) < 3.0e-13);
-        // and the field A = x (e1 + e2), reproduced to rounding
+        CHECK(at_order(2) < 1.0e-10);
+        CHECK(at_order(4) < 2.0e-12);
+        CHECK(at_order(6) < 3.0e-13);
+        // and the document's program: the field A = x (e1 + e2), reproduced to rounding
         auto A = [](vec3d const& r) { return vec3d{r.x, r.x, 0.0}; };
         CHECK(nrm(nabla(A, r0) - mvec3d(scalar3d(1.0), vec3d{}, e12_3d, pscalar3d(0.0))) <
               1.0e-10);
@@ -8524,8 +8524,8 @@ TEST_SUITE("EGA 3D Tests")
                 -double(value_t(grid_integral(rho, {lo, lo, lo}, {hi, hi, hi})));
             // measured: 5.0e-15 / 1.0e-14 (double), 8.9e-7 / 6.6e-6 (float)
             CHECK(std::abs(flux - charge) < per_precision(1.0e-12, 2.0e-5));
-            // what the document's program prints on 33^3 nodes: the flux, 128 iterations
-            // and a residual of 2.0e-13
+            // the document's charge on 33^3 nodes: the flux it states, reached in 128
+            // iterations with a residual of 2.0e-13
             if (n == 33) {
                 CHECK(std::abs(flux - 0.961128539422) < per_precision(1.0e-11, 2.0e-5));
                 if constexpr (value_t_is_double) {
