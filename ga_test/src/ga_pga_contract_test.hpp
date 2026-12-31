@@ -731,6 +731,130 @@ TEST_SUITE("PGA contracts")
         CHECK(is_same_motion(get_motor_from_lines(2.0 * m1, 0.5 * m2), M));
     }
 
+    TEST_CASE(
+        "pga3dp: a reflection has one minus sign per plane that meets in the object")
+    {
+        // A plane is reflected by -p q p, its normal like a vector. A line is the product
+        // of two orthogonal planes and a point that of three, so reflecting the planes
+        // gives the sandwich with the sign (-1)^(number of planes).
+        trivec3dp const p = unitize(trivec3dp(0.3, -0.7, 0.5, 0.4)); // the mirror
+        auto const M = get_motor(unitize(bivec3dp(join(vec3dp(1.0, -0.5, 0.2, 1.0),
+                                                       vec3dp(0.3, 0.8, 1.1, 1.0)))),
+                                 value_t(0.9));
+        trivec3dp const q1 = move3dp(e423_3dp, M); // three orthogonal planes
+        trivec3dp const q2 = move3dp(e431_3dp, M);
+        trivec3dp const q3 = move3dp(e412_3dp, M);
+        bivec3dp const L = rwdg(q1, q2);
+        vec3dp const P = rwdg(L, q3);
+        CHECK(is_close(rgpr(q1, q2), mvec3dp_e(scalar3dp(0.0), L, pscalar3dp(0.0))));
+        CHECK(is_close(rgpr(rgpr(q1, q2), q3), mvec3dp_u(P, trivec3dp{})));
+
+        auto const sandwich = [&p](auto const& X) { return rgpr(rgpr(p, X), rrev(p)); };
+        auto const mirrored = [&](trivec3dp const& q) {
+            return trivec3dp(-gr3(sandwich(q)));
+        };
+        trivec3dp const r1 = mirrored(q1);
+        trivec3dp const r2 = mirrored(q2);
+        trivec3dp const r3 = mirrored(q3);
+        vec3dp const n = vec3dp(to_vec3d(p), 0.0);
+        vec3dp const n1 = vec3dp(to_vec3d(q1), 0.0);
+        CHECK(is_close(vec3dp(to_vec3d(r1), 0.0), n1 - 2.0 * value_t(dot(n1, n)) * n));
+        CHECK(is_close(rwdg(r1, r2), bivec3dp(gr2(sandwich(L)))));          // two planes
+        CHECK(is_close(rwdg(rwdg(r1, r2), r3), vec3dp(-gr1(sandwich(P))))); // three
+
+        // the weight of the point, the determinant of the three normals, changes its sign
+        CHECK(std::abs(P.w - 1.0) < eps_congruent);
+        CHECK(std::abs(rwdg(rwdg(r1, r2), r3).w + 1.0) < eps_congruent);
+
+        // reflect_on keeps the weight, so for points and lines it has the opposite sign
+        // and reflects a join by reflecting the points; a plane keeps the sign above, and
+        // the join of three reflected points is its negative
+        vec3dp const A(1.0, 2.0, 3.0, 1.0);
+        vec3dp const B(-1.0, 0.5, 2.0, 1.0);
+        vec3dp const C(0.2, -1.0, 1.3, 1.0);
+        vec3dp const Ar = reflect_on(A, p);
+        vec3dp const Br = reflect_on(B, p);
+        vec3dp const Cr = reflect_on(C, p);
+        CHECK(is_close(reflect_on(P, p), vec3dp(gr1(sandwich(P)))));
+        CHECK(is_close(reflect_on(L, p), bivec3dp(-gr2(sandwich(L)))));
+        CHECK(is_close(reflect_on(q1, p), r1));
+        CHECK(std::abs(Ar.w - 1.0) < eps_congruent);
+        CHECK(is_close(join(Ar, Br), reflect_on(join(A, B), p)));
+        CHECK(is_close(join(join(Ar, Br), Cr), -reflect_on(join(join(A, B), C), p)));
+    }
+
+    TEST_CASE("pga2dp: a reflection has one minus sign per line that meets in the object")
+    {
+        // as in pga3dp, with lines in the place of planes: a point is the product of two
+        bivec2dp const g = unitize(bivec2dp(0.3, -0.7, 0.5)); // the mirror
+        auto const M = get_motor(vec2dp(0.4, -1.2, 1.0), value_t(0.9));
+        bivec2dp const l1 = move2dp(x_axis_2dp, M); // two orthogonal lines
+        bivec2dp const l2 = move2dp(y_axis_2dp, M);
+        vec2dp const P = rwdg(l1, l2);
+        CHECK(is_close(rgpr(l1, l2), mvec2dp_u(P, pscalar2dp(0.0))));
+
+        auto const sandwich = [&g](auto const& X) { return rgpr(rgpr(g, X), rrev(g)); };
+        bivec2dp const r1 = -gr2(sandwich(l1));
+        bivec2dp const r2 = -gr2(sandwich(l2));
+        vec2dp const n = normal_from_line(g);
+        vec2dp const n1 = normal_from_line(l1);
+        CHECK(is_close(normal_from_line(r1), n1 - 2.0 * value_t(dot(n1, n)) * n));
+        CHECK(is_close(rwdg(r1, r2), vec2dp(gr1(sandwich(P)))));
+        CHECK(std::abs(rwdg(r1, r2).z + P.z) <
+              eps_congruent); // the weight's sign changes
+
+        // reflect_on: the opposite sign for both, so that the weight is kept and a join
+        // is reflected by reflecting its points
+        vec2dp const A(1.0, 2.0, 1.0);
+        vec2dp const B(-1.0, 0.5, 1.0);
+        CHECK(is_close(reflect_on(P, g), vec2dp(-gr1(sandwich(P)))));
+        CHECK(is_close(reflect_on(l1, g), -r1));
+        CHECK(std::abs(reflect_on(A, g).z - 1.0) < eps_congruent);
+        CHECK(is_close(join(reflect_on(A, g), reflect_on(B, g)),
+                       reflect_on(join(A, B), g)));
+    }
+
+    TEST_CASE("pga2dp / pga3dp: the regressive sandwich is the geometric one in the dual")
+    {
+        // The geometric product gives the Euclidean isometries in the dual space, where a
+        // plane is a vector. The regressive product is the way there by the complement,
+        // the sandwich there, and the way back.
+        trivec3dp const p(0.6, -0.8, 1.5, 0.7); // not unitized
+        vec3dp const v = r_cmpl(p);
+        CHECK(is_close(v, vec3dp(-0.6, 0.8, -1.5, -0.7)));
+        auto const same = [&](auto const& X) {
+            return is_close(l_cmpl(v * r_cmpl(X) * rev(v)), rgpr(rgpr(p, X), rrev(p)));
+        };
+        vec3dp const P(2.0, 1.0, 0.5, 1.0);
+        CHECK(same(P));
+        CHECK(same(join(P, vec3dp(-1.0, 0.3, 2.0, 1.0))));
+        CHECK(same(trivec3dp(1.0, -0.2, 0.7, 2.0)));
+
+        // the square of a plane: its offset here, its normal in the dual
+        CHECK(is_close(p * rev(p), mvec3dp_e(scalar3dp(0.49), bivec3dp{}, pscalar3dp{})));
+        CHECK(is_close(v * rev(v), mvec3dp_e(scalar3dp(3.25), bivec3dp{}, pscalar3dp{})));
+        CHECK(is_close(rgpr(p, rrev(p)),
+                       mvec3dp_e(scalar3dp{}, bivec3dp{}, pscalar3dp(3.25))));
+
+        // two mirrors, x = 1 and then x = 2: the geometric product keeps the origin where
+        // it is, the regressive one moves it by twice their distance
+        trivec3dp const p1(1.0, 0.0, 0.0, -1.0);
+        trivec3dp const p2(1.0, 0.0, 0.0, -2.0);
+        auto const G = p2 * p1;
+        CHECK(is_close(vec3dp(gr1(G * O_3dp * rev(G))), 4.0 * O_3dp));
+        CHECK(is_close(move3dp(O_3dp, rgpr(p2, p1)), vec3dp(2.0, 0.0, 0.0, 1.0)));
+        // the same for two mirrors that meet away from the origin
+        auto const H = p * p2;
+        CHECK(is_close(vec3dp(gr1(H * O_3dp * rev(H))), value_t(0.49 * 4.0) * O_3dp));
+
+        bivec2dp const l(0.6, -0.8, 1.5);
+        vec2dp const w = cmpl(l);
+        vec2dp const Q(2.0, 1.0, 1.0);
+        bivec2dp const k(1.0, -0.2, 2.0);
+        CHECK(is_close(cmpl(w * cmpl(Q) * rev(w)), rgpr(rgpr(l, Q), rrev(l))));
+        CHECK(is_close(cmpl(w * cmpl(k) * rev(w)), rgpr(rgpr(l, k), rrev(l))));
+    }
+
     TEST_CASE("pga2dp: rlog on the far sheet -- two half turns make a translation")
     {
         // Two half turns, about (0, 0) and then about (1, 0), are a translation by

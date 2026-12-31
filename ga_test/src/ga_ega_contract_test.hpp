@@ -185,6 +185,42 @@ TEST_SUITE("EGA contracts")
         CHECK(std::abs(angle(vec2d{-1.0, 0.0}, vec2d{1.0, 0.0}) - value_t(pi)) < tol);
     }
 
+    TEST_CASE("ega2d / ega3d: a reflection has one minus sign per vector in a blade")
+    {
+        // the sandwich alone keeps the part along n and flips the part in the mirror
+        vec2d const n2(-0.6, 0.8);
+        vec2d const perp(-0.9, 1.2); // 1.5 n
+        vec2d const in_mirror(2.0, 1.5);
+        CHECK(is_close(vec2d(n2 * perp * n2), perp));
+        CHECK(is_close(vec2d(n2 * in_mirror * n2), -in_mirror));
+        CHECK(is_close(vec2d(n2 * vec2d(1.1, 2.7) * n2), vec2d(-2.9, -0.3)));
+        CHECK(is_close(reflect_on(vec2d(1.1, 2.7), n2), vec2d(2.9, 0.3)));
+        // a bivector takes a plus sign; in the plane its orientation turns around
+        pscalar2d const A2 = wdg(vec2d(1.3, 1.6), vec2d(-0.5, 1.5));
+        vec2d const a2r = reflect_on(vec2d(1.3, 1.6), n2);
+        vec2d const b2r = reflect_on(vec2d(-0.5, 1.5), n2);
+        CHECK(is_close(A2, pscalar2d(2.75)));
+        CHECK(is_close(a2r, vec2d(1.9, 0.8)));
+        CHECK(is_close(b2r, vec2d(1.3, -0.9)));
+        CHECK(is_close(wdg(a2r, b2r), pscalar2d(gr2(n2 * A2 * n2))));
+        CHECK(is_close(wdg(a2r, b2r), -A2));
+
+        // x' = -n x n for a vector; between reflected factors n n = 1 cancels, so a blade
+        // of k vectors is reflected with the sign (-1)^k
+        vec3d const n = normalize(vec3d(0.3, -0.7, 0.5));
+        vec3d const a(1.0, 2.0, 3.0);
+        vec3d const b(-1.0, 0.5, 2.0);
+        vec3d const c(0.2, -1.0, 1.3);
+        auto const mirrored = [&n](vec3d const& x) { return vec3d(-gr1(n * x * n)); };
+        vec3d const ar = mirrored(a);
+        vec3d const br = mirrored(b);
+        vec3d const cr = mirrored(c);
+        CHECK(is_close(ar, a - 2.0 * value_t(dot(a, n)) * n));
+        CHECK(is_close(ar, reflect_on(a, n)));
+        CHECK(is_close(wdg(ar, br), bivec3d(gr2(n * wdg(a, b) * n))));
+        CHECK(is_close(wdg(wdg(ar, br), cr), pscalar3d(-gr3(n * wdg(wdg(a, b), c) * n))));
+    }
+
     TEST_CASE("ega2d: exp of a bivector angle is the unit complex number")
     {
         // exp(I theta) = cos(theta) + I sin(theta); its square is the double angle
