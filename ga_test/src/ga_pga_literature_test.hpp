@@ -3,12 +3,14 @@
 
 /////////////////////////////////////////////////////////////////////////////////////////
 // projective incidence theorems from the literature (Doran & Lasenby; Hestenes &
-// Ziegler), pinned on the library's regressive products
+// Ziegler), pinned on the library's regressive products; and the unit motor of pga3dp in
+// classical notation, the unit dual quaternion
 //
 // Residuals are relative to the product of the operands' sizes; "measured" gives the
 // largest over the configurations, with / without fused multiply-add contraction.
 /////////////////////////////////////////////////////////////////////////////////////////
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -539,3 +541,158 @@ TEST_SUITE("PGA literature: projective incidence")
     }
 
 } // TEST_SUITE("PGA literature: projective incidence")
+
+namespace pga_dual_quaternion {
+
+// quaternions and dual quaternions by their component formulas, without the library
+struct quat {
+    value_t w, x, y, z;
+};
+
+inline quat operator*(quat const& a, quat const& b)
+{
+    return {a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z,
+            a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
+            a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+            a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w};
+}
+
+inline quat operator+(quat const& a, quat const& b)
+{
+    return {a.w + b.w, a.x + b.x, a.y + b.y, a.z + b.z};
+}
+
+inline quat operator*(value_t s, quat const& a)
+{
+    return {s * a.w, s * a.x, s * a.y, s * a.z};
+}
+
+inline quat conjugate(quat const& a) { return {a.w, -a.x, -a.y, -a.z}; }
+
+// q + eps d, eps^2 = 0
+struct dual_quat {
+    quat q, d;
+};
+
+inline dual_quat operator*(dual_quat const& a, dual_quat const& b)
+{
+    return {a.q * b.q, a.q * b.d + a.d * b.q};
+}
+
+// the conjugate a line takes, and the one a point takes: the sign of eps reversed as well
+inline dual_quat conjugate(dual_quat const& a)
+{
+    return {conjugate(a.q), conjugate(a.d)};
+}
+
+inline dual_quat conjugate_with_eps(dual_quat const& a)
+{
+    return {conjugate(a.q), value_t(-1.0) * conjugate(a.d)};
+}
+
+inline value_t dist(dual_quat const& a, dual_quat const& b)
+{
+    quat const q = a.q + value_t(-1.0) * b.q, d = a.d + value_t(-1.0) * b.d;
+    return std::max({std::abs(q.w), std::abs(q.x), std::abs(q.y), std::abs(q.z),
+                     std::abs(d.w), std::abs(d.x), std::abs(d.y), std::abs(d.z)});
+}
+
+// the mapping of ga_docu.pdf, glossary entry "Dual quaternion"
+inline dual_quat from_motor(mvec3dp_e const& M)
+{
+    return {{M.c7, M.c1, M.c2, M.c3}, {M.c0, M.c4, M.c5, M.c6}};
+}
+
+// a point as 1 + eps p, a line as direction + eps moment
+inline dual_quat from_point(vec3dp const& p)
+{
+    return {{1.0, 0.0, 0.0, 0.0}, {0.0, p.x / p.w, p.y / p.w, p.z / p.w}};
+}
+
+inline dual_quat from_line(bivec3dp const& l)
+{
+    return {{0.0, l.vx, l.vy, l.vz}, {0.0, l.mx, l.my, l.mz}};
+}
+
+} // namespace pga_dual_quaternion
+
+TEST_SUITE("PGA literature: the motor in classical notation")
+{
+    TEST_CASE("pga3dp: the unit motor is the unit dual quaternion")
+    {
+        // Over 50 configurations of coordinates in [-1, 1), measured: every identity to
+        // 1.8e-15; the falsifications miss by at least 0.21 (the factors exchanged) and
+        // 1.0 (the wrong conjugate) in every configuration.
+        using namespace pga_dual_quaternion;
+        value_t const tol = value_t(20.0) * eps;
+
+        // the units: 1 is the pseudoscalar, eps the scalar, i = e41, j = e42, k = e43
+        mvec3dp_e const one(I_3dp), eps_unit(scalar3dp(1.0));
+        mvec3dp_e const i(e41_3dp), j(e42_3dp), k(e43_3dp);
+        CHECK(rgpr(i, i) == -one);
+        CHECK(rgpr(j, j) == -one);
+        CHECK(rgpr(k, k) == -one);
+        CHECK(rgpr(rgpr(i, j), k) == -one);
+        CHECK(rgpr(eps_unit, eps_unit) == mvec3dp_e{});
+        CHECK(rgpr(eps_unit, i) == mvec3dp_e(e23_3dp));
+        CHECK(rgpr(eps_unit, j) == mvec3dp_e(e31_3dp));
+        CHECK(rgpr(eps_unit, k) == mvec3dp_e(e12_3dp));
+        CHECK(rgpr(i, eps_unit) == mvec3dp_e(e23_3dp)); // eps commutes
+
+        pga_literature::coordinates g{20261231u};
+        value_t built = 0.0, product = 0.0, reverse = 0.0, point = 0.0, line = 0.0;
+        value_t swapped = 100.0, wrong_point = 100.0, wrong_line = 100.0;
+        for (int n = 0; n < 50; ++n) {
+            // built classically: the turn q about the unit axis a, then the translation t
+            vec3dp const axis = unitize(g.point3dp());
+            value_t const len = std::hypot(axis.x, axis.y, axis.z);
+            vec3dp const a(axis.x / len, axis.y / len, axis.z / len, 0.0);
+            value_t const phi = value_t(2.0) + g.next();
+            value_t const s = std::sin(value_t(0.5) * phi);
+            value_t const c = std::cos(value_t(0.5) * phi);
+            vec3dp const t(value_t(2.0) + g.next(), g.next(), g.next(), 0.0);
+            quat const q{c, s * a.x, s * a.y, s * a.z};
+            dual_quat const classical{q, value_t(0.5) * (quat{0.0, t.x, t.y, t.z} * q)};
+            mvec3dp_e const M = rgpr(get_motor(t), get_motor(wdg(O_3dp, a), phi));
+            dual_quat const m = from_motor(M);
+            built = std::max(built, dist(m, classical));
+
+            // the product in the same order, the conjugate is the regressive reverse
+            mvec3dp_e const N = get_motor(join(g.point3dp(), g.point3dp()),
+                                          value_t(1.5) + g.next(), g.next());
+            dual_quat const m2 = from_motor(N);
+            product = std::max(product, dist(from_motor(rgpr(N, M)), m2 * m));
+            swapped = std::min(swapped, dist(from_motor(rgpr(N, M)), m * m2));
+            reverse = std::max(reverse, dist(from_motor(rrev(M)), conjugate(m)));
+
+            // a point and a line take different conjugates, the motor one sandwich
+            vec3dp const X = g.point3dp();
+            dual_quat const P = from_point(X), P_moved = from_point(move3dp(X, M));
+            point = std::max(point, dist(m * P * conjugate_with_eps(m), P_moved));
+            wrong_point = std::min(wrong_point, dist(m * P * conjugate(m), P_moved));
+            bivec3dp const l = join(g.point3dp(), g.point3dp());
+            dual_quat const L = from_line(l), L_moved = from_line(move3dp(l, M));
+            line = std::max(line, dist(m * L * conjugate(m), L_moved));
+            wrong_line =
+                std::min(wrong_line, dist(m * L * conjugate_with_eps(m), L_moved));
+        }
+        CAPTURE(built);
+        CAPTURE(product);
+        CAPTURE(point);
+        CAPTURE(line);
+        CAPTURE(swapped);
+        CAPTURE(wrong_point);
+        CAPTURE(wrong_line);
+        CHECK(built < tol);
+        CHECK(product < tol);
+        CHECK(reverse < tol);
+        CHECK(point < tol);
+        CHECK(line < tol);
+        // FALSIFICATION: the factors exchanged, the line's conjugate on a point and the
+        // point's on a line
+        CHECK(swapped > 0.1);
+        CHECK(wrong_point > 0.5);
+        CHECK(wrong_line > 0.5);
+    }
+
+} // TEST_SUITE("PGA literature: the motor in classical notation")
