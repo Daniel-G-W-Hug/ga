@@ -4722,11 +4722,11 @@ TEST_SUITE("PGA3DP: dynamic_system3dp (M3)")
         fmt::println("");
     }
 
-    // READING A MOTION OFF A MOTOR (ga_docu.pdf, "Reading an angle off a motor"). Six
-    // cases: why an absolute logarithm misreads a small roll, that roll on a quadcopter,
-    // then one per read-off function, each a PAIR -- the failing way with rlog() and the
-    // working way with the function. The failing arm is checked to fail, so the pair
-    // stays a demonstration.
+    // READING A MOTION OFF A MOTOR (ga_docu.pdf, "Reading an angle off a motor").
+    // Seven cases: why an absolute logarithm misreads a small roll, that roll on a
+    // quadcopter, one per read-off function, and the quadcopter flown by a controller;
+    // each a PAIR -- the failing way with rlog() and the working way with the function.
+    // The failing arm is checked to fail, so the pair stays a demonstration.
     TEST_CASE(
         "pga3dp: reading a motion off a motor - why an absolute log misreads a roll")
     {
@@ -5103,6 +5103,165 @@ TEST_SUITE("PGA3DP: dynamic_system3dp (M3)")
         CHECK(worst < 1.0e-12);
         fmt::println("    a pose servo in the world frame, same start: error left {:.1e}",
                      worst);
+        fmt::println("");
+    }
+
+    // THE LEVELLING SERVO INSIDE A CONTROLLER: a small quadcopter flown by its rotors,
+    // with mass, inertia and a limited thrust. Each rotor pushes along the quadcopter's
+    // own z axis, so its force is a LINE through the rotor, and the four lines add up to
+    // the wrench on the body: thrust, roll and pitch torque in one sum, no lever arm
+    // written out. Neighbouring rotors turn opposite ways; their drag is a couple about
+    // z.
+    struct quadcopter {
+        value_t mass = 1.0;  // kg, a flat box of 0.4 x 0.4 x 0.1 m
+        value_t arm = 0.15;  // rotors at (+-arm, +-arm), m
+        value_t drag = 0.02; // drag torque per thrust of a rotor, m
+        value_t max_thrust =
+            0.5 * 1.0 * 9.81; // of one rotor, N: twice what hovering takes
+        value_t kp = 25.0, kd = 7.0, kd_z = 3.0; // of tilt, its rate and the turning rate
+
+        body3dp body() const { return make_cuboid_body(mass, 0.4, 0.4, 0.1); }
+        value_t J_xy() const { return mass * (0.4 * 0.4 + 0.1 * 0.1) / 12.0; }
+        value_t J_z() const { return mass * (0.4 * 0.4 + 0.4 * 0.4) / 12.0; }
+
+        // the torques about its own axes, handed out to the rotors: the wrench of the
+        // four forces, in the body frame
+        bivec3dp rotor_wrench(value_t thrust, vec3d const& torque) const
+        {
+            bivec3dp F{};
+            for (value_t const x : {arm, -arm}) {
+                for (value_t const y : {arm, -arm}) {
+                    value_t const turns = x * y > 0.0 ? 1.0 : -1.0;
+                    value_t const f = thrust / 4.0 +
+                                      (torque.x * y - torque.y * x) / (4.0 * arm * arm) +
+                                      turns * torque.z / (4.0 * drag);
+                    value_t const f_z = std::clamp(f, value_t(0.0), max_thrust);
+                    F += wdg(vec3dp{x, y, 0.0, 1.0}, f_z * e3_3dp);
+                    F += couple(turns * drag * f_z * e12_3d);
+                }
+            }
+            return F;
+        }
+    };
+
+    struct flight {
+        value_t tilt_2s; // after 2 s, deg
+        value_t tilt_4s;
+        value_t peak;
+        value_t heading; // at the end, deg
+    };
+
+    // flown for 4 s from a roll of 6 deg under the heading psi, the pilot asking for the
+    // turning rate `turn`. `read_tilt(M)` is the part under test: a bivector whose weight
+    // holds the roll and the pitch the controller believes in
+    template <typename ReadTilt>
+    flight fly_quadcopter(value_t psi, value_t turn, ReadTilt read_tilt)
+    {
+        quadcopter const q;
+        value_t const deg = pi / 180.0, g = 9.81, dt = 1.0e-3;
+        bivec3dp const l_x = wdg(O_3dp, e1_3dp), l_z = wdg(O_3dp, e3_3dp);
+        bivec3dp const start =
+            2.0 * rlog(rgpr(get_motor(l_z, psi * deg), get_motor(l_x, 6.0 * deg)));
+
+        dynamic_system3dp sys;
+        sys.set_gravity(-g * e3_3dp);
+        sys.add_frame(static_frame3dp("W"));
+        sys.add_body(static_frame3dp("Q", vec3dp{0.0, 0.0, 5.0, 1.0},
+                                     vec3dp{start.vx, start.vy, start.vz, 0.0}),
+                     q.body());
+        size_t const Q = 1;
+
+        // THE CONTROL LAW, at every moment from the pose and the turning rates alone
+        sys.set_applied_wrench(Q, [=](dynamic_system3dp const& s, value_t) {
+            mvec3dp_e const M = s.get_pos_trafo(Q, 0);
+            bivec3dp const tilt = read_tilt(M); // roll, pitch
+            twist3dp const rate =
+                move3dp(s.twist_world(Q), rrev(M)); // about its own axes
+            vec3d const torque{q.J_xy() * (-q.kp * tilt.vx - q.kd * rate.vx),
+                               q.J_xy() * (-q.kp * tilt.vy - q.kd * rate.vy),
+                               q.J_z() * q.kd_z * (turn * deg - rate.vz)};
+            return move3dp(q.rotor_wrench(q.mass * g, torque), M);
+        });
+
+        flight r{};
+        for (int i = 1; i <= 4000; ++i) {
+            sys.step(dt);
+            value_t const tilt = body_tilt_of(sys.get_pos_trafo(Q, 0)) / deg;
+            r.peak = std::max(r.peak, tilt);
+            if (i == 2000) r.tilt_2s = tilt;
+            r.tilt_4s = tilt;
+        }
+        r.heading = turn_about(sys.get_pos_trafo(Q, 0), e3_3dp) / deg;
+        return r;
+    }
+
+    TEST_CASE("pga3dp: a quadcopter levels itself at every heading, flown by its rotors")
+    {
+        fmt::println("pga3dp: a quadcopter's controller, rolled by 6 deg at the start");
+        bivec3dp const l_z = wdg(O_3dp, e3_3dp);
+        auto off_pose = [](mvec3dp_e const& M) { return bivec3dp(2.0 * rlog(M)); };
+        auto off_pose_shortest = [](mvec3dp_e const& M) {
+            return bivec3dp(2.0 * rlog_shortest(M));
+        };
+        auto off_level = [l_z](mvec3dp_e const& M) {
+            return motion_error_body(get_motor(l_z, turn_about(M, e3_3dp)), M);
+        };
+
+        // the four force lines add up to the thrust and the torques that were asked for,
+        // as long as no rotor is at its limit
+        quadcopter const q;
+        bivec3dp const F = q.rotor_wrench(q.mass * 9.81, vec3d{0.2, -0.1, 0.03});
+        CHECK(is_close(F, bivec3dp{0.0, 0.0, q.mass * 9.81, 0.2, -0.1, 0.03}));
+
+        fmt::println(
+            "    heading   off the level one: 2 s, peak    off the pose: 2 s, peak"
+            "   shortest: 2 s, peak");
+        flight const at_0 = fly_quadcopter(0.0, 0.0, off_level);
+        CHECK(at_0.tilt_2s < 0.01);
+        CHECK(at_0.tilt_4s < 1.0e-4);
+        for (value_t const psi : {0.0, 90.0, 180.0, 270.0}) {
+            CAPTURE(psi);
+            flight const good = fly_quadcopter(psi, 0.0, off_level);
+            flight const bad = fly_quadcopter(psi, 0.0, off_pose);
+            flight const shortest = fly_quadcopter(psi, 0.0, off_pose_shortest);
+
+            // the same flight at every heading, never tilted more than at the start
+            CHECK(std::abs(good.tilt_2s - at_0.tilt_2s) < 1.0e-6);
+            CHECK(good.peak < 6.0 + 1.0e-6);
+
+            // read off the pose it levels at 0 deg, and later than it should at 90. At
+            // 180 the torque acts across the tilt, and a body with inertia then answers
+            // by swinging up: the tilt grows from 6 to 50 deg. At 270 rlog tips it over
+            if (psi == 0.0) CHECK(std::abs(bad.tilt_2s - good.tilt_2s) < 1.0e-6);
+            if (psi == 90.0) CHECK(bad.tilt_2s > 50.0 * good.tilt_2s);
+            if (psi == 180.0) {
+                CHECK(std::abs(bad.peak - 50.3) < 0.5);
+                CHECK(std::abs(shortest.peak - 50.3) < 0.5);
+            }
+            if (psi == 270.0) {
+                CHECK(bad.peak > 90.0);
+                CHECK(shortest.peak < 6.0 + 1.0e-6);
+            }
+            fmt::println("    {:4.0f} deg        {:7.4f} {:6.1f} deg           {:7.4f} "
+                         "{:6.1f} deg    {:7.4f} {:6.1f} deg",
+                         psi, good.tilt_2s, good.peak, bad.tilt_2s, bad.peak,
+                         shortest.tilt_2s, shortest.peak);
+        }
+
+        // the pilot turns it by 90 deg/s from the heading 90 on, past 180, while it
+        // levels
+        flight const turning = fly_quadcopter(90.0, 90.0, off_level);
+        flight const turning_bad = fly_quadcopter(90.0, 90.0, off_pose_shortest);
+        CHECK(turning.tilt_2s < 0.05);
+        CHECK(turning.peak < 6.0 + 1.0e-6);
+        CHECK(turning_bad.tilt_2s > 5.0);
+        CHECK(turning_bad.peak > 10.0);
+        fmt::println(
+            "    turned by 90 deg/s:  off the level one {:.4f} deg after 2 s, peak "
+            "{:.1f}; off the pose (shortest) {:.4f} deg, peak {:.1f}; heading "
+            "{:.1f} / {:.1f}",
+            turning.tilt_2s, turning.peak, turning_bad.tilt_2s, turning_bad.peak,
+            turning.heading, turning_bad.heading);
         fmt::println("");
     }
 
