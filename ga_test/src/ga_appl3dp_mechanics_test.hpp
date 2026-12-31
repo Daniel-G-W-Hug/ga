@@ -4722,10 +4722,11 @@ TEST_SUITE("PGA3DP: dynamic_system3dp (M3)")
         fmt::println("");
     }
 
-    // READING A MOTION OFF A MOTOR (ga_docu.pdf, "Reading an angle off a motor"). Five
-    // cases: why an absolute logarithm misreads a small roll, then one per read-off
-    // function, each a PAIR -- the failing way with rlog() and the working way with the
-    // function. The failing arm is checked to fail, so the pair stays a demonstration.
+    // READING A MOTION OFF A MOTOR (ga_docu.pdf, "Reading an angle off a motor"). Six
+    // cases: why an absolute logarithm misreads a small roll, that roll on a quadcopter,
+    // then one per read-off function, each a PAIR -- the failing way with rlog() and the
+    // working way with the function. The failing arm is checked to fail, so the pair
+    // stays a demonstration.
     TEST_CASE(
         "pga3dp: reading a motion off a motor - why an absolute log misreads a roll")
     {
@@ -4883,6 +4884,89 @@ TEST_SUITE("PGA3DP: dynamic_system3dp (M3)")
             peak = std::max(peak, body_tilt_of(M));
         }
         return {body_tilt_of(M), peak};
+    }
+
+    // THE SAME SERVO ON A QUADCOPTER, the example that opens ga_docu.pdf, "Reading an
+    // angle off a motor": rolled by 6 deg about its own x axis, not pitched, under a
+    // heading psi and at some position. Its controller needs the roll and the pitch about
+    // its OWN axes.
+    TEST_CASE("pga3dp: reading a motion off a motor - a quadcopter's roll and pitch")
+    {
+        fmt::println("pga3dp: a quadcopter's roll and pitch, read at every heading");
+        value_t const deg = pi / 180.0, roll = 6.0 * deg, k = 5.0, dt = 1.0e-3;
+        bivec3dp const l_x = wdg(O_3dp, e1_3dp), l_z = wdg(O_3dp, e3_3dp);
+        vec3dp const position{2.0, 1.0, 3.0, 0.0};
+
+        auto off_pose = [](mvec3dp_e const& M) { return bivec3dp(2.0 * rlog(M)); };
+        auto off_pose_shortest = [](mvec3dp_e const& M) {
+            return bivec3dp(2.0 * rlog_shortest(M));
+        };
+        // the heading is read off the tilted pose itself, as its turn about the vertical
+        auto off_level = [&](mvec3dp_e const& M) {
+            return motion_error_body(get_motor(l_z, turn_about(M, e3_3dp)), M);
+        };
+        // turned back about its own axes for 2 s at the rate k
+        auto fly = [&](mvec3dp_e M, auto read) {
+            value_t peak = 0.0;
+            for (int i = 0; i < 2000; ++i) {
+                bivec3dp const e = read(M);
+                bivec3dp const turn_back{e.vx, e.vy, 0.0, 0.0, 0.0, 0.0};
+                M = rgpr(M, rexp(-0.5 * dt * k * turn_back));
+                peak = std::max(peak, body_tilt_of(M));
+            }
+            return levelling_run{body_tilt_of(M) / deg, peak / deg};
+        };
+
+        // read off the pose at the start: roll and pitch in deg, the tilt left after 2 s
+        struct expected_reading {
+            value_t psi, roll, pitch, tilt_left;
+        };
+        fmt::println(
+            "    heading    off the pose: roll, pitch, after 2 s     off the level "
+            "one: roll, pitch, after 2 s");
+        for (auto const& x : {expected_reading{0.0, 6.0, 0.0, 0.00027},
+                              expected_reading{90.0, 4.71, 4.71, 0.0023},
+                              expected_reading{180.0, 0.0, 9.42, 4.67}}) {
+            CAPTURE(x.psi);
+            mvec3dp_e const M =
+                rgpr(get_motor(position),
+                     rgpr(get_motor(l_z, x.psi * deg), get_motor(l_x, roll)));
+            CHECK(std::abs(turn_about(M, e3_3dp) - x.psi * deg) < 1.0e-14);
+
+            bivec3dp const a = off_pose(M), b = off_level(M);
+            CHECK(std::abs(a.vx / deg - x.roll) < 0.01);
+            CHECK(std::abs(a.vy / deg - x.pitch) < 0.01);
+            CHECK(std::abs(b.vx - roll) < 1.0e-14);
+            CHECK(std::abs(b.vy) < 1.0e-14);
+
+            levelling_run const fa = fly(M, off_pose), fb = fly(M, off_level);
+            CHECK(std::abs(fa.final_tilt / x.tilt_left - 1.0) < 0.02);
+            CHECK(std::abs(fb.final_tilt / 0.00027 - 1.0) < 0.02);
+            // the shortest representative is the same reading up to a half turn, so it is
+            // no remedy at 180 deg
+            CHECK(std::abs(fly(M, off_pose_shortest).final_tilt / x.tilt_left - 1.0) <
+                  0.02);
+            fmt::println("    {:4.0f} deg   {:5.2f} {:5.2f} {:9.5f} deg          {:5.2f} "
+                         "{:5.2f} {:9.5f} deg",
+                         x.psi, a.vx / deg, a.vy / deg, fa.final_tilt, b.vx / deg,
+                         std::abs(b.vy / deg), fb.final_tilt);
+        }
+
+        // past 180 deg rlog reads the far sheet and the correction tips the quadcopter
+        // over; rlog_shortest reads 270 deg as -90 deg and levels as slowly as at 90
+        for (auto const& [psi, peak] :
+             {std::pair{270.0, 90.6}, std::pair{350.0, 170.1}}) {
+            CAPTURE(psi);
+            mvec3dp_e const M = rgpr(get_motor(l_z, psi * deg), get_motor(l_x, roll));
+            CHECK(std::abs(fly(M, off_pose).peak_tilt - peak) < 0.5);
+            CHECK(std::abs(fly(M, off_level).final_tilt / 0.00027 - 1.0) < 0.02);
+            if (psi == 270.0)
+                CHECK(std::abs(fly(M, off_pose_shortest).final_tilt / 0.0023 - 1.0) <
+                      0.02);
+            fmt::println("    {:4.0f} deg   off the pose it tips over, to {:.1f} deg",
+                         psi, fly(M, off_pose).peak_tilt);
+        }
+        fmt::println("");
     }
 
     TEST_CASE(
