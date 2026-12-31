@@ -221,6 +221,47 @@ TEST_SUITE("EGA contracts")
         CHECK(is_close(wdg(wdg(ar, br), cr), pscalar3d(-gr3(n * wdg(wdg(a, b), c) * n))));
     }
 
+    TEST_CASE("ega3d: a product of three vectors from inner products")
+    {
+        // a p a = 2 (a . p) a - p for a unit vector a: half a turn about a. The two full
+        // products take 21 multiplications and 13 additions, the right-hand side 7 and 5
+        vec3d const a(0.8, 0.6, 0.0);
+        vec3d const p(1.0, 2.0, 1.0);
+        vec3d const pt(2.2, 0.4, -1.0);
+        mvec3d_e const ap = a * p;
+        CHECK(is_close(ap, mvec3d_e(scalar3d(2.0), bivec3d(0.6, -0.8, 1.0))));
+        CHECK(is_close(vec3d(gr1(ap * a)), pt));
+        CHECK(std::abs(value_t(gr3(ap * a))) < 4 * eps);
+        CHECK(is_close(vec3d(2.0 * value_t(dot(a, p)) * a - p), pt));
+        CHECK(is_close(rotate(p, get_rotor(bivec3d(dual(a)), pi)), pt));
+        // a plane goes with its normal
+        CHECK(is_close(bivec3d(gr2(a * bivec3d(dual(p)) * a)), bivec3d(dual(pt))));
+
+        // different outer factors v, u: the vector part of v p u, and of the dual
+        auto const kept = [](vec3d const& v, vec3d const& q, vec3d const& u) {
+            return vec3d(value_t(dot(v, q)) * u + value_t(dot(u, q)) * v -
+                         value_t(dot(v, u)) * q);
+        };
+        // unit v, u in the plane of a and p, a their bisector: the same half turn
+        vec3d const w = normalize(vec3d(p - 2.0 * a));
+        vec3d const v = 0.96 * a + 0.28 * w;
+        vec3d const u = 0.96 * a - 0.28 * w;
+        CHECK(is_close(vec3d(gr1(v * p * u)), pt));
+        CHECK(is_close(kept(v, p, u), pt));
+        CHECK(std::abs(value_t(gr3(v * p * u))) < 4 * eps);
+        // p perpendicular to v and u: -(v . u) p, and the trivector v ^ p ^ u remains
+        vec3d const q(dual(wdg(a, w)));
+        CHECK(is_close(vec3d(gr1(v * q * u)), vec3d(-value_t(dot(v, u)) * q)));
+        CHECK(is_close(pscalar3d(gr3(v * q * u)), wdg(wdg(v, q), u)));
+        CHECK(std::abs(value_t(wdg(wdg(v, q), u))) > 0.5);
+        // in general position, factors of any size
+        vec3d const v1(0.3, -1.2, 0.7);
+        vec3d const u1(1.1, 0.4, -0.9);
+        CHECK(is_close(vec3d(gr1(v1 * p * u1)), kept(v1, p, u1)));
+        CHECK(is_close(bivec3d(gr2(v1 * bivec3d(dual(p)) * u1)),
+                       bivec3d(dual(kept(v1, p, u1)))));
+    }
+
     TEST_CASE("ega2d: exp of a bivector angle is the unit complex number")
     {
         // exp(I theta) = cos(theta) + I sin(theta); its square is the double angle
