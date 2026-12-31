@@ -26,4 +26,5 @@ using namespace hd::ga::sta; // use specific operations of STA (Space-Time Algeb
 #include "ga_sta_fmt_test.hpp"
 #include "ga_sta_literature_fields_test.hpp"
 #include "ga_sta_literature_motion_test.hpp"
+#include "ga_sta_motion_test.hpp"
 #include "ga_sta_translation_test.hpp"

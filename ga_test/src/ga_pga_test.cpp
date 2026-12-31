@@ -34,4 +34,5 @@ using namespace hd::ga::pga; // use specific operations of PGA (Projective GA)
 #include "ga_pga_fmt_test.hpp"
 #include "ga_pga_linear_maps_test.hpp"
 #include "ga_pga_literature_test.hpp"
+#include "ga_pga_motion_test.hpp"
 #include "ga_pga_preconditions_test.hpp"

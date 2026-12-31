@@ -780,7 +780,7 @@ TEST_SUITE("integrators: Kepler's problem in spinor form")
         CHECK(gauge < 1.0e-14);
         CHECK(e_sundman > 1.0e-6);
         CHECK(e_sundman < 1.0e-5);
-        CHECK(e_newton > 1.0);
+        CHECK(std::abs(e_newton / r0 - 7.0) < 0.5); // in perigee distances
         // the spinor's error falls at RK4's order
         value_t const q = ks_error(800) / e_spinor;
         CHECK(q > 15.0);

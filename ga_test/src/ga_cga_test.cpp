@@ -25,5 +25,6 @@ using namespace hd::ga::cga; // use specific operations of CGA (Conformal Algebr
 #include "ga_cga3dc_test.hpp"
 #include "ga_cga_contract_test.hpp"
 #include "ga_cga_fmt_test.hpp"
+#include "ga_cga_motion_test.hpp"
 #include "ga_cga_preconditions_test.hpp"
 #include "ga_cga_translation_test.hpp"

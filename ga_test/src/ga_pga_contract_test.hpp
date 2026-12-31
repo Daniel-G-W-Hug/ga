@@ -2255,7 +2255,7 @@ TEST_SUITE("PGA contracts")
         // variance: turned 3.7e-15 / 5.6e-15, body 2.3e-15 / 3.4e-15; left unmoved 0.56
         CHECK(worst_w < 1.0e-13);
         CHECK(worst_b < 1.0e-13);
-        CHECK(unmoved > 0.1);
+        CHECK(std::abs(unmoved - 0.56) < 0.005);
     }
 
     TEST_CASE("pga3dp: fit_motor and Kabsch's SVD form on noisy coplanar points")
