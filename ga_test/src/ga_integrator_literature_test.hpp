@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <complex>
 #include <numbers>
 #include <type_traits>
 #include <vector>
@@ -541,6 +542,86 @@ TEST_SUITE("integrators: Kepler's problem in spinor form")
         CHECK(closed < 1.0e-14);
         CHECK(mirrored > 1.0);
         CHECK(ks_gauge(y) < 1.0e-14);
+    }
+
+    TEST_CASE("Kepler orbit as a spinor: one expression in the plane and in space")
+    {
+        // The map x = U e1 U~ and the equation 2 U'' - E U = f x U, written once and
+        // evaluated in EGA2D and in EGA3D. The acceleration that U, U' and the equation's
+        // U'' describe is compared with Newton's -gm x / r^3 + f. In the plane it is
+        // Newton's for ANY U', in space for a U' without a turn about e1, that is without
+        // a trivector part of U' e1 U~. In the plane e1 U~ = U e1, so x = U^2 e1, the
+        // square of the complex number u0 - i u12 (Levi-Civita's regularization).
+        if constexpr (!std::is_same_v<hd::ga::value_t, double>) {
+            MESSAGE("skipped with value_t = float: the tolerances are placed in double's "
+                    "units");
+            return;
+        }
+        using namespace ks_spinor;
+        using hd::ga::mvec2d_e;
+        using hd::ga::pscalar2d;
+        using hd::ga::scalar2d;
+        using hd::ga::vec2d;
+        using hd::ga::ega::e1_2d;
+
+        // the vector part of an odd product: the product itself in the plane
+        auto vec_part = [](auto const& p) {
+            if constexpr (requires { gr1(p); }) {
+                return gr1(p);
+            }
+            else {
+                return p;
+            }
+        };
+        // |a - a_Newton| / |a_Newton|, with f x U or (swapped) x f U
+        auto miss = [&](auto const& U, auto const& Up, auto const& e1, auto const& f,
+                        bool swapped) {
+            value_t const gm = 1.0;
+            auto const x = vec_part(U * e1 * rev(U));
+            value_t const r = nrm(x);
+            auto const xp = vec_part(Up * e1 * rev(U)) + vec_part(U * e1 * rev(Up));
+            auto const v = (value_t(1.0) / r) * xp;
+            value_t const E = value_t(0.5) * value_t(dot(v, v)) - gm / r;
+            auto const Upp =
+                value_t(0.5) * (E * U + (swapped ? (x * f) * U : (f * x) * U));
+            auto const xpp = vec_part(Upp * e1 * rev(U)) +
+                             value_t(2.0) * vec_part(Up * e1 * rev(Up)) +
+                             vec_part(U * e1 * rev(Upp));
+            value_t const rp = value_t(dot(x, v)); // r' = r dr/dt = x . v
+            auto const a = (value_t(1.0) / (r * r)) * (xpp - rp * v);
+            auto const newton = (-gm / (r * r * r)) * x + f;
+            return nrm(a - newton) / nrm(newton);
+        };
+
+        // the plane: any U'
+        mvec2d_e const U2(scalar2d(0.83), pscalar2d(-0.41));
+        mvec2d_e const Up2(scalar2d(-0.27), pscalar2d(0.36));
+        vec2d const f2{0.21, 0.13};
+        CHECK(miss(U2, Up2, e1_2d, f2, false) < 1.0e-14);
+        CHECK(miss(U2, Up2, e1_2d, f2, true) > 0.05); // FALSIFICATION: x f U
+        std::complex<value_t> const z{U2.c0, -U2.c1};
+        vec2d const x2 = U2 * e1_2d * rev(U2);
+        CHECK(nrm(x2 - U2 * U2 * e1_2d) < 1.0e-15);
+        CHECK(nrm(x2 - vec2d((z * z).real(), (z * z).imag())) < 1.0e-15);
+
+        // space: U' = 1/2 v U e1 has no turn about e1
+        mvec3d_e const U3(hd::ga::scalar3d(0.83), hd::ga::bivec3d(0.3, -0.52, -0.41));
+        vec3d const v3{0.37, -0.92, 0.55};
+        vec3d const f3{0.21, 0.13, -0.3};
+        mvec3d_e const Up3 = value_t(0.5) * (v3 * (U3 * e1_3d));
+        CHECK(miss(U3, Up3, e1_3d, f3, false) < 1.0e-14);
+        CHECK(miss(U3, Up3, e1_3d, f3, true) > 0.05);
+        // the trivector part of U' e1 U~ is the matrix form's bilinear relation, here for
+        // a U' that violates it; (u1, u2, u3, u4) = (c0, -c3, c2, -c1)
+        mvec3d_e const Uq(hd::ga::scalar3d(-0.27), hd::ga::bivec3d(0.36, 0.11, -0.72));
+        value_t const u1 = U3.c0, u2 = -U3.c3, u3 = U3.c2, u4 = -U3.c1;
+        value_t const q1 = Uq.c0, q2 = -Uq.c3, q3 = Uq.c2, q4 = -Uq.c1;
+        value_t const bilinear = u4 * q1 - u3 * q2 + u2 * q3 - u1 * q4;
+        CHECK(std::abs(value_t(gr3(Uq * e1_3d * rev(U3))) - bilinear) < 1.0e-15);
+        CHECK(std::abs(bilinear) > 0.05);
+        // FALSIFICATION: with a turn about e1 added to U' it is no longer Newton's
+        CHECK(miss(U3, mvec3d_e(Up3 + value_t(0.2) * (U3 * e23_3d)), e1_3d, f3, false) >
+              0.05);
     }
 
     TEST_CASE("Kepler orbit as a spinor: the matrix form is the same equation")
