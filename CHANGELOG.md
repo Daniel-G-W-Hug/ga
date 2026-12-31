@@ -1958,3 +1958,7 @@
            is the meet of two axles; against the front wheels the circle of a typical
            passenger car gets one meter smaller (11.66 m to 10.63 m), with them larger.
            Parallel axles meet at infinity, so driving straight on is no special case.
+- 2026/12: get_motor_from_planes() (pga3dp) and get_motor_from_lines() (pga2dp, pga3dp)
+           refuse an ideal plane or line with std::invalid_argument, as get_motor(L, phi)
+           does. BEHAVIOR: until now they returned a result that is no motor, of weight 0
+           or NaN. Parallel planes and lines are finite and give a translation as before.

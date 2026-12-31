@@ -2,8 +2,8 @@
 // Licensed under the terms specified in LICENSE.txt file.
 
 /////////////////////////////////////////////////////////////////////////////////////////
-// PGA operations that need a finite object: a motor about a fixed point or a fixed line
-// is refused for an IDEAL one, which has no position to turn about
+// PGA operations that need a finite object: a motor about a fixed point or a fixed line,
+// or from two mirrors or lines, is refused for an IDEAL one, which has no position
 /////////////////////////////////////////////////////////////////////////////////////////
 
 TEST_SUITE("PGA preconditions")
@@ -18,6 +18,10 @@ TEST_SUITE("PGA preconditions")
         vec2dp const P(2.0, 4.0, 2.0);
         auto const M = get_motor(P, pi / 2);
         CHECK(move2dp(unitize(P), M) == unitize(P));
+
+        // the angle forgotten, it compiles: the point is read as a displacement, its
+        // weight ignored
+        CHECK(move2dp(O_2dp, get_motor(P)) == vec2dp(2.0, 4.0, 1.0));
     }
 
     TEST_CASE("pga3dp: get_motor needs a finite rotation axis")
@@ -31,6 +35,56 @@ TEST_SUITE("PGA preconditions")
         bivec3dp const L = join(vec3dp(1.0, 0.0, 0.0, 1.0), vec3dp(1.0, 0.0, 1.0, 1.0));
         auto const M = get_motor(L, pi / 3);
         CHECK(move3dp(vec3dp(1.0, 0.0, 0.5, 1.0), M) == vec3dp(1.0, 0.0, 0.5, 1.0));
+    }
+
+    TEST_CASE("pga2dp / pga3dp: a motor from two mirrors or lines needs finite ones")
+    {
+        // the horizon is no mirror, and a line in it has no place to be carried from or
+        // to. Until 2026-12-31 the mirrors gave a product of weight 0, and the 3D lines
+        // NaN or, with the division guard, a message about a multivector's weight
+        bivec2dp const g1 = join(vec2dp(0.0, 0.0, 1.0), vec2dp(3.0, 1.0, 1.0));
+        bivec2dp const g2 = join(vec2dp(0.0, 2.0, 1.0), vec2dp(1.0, 5.0, 1.0));
+        bivec2dp const g_ideal(0.0, 0.0, 1.0);
+        for (auto const& [a, b] : {std::pair{g1, g_ideal}, std::pair{g_ideal, g1},
+                                   std::pair{g1, bivec2dp{}}}) {
+            CHECK_THROWS_WITH_AS((void)get_motor_from_lines(a, b),
+                                 doctest::Contains("get_motor_from_lines: Cannot use "
+                                                   "ideal lines"),
+                                 std::invalid_argument);
+        }
+
+        trivec3dp const p1(2.0, 0.0, 0.0, 1.0), p2(0.0, 3.0, 1.0, 1.0);
+        trivec3dp const p_ideal(0.0, 0.0, 0.0, 1.0);
+        for (auto const& [a, b] : {std::pair{p1, p_ideal}, std::pair{p_ideal, p1},
+                                   std::pair{p1, trivec3dp{}}}) {
+            CHECK_THROWS_WITH_AS((void)get_motor_from_planes(a, b),
+                                 doctest::Contains("get_motor_from_planes: Cannot use "
+                                                   "ideal planes"),
+                                 std::invalid_argument);
+        }
+
+        bivec3dp const l1 = join(vec3dp(1.0, 2.0, 3.0, 1.0), vec3dp(2.0, 2.5, 1.0, 1.0));
+        bivec3dp const l2 = join(vec3dp(0.0, 0.0, 1.0, 1.0), vec3dp(1.0, 0.0, 1.0, 1.0));
+        bivec3dp const l_ideal(0.0, 0.0, 0.0, 1.0, 2.0, 3.0);
+        for (auto const& [a, b] : {std::pair{l1, l_ideal}, std::pair{l_ideal, l1},
+                                   std::pair{l1, bivec3dp{}}}) {
+            CHECK_THROWS_WITH_AS((void)get_motor_from_lines(a, b),
+                                 doctest::Contains("get_motor_from_lines: Cannot use "
+                                                   "ideal lines"),
+                                 std::invalid_argument);
+        }
+
+        // finite ones of any weight give a unit motor; parallel mirrors, which meet in
+        // the horizon, are finite themselves and give a translation
+        auto const is_unit = [](auto const& M) {
+            return std::abs(value_t(weight_nrm(M)) - value_t(1.0)) < value_t(8.0) * eps;
+        };
+        CHECK(is_unit(get_motor_from_lines(g1, bivec2dp(0.5 * g2))));
+        CHECK(is_unit(get_motor_from_planes(p1, p2)));
+        CHECK(is_unit(get_motor_from_lines(bivec3dp(3.0 * l1), l2)));
+        trivec3dp const at_x1(1.0, 0.0, 0.0, -1.0), at_x3(1.0, 0.0, 0.0, -3.0);
+        CHECK(is_close(move3dp(O_3dp, get_motor_from_planes(at_x1, at_x3)),
+                       vec3dp(4.0, 0.0, 0.0, 1.0)));
     }
 
     TEST_CASE("pga2dp / pga3dp: a normal is a direction, and it needs a finite plane")

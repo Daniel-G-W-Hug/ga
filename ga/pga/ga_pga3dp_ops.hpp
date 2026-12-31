@@ -565,15 +565,20 @@ get_motor_from_planes(TriVec3dp<T> const& t1, TriVec3dp<U> const& t2)
     //     auto B_moved = move3dp(B,M);  // moves B according to the motor M
     //     auto t_moved = move3dp(t,M);  // moves t according to the motor M
 
-    // planes t1 and t2 need to be unitized to avoid surprises
+    // planes t1 and t2 need to be unitized to avoid surprises -- and must be planes: the
+    // horizon is no mirror (refused since 2026-12-31, as get_motor(L, theta) does)
     auto w_nrm_sq = weight_nrm_sq(t1);
+    if (!detail::has_weight(w_nrm_sq) || !detail::has_weight(weight_nrm_sq(t2))) {
+        throw std::invalid_argument(
+            "get_motor_from_planes: Cannot use ideal planes with weight_nrm_sq == 0.0");
+    }
     auto tu1{t1};
-    if (detail::has_weight(w_nrm_sq) && (w_nrm_sq != 1.0)) {
+    if (w_nrm_sq != 1.0) {
         tu1 = unitize(tu1);
     }
     w_nrm_sq = weight_nrm_sq(t2);
     auto tu2{t2};
-    if (detail::has_weight(w_nrm_sq) && (w_nrm_sq != 1.0)) {
+    if (w_nrm_sq != 1.0) {
         tu2 = unitize(tu2);
     }
 
@@ -608,15 +613,20 @@ constexpr MVec3dp_E<std::common_type_t<T, U>> get_motor_from_lines(BiVec3dp<T> c
     // screw_axis(rcmt(l1, l2)).axis (ga_docu.pdf, "Rotors and motors from reflections and
     // the exponential").
 
-    // l1 and l2 need to be unitized to avoid surprises
+    // l1 and l2 need to be unitized to avoid surprises -- and must be lines: an
+    // ideal one has no place to be carried from or to (refused since 2026-12-31)
     auto w_nrm_sq = weight_nrm_sq(l1);
+    if (!detail::has_weight(w_nrm_sq) || !detail::has_weight(weight_nrm_sq(l2))) {
+        throw std::invalid_argument(
+            "get_motor_from_lines: Cannot use ideal lines with weight_nrm_sq == 0.0");
+    }
     auto lu1{l1};
-    if (detail::has_weight(w_nrm_sq) && (w_nrm_sq != 1.0)) {
+    if (w_nrm_sq != 1.0) {
         lu1 = unitize(lu1);
     }
     w_nrm_sq = weight_nrm_sq(l2);
     auto lu2{l2};
-    if (detail::has_weight(w_nrm_sq) && (w_nrm_sq != 1.0)) {
+    if (w_nrm_sq != 1.0) {
         lu2 = unitize(lu2);
     }
 

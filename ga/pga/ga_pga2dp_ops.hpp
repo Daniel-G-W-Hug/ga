@@ -355,15 +355,20 @@ constexpr MVec2dp_U<std::common_type_t<T, U>> get_motor_from_lines(BiVec2dp<T> c
     //     auto v_moved = move2dp(v,M);  // moves v according to the motor M
     //     auto B_moved = move2dp(B,M);  // moves B according to the motor M
 
-    // lines B1 and B2 need to be unitized to avoid surprises
+    // lines B1 and B2 need to be unitized to avoid surprises -- and must be lines: the
+    // horizon is no mirror (refused since 2026-12-31, as get_motor(P, theta) does)
     auto w_nrm_sq = weight_nrm_sq(B1);
+    if (!detail::has_weight(w_nrm_sq) || !detail::has_weight(weight_nrm_sq(B2))) {
+        throw std::invalid_argument(
+            "get_motor_from_lines: Cannot use ideal lines with weight_nrm_sq == 0.0");
+    }
     auto Bu1{B1};
-    if (detail::has_weight(w_nrm_sq) && (w_nrm_sq != 1.0)) {
+    if (w_nrm_sq != 1.0) {
         Bu1 = unitize(Bu1);
     }
     w_nrm_sq = weight_nrm_sq(B2);
     auto Bu2{B2};
-    if (detail::has_weight(w_nrm_sq) && (w_nrm_sq != 1.0)) {
+    if (w_nrm_sq != 1.0) {
         Bu2 = unitize(Bu2);
     }
 
