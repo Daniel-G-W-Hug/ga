@@ -5,6 +5,7 @@
 #include "ga_test_transwedge.hpp"
 
 #include <cmath>
+#include <limits>
 
 /////////////////////////////////////////////////////////////////////////////////////////
 // CGA contracts: the arithmetic of every value type, the multivector constructors from
@@ -452,6 +453,72 @@ TEST_SUITE("CGA contracts")
                 // FALSIFICATION: the complement is not the versor
                 CHECK(rel(MV(l_cmpl(M)), V_dl) > 0.1);
             }
+        }
+    }
+
+    TEST_CASE("cga2dc / cga3dc: the antidual turns the regressive product into the "
+              "geometric one")
+    {
+        // antidual(A (v) B) = antidual(A) antidual(B) for operands of any grade, and the
+        // same with the complement. The antidual is a product with the pseudoscalar,
+        // which commutes with an even versor, so antidual(M) moves X itself; the
+        // complement is not, and cmpl(M) moves the complement of X. Measured: 3.1e-16
+        // at most, relative.
+        value_t const tol = 100.0 * std::numeric_limits<value_t>::epsilon();
+        auto rel = [](auto const& a, auto const& b) {
+            return std::sqrt(value_t(hd::ga::detail::coeff_sq(a - b)) /
+                             value_t(hd::ga::detail::coeff_sq(b)));
+        };
+        {
+            using MV = mvec3dc;
+            MV const A(scalar3dc(0.3), vec3dc(-0.7, 0.2, 0.9, -0.4, 0.6),
+                       bivec3dc(0.1, -0.8, 0.5, 0.7, -0.2, 0.4, -0.6, 0.9, 0.3, -0.5),
+                       trivec3dc(-0.3, 0.6, 0.8, -0.1, 0.4, -0.9, 0.2, 0.5, -0.7, 0.1),
+                       quadvec3dc(0.8, -0.5, 0.1, 0.6, -0.3), pscalar3dc(-0.4));
+            MV const X(scalar3dc(-0.6), vec3dc(0.4, 0.9, -0.1, 0.5, -0.8),
+                       bivec3dc(-0.9, 0.3, 0.2, -0.4, 0.6, -0.7, 0.1, 0.8, -0.5, 0.4),
+                       trivec3dc(0.7, -0.2, 0.3, 0.9, -0.6, 0.1, -0.8, 0.4, 0.5, -0.3),
+                       quadvec3dc(-0.1, 0.7, -0.9, 0.2, 0.4), pscalar3dc(0.5));
+            CHECK(rel(antidual(MV(rgpr(A, X))), MV(antidual(A) * antidual(X))) < tol);
+            CHECK(rel(cmpl(MV(rgpr(A, X))), MV(cmpl(A) * cmpl(X))) < tol);
+            CHECK(rel(antidual(X), MV(-(rev(X) * MV(I_3dc)))) < tol);
+
+            MV const M(
+                mvec3dc_u(rgpr(get_translation(0.8, 0.3, -0.6),
+                               rgpr(get_rotation(0.2, -0.4, 0.5, 0.6, 0.0, 0.8, 0.9),
+                                    get_dilation(0.1, 0.7, -0.3, 1.4)))));
+            MV const moved = rgpr(rgpr(M, X), rrev(M));
+            MV const V = antidual(M), C = cmpl(M);
+            CHECK(rel(MV(V * X * rev(V)), moved) < tol);
+            CHECK(rel(MV(C * cmpl(X) * rev(C)), cmpl(moved)) < tol);
+            // FALSIFICATION: V with the regressive product, and cmpl(M) on X itself
+            CHECK(rel(MV(rgpr(rgpr(V, X), rrev(V))), moved) > 0.1);
+            CHECK(rel(MV(C * X * rev(C)), moved) > 0.1);
+        }
+        {
+            using MV = mvec2dc;
+            MV const A(scalar2dc(0.3), vec2dc(-0.7, 0.2, 0.9, -0.4),
+                       bivec2dc(0.1, -0.8, 0.5, 0.7, -0.2, 0.4),
+                       trivec2dc(-0.3, 0.6, 0.8, -0.1), pscalar2dc(-0.4));
+            MV const X(scalar2dc(-0.6), vec2dc(0.4, 0.9, -0.1, 0.5),
+                       bivec2dc(-0.9, 0.3, 0.2, -0.4, 0.6, -0.7),
+                       trivec2dc(0.7, -0.2, 0.3, 0.9), pscalar2dc(0.5));
+            CHECK(rel(r_antidual(MV(rgpr(A, X))), MV(r_antidual(A) * r_antidual(X))) <
+                  tol);
+            CHECK(rel(l_antidual(MV(rgpr(A, X))), MV(l_antidual(A) * l_antidual(X))) <
+                  tol);
+            CHECK(rel(r_cmpl(MV(rgpr(A, X))), MV(r_cmpl(A) * r_cmpl(X))) < tol);
+            CHECK(rel(r_antidual(X), MV(-(rev(X) * MV(I_2dc)))) < tol);
+
+            MV const M(mvec2dc_e(
+                rgpr(get_translation(0.8, -0.6),
+                     rgpr(get_rotation(0.2, -0.4, 0.9), get_dilation(0.1, 0.7, 1.4)))));
+            MV const moved = rgpr(rgpr(M, X), rrev(M));
+            MV const V = r_antidual(M), C = r_cmpl(M);
+            CHECK(rel(MV(V * X * rev(V)), moved) < tol);
+            CHECK(rel(MV(C * r_cmpl(X) * rev(C)), r_cmpl(moved)) < tol);
+            CHECK(rel(MV(rgpr(rgpr(V, X), rrev(V))), moved) > 0.1);
+            CHECK(rel(MV(C * X * rev(C)), moved) > 0.1);
         }
     }
 

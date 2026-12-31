@@ -265,6 +265,27 @@ TEST_SUITE("PGA motion: motors from mirrors and the exponential")
         }
     }
 
+    TEST_CASE("pga2dp / pga3dp: the weight dual of a motor keeps its rotation alone")
+    {
+        // In CGA the antidual of a motor is a versor of the geometric product that moves
+        // the same objects. In the degenerate metric of PGA the weight dual stands in its
+        // place, and two motors that differ by a translation have the same one.
+        mvec3dp_e const R3 = rexp(bivec3dp(0.3, -0.2, 0.4, 0.0, 0.0, 0.0));
+        mvec3dp_e const T3 = rexp(bivec3dp(0.0, 0.0, 0.0, 0.7, 0.1, -0.5));
+        mvec3dp const rot3 = r_weight_dual(mvec3dp(R3));
+        CHECK(is_close(mvec3dp(r_weight_dual(mvec3dp(rgpr(T3, R3)))), rot3));
+        // FALSIFICATION: the complement keeps the translation
+        CHECK(!is_close(mvec3dp(r_cmpl(mvec3dp(rgpr(T3, R3)))),
+                        mvec3dp(r_cmpl(mvec3dp(R3)))));
+
+        mvec2dp_u const R2 = rexp(vec2dp(0.0, 0.0, 0.4));
+        mvec2dp_u const T2 = rexp(vec2dp(0.6, -0.3, 0.0));
+        mvec2dp const rot2 = weight_dual(mvec2dp(R2));
+        CHECK(is_close(mvec2dp(weight_dual(mvec2dp(rgpr(T2, R2)))), rot2));
+        CHECK(
+            !is_close(mvec2dp(cmpl(mvec2dp(rgpr(T2, R2)))), mvec2dp(cmpl(mvec2dp(R2)))));
+    }
+
     TEST_CASE("pga3dp: the figures of the screw and of two half turns")
     {
         using namespace pga_motion;
