@@ -2,12 +2,13 @@
 
 The stateful C++ classes `static_system3dp` / `kinematic_system3dp` /
 `dynamic_system3dp` (ga/pga/ga_pga3dp_ops_mechanics.hpp) are NOT bound to Python by design.
-This module rebuilds them from the bound GA primitives in `ga_py.pga`, so the same
-frame-tree kinematics that the C++ classes provide is reachable from Python.
+This module rebuilds them from the bound GA primitives in `ga_py.pga`, so the frame-tree
+kinematics of the C++ classes, and the dynamics of chains of revolute and prismatic
+joints, are reachable from Python.
 
 The reconstruction is faithful because the primitives carry the semantics: the motor
 algebra (`motor_from_pose3dp` / `pose3dp_from_motor` / `rgpr` / `rrev` / `move3dp`), the
-twist velocity field (`rcmt`) and `exp` do the geometric work. The "system" classes are
+twist velocity field (`rcmt`) and `rexp` do the geometric work. The "system" classes are
 thin orchestration — a frame tree and a Newton-Euler recursion — so they port 1:1 to any
 language that has the primitives. There is NO Python-side GA math here; every geometric
 step dispatches into a bound C++ function.
@@ -24,8 +25,21 @@ C++ ↔ Python map (this module):
     kinematic_system3dp::point_velocity  -> KinematicSystem3dp.point_velocity
     kinematic_system3dp::point_accel...  -> KinematicSystem3dp.point_acceleration
 
-`dynamic_system3dp` (the inertia / force-element tier, incl. the `extra_wrenches()`
-subclass seam) is reconstructed in a later addition to this module.
+    dynamic_system3dp::add_body          -> DynamicSystem3dp.add_body
+    dynamic_system3dp::add_revolute_body -> DynamicSystem3dp.add_revolute_body
+    dynamic_system3dp::add_prismatic_... -> DynamicSystem3dp.add_prismatic_body
+    dynamic_system3dp::step              -> DynamicSystem3dp.step
+    dynamic_system3dp::mass_matrix       -> DynamicSystem3dp.mass_matrix
+    dynamic_system3dp::*_energy          -> DynamicSystem3dp.*_energy
+    dynamic_system3dp::extra_wrenches    -> DynamicSystem3dp.extra_wrenches (subclass seam)
+
+and the force elements under their C++ names: joint springs, applied wrenches, joint
+torques, driven joints and grounded springs.
+
+`DynamicSystem3dp` covers part of `dynamic_system3dp`: the joints are revolute or
+prismatic, a free body is integrated on its own (a chain hung on it does not load it), and
+a wrench or a torque is a function of time, not a law of the state. Its step solves the
+assembled mass matrix, where the C++ class runs the articulated-body recursion.
 
 Every method that takes a frame reference accepts either the integer frame index or the
 frame name (string), unifying the C++ index/name overloads.
