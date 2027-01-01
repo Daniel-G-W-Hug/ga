@@ -1254,7 +1254,7 @@ NON-generated files — each one surfaced as a test failure when missed:
 Helpers used only by the C++ ops (not public API) belong in `hd::ga::detail`, which
 `scan.py` excludes from the binding — see the STA rotor section below.
 
-**Six files are HAND-written and the generator never touches them** (`ga_py/src/`):
+**Eight files are HAND-written and the generator never touches them** (`ga_py/src/`):
 `bindings_rk4_step.cpp` (templated on `VecType`), `bindings_mechanics.cpp` (the `inertia*`
 struct shapes; `screw_axis3dp`, whose `pitch()` member makes it no pure-data struct; and
 `get_mesh_inertia` / `make_body_from_mesh`, whose `std::span` meshes become NumPy arrays
@@ -1269,7 +1269,11 @@ was dropped silently -- and `unproject`, whose `bool*` miss flag becomes a `None
 `linear_map3d` and `camera3dp`, whose names `emit_nanobind.py` registers as hand-bound so
 that `apply`, `inverse`, `project`, `back_project`, ... are generated, and
 `grade_matrix(f, k)`, whose C++ form takes the grade as a template argument and returns
-`auto`), and `bindings_solver.cpp` (the dense solvers that take a matrix, for flat lists
+`auto`), `bindings_motion.cpp` (the motion curves, the paths and the parts with their laws
+of time: class templates over the dimension with member functions, and functions that take
+them), `bindings_grid_vtk.cpp` (the files for ParaView: Python has no grid fields, so they
+take NumPy arrays, copy them into grid fields and call the library's own functions), and
+`bindings_solver.cpp` (the dense solvers that take a matrix, for flat lists
 and for two-dimensional NumPy arrays: six have an output pointer, whose value is returned
 beside the solution, and the other five are on `emit_nanobind.py`'s `SKIP_FREE_FN_NAMES`,
 since the C++ functions read `n * n` entries of whatever they are given and a generated

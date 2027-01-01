@@ -20,6 +20,8 @@ void bind_geodesics_types(nb::module_& ega);
 void bind_geodesics(nb::module_& pga);
 void bind_linear_maps_types(nb::module_& ega, nb::module_& pga);
 void bind_linear_maps(nb::module_& ega, nb::module_& pga);
+void bind_motion_curves(nb::module_& top, nb::module_& pga);
+void bind_grid_vtk(nb::module_& top);
 
 NB_MODULE(_ga_py, m)
 {
@@ -45,4 +47,6 @@ NB_MODULE(_ga_py, m)
     bind_projections(ega, pga, sta);
     bind_geodesics(pga);
     bind_linear_maps(ega, pga);
+    bind_motion_curves(m, pga);
+    bind_grid_vtk(m);
 }

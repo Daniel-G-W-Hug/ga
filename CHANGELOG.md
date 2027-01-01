@@ -2026,3 +2026,12 @@
            ga_header_test: every public header compiled in a file of its own, and all of
            them linked into one program, so a missing include and a function that is not
            inline stop the build.
+- 2027/01: ga_py: smooth motions in Python: motion_curve2dp / motion_curve3dp,
+           motion_path2dp / motion_path3dp, the motion_state they return, and the motions
+           from parts (turning, shifting, located, resting, compose, timed, velocity_at,
+           acceleration_at) in ga_py.pga; law_state and time_law in ga_py. Names and
+           arguments are those of C++. See ga_py/README.md, section 4.7.
+- 2027/01: ga_py: files for ParaView from NumPy arrays: write_vti, write_tiles and
+           write_pvd. A field is an array of the values at the nodes, or a pair (array,
+           type) where the array cannot say what it holds. See ga_py/README.md, section
+           4.8.

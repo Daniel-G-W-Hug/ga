@@ -377,6 +377,46 @@ inline void vtk_end(std::ostream& os, std::vector<vtk_array> const& arrays)
     os << "\n  </AppendedData>\n</VTKFile>\n";
 }
 
+// the arrays over the grid in one file of VTK image data
+inline void write_image_file(std::filesystem::path const& file, vtk_geometry const& geo,
+                             std::vector<vtk_array> const& arrays)
+{
+    for (std::size_t n = 0; n < arrays.size(); ++n) {
+        for (std::size_t m = 0; m < n; ++m) {
+            if (arrays[m].name == arrays[n].name) {
+                throw std::invalid_argument("write_vti: two arrays have the name '" +
+                                            arrays[n].name + "'");
+            }
+        }
+    }
+
+    std::ofstream os = vtk_open(file, "write_vti");
+    auto const extent = [&] {
+        for (std::size_t a = 0; a < 3; ++a)
+            os << (a == 0 ? "0 " : " 0 ") << geo.points[a] - 1;
+    };
+    auto const triple = [&](std::array<double, 3> const& x) {
+        os << x[0] << ' ' << x[1] << ' ' << x[2];
+    };
+
+    vtk_begin(os, "ImageData");
+    os << "  <ImageData WholeExtent=\"";
+    extent();
+    os << "\" Origin=\"";
+    triple(geo.origin);
+    os << "\" Spacing=\"";
+    triple(geo.spacing);
+    os << "\">\n    <Piece Extent=\"";
+    extent();
+    os << "\">\n      <PointData>\n";
+    std::uint64_t offset = 0;
+    for (auto const& array : arrays)
+        vtk_describe(os, array, offset);
+    os << "      </PointData>\n    </Piece>\n  </ImageData>\n";
+    vtk_end(os, arrays);
+    vtk_close(os, file, "write_vti");
+}
+
 } // namespace detail
 
 // The fields, each behind its name, in one file of VTK image data (extension .vti). See
@@ -391,40 +431,7 @@ void write_vti(std::filesystem::path const& file,
     std::vector<detail::vtk_array> arrays;
     detail::vtk_geometry geo;
     detail::vtk_add(arrays, geo, names_and_fields...);
-    for (std::size_t n = 0; n < arrays.size(); ++n) {
-        for (std::size_t m = 0; m < n; ++m) {
-            if (arrays[m].name == arrays[n].name) {
-                throw std::invalid_argument("write_vti: two arrays have the name '" +
-                                            arrays[n].name + "'");
-            }
-        }
-    }
-
-    std::ofstream os = detail::vtk_open(file, "write_vti");
-    auto const extent = [&] {
-        for (std::size_t a = 0; a < 3; ++a)
-            os << (a == 0 ? "0 " : " 0 ") << geo.points[a] - 1;
-    };
-    auto const triple = [&](std::array<double, 3> const& x) {
-        os << x[0] << ' ' << x[1] << ' ' << x[2];
-    };
-
-    detail::vtk_begin(os, "ImageData");
-    os << "  <ImageData WholeExtent=\"";
-    extent();
-    os << "\" Origin=\"";
-    triple(geo.origin);
-    os << "\" Spacing=\"";
-    triple(geo.spacing);
-    os << "\">\n    <Piece Extent=\"";
-    extent();
-    os << "\">\n      <PointData>\n";
-    std::uint64_t offset = 0;
-    for (auto const& array : arrays)
-        detail::vtk_describe(os, array, offset);
-    os << "      </PointData>\n    </Piece>\n  </ImageData>\n";
-    detail::vtk_end(os, arrays);
-    detail::vtk_close(os, file, "write_vti");
+    detail::write_image_file(file, geo, arrays);
 }
 
 // How write_tiles draws. The area of a tile is its bivector's magnitude times one number,

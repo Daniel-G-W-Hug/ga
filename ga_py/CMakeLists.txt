@@ -82,6 +82,8 @@ nanobind_add_module(_ga_py
     src/bindings_projections.cpp
     src/bindings_geodesics.cpp
     src/bindings_linear_maps.cpp
+    src/bindings_motion.cpp
+    src/bindings_grid_vtk.cpp
     ${GA_PY_GENERATED_SOURCES}
 )
 

@@ -14,7 +14,8 @@ End users:
 - [3. Quick start — build and run](#3-quick-start--build-and-run) — prerequisites, setup,
   hello-world, tests, API reference
 - [4. Using the library](#4-using-the-library) — constants, EGA↔PGA naming differences, CGA,
-  day-1 gotchas (typed scalars, `^` precedence, submodules)
+  day-1 gotchas (typed scalars, `^` precedence, submodules), the solvers, smooth motions,
+  pictures with ParaView
 
 Contributors:
 
@@ -486,6 +487,67 @@ that does not converge, `RuntimeError`. What each function guarantees is describ
 `ga/detail/ga_solver.hpp`. For large or sparse systems use SciPy: these are written for
 tens of variables.
 
+### 4.7 Smooth motions through given poses
+
+A `motion_curve3dp` (in the plane `motion_curve2dp`) passes given poses at given times
+with a continuous velocity and acceleration. A `motion_path3dp` is the same curve by the
+distance traveled, so that a `time_law` can state the speed:
+
+```python
+import ga_py
+from ga_py import pga
+
+def pose(x, y, angle):                   # a shift after a turn about the z axis
+    z_axis = pga.wdg(pga.O_3dp, pga.vec3dp(0, 0, 1, 0))
+    return pga.rgpr(pga.get_motor(pga.vec3dp(x, y, 0, 0)), pga.get_motor(z_axis, angle))
+
+poses = [pose(0, 0, 0.0), pose(1, 0.3, 0.7), pose(2, 1, 1.5)]
+curve = pga.motion_curve3dp([0.0, 1.0, 2.5], poses, ga_py.curve_ends.free)
+s = curve.at(1.7)                        # s.pose (a motor), s.twist, s.accel
+p = pga.move3dp(pga.O_3dp, s.pose)       # where the body's origin is
+v = pga.velocity_at(s, pga.O_3dp)        # and its velocity
+
+path = pga.motion_path3dp(curve)
+law = ga_py.time_law.at_speed(path.length(), speed=0.5, ramp=0.3)
+s = path.at(law.at(1.0))                 # at 0.5 along the way, from rest to rest
+```
+
+Motions are also built from parts, each with its own law of time: `turning(line, angle)`,
+`shifting(direction, distance)`, `located(p, v, a)`, `resting(M)`, joined by `compose(A,
+B)`. What each of them guarantees is described in `ga/ga_usr_motion_curves.hpp` and
+`ga/ga_usr_motion_laws.hpp`.
+
+### 4.8 Pictures with ParaView
+
+`write_vti` writes the fields of one grid to a file that ParaView opens; nothing has to be
+installed for the writing. Python has no grid fields, so a field is a NumPy array of the
+values at the nodes, indexed `[i, j, k]`, with one more axis for the components of a
+value:
+
+```python
+import numpy as np
+import ga_py
+from ga_py import ega
+
+x, y, z = np.meshgrid(*3 * [np.linspace(-1, 1, 21)], indexing="ij")
+E = np.stack([x, y, z], axis=-1)                 # a vector field
+B = np.stack([0 * x, 0 * y, 1 - x**2], axis=-1)  # e23, e31, e12 of a bivector field
+
+grid = dict(spacing=(0.1, 0.1, 0.1), origin=(-1, -1, -1))
+ga_py.write_vti("field.vti", {"E": E, "B": (B, ega.bivec3d), "div E": 3 + 0 * x}, **grid)
+ga_py.write_tiles("tiles.vtp", B, every=5, **grid)
+```
+
+| Function | Writes |
+| -------- | ------ |
+| `write_vti(file, fields, spacing, origin=None, periodic=False)` | `fields` is a dict. A plain array is a field of numbers or of vectors; for any other type give the pair `(array, type)`, as for `B` above. A multivector is written grade by grade. `periodic` adds the node that closes a period |
+| `write_tiles(file, field, spacing, origin=None, every=1, largest_edge=0, area=0)` | every bivector as a tile in its plane, the area proportional to the magnitude, with an arrow in its sense of rotation. Returns the area drawn for the magnitude 1, which is the `area` for the next file of a sequence |
+| `write_tiles(file, points, bivectors, largest_edge=0, area=0)` | single bivectors, as arrays of the shape `(n, 3)` or as lists of `vec3d` and `bivec3d` |
+| `write_pvd(file, steps)` | the list of a sequence, pairs `(time, file)`: the file to open |
+
+The components of a value stand in the order in which `np.array(value)` gives them. An
+array that does not fit raises `ValueError`, a file that cannot be written `RuntimeError`.
+
 ## 5. For contributors
 
 This section covers everyday wrapper development, regenerating bindings after C++ changes,
@@ -536,6 +598,8 @@ ga_py/
 │   ├── bindings_geodesics.cpp  # hand-written: the ellipsoid and unproject (geodesy)
 │   ├── bindings_linear_maps.cpp # hand-written: the linear maps and the camera
 │   ├── bindings_solver.cpp     # hand-written: the dense solvers (§4.6)
+│   ├── bindings_motion.cpp     # hand-written: smooth motions and time laws (§4.7)
+│   ├── bindings_grid_vtk.cpp   # hand-written: files for ParaView from arrays (§4.8)
 │   └── generated/              # produced by ga_bindgen — do not edit
 │       ├── bindings_*.cpp      # one file per bound user type (46 today)
 │       ├── bindings_constants_*.cpp

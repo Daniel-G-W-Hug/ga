@@ -7,6 +7,7 @@ from typing import Annotated, Any, overload
 import numpy
 from numpy.typing import NDArray
 
+import _ga_py
 import _ga_py.ega
 
 
@@ -5151,6 +5152,15 @@ def compose(arg0: linear_map3dp, arg1: linear_map3dp, /) -> linear_map3dp: ...
 def compose(arg0: linear_map2dp, arg1: linear_map2dp, /) -> linear_map2dp: ...
 
 @overload
+def compose(A: motion_state2dp, B: motion_state2dp) -> motion_state2dp: ...
+
+@overload
+def compose(A: motion_state3dp, B: motion_state3dp) -> motion_state3dp:
+    """
+    the motion B in the frame that A carries: the pose first B, then A, with the twist and its rate
+    """
+
+@overload
 def compute_omega_dot(arg0: inertia2dp, arg1: bivec2dp, arg2: vec2dp, arg3: inertia2dp, /) -> vec2dp: ...
 
 @overload
@@ -8312,6 +8322,271 @@ def grade_matrix(f: linear_map3dp, k: int) -> object:
 @overload
 def grade_matrix(f: linear_map2dp, k: int) -> object:
     """the matrix of f on grade k: 3 x 3 (points), 3 x 3 (lines)"""
+
+class motion_state2dp:
+    """
+    The pose of a motion at one time, a motor, with the twist in the body frame and the rate of the twist.
+    """
+
+    def __init__(self, pose: mvec2dp_u, twist: vec2dp = ..., accel: vec2dp = ...) -> None: ...
+
+    @property
+    def pose(self) -> mvec2dp_u: ...
+
+    @pose.setter
+    def pose(self, arg: mvec2dp_u, /) -> None: ...
+
+    @property
+    def twist(self) -> vec2dp: ...
+
+    @twist.setter
+    def twist(self, arg: vec2dp, /) -> None: ...
+
+    @property
+    def accel(self) -> vec2dp: ...
+
+    @accel.setter
+    def accel(self, arg: vec2dp, /) -> None: ...
+
+    def __repr__(self) -> str: ...
+
+    def __str__(self) -> str: ...
+
+    def __format__(self, format_spec: str = "") -> str: ...
+
+class motion_curve2dp:
+    """
+    A smooth motion through given poses (motors), each at its time: pose, twist and the twist's rate are continuous. It depends neither on the world frame nor on the point of the body that carries its frame. Raises ValueError for fewer than two poses, times that do not increase and a pose that is no motor.
+    """
+
+    @overload
+    def __init__(self, times: Sequence[float], poses: Sequence[mvec2dp_u], ends: _ga_py.curve_ends) -> None:
+        """
+        the ends free, at rest, or closed to a loop (the last pose the first one)
+        """
+
+    @overload
+    def __init__(self, times: Sequence[float], poses: Sequence[mvec2dp_u], first: vec2dp, last: vec2dp) -> None:
+        """with the body twists at the first and the last pose given"""
+
+    @overload
+    def __init__(self, times: Sequence[float], poses: Sequence[mvec2dp_u], twists: Sequence[vec2dp]) -> None:
+        """
+        with the body twist at every pose given: the twist is continuous, its rate is not
+        """
+
+    def at(self, t: float) -> motion_state2dp:
+        """
+        the motion_state at the time t; of a closed curve at any time, lap after lap
+        """
+
+    def t_begin(self) -> float: ...
+
+    def t_end(self) -> float: ...
+
+    def times(self) -> list[float]: ...
+
+    def twists(self) -> list[vec2dp]:
+        """the body twists at the poses"""
+
+    def is_closed(self) -> bool: ...
+
+    def __repr__(self) -> str: ...
+
+    def __str__(self) -> str: ...
+
+    def __format__(self, format_spec: str = "") -> str: ...
+
+class motion_path2dp:
+    """
+    A motion curve by the distance that a point of the body travels, its origin if none is given. The curve's own times shape the way only.
+    """
+
+    def __init__(self, curve: motion_curve2dp, point: vec2dp = ...) -> None: ...
+
+    def length(self) -> float:
+        """of the whole curve, of one lap if it is closed"""
+
+    @overload
+    def at(self, distance: float) -> motion_state2dp:
+        """the motion_state by the distance: twist and accel per unit of it"""
+
+    @overload
+    def at(self, law: _ga_py.law_state) -> motion_state2dp:
+        """the motion_state in time, the distance and its rates from a law_state"""
+
+    def time_at(self, distance: float) -> float:
+        """the curve's time at which the point has travelled the distance"""
+
+    def curve(self) -> motion_curve2dp: ...
+
+    def point(self) -> vec2dp: ...
+
+    def __repr__(self) -> str: ...
+
+    def __str__(self) -> str: ...
+
+    def __format__(self, format_spec: str = "") -> str: ...
+
+@overload
+def resting(M: mvec2dp_u) -> motion_state2dp: ...
+
+@overload
+def resting(M: mvec3dp_e) -> motion_state3dp:
+    """a pose that stays, as a motion_state"""
+
+@overload
+def timed(s: motion_state2dp, u: _ga_py.law_state) -> motion_state2dp: ...
+
+@overload
+def timed(s: motion_state3dp, u: _ga_py.law_state) -> motion_state3dp:
+    """the motion s, taken at u.value, run by the law_state u"""
+
+@overload
+def velocity_at(s: motion_state2dp, X: vec2dp) -> vec2dp: ...
+
+@overload
+def velocity_at(s: motion_state3dp, X: vec3dp) -> vec3dp:
+    """
+    the velocity of the body's point X (body frame, unitized), a direction in the world frame
+    """
+
+@overload
+def acceleration_at(s: motion_state2dp, X: vec2dp) -> vec2dp: ...
+
+@overload
+def acceleration_at(s: motion_state3dp, X: vec3dp) -> vec3dp:
+    """the acceleration of the body's point X, a direction in the world frame"""
+
+class motion_state3dp:
+    """
+    The pose of a motion at one time, a motor, with the twist in the body frame and the rate of the twist.
+    """
+
+    def __init__(self, pose: mvec3dp_e, twist: bivec3dp = ..., accel: bivec3dp = ...) -> None: ...
+
+    @property
+    def pose(self) -> mvec3dp_e: ...
+
+    @pose.setter
+    def pose(self, arg: mvec3dp_e, /) -> None: ...
+
+    @property
+    def twist(self) -> bivec3dp: ...
+
+    @twist.setter
+    def twist(self, arg: bivec3dp, /) -> None: ...
+
+    @property
+    def accel(self) -> bivec3dp: ...
+
+    @accel.setter
+    def accel(self, arg: bivec3dp, /) -> None: ...
+
+    def __repr__(self) -> str: ...
+
+    def __str__(self) -> str: ...
+
+    def __format__(self, format_spec: str = "") -> str: ...
+
+class motion_curve3dp:
+    """
+    A smooth motion through given poses (motors), each at its time: pose, twist and the twist's rate are continuous. It depends neither on the world frame nor on the point of the body that carries its frame. Raises ValueError for fewer than two poses, times that do not increase and a pose that is no motor.
+    """
+
+    @overload
+    def __init__(self, times: Sequence[float], poses: Sequence[mvec3dp_e], ends: _ga_py.curve_ends) -> None:
+        """
+        the ends free, at rest, or closed to a loop (the last pose the first one)
+        """
+
+    @overload
+    def __init__(self, times: Sequence[float], poses: Sequence[mvec3dp_e], first: bivec3dp, last: bivec3dp) -> None:
+        """with the body twists at the first and the last pose given"""
+
+    @overload
+    def __init__(self, times: Sequence[float], poses: Sequence[mvec3dp_e], twists: Sequence[bivec3dp]) -> None:
+        """
+        with the body twist at every pose given: the twist is continuous, its rate is not
+        """
+
+    def at(self, t: float) -> motion_state3dp:
+        """
+        the motion_state at the time t; of a closed curve at any time, lap after lap
+        """
+
+    def t_begin(self) -> float: ...
+
+    def t_end(self) -> float: ...
+
+    def times(self) -> list[float]: ...
+
+    def twists(self) -> list[bivec3dp]:
+        """the body twists at the poses"""
+
+    def is_closed(self) -> bool: ...
+
+    def __repr__(self) -> str: ...
+
+    def __str__(self) -> str: ...
+
+    def __format__(self, format_spec: str = "") -> str: ...
+
+class motion_path3dp:
+    """
+    A motion curve by the distance that a point of the body travels, its origin if none is given. The curve's own times shape the way only.
+    """
+
+    def __init__(self, curve: motion_curve3dp, point: vec3dp = ...) -> None: ...
+
+    def length(self) -> float:
+        """of the whole curve, of one lap if it is closed"""
+
+    @overload
+    def at(self, distance: float) -> motion_state3dp:
+        """the motion_state by the distance: twist and accel per unit of it"""
+
+    @overload
+    def at(self, law: _ga_py.law_state) -> motion_state3dp:
+        """the motion_state in time, the distance and its rates from a law_state"""
+
+    def time_at(self, distance: float) -> float:
+        """the curve's time at which the point has travelled the distance"""
+
+    def curve(self) -> motion_curve3dp: ...
+
+    def point(self) -> vec3dp: ...
+
+    def __repr__(self) -> str: ...
+
+    def __str__(self) -> str: ...
+
+    def __format__(self, format_spec: str = "") -> str: ...
+
+@overload
+def turning(line: bivec3dp, angle: _ga_py.law_state) -> motion_state3dp: ...
+
+@overload
+def turning(point: vec2dp, angle: _ga_py.law_state) -> motion_state2dp:
+    """
+    the turn about a fixed line (pga3dp) or point (pga2dp) by the angle of a law_state
+    """
+
+@overload
+def shifting(direction: vec3dp, distance: _ga_py.law_state) -> motion_state3dp: ...
+
+@overload
+def shifting(direction: vec2dp, distance: _ga_py.law_state) -> motion_state2dp:
+    """the translation along a direction by the distance of a law_state"""
+
+@overload
+def located(p: _ga_py.ega.vec3d, v: _ga_py.ega.vec3d = ..., a: _ga_py.ega.vec3d = ...) -> motion_state3dp: ...
+
+@overload
+def located(p: _ga_py.ega.vec2d, v: _ga_py.ega.vec2d = ..., a: _ga_py.ega.vec2d = ...) -> motion_state2dp:
+    """
+    the translation that puts the origin to p, with the velocity v and the acceleration a
+    """
 
 
 # Pure-Python forwarders injected at import time from ga_py/__init__.py

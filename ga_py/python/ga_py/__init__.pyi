@@ -5,6 +5,7 @@ Generated from C++ headers by ga_bindgen.
 
 from collections.abc import Sequence
 import enum
+import os
 from typing import Annotated, overload
 
 import numpy
@@ -517,4 +518,94 @@ def generalized_sym_eigen(K: Annotated[NDArray[numpy.float64], dict(shape=(None,
 def generalized_sym_eigen(K: Sequence[float], M: Sequence[float], n: int, max_sweeps: int = 50) -> tuple[list[float], list[float]]:
     """
     K v = lambda M v for symmetric K and M, M positive definite: (lambda, V), the eigenvalues ascending, the eigenvectors the columns of V with V^T M V = 1.
+    """
+
+class law_state:
+    """
+    A number that changes in time, at one time: its value, its rate and its acceleration.
+    """
+
+    def __init__(self, value: float = 0.0, rate: float = 0.0, accel: float = 0.0) -> None: ...
+
+    @property
+    def value(self) -> float: ...
+
+    @value.setter
+    def value(self, arg: float, /) -> None: ...
+
+    @property
+    def rate(self) -> float: ...
+
+    @rate.setter
+    def rate(self, arg: float, /) -> None: ...
+
+    @property
+    def accel(self) -> float: ...
+
+    @accel.setter
+    def accel(self, arg: float, /) -> None: ...
+
+    def offset_by(self, start: float) -> law_state:
+        """the same from another start"""
+
+    def __repr__(self) -> str: ...
+
+    def __str__(self) -> str: ...
+
+    def __format__(self, format_spec: str = "") -> str: ...
+
+class time_law:
+    """
+    How an angle or a distance runs in time, from standstill to standstill with a continuous acceleration: made by in_time or at_speed.
+    """
+
+    @staticmethod
+    def in_time(distance: float, duration: float) -> time_law:
+        """over the distance in the duration, the minimum-jerk step"""
+
+    @staticmethod
+    def at_speed(distance: float, speed: float, ramp: float) -> time_law:
+        """over the distance at a constant speed, reached and left within ramp"""
+
+    def at(self, t: float) -> law_state:
+        """
+        the law_state at the time t; before the begin and after the end it holds the value there
+        """
+
+    def duration(self) -> float: ...
+
+    def distance(self) -> float: ...
+
+    def __repr__(self) -> str: ...
+
+    def __str__(self) -> str: ...
+
+    def __format__(self, format_spec: str = "") -> str: ...
+
+def write_vti(file: str | os.PathLike, fields: dict, spacing: Sequence[float], origin: Sequence[float] | None = None, periodic: bool | Sequence[bool] = False) -> None:
+    """
+    Writes the fields of one grid to a file of VTK image data (.vti) for ParaView.
+
+    fields: a dict from the name to the values at the nodes, an array of the shape of the grid for numbers, with one more axis for the components of a vector (2 or 3). For another type a pair (array, type), e.g. (B, ga_py.ega.bivec3d); a multivector is written grade by grade. spacing and origin: one value per axis (1, 2 or 3 axes). periodic: for every axis or one value per axis; the node that closes a period is added. Raises ValueError for arrays that do not fit, RuntimeError when the file cannot be written.
+    """
+
+@overload
+def write_tiles(file: str | os.PathLike, points: Sequence[ega.vec3d], bivectors: Sequence[ega.bivec3d], largest_edge: float = 0.0, area: float = 0.0) -> float:
+    """
+    Draws bivectors as tiles into a file of VTK polygons (.vtp) for ParaView: each in its plane, the area proportional to the magnitude, with an arrow in its sense of rotation. Returns the area drawn for the magnitude 1, to be given as `area` to the next file of a sequence; otherwise largest_edge is the edge of the largest tile.
+    """
+
+@overload
+def write_tiles(file: str | os.PathLike, points: Annotated[NDArray[numpy.float64], dict(shape=(None, 3), order='C', device='cpu', writable=False)], bivectors: Annotated[NDArray[numpy.float64], dict(shape=(None, 3), order='C', device='cpu', writable=False)], largest_edge: float = 0.0, area: float = 0.0) -> float:
+    """The same, points and bivectors as arrays of the shape (n, 3)."""
+
+@overload
+def write_tiles(file: str | os.PathLike, field: object, spacing: Sequence[float], origin: Sequence[float] | None = None, every: int | Sequence[int] = 1, largest_edge: float = 0.0, area: float = 0.0) -> float:
+    """
+    The bivectors of a field at the nodes of a grid, as write_vti takes it: an array with the components e23, e31, e12, in the plane with the one of e12, or a pair (array, type) for multivectors. every: a tile at every n-th node, for all axes or one value per axis. Without a size the tiles do not overlap.
+    """
+
+def write_pvd(file: str | os.PathLike, steps: Sequence[tuple[float, str | os.PathLike]]) -> None:
+    """
+    Writes the list of a sequence (.pvd), the file to open in ParaView: pairs (time, file) in their order. The files are found relative to the list.
     """
