@@ -2,6 +2,7 @@
 // Licensed under the terms specified in LICENSE.txt file.
 
 #include "ga/ga_usr_motion_curves.hpp"
+#include "ga/ga_usr_motion_laws.hpp"
 
 #include <algorithm>
 #include <array>
@@ -492,6 +493,58 @@ TEST_SUITE("PGA motion curves")
         CHECK(std::abs(top - 1.502) < 1e-3);
         auto const P = unitize(move2dp(O_2dp, c.at(value_t(2.6)).pose));
         CHECK(std::hypot(P.x - 3.358, P.y - 3.062) < 1e-3);
+    }
+
+    TEST_CASE(
+        "motion_curve3dp: an aircraft in a climbing turn, as the documentation draws it")
+    {
+        // ga_docu.pdf, "Reading an angle off a motor": position, then heading, climb and
+        // bank in degrees, the left wing down; a pose at every full second, free ends
+        std::vector<std::array<value_t, 6>> const given{{0, 0, 0, 0, 8, 5},
+                                                        {2.1, 0.35, 0.45, 24, 14, 35},
+                                                        {3.6, 2, 1.15, 88, 16, 50},
+                                                        {2.4, 3.75, 1.85, 155, 14, 35},
+                                                        {0.3, 4.2, 2.3, 176, 8, 5}};
+        auto about = [](vec3dp const& axis, value_t degrees) {
+            return get_motor(join(O_3dp, axis), deg2rad(degrees));
+        };
+        std::vector<mvec3dp_e> poses;
+        for (auto const& g : given) {
+            auto const turned =
+                rgpr(about(z_dir_3dp, g[3]),
+                     rgpr(about(y_dir_3dp, -g[4]), about(x_dir_3dp, -g[5])));
+            poses.push_back(rgpr(get_motor(vec3dp(g[0], g[1], g[2], 0)), turned));
+        }
+        motion_curve3dp const c({0, 1, 2, 3, 4}, poses, curve_ends::free);
+        // the bank, read off the left wing and the up direction
+        auto bank = [&c](value_t t) {
+            auto const M = c.at(t).pose;
+            auto const left = move3dp(y_dir_3dp, M);
+            auto const up = move3dp(z_dir_3dp, M);
+            return rad2deg(std::atan2(-left.z, up.z));
+        };
+        for (std::size_t k = 0; k < given.size(); ++k)
+            CHECK(std::abs(bank(value_t(k)) - given[k][5]) < 1e-3);
+
+        value_t least = 90, most = -90, lean = 90, turn = 90;
+        for (int i = 0; i <= 400; ++i) {
+            value_t const t = value_t(i) / 100;
+            auto const s = c.at(t);
+            least = std::min(least, bank(t));
+            most = std::max(most, bank(t));
+            // seen from above: the path turns left, and the up direction leans to the
+            // left
+            auto const v = velocity_at(s, O_3dp);
+            auto const a = acceleration_at(s, O_3dp);
+            auto const up = move3dp(z_dir_3dp, s.pose);
+            value_t const speed = std::hypot(v.x, v.y);
+            turn = std::min(turn, (v.x * a.y - v.y * a.x) / (speed * speed));
+            lean = std::min(lean, rad2deg(std::asin((v.x * up.y - v.y * up.x) / speed)));
+        }
+        CHECK(least > 4.999);
+        CHECK(most < 50.1);
+        CHECK(lean > 4.3);  // 4.39 degrees at the end, to the side of the path
+        CHECK(turn > 0.02); // 0.025 rad/s at the least: a left turn all along
     }
 
     TEST_CASE("motion_curve: a closed curve runs on, lap after lap")
