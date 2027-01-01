@@ -1984,3 +1984,13 @@
            seven algebras, 2553 pairs of operands, evaluates exactly the terms its algebra
            gives it, and the counts of rotate, move2dp, move3dp and transform are pinned,
            for one object and for a list.
+- 2027/01: grid fields in files for ParaView, ga/ga_usr_grid_vtk.hpp: write_vti(file, "E",
+           E, "B", B, ...) writes the fields of one grid, write_pvd(file, steps) the list
+           of a sequence in time. Vectors and bivectors are written as arrows, a bivector
+           as its dual vector, multivectors grade by grade, staggered fields at the nodes.
+           write_tiles(file, B) draws bivectors as what they are, tiles in their plane
+           with the magnitude as area and an arrow for the orientation, for a field or for
+           single bivectors. No new dependency: the files are written with the standard
+           library, and neither VTK nor ParaView is needed to build, to run or to test.
+           Not part of ga_ega.hpp. Where ParaView is installed, the target ga_vtk_pictures
+           draws the field of two bar magnets both ways (ga_test/utilities/vtk_examples).

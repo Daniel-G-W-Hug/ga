@@ -91,6 +91,7 @@ set(HEADERS
     ga_usr_frames.hpp
     ga_usr_geodesics.hpp
     ga_usr_grid.hpp
+    ga_usr_grid_vtk.hpp
     ga_usr_linear_maps.hpp
     ga_usr_magnetostatics.hpp
     ga_usr_maxwell.hpp

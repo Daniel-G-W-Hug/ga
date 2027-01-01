@@ -129,6 +129,40 @@ if(NOT CMAKE_CROSSCOMPILING)
 endif()
 
 # ----------------------------------------------------------------------------
+# Example files for ParaView (ga/ga_usr_grid_vtk.hpp): the field of two bar magnets as a
+# vector field and as a bivector field. The program needs the library alone and is built
+# and checked everywhere. The pictures need ParaView, which the library does not: the
+# target ga_vtk_pictures exists where its Python is found (on the PATH, in the usual
+# places, or as -DGA_PVPYTHON=<path of pvpython>). It writes files and pictures to
+# GA_VTK_EXAMPLES_DIR:
+#
+#     cmake --build build --target ga_vtk_pictures
+# ----------------------------------------------------------------------------
+add_executable(ga_vtk_examples utilities/vtk_examples.cpp) #dep: fmt, ga
+target_link_libraries(ga_vtk_examples PRIVATE ga)
+link_fmt_to_target(ga_vtk_examples)
+
+set(GA_VTK_EXAMPLES_DIR "${CMAKE_CURRENT_BINARY_DIR}/vtk_examples" CACHE INTERNAL
+    "where the example files and pictures go")
+set(GA_VTK_PICTURES_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/utilities/vtk_examples.py"
+    CACHE INTERNAL "the ParaView script that draws the example files")
+file(TO_CMAKE_PATH "$ENV{ProgramFiles}" _ga_program_files) # no backslashes in a pattern
+file(GLOB _ga_paraview_dirs
+    "/Applications/ParaView*.app/Contents/bin"
+    "${_ga_program_files}/ParaView*/bin"
+    "/opt/ParaView*/bin" "/opt/paraview*/bin")
+find_program(GA_PVPYTHON pvpython HINTS ${_ga_paraview_dirs}
+    DOC "ParaView's Python, for the pictures of the example files (optional)")
+if(GA_PVPYTHON)
+    add_custom_target(ga_vtk_pictures
+        COMMAND ga_vtk_examples "${GA_VTK_EXAMPLES_DIR}"
+        COMMAND "${GA_PVPYTHON}" --force-offscreen-rendering
+                "${GA_VTK_PICTURES_SCRIPT}" "${GA_VTK_EXAMPLES_DIR}"
+        COMMENT "Example pictures in ${GA_VTK_EXAMPLES_DIR}"
+        VERBATIM)
+endif()
+
+# ----------------------------------------------------------------------------
 # value_t = float (_HD_GA_VALUE_T_FLOAT, see ga/ga_value_t.hpp).
 #
 # The four base suites a second time with the library's scalar type switched to float,

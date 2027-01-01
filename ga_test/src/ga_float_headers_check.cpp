@@ -19,6 +19,7 @@
 #include "ga/ga_usr_fd.hpp"
 #include "ga/ga_usr_geodesics.hpp"
 #include "ga/ga_usr_grid.hpp"
+#include "ga/ga_usr_grid_vtk.hpp"
 #include "ga/ga_usr_magnetostatics.hpp"
 #include "ga/ga_usr_maxwell.hpp"
 #include "ga/ga_usr_types_mechanics.hpp"
@@ -50,6 +51,9 @@ using namespace hd::ga;
     (void)stress_wrench(b2, std::span<contour_point const>(contour));
     (void)stress_wrench(b3, std::span<surface_point const>(surface));
     (void)box_wrench(b3, magnetised_box{});
+    write_vti("", "E", grid_field<vec3d, 3>({2, 2, 2}, {1, 1, 1}), "B",
+              staggered_field<bivec3d, 3>({2, 2, 2}, {1, 1, 1}));
+    (void)write_tiles("", staggered_field<bivec3d, 3>({2, 2, 2}, {1, 1, 1}));
 
     auto const rhs = [](value_t, std::vector<value_t> const& u,
                         std::vector<value_t>& du) { du = u; };

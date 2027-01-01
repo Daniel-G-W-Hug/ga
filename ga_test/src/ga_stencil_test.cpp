@@ -35,6 +35,7 @@
 #include "ga/ga_usr_poisson.hpp"
 #include "ga/ga_usr_utilities.hpp" // pi
 
+#include "ga_grid_vtk_test.hpp"                 // the files of grid fields
 #include "ga_qp_crawl_instances.hpp"            // the two instances of the crawl gate
 #include "ga_qp_degenerate_cycle_instances.hpp" // the two of the cycle gate
 #include "ga_qp_fixed_rows_instance.hpp"        // the one of the fixed-rows gate
