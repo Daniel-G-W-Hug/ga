@@ -32,6 +32,10 @@ using namespace hd::ga::sta;
 
 void register_enums_top(nb::module_& m)
 {
+    nb::enum_<curve_ends>(m, "curve_ends")
+        .value("free", curve_ends::free)
+        .value("at_rest", curve_ends::at_rest)
+        .value("closed", curve_ends::closed);
     nb::enum_<fd_kind>(m, "fd_kind")
         .value("explicit_fd", fd_kind::explicit_fd)
         .value("compact_fd", fd_kind::compact_fd);

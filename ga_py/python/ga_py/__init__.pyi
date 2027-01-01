@@ -13,6 +13,13 @@ from numpy.typing import NDArray
 from . import cga as cga, ega as ega, pga as pga, sta as sta
 
 
+class curve_ends(enum.Enum):
+    free = 0
+
+    at_rest = 1
+
+    closed = 2
+
 class fd_kind(enum.Enum):
     explicit_fd = 0
 

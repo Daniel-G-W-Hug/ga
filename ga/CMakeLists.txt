@@ -95,6 +95,8 @@ set(HEADERS
     ga_usr_linear_maps.hpp
     ga_usr_magnetostatics.hpp
     ga_usr_maxwell.hpp
+    ga_usr_motion_curves.hpp
+    ga_usr_motion_laws.hpp
     ga_usr_orbits.hpp
     ga_usr_poisson.hpp
     ga_usr_types.hpp

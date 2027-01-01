@@ -1994,3 +1994,18 @@
            library, and neither VTK nor ParaView is needed to build, to run or to test.
            Not part of ga_ega.hpp. Where ParaView is installed, the target ga_vtk_pictures
            draws the field of two bar magnets both ways (ga_test/utilities/vtk_examples).
+- 2027/01: smooth motions through given poses, in the plane and in space: motion_curve2dp
+           / motion_curve3dp in ga/ga_usr_motion_curves.hpp, part of ga_pga.hpp. The curve
+           passes every pose at its time with a continuous velocity and acceleration;
+           at(t) gives the pose, the body twist and its rate exactly. The ends are free,
+           at rest or given, or the twist at every pose is; a closed curve runs on lap
+           after lap. One curve for rotation and translation: it does not depend on the
+           world frame, nor on which point of the body carries its frame. Of order four
+           through a sampled motion.
+- 2027/01: motions built from parts with their own laws of time,
+           ga/ga_usr_motion_laws.hpp, part of ga_pga.hpp: time_law (in a given time, or at
+           a given speed with ramps), turning about an axis by any number of turns,
+           shifting, compose(A, B), and motion_path2dp / motion_path3dp, a motion_curve by
+           the distance a point of the body travels, so that a speed can be stated and a
+           closed curve be run in laps without a stop. Pose, twist and its rate are exact
+           throughout.

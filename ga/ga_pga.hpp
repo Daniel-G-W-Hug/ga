@@ -60,6 +60,10 @@
 // frames and fits: the motor of a frame, the motor fitted to point pairs (after both)
 #include "ga_usr_frames.hpp" // get_motor_from_frame, fit_motor
 
+// smooth motions through given poses, in the plane and in space
+#include "ga_usr_motion_curves.hpp" // motion_curve2dp, motion_curve3dp
+#include "ga_usr_motion_laws.hpp"   // time_law, turning, shifting, compose, motion_path
+
 // linear maps carried to every grade: projective maps, homographies, their inverses
 #include "ga_usr_linear_maps.hpp"
 

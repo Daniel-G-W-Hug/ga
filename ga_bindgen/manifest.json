@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2027-01-01T19:21:35+00:00",
+  "generated_at": "2027-01-01T21:40:49+00:00",
   "source_files": [
     "ga/ga_ega.hpp",
     "ga/ga_pga.hpp",
@@ -3768,6 +3768,17 @@
     },
     {
       "namespace": "hd::ga",
+      "name": "algebra",
+      "underlying": "detail::motion_algebra<D>",
+      "canonical_underlying": "hd::ga::detail::motion_algebra<value-parameter-0-0>",
+      "fields": [],
+      "constructors": [],
+      "base_class": null,
+      "source_file": "ga/ga_usr_motion_curves.hpp",
+      "source_line": 515
+    },
+    {
+      "namespace": "hd::ga",
       "name": "azimuthal_equidistant",
       "underlying": "azimuthal_equidistant",
       "canonical_underlying": "hd::ga::azimuthal_equidistant",
@@ -4355,6 +4366,17 @@
     },
     {
       "namespace": "hd::ga",
+      "name": "end",
+      "underlying": "typename detail::curve_twists<D>::end",
+      "canonical_underlying": "hd::ga::detail::curve_twists<value-parameter-0-0>::end",
+      "fields": [],
+      "constructors": [],
+      "base_class": null,
+      "source_file": "ga/ga_usr_motion_curves.hpp",
+      "source_line": 526
+    },
+    {
+      "namespace": "hd::ga",
       "name": "field",
       "underlying": "grid_field<T, D>",
       "canonical_underlying": "hd::ga::grid_field<type-parameter-0-0, value-parameter-0-1, hd::ga::grid_placement::nodes>",
@@ -4895,6 +4917,180 @@
       "base_class": null,
       "source_file": "ga/ga_usr_magnetostatics.hpp",
       "source_line": 559
+    },
+    {
+      "namespace": "hd::ga",
+      "name": "motion_curve2dp",
+      "underlying": "motion_curve<2>",
+      "canonical_underlying": "hd::ga::motion_curve<2>",
+      "fields": [],
+      "constructors": [
+        {
+          "param_types": [
+            "std::vector<value_t>",
+            "const std::vector<motor_type> &",
+            "curve_ends"
+          ]
+        },
+        {
+          "param_types": [
+            "std::vector<value_t>",
+            "const std::vector<motor_type> &",
+            "const twist_type &",
+            "const twist_type &"
+          ]
+        },
+        {
+          "param_types": [
+            "std::vector<value_t>",
+            "const std::vector<motor_type> &",
+            "std::vector<twist_type>"
+          ]
+        }
+      ],
+      "base_class": null,
+      "source_file": "ga/ga_usr_motion_curves.hpp",
+      "source_line": 721
+    },
+    {
+      "namespace": "hd::ga",
+      "name": "motion_curve3dp",
+      "underlying": "motion_curve<3>",
+      "canonical_underlying": "hd::ga::motion_curve<3>",
+      "fields": [],
+      "constructors": [
+        {
+          "param_types": [
+            "std::vector<value_t>",
+            "const std::vector<motor_type> &",
+            "curve_ends"
+          ]
+        },
+        {
+          "param_types": [
+            "std::vector<value_t>",
+            "const std::vector<motor_type> &",
+            "const twist_type &",
+            "const twist_type &"
+          ]
+        },
+        {
+          "param_types": [
+            "std::vector<value_t>",
+            "const std::vector<motor_type> &",
+            "std::vector<twist_type>"
+          ]
+        }
+      ],
+      "base_class": null,
+      "source_file": "ga/ga_usr_motion_curves.hpp",
+      "source_line": 722
+    },
+    {
+      "namespace": "hd::ga",
+      "name": "motion_path2dp",
+      "underlying": "motion_path<2>",
+      "canonical_underlying": "hd::ga::motion_path<2>",
+      "fields": [],
+      "constructors": [
+        {
+          "param_types": [
+            "motion_curve<D>",
+            "const point_type &"
+          ]
+        }
+      ],
+      "base_class": null,
+      "source_file": "ga/ga_usr_motion_laws.hpp",
+      "source_line": 469
+    },
+    {
+      "namespace": "hd::ga",
+      "name": "motion_path3dp",
+      "underlying": "motion_path<3>",
+      "canonical_underlying": "hd::ga::motion_path<3>",
+      "fields": [],
+      "constructors": [
+        {
+          "param_types": [
+            "motion_curve<D>",
+            "const point_type &"
+          ]
+        }
+      ],
+      "base_class": null,
+      "source_file": "ga/ga_usr_motion_laws.hpp",
+      "source_line": 470
+    },
+    {
+      "namespace": "hd::ga",
+      "name": "motion_state2dp",
+      "underlying": "motion_state<2>",
+      "canonical_underlying": "hd::ga::motion_state<2>",
+      "fields": [
+        {
+          "name": "pose",
+          "type": "typename detail::motion_algebra<D>::template motor<value_t>"
+        },
+        {
+          "name": "twist",
+          "type": "typename detail::motion_algebra<D>::template twist<value_t>"
+        },
+        {
+          "name": "accel",
+          "type": "typename detail::motion_algebra<D>::template twist<value_t>"
+        }
+      ],
+      "constructors": [],
+      "base_class": null,
+      "source_file": "ga/ga_usr_motion_curves.hpp",
+      "source_line": 509
+    },
+    {
+      "namespace": "hd::ga",
+      "name": "motion_state3dp",
+      "underlying": "motion_state<3>",
+      "canonical_underlying": "hd::ga::motion_state<3>",
+      "fields": [
+        {
+          "name": "pose",
+          "type": "typename detail::motion_algebra<D>::template motor<value_t>"
+        },
+        {
+          "name": "twist",
+          "type": "typename detail::motion_algebra<D>::template twist<value_t>"
+        },
+        {
+          "name": "accel",
+          "type": "typename detail::motion_algebra<D>::template twist<value_t>"
+        }
+      ],
+      "constructors": [],
+      "base_class": null,
+      "source_file": "ga/ga_usr_motion_curves.hpp",
+      "source_line": 510
+    },
+    {
+      "namespace": "hd::ga",
+      "name": "motor_d",
+      "underlying": "typename algebra::template motor<double>",
+      "canonical_underlying": "hd::ga::detail::motion_algebra<value-parameter-0-0>::template motor<double>",
+      "fields": [],
+      "constructors": [],
+      "base_class": null,
+      "source_file": "ga/ga_usr_motion_curves.hpp",
+      "source_line": 682
+    },
+    {
+      "namespace": "hd::ga",
+      "name": "motor_type",
+      "underlying": "typename algebra::template motor<value_t>",
+      "canonical_underlying": "hd::ga::detail::motion_algebra<value-parameter-0-0>::template motor<double>",
+      "fields": [],
+      "constructors": [],
+      "base_class": null,
+      "source_file": "ga/ga_usr_motion_curves.hpp",
+      "source_line": 519
     },
     {
       "namespace": "hd::ga",
@@ -8103,6 +8299,28 @@
     },
     {
       "namespace": "hd::ga",
+      "name": "twist_d",
+      "underlying": "typename algebra::template twist<double>",
+      "canonical_underlying": "hd::ga::detail::motion_algebra<value-parameter-0-0>::template twist<double>",
+      "fields": [],
+      "constructors": [],
+      "base_class": null,
+      "source_file": "ga/ga_usr_motion_curves.hpp",
+      "source_line": 683
+    },
+    {
+      "namespace": "hd::ga",
+      "name": "twist_type",
+      "underlying": "typename algebra::template twist<value_t>",
+      "canonical_underlying": "hd::ga::detail::motion_algebra<value-parameter-0-0>::template twist<double>",
+      "fields": [],
+      "constructors": [],
+      "base_class": null,
+      "source_file": "ga/ga_usr_motion_curves.hpp",
+      "source_line": 520
+    },
+    {
+      "namespace": "hd::ga",
       "name": "type",
       "underlying": "ega2d_tag",
       "canonical_underlying": "hd::ga::ega2d_tag",
@@ -10029,6 +10247,21 @@
     },
     {
       "namespace": "hd::ga",
+      "name": "acceleration_at",
+      "overloads": [
+        {
+          "return_type": "Point",
+          "param_types": [
+            "const motion_state<D> &",
+            "const Point &"
+          ],
+          "source_file": "ga/ga_usr_motion_laws.hpp",
+          "source_line": 293
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga",
       "name": "accept",
       "overloads": [
         {
@@ -10357,6 +10590,21 @@
           ],
           "source_file": "ga/ga_usr_fd.hpp",
           "source_line": 278
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga",
+      "name": "compose",
+      "overloads": [
+        {
+          "return_type": "motion_state<D>",
+          "param_types": [
+            "const motion_state<D> &",
+            "const motion_state<D> &"
+          ],
+          "source_file": "ga/ga_usr_motion_laws.hpp",
+          "source_line": 268
         }
       ]
     },
@@ -12345,6 +12593,52 @@
     },
     {
       "namespace": "hd::ga",
+      "name": "located",
+      "overloads": [
+        {
+          "return_type": "motion_state3dp",
+          "param_types": [
+            "const vec3d &",
+            "const vec3d &",
+            "const vec3d &"
+          ],
+          "source_file": "ga/ga_usr_motion_laws.hpp",
+          "source_line": 245,
+          "param_names": [
+            "p",
+            "v",
+            "a"
+          ],
+          "param_defaults": [
+            null,
+            "{}",
+            "{}"
+          ]
+        },
+        {
+          "return_type": "motion_state2dp",
+          "param_types": [
+            "const vec2d &",
+            "const vec2d &",
+            "const vec2d &"
+          ],
+          "source_file": "ga/ga_usr_motion_laws.hpp",
+          "source_line": 250,
+          "param_names": [
+            "p",
+            "v",
+            "a"
+          ],
+          "param_defaults": [
+            null,
+            "{}",
+            "{}"
+          ]
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga",
       "name": "look_angles",
       "overloads": [
         {
@@ -12963,6 +13257,28 @@
     },
     {
       "namespace": "hd::ga",
+      "name": "resting",
+      "overloads": [
+        {
+          "return_type": "motion_state3dp",
+          "param_types": [
+            "const mvec3dp_e &"
+          ],
+          "source_file": "ga/ga_usr_motion_laws.hpp",
+          "source_line": 257
+        },
+        {
+          "return_type": "motion_state2dp",
+          "param_types": [
+            "const mvec2dp_u &"
+          ],
+          "source_file": "ga/ga_usr_motion_laws.hpp",
+          "source_line": 258
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga",
       "name": "rgr",
       "overloads": [
         {
@@ -13245,6 +13561,30 @@
           ],
           "source_file": "ga/ga_usr_grid.hpp",
           "source_line": 674
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga",
+      "name": "shifting",
+      "overloads": [
+        {
+          "return_type": "motion_state3dp",
+          "param_types": [
+            "const vec3dp &",
+            "const law_state &"
+          ],
+          "source_file": "ga/ga_usr_motion_laws.hpp",
+          "source_line": 227
+        },
+        {
+          "return_type": "motion_state2dp",
+          "param_types": [
+            "const vec2dp &",
+            "const law_state &"
+          ],
+          "source_file": "ga/ga_usr_motion_laws.hpp",
+          "source_line": 235
         }
       ]
     },
@@ -13801,6 +14141,21 @@
     },
     {
       "namespace": "hd::ga",
+      "name": "timed",
+      "overloads": [
+        {
+          "return_type": "motion_state<D>",
+          "param_types": [
+            "const motion_state<D> &",
+            "const law_state &"
+          ],
+          "source_file": "ga/ga_usr_motion_laws.hpp",
+          "source_line": 279
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga",
       "name": "tm_forward",
       "overloads": [
         {
@@ -14017,6 +14372,30 @@
     },
     {
       "namespace": "hd::ga",
+      "name": "turning",
+      "overloads": [
+        {
+          "return_type": "motion_state3dp",
+          "param_types": [
+            "const bivec3dp &",
+            "const law_state &"
+          ],
+          "source_file": "ga/ga_usr_motion_laws.hpp",
+          "source_line": 212
+        },
+        {
+          "return_type": "motion_state2dp",
+          "param_types": [
+            "const vec2dp &",
+            "const law_state &"
+          ],
+          "source_file": "ga/ga_usr_motion_laws.hpp",
+          "source_line": 219
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga",
       "name": "utm_zone",
       "overloads": [
         {
@@ -14035,6 +14414,21 @@
             null,
             "true"
           ]
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga",
+      "name": "velocity_at",
+      "overloads": [
+        {
+          "return_type": "Point",
+          "param_types": [
+            "const motion_state<D> &",
+            "const Point &"
+          ],
+          "source_file": "ga/ga_usr_motion_laws.hpp",
+          "source_line": 287
         }
       ]
     },
@@ -67426,6 +67820,19 @@
     }
   ],
   "enums": [
+    {
+      "namespace": "hd::ga",
+      "name": "curve_ends",
+      "canonical": "hd::ga::curve_ends",
+      "enumerators": [
+        "free",
+        "at_rest",
+        "closed"
+      ],
+      "scoped": true,
+      "source_file": "ga/ga_usr_motion_curves.hpp",
+      "source_line": 125
+    },
     {
       "namespace": "hd::ga",
       "name": "fd_kind",
