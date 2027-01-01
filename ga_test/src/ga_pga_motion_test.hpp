@@ -1263,6 +1263,62 @@ TEST_SUITE("PGA motion: estimating a pose, linear maps and the camera")
         CHECK(rel(wrong, bivec2dp(right.y, -right.x, -right.z)) > 0.1);
     }
 
+    TEST_CASE("pga3dp: a stretched part, a shadow and a place on a belt by linear maps")
+    {
+        value_t const tol = 200.0 * std::numeric_limits<value_t>::epsilon();
+        // a part stretched by 2 along x: its face x + y = 1, moved as a plane, lies on
+        // x/2 + y = 1; its old normal moved like a direction is not perpendicular to it
+        linear_map3dp const stretch(
+            {vec3dp(value_t(2.0) * e1_3dp), e2_3dp, e3_3dp, e4_3dp});
+        trivec3dp const face(1.0, 1.0, 0.0, -1.0);
+        trivec3dp const new_face = apply(stretch, face);
+        CHECK(is_congruent(new_face, trivec3dp(0.5, 1.0, 0.0, -1.0), tol));
+        vec3dp const along(-2.0, 1.0, 0.0, 0.0); // a direction in the new face
+        vec3dp const moved_normal = apply(stretch, vec3dp(1.0, 1.0, 0.0, 0.0));
+        CHECK(std::abs(value_t(
+                  dot(vec3dp(new_face.x, new_face.y, new_face.z, 0.0), along))) < tol);
+        CHECK(std::abs(value_t(dot(moved_normal, along))) > 1.0);
+        bivec3dp const edge = wdg(vec3dp(1.0, 0.0, 0.0, 1.0), vec3dp(1.0, 0.0, 2.0, 1.0));
+        CHECK(is_close(
+            bivec3dp(apply(stretch, edge)),
+            bivec3dp(wdg(vec3dp(2.0, 0.0, 0.0, 1.0), vec3dp(2.0, 0.0, 2.0, 1.0))), tol));
+
+        // the shadow of a lamp at the height 4: join with the lamp, meet with the ground
+        vec3dp const lamp(0.0, 0.0, 4.0, 1.0);
+        trivec3dp const ground(0.0, 0.0, 1.0, 0.0);
+        auto on_ground = [&](vec3dp const& X) { return rwdg(wdg(lamp, X), ground); };
+        linear_map3dp const shadow(
+            {on_ground(e1_3dp), on_ground(e2_3dp), on_ground(e3_3dp), on_ground(e4_3dp)});
+        vec3dp const top(1.0, 0.0, 2.0, 1.0), other(1.0, 1.0, 1.0, 1.0);
+        CHECK(is_close(vec3dp(unitize(apply(shadow, top))), vec3dp(2.0, 0.0, 0.0, 1.0),
+                       tol));
+        CHECK(is_congruent(bivec3dp(apply(shadow, wdg(top, other))),
+                           bivec3dp(wdg(on_ground(top), on_ground(other))), tol));
+        CHECK(std::abs(shadow.det()) < tol);
+        CHECK_THROWS(inverse(shadow)); // the height is lost
+
+        // a camera 1 m above a belt, looking down at 60 deg: pixel to place, and back
+        value_t const down = value_t(pi) / 3.0;
+        mvec3dp_e const M =
+            rgpr(get_motor(vec3dp(0.2, -0.5, 1.0, 0.0)),
+                 get_motor(wdg(O_3dp, e1_3dp), -(value_t(pi) / 2.0 + down)));
+        CHECK(is_close(vec3dp(move3dp(e3_3dp, M)),
+                       vec3dp(0.0, std::cos(down), -std::sin(down), 0.0), tol));
+        camera3dp const cam(M, 800.0, 800.0, 640.0, 360.0);
+        linear_map2dp const H(
+            {project(cam, e1_3dp), project(cam, e2_3dp), project(cam, e4_3dp)});
+        vec2dp const pixel = unitize(project(cam, vec3dp(0.3, 0.25, 0.0, 1.0)));
+        CHECK(std::abs(pixel.x - 640.0 - 64.0) < 0.5);
+        CHECK(std::abs(pixel.y - 360.0 + 96.0) < 0.5);
+        CHECK(is_close(vec2dp(unitize(apply(inverse(H), pixel))), vec2dp(0.3, 0.25, 1.0),
+                       value_t(50.0) * tol));
+        bivec2dp const image_line = project(
+            cam, bivec3dp(wdg(vec3dp(0.3, 0.25, 0.0, 1.0), vec3dp(0.5, 0.35, 0.0, 1.0))));
+        CHECK(is_congruent(bivec2dp(apply(inverse(H), image_line)),
+                           bivec2dp(wdg(vec2dp(0.3, 0.25, 1.0), vec2dp(0.5, 0.35, 1.0))),
+                           value_t(50.0) * tol));
+    }
+
     TEST_CASE("pga3dp: a camera's back-projection by one formula, and its figure")
     {
         using namespace linear_maps;

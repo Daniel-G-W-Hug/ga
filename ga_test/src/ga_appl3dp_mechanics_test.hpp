@@ -4905,6 +4905,14 @@ TEST_SUITE("PGA3DP: dynamic_system3dp (M3)")
         auto off_level = [&](mvec3dp_e const& M) {
             return motion_error_body(get_motor(l_z, turn_about(M, e3_3dp)), M);
         };
+        // the same from the vertical alone, as the quadcopter sees it: the turn from u to
+        // its own z axis, no heading read
+        auto off_vertical = [](mvec3dp_e const& M) {
+            vec3dp const u = move3dp(e3_3dp, rrev(M));
+            value_t const s = std::hypot(u.x, u.y);
+            value_t const f = s > 0.0 ? std::atan2(s, u.z) / s : 1.0;
+            return bivec3dp{f * u.y, -f * u.x, 0.0, 0.0, 0.0, 0.0};
+        };
         // turned back about its own axes for 2 s at the rate k
         auto fly = [&](mvec3dp_e M, auto read) {
             value_t peak = 0.0;
@@ -4938,6 +4946,10 @@ TEST_SUITE("PGA3DP: dynamic_system3dp (M3)")
             CHECK(std::abs(a.vy / deg - x.pitch) < 0.01);
             CHECK(std::abs(b.vx - roll) < 1.0e-14);
             CHECK(std::abs(b.vy) < 1.0e-14);
+            bivec3dp const c = off_vertical(M);
+            CHECK(std::abs(c.vx - roll) < 1.0e-14);
+            CHECK(std::abs(c.vy) < 1.0e-14);
+            CHECK(std::abs(fly(M, off_vertical).final_tilt / 0.00027 - 1.0) < 0.02);
 
             levelling_run const fa = fly(M, off_pose), fb = fly(M, off_level);
             CHECK(std::abs(fa.final_tilt / x.tilt_left - 1.0) < 0.02);
@@ -5193,6 +5205,130 @@ TEST_SUITE("PGA3DP: dynamic_system3dp (M3)")
         }
         r.heading = turn_about(sys.get_pos_trafo(Q, 0), e3_3dp) / deg;
         return r;
+    }
+
+    TEST_CASE("pga3dp: reading a motion off a motor - a drone follows a commanded loop")
+    {
+        // Not a level to return to but a commanded pose that turns over: a full loop in 2
+        // s under a heading. The error is read against the pose commanded at the same
+        // moment, and the correction is added to the commanded turning rate. It falls as
+        // exp(-k t) in every attitude; the difference of the two absolute logarithms does
+        // not.
+        value_t const deg = pi / 180.0, k = 5.0, dt = 1.0e-3, rate = pi;
+        bivec3dp const l_x = wdg(O_3dp, e1_3dp), l_y = wdg(O_3dp, e2_3dp),
+                       l_z = wdg(O_3dp, e3_3dp);
+        auto relative = [](mvec3dp_e const& M_0, mvec3dp_e const& M) {
+            return motion_error_body(M_0, M);
+        };
+        auto difference = [](mvec3dp_e const& M_0, mvec3dp_e const& M) {
+            return bivec3dp(2.0 * rlog(M) - 2.0 * rlog(M_0));
+        };
+        for (value_t const psi : {0.0, 130.0}) {
+            CAPTURE(psi);
+            auto commanded = [&](value_t t) {
+                return mvec3dp_e(
+                    rgpr(get_motor(l_z, psi * deg), get_motor(l_y, rate * t)));
+            };
+            // the largest ratio of the error to start * exp(-k t) along the loop
+            auto fly = [&](auto read) {
+                mvec3dp_e M = rgpr(commanded(0.0), get_motor(l_x, 6.0 * deg));
+                value_t worst = 0.0;
+                for (int i = 0; i < 2000; ++i) {
+                    bivec3dp const e = read(commanded(i * dt), M);
+                    M = rgpr(M, rexp(0.5 * dt * (rate * l_y - k * e)));
+                    value_t const t = (i + 1) * dt;
+                    bivec3dp const off = motion_error_body(commanded(t), M);
+                    value_t const left = std::hypot(off.vx, off.vy, off.vz);
+                    worst = std::max(worst, left / (6.0 * deg * std::exp(-k * t)));
+                }
+                return worst;
+            };
+            value_t const good = fly(relative), bad = fly(difference);
+            CAPTURE(good);
+            CAPTURE(bad);
+            CHECK(std::abs(good - 1.0) < 1.0e-3); // measured 1.3e-5, the step size's
+            CHECK(bad > 100.0);
+        }
+    }
+
+    TEST_CASE("pga3dp: the vertical in accelerated flight, from a slow filter")
+    {
+        // A quadcopter flies back and forth, pitched by up to 30 deg every 4 s, so its
+        // accelerometer reads along its own z axis throughout. The gyroscope turns the
+        // estimated vertical along, and the filter pulls it toward that reading. Slowly,
+        // the quadcopter's own acceleration averages out; quickly, the estimate follows
+        // the maneuver; in the reading alone it is off by the whole pitch.
+        value_t const deg = pi / 180.0, dt = 2.0e-3;
+        bivec3dp const l_y = wdg(O_3dp, e2_3dp);
+        auto pose = [&](value_t t) {
+            return mvec3dp_e(get_motor(l_y, 30.0 * deg * std::sin(2.0 * pi * t / 4.0)));
+        };
+        // the largest error over the second minute, in deg
+        auto worst_error = [&](value_t time_constant) {
+            vec3dp u = e3_3dp;
+            value_t worst = 0.0;
+            for (int i = 0; i < 60000; ++i) {
+                mvec3dp_e const M = pose((i + 1) * dt);
+                u = move3dp(u, rrev(rgpr(rrev(pose(i * dt)), M))); // the gyroscope
+                u = vec3dp(u + (dt / time_constant) * (e3_3dp - u));
+                vec3dp const up = move3dp(e3_3dp, rrev(M));
+                value_t const off = std::atan2(std::hypot(u.y * up.z - u.z * up.y,
+                                                          u.z * up.x - u.x * up.z,
+                                                          u.x * up.y - u.y * up.x),
+                                               u.x * up.x + u.y * up.y + u.z * up.z);
+                if (i >= 30000) worst = std::max(worst, off / deg);
+            }
+            return worst;
+        };
+        value_t const slow = worst_error(10.0), fast = worst_error(2.0);
+        CAPTURE(slow);
+        CAPTURE(fast);
+        CHECK(slow < 2.5);
+        CHECK(fast > 8.0);
+        CHECK(std::abs(worst_error(dt) - 30.0) < 0.1); // the reading alone
+    }
+
+    TEST_CASE(
+        "pga3dp: a quadcopter's accelerometer does not show its tilt in free flight")
+    {
+        // It measures the acceleration without gravity. Under the thrust alone, which
+        // acts along the quadcopter's own z axis, that is thrust / mass along this axis
+        // at every tilt and heading; held still at the same tilt it reads gravity, and so
+        // the tilt.
+        quadcopter const q;
+        value_t const deg = pi / 180.0, g = 9.81, thrust = 0.8 * q.mass * g;
+        bivec3dp const l_x = wdg(O_3dp, e1_3dp), l_z = wdg(O_3dp, e3_3dp);
+        for (value_t const tilt : {0.0, 6.0, 40.0}) {
+            for (value_t const psi : {0.0, 130.0}) {
+                CAPTURE(tilt);
+                CAPTURE(psi);
+                bivec3dp const start = 2.0 * rlog(rgpr(get_motor(l_z, psi * deg),
+                                                       get_motor(l_x, tilt * deg)));
+                dynamic_system3dp sys;
+                sys.set_gravity(-g * e3_3dp);
+                sys.add_frame(static_frame3dp("W"));
+                sys.add_body(static_frame3dp("Q", vec3dp{0.0, 0.0, 5.0, 1.0},
+                                             vec3dp{start.vx, start.vy, start.vz, 0.0}),
+                             q.body());
+                size_t const Q = 1;
+                sys.set_applied_wrench(Q, [=](dynamic_system3dp const& s, value_t) {
+                    return move3dp(q.rotor_wrench(thrust, vec3d{}),
+                                   s.get_pos_trafo(Q, 0));
+                });
+                sys.step(1.0e-3);
+                sys.sync_accelerations(); // point_acceleration() reads them
+                mvec3dp_e const M = sys.get_pos_trafo(Q, 0);
+                vec3dp const a = sys.point_acceleration(move3dp(O_3dp, M), Q);
+                auto measured = [&](vec3dp const& acceleration) {
+                    return move3dp(vec3dp(acceleration + g * e3_3dp), rrev(M));
+                };
+                vec3dp const in_flight = measured(a), at_rest = measured(vec3dp{});
+                CHECK(std::abs(in_flight.x) < 1.0e-12);
+                CHECK(std::abs(in_flight.y) < 1.0e-12);
+                CHECK(std::abs(in_flight.z - thrust / q.mass) < 1.0e-12);
+                CHECK(std::abs(std::atan2(at_rest.y, at_rest.z) - tilt * deg) < 1.0e-12);
+            }
+        }
     }
 
     TEST_CASE("pga3dp: a quadcopter levels itself at every heading, flown by its rotors")

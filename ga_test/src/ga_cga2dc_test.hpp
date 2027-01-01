@@ -1106,6 +1106,57 @@ TEST_SUITE("CGA 2dc Tests")
         }
     }
 
+    TEST_CASE("cga2dc: the direction of a dipole, joined and met")
+    {
+        // the join of two points runs from the first to the second, and so does the line
+        // through them
+        auto const a1 = round_point2dc(-1.0, 0.0, 0.0);
+        auto const a2 = round_point2dc(1.0, 0.0, 0.0);
+        auto const d12 = wdg(a1, a2);
+        CHECK(direction(d12) == vec2d(1.0, 0.0));
+        CHECK(direction(wdg(a2, a1)) == vec2d(-1.0, 0.0));
+        CHECK(direction(wdg(d12, e4_2dc)) == vec2d(1.0, 0.0));
+        CHECK(position(d12) == vec2d(0.0, 0.0));
+        CHECK(std::abs(radius_sq(d12) - 1.0) < 10.0 * eps);
+
+        // two unit circles, c2 at the distance D to the right of c1. The dipole c1 v c2
+        // has the same direction (0, -1) whether the circles cross (D = 1.5), touch
+        // (D = 2) or miss (D = 5), and the reversed meet has the opposite one. The
+        // direction decides which of the two points is p+ = p + r v
+        auto const c1 = circle2dc(0.0, 0.0, 1.0);
+        auto const v = vec2d(0.0, -1.0);
+
+        struct row {
+            value_t dist, r_sq, px;
+        };
+
+        for (auto const& k :
+             {row{1.5, 0.4375, 0.75}, row{2.0, 0.0, 1.0}, row{5.0, -5.25, 2.5}}) {
+            auto const c2 = circle2dc(k.dist, value_t(0.0), value_t(1.0));
+            auto const d = rwdg(c1, c2);
+            auto const d_rev = rwdg(c2, c1);
+            CAPTURE(k.dist);
+            CHECK(std::abs(radius_sq(d) - k.r_sq) < 10.0 * eps);
+            CHECK(position(d) == vec2d(k.px, 0.0));
+            CHECK(direction(d) == v);
+            CHECK(direction(d_rev) == -v);
+            // the carrier, the radical axis, runs the same way as the dipole
+            CHECK(direction(car(d)) == v);
+
+            if (k.r_sq < 0.0) {
+                CHECK_THROWS(dipole_points(d));
+                continue;
+            }
+            auto const r = std::sqrt(k.r_sq);
+            auto const [p_plus, p_minus] = dipole_points(d);
+            CHECK(is_close(p_plus, round_point2dc(k.px, -r, value_t(0.0))));
+            CHECK(is_close(p_minus, round_point2dc(k.px, r, value_t(0.0))));
+            auto const [q_plus, q_minus] = dipole_points(d_rev);
+            CHECK(is_close(q_plus, p_minus));
+            CHECK(is_close(q_minus, p_plus));
+        }
+    }
+
     TEST_CASE("cga2dc: conformal conjugate and containment")
     {
         fmt::println("cga2dc: conformal conjugate and containment");
