@@ -431,6 +431,15 @@ TEST_SUITE("usr_utilities: step functions")
         CHECK(smoother_step(0.0, T, -1.0) == doctest::Approx(0.0));
         CHECK(smoother_step(0.0, T, 2.0 * T) == doctest::Approx(1.0));
 
+        // equal ends are a jump, 0 below and 1 from there on: on the jump itself the
+        // quotient is 0/0, and all three returned NaN there
+        for (auto const step : {linear_step, smooth_step, smoother_step}) {
+            CHECK(step(T, T, 0.5 * T) == 0.0);
+            CHECK(step(T, T, T) == 1.0);
+            CHECK(step(T, T, 2.0 * T) == 1.0);
+        }
+        static_assert(smoother_step(1.0, 1.0, 1.0) == 1.0);
+
         // linear_step is the un-eased sibling: no derivative conditions at all
         CHECK(linear_step(0.0, T, 0.5 * T) == doctest::Approx(0.5));
         CHECK(linear_step(0.0, T, -1.0) == doctest::Approx(0.0));

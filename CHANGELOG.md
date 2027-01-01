@@ -2020,3 +2020,9 @@
            five random 3x3 matrices came out one too small in magnitude. tridiag_solve
            ignores a[0] and c[n-1], which lie outside the matrix, as it says: a large
            value there made it refuse a sound system.
+- 2027/01: ga_usr_grid_vtk.hpp can be included alone (it used pi without including it).
+           linear_step, smooth_step and smoother_step are a jump when both ends are equal,
+           0 below and 1 from there on; exactly on the ends they returned NaN. New test
+           ga_header_test: every public header compiled in a file of its own, and all of
+           them linked into one program, so a missing include and a function that is not
+           inline stop the build.

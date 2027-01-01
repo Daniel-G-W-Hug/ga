@@ -145,13 +145,26 @@ inline value_t stopping_accel_bound(value_t distance, value_t rate, value_t a_ma
 // step functions mapping x to the range [0.0, 1.0] (e.g. for blending/easing):
 // each normalizes x over [low_x, high_x], clamps to [0.0, 1.0] and applies its shape
 //
+// With low_x == high_x all three are a jump: 0 below, 1 from there on.
+//
+namespace detail {
+
+// x normalized and clamped; at equal ends the quotient would be 0/0 on the jump itself
+constexpr value_t step_ramp(value_t low_x, value_t high_x, value_t x)
+{
+    if (low_x == high_x) return (x < low_x) ? value_t(0.0) : value_t(1.0);
+    return std::clamp((x - low_x) / (high_x - low_x), value_t(0.0), value_t(1.0));
+}
+
+} // namespace detail
+
 //                  0.                               for x < low_x
 // linear_step(x) = (x - low_x)/(high_x - low_x)     for low_x <= x <= high_x
 //                  1.                               for x > high_x
 //
 constexpr value_t linear_step(value_t low_x, value_t high_x, value_t x)
 {
-    return std::clamp((x - low_x) / (high_x - low_x), value_t(0.0), value_t(1.0));
+    return detail::step_ramp(low_x, high_x, x);
 }
 
 //                  0.                for x < low_x
@@ -162,8 +175,7 @@ constexpr value_t linear_step(value_t low_x, value_t high_x, value_t x)
 //
 constexpr value_t smooth_step(value_t low_x, value_t high_x, value_t x)
 {
-    value_t const t =
-        std::clamp((x - low_x) / (high_x - low_x), value_t(0.0), value_t(1.0));
+    value_t const t = detail::step_ramp(low_x, high_x, x);
     return t * t * (3.0 - 2.0 * t);
 }
 
@@ -175,8 +187,7 @@ constexpr value_t smooth_step(value_t low_x, value_t high_x, value_t x)
 //
 constexpr value_t smoother_step(value_t low_x, value_t high_x, value_t x)
 {
-    value_t const t =
-        std::clamp((x - low_x) / (high_x - low_x), value_t(0.0), value_t(1.0));
+    value_t const t = detail::step_ramp(low_x, high_x, x);
     return t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
 }
 

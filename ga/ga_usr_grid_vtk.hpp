@@ -28,6 +28,7 @@
 #include "detail/type_t/ga_mvec3d.hpp" // gr0 ... gr3 of a multivector
 #include "ega/ga_ega3d_ops.hpp"        // the plane of a tile and its edges
 #include "ga_usr_grid.hpp"             // grid_field, to_nodes, detail::grid_blades
+#include "ga_usr_utilities.hpp"        // pi
 
 /////////////////////////////////////////////////////////////////////////////////////////
 // Grid fields written to a file, to look at them in ParaView or any other program that
