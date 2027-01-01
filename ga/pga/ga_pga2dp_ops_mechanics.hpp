@@ -3189,7 +3189,7 @@ class dynamic_system2dp : public kinematic_system2dp {
         // it by dt). t_i + {0, dt/2, dt/2, dt} for the four stages.
         value_t const t0 = time_;
         for (size_t s = 1; s <= 4; ++s) {
-            time_ = rk4_get_time(t0, dt, s - 1);
+            time_ = rk4_get_time(t0, dt, s);
             apply_driven_joints(); // prescribe the moving base at this stage time
             write_state(rc, u_mem);
             auto const qdd = forward_dynamics(rc);

@@ -2009,3 +2009,14 @@
            the distance a point of the body travels, so that a speed can be stated and a
            closed curve be run in laps without a stop. Pose, twist and its rate are exact
            throughout.
+- 2027/01: BEHAVIOR: rk4_get_time counts the stages from 1 to 4, as rk4_step always did, in
+           C++ and in Python. It counted 0 to 3, so every loop had to write
+           rk4_get_time(t, dt, s - 1); write rk4_get_time(t, dt, s) now. Stage 0 throws,
+           like every other number outside 1 to 4. The mdspan form of rk4_step refuses
+           sizes that do not fit, as the vector form did.
+- 2027/01: corrected: stencil_t refuses a point given twice in one of its sets
+           (std::invalid_argument); it could return weights of 2e4 that cancel each other.
+           det() of an integer matrix is rounded to the nearest integer; cut off, one in
+           five random 3x3 matrices came out one too small in magnitude. tridiag_solve
+           ignores a[0] and c[n-1], which lie outside the matrix, as it says: a large
+           value there made it refuse a sound system.

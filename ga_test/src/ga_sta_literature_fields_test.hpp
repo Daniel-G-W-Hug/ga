@@ -76,7 +76,7 @@ TEST_SUITE("STA literature: fields and spin")
         for (int n = 0; n < nsteps; ++n) {
             value_t const t0 = value_t(n) * dt;
             for (size_t rk = 1; rk <= 4; ++rk) {
-                dpsi = rate(rk4_get_time(t0, dt, rk - 1), psi);
+                dpsi = rate(rk4_get_time(t0, dt, rk), psi);
                 rk4_step(u, uh, rhs, dt, rk);
             }
             out.push_back(psi);

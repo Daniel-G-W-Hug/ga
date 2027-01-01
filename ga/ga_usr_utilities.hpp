@@ -305,24 +305,34 @@ class discrete_range {
 //
 // The template parameter VecType supports any GA vector type (vec2d, vec2dp,
 // vec3d, vec3dp, etc.) allowing physics simulations in different algebras.
+//
+// Both functions count the stages from 1 to 4, as k1 ... k4 above:
+//
+//     for (size_t s = 1; s <= 4; ++s) {
+//         // ... set rhs from rk4_get_time(t, dt, s) and the current u
+//         rk4_step(u, uh, rhs, dt, s);
+//     }
+//
+// and throw for any other number: a loop from 0 to 3 would leave out the last stage and
+// integrate with 2nd order, which the result does not show.
 ////////////////////////////////////////////////////////////////////////////////
 
-// Get time at RK sub-step
-// rk_step: 0 -> t_i, 1 or 2 -> t_i + dt/2, 3 -> t_i + dt
+// The time at which the right-hand side of stage rk_step is taken
+// rk_step: 1 -> t_i, 2 or 3 -> t_i + dt/2, 4 -> t_i + dt
 inline value_t rk4_get_time(value_t ti, value_t dt, size_t rk_step)
 {
     switch (rk_step) {
-        case 0:
-            return ti;
         case 1:
-            [[fallthrough]];
+            return ti;
         case 2:
-            return ti + dt / 2.0;
+            [[fallthrough]];
         case 3:
+            return ti + dt / 2.0;
+        case 4:
             return ti + dt;
         default:
             throw std::invalid_argument(
-                "hd::ga::rk4_get_time: rk_step out of range (0 <= rk_step < 4).");
+                "hd::ga::rk4_get_time: rk_step out of range (1 <= rk_step <= 4).");
     }
 }
 
@@ -342,6 +352,8 @@ void rk4_step(std::mdspan<VecType, std::dextents<size_t, 1>> u,
 
     if (rk_step < 1 || rk_step > 4)
         throw std::invalid_argument("rk4_step requires argument: 1 <= rk_step <= 4.");
+    if (uh.extent(0) < 2 || uh.extent(1) != u.extent(0) || rhs.extent(0) != u.extent(0))
+        throw std::invalid_argument("rk4_step: requires u[n], uh[2, n] and rhs[n].");
 
     value_t const rk1 = 1.0 / 6.0 * dt;
     value_t const rk2 = 1.0 / 3.0 * dt;
@@ -493,7 +505,7 @@ class rk4_integrator {
         auto rs = std::mdspan<value_t const, std::dextents<size_t, 1>>(rhs_.data(), n);
         for (size_t s = 1; s <= 4; ++s) {
             // rhs at the current substage state, evaluated at the substage time
-            f(rk4_get_time(t, dt, s - 1), u, rhs_);
+            f(rk4_get_time(t, dt, s), u, rhs_);
             rk4_step(us, uhs, rs, dt, s);
         }
         return t + dt;

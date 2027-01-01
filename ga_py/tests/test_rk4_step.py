@@ -134,13 +134,14 @@ def test_rk4_step_rejects_length_mismatch():
 # --- rk4_get_time companion -----------------------------------------------
 
 def test_rk4_get_time():
-    """rk4_get_time returns t_i, t_i+dt/2, t_i+dt/2, t_i+dt for sub-steps 0..3.
+    """rk4_get_time returns t_i, t_i+dt/2, t_i+dt/2, t_i+dt for the stages 1..4.
 
-    Note this companion function uses 0..3 indexing for the sub-step
-    (matching the C++ enum) while rk4_step itself uses 1..4 — see the
-    function docstrings for the rationale.
+    It counts the stages as rk4_step does; any other number is refused.
     """
-    assert ga_py.rk4_get_time(0.0, 0.1, 0) == pytest.approx(0.0)
-    assert ga_py.rk4_get_time(0.0, 0.1, 1) == pytest.approx(0.05)
+    assert ga_py.rk4_get_time(0.0, 0.1, 1) == pytest.approx(0.0)
     assert ga_py.rk4_get_time(0.0, 0.1, 2) == pytest.approx(0.05)
-    assert ga_py.rk4_get_time(0.0, 0.1, 3) == pytest.approx(0.1)
+    assert ga_py.rk4_get_time(0.0, 0.1, 3) == pytest.approx(0.05)
+    assert ga_py.rk4_get_time(0.0, 0.1, 4) == pytest.approx(0.1)
+    for stage in (0, 5):
+        with pytest.raises(ValueError):
+            ga_py.rk4_get_time(0.0, 0.1, stage)

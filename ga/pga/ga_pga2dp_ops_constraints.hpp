@@ -914,7 +914,7 @@ class closed_loop_system2dp {
         // wrench is sampled at the stage time (as dynamic_system's step does), and
         // advance it by dt at the end
         for (size_t s = 1; s <= 4; ++s) {
-            tree_.set_time(rk4_get_time(t0, dt, s - 1));
+            tree_.set_time(rk4_get_time(t0, dt, s));
             tree_.apply_driven_joints(); // the moving base at this stage time
             tree_.write_state(rc, u_mem);
             auto const qdd = kkt_dynamics(rc, nullptr);
