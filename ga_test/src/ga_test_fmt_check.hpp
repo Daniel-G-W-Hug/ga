@@ -1,6 +1,6 @@
 #pragma once
 
-// Copyright 2024-2026, Daniel Hug. All rights reserved.
+// Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
 // The contract every value-type formatter of the library keeps, asked of one type at a

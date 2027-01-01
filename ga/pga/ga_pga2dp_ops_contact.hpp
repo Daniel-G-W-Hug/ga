@@ -1,6 +1,6 @@
 #pragma once
 
-// Copyright 2024-2026, Daniel Hug. All rights reserved.
+// Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
 // Unilateral ground contact for PGA2DP -- a SEPARATE, ADDITIVE layer on top of

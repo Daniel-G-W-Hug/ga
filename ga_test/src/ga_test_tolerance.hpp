@@ -1,6 +1,6 @@
 #pragma once
 
-// Copyright 2024-2026, Daniel Hug. All rights reserved.
+// Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
 // Tolerances for suites that also run with value_t = float (_HD_GA_VALUE_T_FLOAT, see

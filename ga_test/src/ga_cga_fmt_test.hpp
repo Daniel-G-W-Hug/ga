@@ -1,4 +1,4 @@
-// Copyright 2024-2026, Daniel Hug. All rights reserved.
+// Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
 #include "ga_test_fmt_check.hpp"

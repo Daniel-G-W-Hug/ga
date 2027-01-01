@@ -1,6 +1,6 @@
 # Copyright
 
-Copyright 2024-2026, Daniel Hug. All rights reserved.
+Copyright 2024-2027, Daniel Hug. All rights reserved.
 
 # Configurable GA Product Expression Generator
 

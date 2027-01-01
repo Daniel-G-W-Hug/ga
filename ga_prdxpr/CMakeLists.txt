@@ -1,4 +1,4 @@
-# Copyright 2024-2025, Daniel Hug. All rights reserved.
+# Copyright 2024-2027, Daniel Hug. All rights reserved.
 set(EXEC_NAME ga_prdxpr)
 set(EXEC2_NAME ga_prdxpr_viscmp)
 set(EXEC3_NAME ga_prdxpr_parser_test)

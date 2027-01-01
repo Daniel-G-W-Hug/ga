@@ -1,4 +1,4 @@
-// Copyright 2024-2026, Daniel Hug. All rights reserved.
+// Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
 // Tests for the finite-difference stencil generator (ga/detail/ga_stencil.hpp) and
