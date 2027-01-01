@@ -2,6 +2,7 @@
 // Licensed under the terms specified in LICENSE.txt file.
 
 #include "ga_test_arith_check.hpp"
+#include "ga_test_op_count.hpp"
 #include "ga_test_transwedge.hpp"
 
 #include <cmath>
@@ -917,5 +918,75 @@ TEST_SUITE("CGA contracts")
             };
             CHECK(std::abs(std::min(dist(p1), dist(p2)) - r * std::abs(d - 1)) < tol);
         }
+    }
+
+    TEST_CASE("cga2dc / cga3dc: a product evaluates the terms of its algebra and no more")
+    {
+        // one multiplication for every pair of basis blades whose product is not zero,
+        // one addition less than terms for every coefficient; the smallest number of
+        // operand pairs says that the overloads were found (ga_test_op_count.hpp)
+        using op_count::check_products;
+
+        op_count::types<scalar2dc, vec2dc, bivec2dc, trivec2dc, pscalar2dc, mvec2dc_e,
+                        mvec2dc_u, mvec2dc> const of_cga2dc;
+        CHECK(check_products(of_cga2dc, "cga2dc geometric", OP_COUNT_PRODUCT(a * b)) >=
+              64);
+        CHECK(check_products(of_cga2dc, "cga2dc wdg", OP_COUNT_PRODUCT(wdg(a, b))) >= 64);
+        CHECK(check_products(of_cga2dc, "cga2dc rwdg", OP_COUNT_PRODUCT(rwdg(a, b))) >=
+              64);
+        CHECK(check_products(of_cga2dc, "cga2dc dot", OP_COUNT_PRODUCT(dot(a, b))) >= 8);
+        CHECK(check_products(of_cga2dc, "cga2dc rdot", OP_COUNT_PRODUCT(rdot(a, b))) >=
+              8);
+        CHECK(check_products(of_cga2dc, "cga2dc <<", OP_COUNT_PRODUCT(a << b)) >= 64);
+        CHECK(check_products(of_cga2dc, "cga2dc >>", OP_COUNT_PRODUCT(a >> b)) >= 64);
+        CHECK(check_products(of_cga2dc, "cga2dc cmt", OP_COUNT_PRODUCT(cmt(a, b))) >= 26);
+        CHECK(check_products(of_cga2dc, "cga2dc rgpr", OP_COUNT_PRODUCT(rgpr(a, b))) >=
+              64);
+        CHECK(check_products(of_cga2dc, "cga2dc rcmt", OP_COUNT_PRODUCT(rcmt(a, b))) >=
+              26);
+        CHECK(check_products(of_cga2dc, "cga2dc twdg1", OP_COUNT_PRODUCT(twdg1(a, b))) >=
+              10);
+        CHECK(check_products(of_cga2dc, "cga2dc rtwdg1",
+                             OP_COUNT_PRODUCT(rtwdg1(a, b))) >= 10);
+
+        op_count::types<scalar3dc, vec3dc, bivec3dc, trivec3dc, quadvec3dc, pscalar3dc,
+                        mvec3dc_e, mvec3dc_u, mvec3dc> const of_cga3dc;
+        CHECK(check_products(of_cga3dc, "cga3dc geometric", OP_COUNT_PRODUCT(a * b)) >=
+              81);
+        CHECK(check_products(of_cga3dc, "cga3dc wdg", OP_COUNT_PRODUCT(wdg(a, b))) >= 81);
+        CHECK(check_products(of_cga3dc, "cga3dc rwdg", OP_COUNT_PRODUCT(rwdg(a, b))) >=
+              81);
+        CHECK(check_products(of_cga3dc, "cga3dc dot", OP_COUNT_PRODUCT(dot(a, b))) >= 9);
+        CHECK(check_products(of_cga3dc, "cga3dc rdot", OP_COUNT_PRODUCT(rdot(a, b))) >=
+              9);
+        CHECK(check_products(of_cga3dc, "cga3dc <<", OP_COUNT_PRODUCT(a << b)) >= 81);
+        CHECK(check_products(of_cga3dc, "cga3dc >>", OP_COUNT_PRODUCT(a >> b)) >= 81);
+        CHECK(check_products(of_cga3dc, "cga3dc cmt", OP_COUNT_PRODUCT(cmt(a, b))) >= 37);
+        CHECK(check_products(of_cga3dc, "cga3dc rgpr", OP_COUNT_PRODUCT(rgpr(a, b))) >=
+              81);
+        CHECK(check_products(of_cga3dc, "cga3dc rcmt", OP_COUNT_PRODUCT(rcmt(a, b))) >=
+              37);
+        CHECK(check_products(of_cga3dc, "cga3dc twdg1", OP_COUNT_PRODUCT(twdg1(a, b))) >=
+              10);
+        CHECK(check_products(of_cga3dc, "cga3dc rtwdg1",
+                             OP_COUNT_PRODUCT(rtwdg1(a, b))) >= 6);
+    }
+
+    TEST_CASE("cga2dc / cga3dc: what a transformation evaluates")
+    {
+        using op_count::count, op_count::general, op_count::ops;
+
+        // the two products of the sandwich, multiplied out
+        auto const M2 = general<mvec2dc_e>();
+        CHECK(count([&] { return transform(general<vec2dc>(), M2); }) == ops{96, 80});
+        CHECK(count([&] { return transform(general<bivec2dc>(), M2); }) == ops{112, 96});
+        CHECK(count([&] { return transform(general<trivec2dc>(), M2); }) == ops{96, 80});
+
+        auto const M = general<mvec3dc_u>();
+        CHECK(count([&] { return transform(general<vec3dc>(), M); }) == ops{336, 304});
+        CHECK(count([&] { return transform(general<bivec3dc>(), M); }) == ops{416, 384});
+        CHECK(count([&] { return transform(general<trivec3dc>(), M); }) == ops{416, 384});
+        CHECK(count([&] { return transform(general<quadvec3dc>(), M); }) ==
+              ops{336, 304});
     }
 }

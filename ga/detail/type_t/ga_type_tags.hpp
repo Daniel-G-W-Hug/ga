@@ -173,17 +173,29 @@ concept same_base_class = std::same_as<base_class_t<T>, base_class_t<U>>;
 // Rejects:
 //        bool, char, signed char, unsigned char, char8_t, char16_t, char32_t, wchar_t
 //
+// A number type of your own is rejected too, until you say that it is one:
+//
+//        template <> inline constexpr bool hd::ga::enable_numeric_type<my_number> = true;
+//
+// It needs the arithmetic operators, among its own values and with double, and an
+// implicit conversion from double; the value types (Vec3d<my_number>, ...), the products
+// and the sandwiches then work with it. What calls a function of <cmath> or divides under
+// a guard (exp, log, nrm, unitize, inv) takes the built-in floating-point types only.
+//
 /////////////////////////////////////////////////////////////////////////////////////////
 
+template <typename T> inline constexpr bool enable_numeric_type = false;
+
 template <typename T>
-concept numeric_type = std::floating_point<T> ||
-                       (std::integral<T> && !std::same_as<std::remove_cv_t<T>, bool> &&
-                        !std::same_as<std::remove_cv_t<T>, char> &&
-                        !std::same_as<std::remove_cv_t<T>, signed char> &&
-                        !std::same_as<std::remove_cv_t<T>, unsigned char> &&
-                        !std::same_as<std::remove_cv_t<T>, char8_t> &&
-                        !std::same_as<std::remove_cv_t<T>, char16_t> &&
-                        !std::same_as<std::remove_cv_t<T>, char32_t> &&
-                        !std::same_as<std::remove_cv_t<T>, wchar_t>);
+concept numeric_type =
+    std::floating_point<T> || enable_numeric_type<std::remove_cv_t<T>> ||
+    (std::integral<T> && !std::same_as<std::remove_cv_t<T>, bool> &&
+     !std::same_as<std::remove_cv_t<T>, char> &&
+     !std::same_as<std::remove_cv_t<T>, signed char> &&
+     !std::same_as<std::remove_cv_t<T>, unsigned char> &&
+     !std::same_as<std::remove_cv_t<T>, char8_t> &&
+     !std::same_as<std::remove_cv_t<T>, char16_t> &&
+     !std::same_as<std::remove_cv_t<T>, char32_t> &&
+     !std::same_as<std::remove_cv_t<T>, wchar_t>);
 
 } // namespace hd::ga

@@ -1977,3 +1977,10 @@
            ega2d_vec_metric_view() ... cga3dc_vec_metric_view() in ga/ga_usr_consts.hpp,
            n x n for n basis vectors. It shows the vectors' block of the extended metric
            <alg>_metric_view() and holds no numbers of its own.
+- 2027/01: a number type of your own in the value types, the products and the sandwiches:
+           specialize hd::ga::enable_numeric_type<T> for it (ga_type_tags.hpp); without
+           that it is refused as before. The tests use it to count multiplications and
+           additions (ga_test/src/ga_test_op_count.hpp): every product overload of the
+           seven algebras, 2553 pairs of operands, evaluates exactly the terms its algebra
+           gives it, and the counts of rotate, move2dp, move3dp and transform are pinned,
+           for one object and for a list.

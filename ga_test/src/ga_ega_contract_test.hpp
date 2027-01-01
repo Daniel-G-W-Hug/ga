@@ -3,6 +3,7 @@
 
 #include "ga_test_arith_check.hpp"
 #include "ga_test_matrix_views.hpp"
+#include "ga_test_op_count.hpp"
 #include "ga_test_transwedge.hpp"
 
 #include <algorithm>
@@ -234,6 +235,17 @@ TEST_SUITE("EGA contracts")
         CHECK(std::abs(value_t(gr3(ap * a))) < 4 * eps);
         CHECK(is_close(vec3d(2.0 * value_t(dot(a, p)) * a - p), pt));
         CHECK(is_close(rotate(p, get_rotor(bivec3d(dual(a)), pi)), pt));
+        {
+            using op_count::count, op_count::counted, op_count::ops, op_count::of;
+            of<vec3d> const ac(0.8, 0.6, 0.0);
+            of<vec3d> const pc(1.0, 2.0, 1.0);
+            of<mvec3d_e> const apc = ac * pc;
+            counted const s(dot(ac, pc));
+            CHECK(count([&] { return ac * pc; }) == ops{9, 5});
+            CHECK(count([&] { return apc * ac; }) == ops{12, 8});
+            CHECK(count([&] { return dot(ac, pc); }) == ops{3, 2});
+            CHECK(count([&] { return 2.0 * s * ac - pc; }) == ops{4, 3});
+        }
         // a plane goes with its normal
         CHECK(is_close(bivec3d(gr2(a * bivec3d(dual(p)) * a)), bivec3d(dual(pt))));
 
@@ -1934,5 +1946,77 @@ TEST_SUITE("EGA contracts")
         CHECK(transwedge::gpr_mismatches<mvec3d, 3, twdg_ega3d>(true) > 0);
         // identity metric: the complement in place of the dual changes nothing
         CHECK(transwedge::gpr_mismatches<mvec3d, 3, twdg_ega3d>(false, true) == 0);
+    }
+
+    TEST_CASE("ega2d / ega3d: a product evaluates the terms of its algebra and no more")
+    {
+        // one multiplication for every pair of basis blades whose product is not zero,
+        // one addition less than terms for every coefficient; the smallest number of
+        // operand pairs says that the overloads were found (ga_test_op_count.hpp)
+        using op_count::check_products;
+
+        op_count::types<scalar2d, vec2d, pscalar2d, mvec2d_e, mvec2d> const of_ega2d;
+        CHECK(check_products(of_ega2d, "ega2d geometric", OP_COUNT_PRODUCT(a * b)) >= 25);
+        CHECK(check_products(of_ega2d, "ega2d wdg", OP_COUNT_PRODUCT(wdg(a, b))) >= 25);
+        CHECK(check_products(of_ega2d, "ega2d rwdg", OP_COUNT_PRODUCT(rwdg(a, b))) >= 25);
+        CHECK(check_products(of_ega2d, "ega2d dot", OP_COUNT_PRODUCT(dot(a, b))) >= 5);
+        CHECK(check_products(of_ega2d, "ega2d <<", OP_COUNT_PRODUCT(a << b)) >= 25);
+        CHECK(check_products(of_ega2d, "ega2d >>", OP_COUNT_PRODUCT(a >> b)) >= 25);
+        CHECK(check_products(of_ega2d, "ega2d cmt", OP_COUNT_PRODUCT(cmt(a, b))) >= 10);
+        CHECK(check_products(of_ega2d, "ega2d twdg1", OP_COUNT_PRODUCT(twdg1(a, b))) >=
+              3);
+        CHECK(check_products(of_ega2d, "ega2d rtwdg1", OP_COUNT_PRODUCT(rtwdg1(a, b))) >=
+              3);
+
+        op_count::types<scalar3d, vec3d, bivec3d, pscalar3d, mvec3d_e, mvec3d_u,
+                        mvec3d> const of_ega3d;
+        CHECK(check_products(of_ega3d, "ega3d geometric", OP_COUNT_PRODUCT(a * b)) >= 49);
+        CHECK(check_products(of_ega3d, "ega3d wdg", OP_COUNT_PRODUCT(wdg(a, b))) >= 49);
+        CHECK(check_products(of_ega3d, "ega3d rwdg", OP_COUNT_PRODUCT(rwdg(a, b))) >= 49);
+        CHECK(check_products(of_ega3d, "ega3d dot", OP_COUNT_PRODUCT(dot(a, b))) >= 7);
+        CHECK(check_products(of_ega3d, "ega3d <<", OP_COUNT_PRODUCT(a << b)) >= 49);
+        CHECK(check_products(of_ega3d, "ega3d >>", OP_COUNT_PRODUCT(a >> b)) >= 49);
+        CHECK(check_products(of_ega3d, "ega3d cmt", OP_COUNT_PRODUCT(cmt(a, b))) >= 17);
+        CHECK(check_products(of_ega3d, "ega3d twdg1", OP_COUNT_PRODUCT(twdg1(a, b))) >=
+              6);
+        CHECK(check_products(of_ega3d, "ega3d rtwdg1", OP_COUNT_PRODUCT(rtwdg1(a, b))) >=
+              6);
+    }
+
+    TEST_CASE("ega2d / ega3d: what a rotation evaluates, for one object and for many")
+    {
+        using op_count::batch_ops, op_count::count, op_count::count_batch;
+        using op_count::general, op_count::of, op_count::ops;
+
+        // rotate multiplies the two products of the sandwich out; rotate_opt collects the
+        // rotor's products into the rotation matrix, which a list of vectors shares
+        auto const R2 = general<mvec2d_e>();
+        auto const v2 = general<vec2d>();
+        CHECK(count([&] { return rotate(v2, R2); }) == ops{8, 4});
+        CHECK(count([&] { return rotate_opt(v2, R2); }) == ops{8, 3});
+        batch_ops const vecs2 = count_batch([&](std::size_t n) {
+            return rotate_opt(std::vector<of<vec2d>>(n, general<vec2d>()), R2);
+        });
+        CHECK(vecs2.once == ops{4, 1});
+        CHECK(vecs2.each == ops{4, 2});
+
+        auto const R = general<mvec3d_e>();
+        auto const v = general<vec3d>();
+        auto const B = general<bivec3d>();
+        CHECK(count([&] { return R * v; }) == ops{12, 8});
+        CHECK(count([&] { return rotate(v, R); }) == ops{28, 20});
+        CHECK(count([&] { return rotate_opt(v, R); }) == ops{25, 21});
+        CHECK(count([&] { return rotate(B, R); }) == ops{28, 20});
+        CHECK(count([&] { return rotate_opt(B, R); }) == ops{25, 21});
+        batch_ops const vecs = count_batch([&](std::size_t n) {
+            return rotate_opt(std::vector<of<vec3d>>(n, general<vec3d>()), R);
+        });
+        CHECK(vecs.once == ops{16, 15});
+        CHECK(vecs.each == ops{9, 6});
+        batch_ops const bivecs = count_batch([&](std::size_t n) {
+            return rotate_opt(std::vector<of<bivec3d>>(n, general<bivec3d>()), R);
+        });
+        CHECK(bivecs.once == ops{16, 15});
+        CHECK(bivecs.each == ops{9, 6});
     }
 }

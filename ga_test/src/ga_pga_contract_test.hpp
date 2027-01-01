@@ -4,6 +4,7 @@
 #include "ga_test_arith_check.hpp"
 #include "ga_test_equivariance.hpp"
 #include "ga_test_matrix_views.hpp"
+#include "ga_test_op_count.hpp"
 #include "ga_test_transwedge.hpp"
 
 #include <algorithm>
@@ -3129,5 +3130,111 @@ TEST_SUITE("PGA contracts")
         CHECK(std::abs(value_t(ega::dot(n, to_vec3d(a)))) < scaled_tol(1.0e-15));
         CHECK(std::abs(value_t(ega::dot(n, to_vec3d(b)))) < scaled_tol(1.0e-15));
         CHECK(std::abs(value_t(wdg(P, plane))) < scaled_tol(1.0e-15));
+    }
+
+    TEST_CASE("pga2dp / pga3dp: a product evaluates the terms of its algebra and no more")
+    {
+        // one multiplication for every pair of basis blades whose product is not zero,
+        // one addition less than terms for every coefficient; the smallest number of
+        // operand pairs says that the overloads were found (ga_test_op_count.hpp)
+        using op_count::check_products;
+
+        op_count::types<scalar2dp, vec2dp, bivec2dp, pscalar2dp, mvec2dp_e, mvec2dp_u,
+                        mvec2dp> const of_pga2dp;
+        CHECK(check_products(of_pga2dp, "pga2dp geometric", OP_COUNT_PRODUCT(a * b)) >=
+              49);
+        CHECK(check_products(of_pga2dp, "pga2dp wdg", OP_COUNT_PRODUCT(wdg(a, b))) >= 49);
+        CHECK(check_products(of_pga2dp, "pga2dp rwdg", OP_COUNT_PRODUCT(rwdg(a, b))) >=
+              49);
+        CHECK(check_products(of_pga2dp, "pga2dp dot", OP_COUNT_PRODUCT(dot(a, b))) >= 7);
+        CHECK(check_products(of_pga2dp, "pga2dp rdot", OP_COUNT_PRODUCT(rdot(a, b))) >=
+              7);
+        CHECK(check_products(of_pga2dp, "pga2dp <<", OP_COUNT_PRODUCT(a << b)) >= 17);
+        CHECK(check_products(of_pga2dp, "pga2dp >>", OP_COUNT_PRODUCT(a >> b)) >= 17);
+        CHECK(check_products(of_pga2dp, "pga2dp cmt", OP_COUNT_PRODUCT(cmt(a, b))) >= 17);
+        CHECK(check_products(of_pga2dp, "pga2dp rgpr", OP_COUNT_PRODUCT(rgpr(a, b))) >=
+              49);
+        CHECK(check_products(of_pga2dp, "pga2dp rcmt", OP_COUNT_PRODUCT(rcmt(a, b))) >=
+              17);
+        CHECK(check_products(of_pga2dp, "pga2dp twdg1", OP_COUNT_PRODUCT(twdg1(a, b))) >=
+              6);
+        CHECK(check_products(of_pga2dp, "pga2dp rtwdg1",
+                             OP_COUNT_PRODUCT(rtwdg1(a, b))) >= 6);
+
+        op_count::types<scalar3dp, vec3dp, bivec3dp, trivec3dp, pscalar3dp, mvec3dp_e,
+                        mvec3dp_u, mvec3dp> const of_pga3dp;
+        CHECK(check_products(of_pga3dp, "pga3dp geometric", OP_COUNT_PRODUCT(a * b)) >=
+              64);
+        CHECK(check_products(of_pga3dp, "pga3dp wdg", OP_COUNT_PRODUCT(wdg(a, b))) >= 64);
+        CHECK(check_products(of_pga3dp, "pga3dp rwdg", OP_COUNT_PRODUCT(rwdg(a, b))) >=
+              64);
+        CHECK(check_products(of_pga3dp, "pga3dp dot", OP_COUNT_PRODUCT(dot(a, b))) >= 8);
+        CHECK(check_products(of_pga3dp, "pga3dp rdot", OP_COUNT_PRODUCT(rdot(a, b))) >=
+              8);
+        CHECK(check_products(of_pga3dp, "pga3dp <<", OP_COUNT_PRODUCT(a << b)) >= 26);
+        CHECK(check_products(of_pga3dp, "pga3dp >>", OP_COUNT_PRODUCT(a >> b)) >= 26);
+        CHECK(check_products(of_pga3dp, "pga3dp cmt", OP_COUNT_PRODUCT(cmt(a, b))) >= 26);
+        CHECK(check_products(of_pga3dp, "pga3dp rgpr", OP_COUNT_PRODUCT(rgpr(a, b))) >=
+              64);
+        CHECK(check_products(of_pga3dp, "pga3dp rcmt", OP_COUNT_PRODUCT(rcmt(a, b))) >=
+              26);
+        CHECK(check_products(of_pga3dp, "pga3dp twdg1", OP_COUNT_PRODUCT(twdg1(a, b))) >=
+              10);
+        CHECK(check_products(of_pga3dp, "pga3dp rtwdg1",
+                             OP_COUNT_PRODUCT(rtwdg1(a, b))) >= 10);
+    }
+
+    TEST_CASE("pga2dp / pga3dp: what moving evaluates, for one object and for many")
+    {
+        using op_count::batch_ops, op_count::count, op_count::count_batch;
+        using op_count::general, op_count::of, op_count::ops;
+
+        // move*dp multiplies the two products of the sandwich out; move*dp_opt collects
+        // the motor's products into a matrix, which a list of objects shares
+        auto const M2 = general<mvec2dp_u>();
+        auto const P2 = general<vec2dp>();
+        auto const l2 = general<bivec2dp>();
+        CHECK(count([&] { return move2dp(P2, M2); }) == ops{20, 12});
+        CHECK(count([&] { return move2dp_opt(P2, M2); }) == ops{17, 8});
+        CHECK(count([&] { return move2dp(l2, M2); }) == ops{22, 14});
+        CHECK(count([&] { return move2dp_opt(l2, M2); }) == ops{17, 8});
+        CHECK(count([&] { return rgpr(M2, M2); }) == ops{12, 8});
+        batch_ops const points2 = count_batch([&](std::size_t n) {
+            return move2dp(std::vector<of<vec2dp>>(n, general<vec2dp>()), M2);
+        });
+        CHECK(points2.once == ops{10, 4});
+        CHECK(points2.each == ops{7, 4});
+        batch_ops const lines2 = count_batch([&](std::size_t n) {
+            return move2dp(std::vector<of<bivec2dp>>(n, general<bivec2dp>()), M2);
+        });
+        CHECK(lines2.once == ops{10, 4});
+        CHECK(lines2.each == ops{7, 4});
+
+        auto const M = general<mvec3dp_e>();
+        auto const P = general<vec3dp>();
+        auto const l = general<bivec3dp>();
+        auto const t = general<trivec3dp>();
+        CHECK(count([&] { return move3dp(P, M); }) == ops{68, 52});
+        CHECK(count([&] { return move3dp_opt(P, M); }) == ops{44, 36});
+        CHECK(count([&] { return move3dp(l, M); }) == ops{84, 68});
+        CHECK(count([&] { return move3dp_opt(l, M); }) == ops{68, 63});
+        CHECK(count([&] { return move3dp(t, M); }) == ops{76, 60});
+        CHECK(count([&] { return move3dp_opt(t, M); }) == ops{44, 36});
+        CHECK(count([&] { return rgpr(M, M); }) == ops{48, 40});
+        batch_ops const points = count_batch([&](std::size_t n) {
+            return move3dp(std::vector<of<vec3dp>>(n, general<vec3dp>()), M);
+        });
+        CHECK(points.once == ops{31, 27});
+        CHECK(points.each == ops{13, 9});
+        batch_ops const lines = count_batch([&](std::size_t n) {
+            return move3dp(std::vector<of<bivec3dp>>(n, general<bivec3dp>()), M);
+        });
+        CHECK(lines.once == ops{41, 42});
+        CHECK(lines.each == ops{27, 21});
+        batch_ops const planes = count_batch([&](std::size_t n) {
+            return move3dp(std::vector<of<trivec3dp>>(n, general<trivec3dp>()), M);
+        });
+        CHECK(planes.once == ops{31, 27});
+        CHECK(planes.each == ops{13, 9});
     }
 }

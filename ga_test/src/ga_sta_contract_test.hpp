@@ -2,7 +2,11 @@
 // Licensed under the terms specified in LICENSE.txt file.
 
 #include "ga_test_arith_check.hpp"
+#include "ga_test_op_count.hpp"
 #include "ga_test_transwedge.hpp"
+
+#include <cstddef>
+#include <vector>
 
 /////////////////////////////////////////////////////////////////////////////////////////
 // STA contracts: the arithmetic of every value type, and the operations of
@@ -448,5 +452,60 @@ TEST_SUITE("STA contracts")
         CHECK(transwedge::gpr_mismatches<mvec4ds, 4, twdg_sta4ds>() == 0);
         CHECK(transwedge::gpr_mismatches<mvec4ds, 4, twdg_sta4ds>(true) > 0);
         CHECK(transwedge::gpr_mismatches<mvec4ds, 4, twdg_sta4ds>(false, true) > 0);
+    }
+
+    TEST_CASE("sta4ds: a product evaluates the terms of its algebra and no more")
+    {
+        // one multiplication for every pair of basis blades whose product is not zero,
+        // one addition less than terms for every coefficient; the smallest number of
+        // operand pairs says that the overloads were found (ga_test_op_count.hpp)
+        using op_count::check_products;
+
+        op_count::types<scalar4ds, vec4ds, bivec4ds, trivec4ds, pscalar4ds, mvec4ds_e,
+                        mvec4ds_u, mvec4ds> const all;
+        CHECK(check_products(all, "sta4ds geometric", OP_COUNT_PRODUCT(a * b)) >= 64);
+        CHECK(check_products(all, "sta4ds wdg", OP_COUNT_PRODUCT(wdg(a, b))) >= 64);
+        CHECK(check_products(all, "sta4ds rwdg", OP_COUNT_PRODUCT(rwdg(a, b))) >= 64);
+        CHECK(check_products(all, "sta4ds dot", OP_COUNT_PRODUCT(dot(a, b))) >= 8);
+        CHECK(check_products(all, "sta4ds <<", OP_COUNT_PRODUCT(a << b)) >= 64);
+        CHECK(check_products(all, "sta4ds >>", OP_COUNT_PRODUCT(a >> b)) >= 64);
+        CHECK(check_products(all, "sta4ds cmt", OP_COUNT_PRODUCT(cmt(a, b))) >= 26);
+        CHECK(check_products(all, "sta4ds twdg1", OP_COUNT_PRODUCT(twdg1(a, b))) >= 10);
+        CHECK(check_products(all, "sta4ds rtwdg1", OP_COUNT_PRODUCT(rtwdg1(a, b))) >= 10);
+    }
+
+    TEST_CASE("sta4ds: what a transformation evaluates, for one object and for many")
+    {
+        using op_count::batch_ops, op_count::count, op_count::count_batch;
+        using op_count::general, op_count::of, op_count::ops;
+
+        // transform multiplies the two products of the sandwich out; transform_opt forms
+        // the matrix of the rotor, which a list of objects shares. For one bivector that
+        // takes more operations than the two products: its matrix is for lists
+        auto const R = general<mvec4ds_e>();
+        auto const v = general<vec4ds>();
+        auto const B = general<bivec4ds>();
+        auto const t = general<trivec4ds>();
+        CHECK(count([&] { return transform(v, R); }) == ops{96, 80});
+        CHECK(count([&] { return transform_opt(v, R); }) == ops{60, 76});
+        CHECK(count([&] { return transform(B, R); }) == ops{112, 96});
+        CHECK(count([&] { return transform_opt(B, R); }) == ops{102, 162});
+        CHECK(count([&] { return transform(t, R); }) == ops{96, 80});
+        CHECK(count([&] { return transform_opt(t, R); }) == ops{60, 76});
+        batch_ops const vecs = count_batch([&](std::size_t n) {
+            return transform_opt(std::vector<of<vec4ds>>(n, general<vec4ds>()), R);
+        });
+        CHECK(vecs.once == ops{44, 64});
+        CHECK(vecs.each == ops{16, 12});
+        batch_ops const bivecs = count_batch([&](std::size_t n) {
+            return transform_opt(std::vector<of<bivec4ds>>(n, general<bivec4ds>()), R);
+        });
+        CHECK(bivecs.once == ops{66, 132});
+        CHECK(bivecs.each == ops{36, 30});
+        batch_ops const trivecs = count_batch([&](std::size_t n) {
+            return transform_opt(std::vector<of<trivec4ds>>(n, general<trivec4ds>()), R);
+        });
+        CHECK(trivecs.once == ops{44, 64});
+        CHECK(trivecs.each == ops{16, 12});
     }
 }
