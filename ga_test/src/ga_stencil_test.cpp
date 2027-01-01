@@ -246,9 +246,22 @@ TEST_SUITE("fd stencil generator")
         // fewer than two function samples cannot pin a derivative
         CHECK_THROWS_AS(stencil_t(0.0, stencil_lhs::f1, {0.0}, {0.0}, {}),
                         std::invalid_argument);
-        // repeated nodes make the Taylor system singular -- it must not come back
-        // reporting order 0 as though that were an answer
-        CHECK_THROWS(stencil_t(0.0, stencil_lhs::f1, {-1.0, -1.0, -1.0}, {0.0}, {}));
+        // a node given twice leaves the share of each of the two open: in any of the
+        // three sets, whatever the other nodes are. The second one used to come back
+        // with the order 2 and the weights -1, -22203.5, 22204.5
+        char const* const twice = "hd::ga::stencil_t: the points of a set must differ.";
+        using lhs = stencil_lhs;
+        CHECK_THROWS_WITH_AS(stencil_t(0.0, lhs::f1, {-1.0, -1.0, -1.0}, {0.0}, {}),
+                             twice, std::invalid_argument);
+        CHECK_THROWS_WITH_AS(stencil_t(0.3, lhs::f1, {0.0, 1.0, 1.0}, {0.5}, {}), twice,
+                             std::invalid_argument);
+        CHECK_THROWS_WITH_AS(stencil_t(0.0, lhs::f1, {-1.0, 1.0}, {0.0, 1.0, 1.0}, {}),
+                             twice, std::invalid_argument);
+        CHECK_THROWS_WITH_AS(
+            stencil_t(0.0, lhs::f1, {-1.0, 0.0, 1.0}, {0.0}, {-1.0, 1.0, -1.0}), twice,
+            std::invalid_argument);
+        // the same node in two sets is data of two kinds, and fine
+        CHECK(stencil_t(0.0, lhs::f1, {-1.0, 0.0, 1.0}, {-1.0, 0.0, 1.0}, {}).order >= 4);
     }
 
     ////////////////////////////////////////////////////////////////////////////
@@ -705,6 +718,39 @@ TEST_SUITE("fd stencil generator")
         }
     }
 
+    TEST_CASE("tridiag_solve: the two entries outside the matrix are ignored")
+    {
+        // a[0] and c[n-1] used to enter the size of their rows: a large number there made
+        // the pivot look like zero, and the system was refused
+        std::vector<double> const b{4.0, 5.0, 4.0}, d{1.0, 2.0, 3.0};
+        auto const x = tridiag_solve(std::vector<double>{0.0, 1.0, 2.0}, b,
+                                     std::vector<double>{1.0, 2.0, 0.0}, d);
+        for (double const any : {1.0e20, std::numeric_limits<double>::quiet_NaN()}) {
+            auto const y = tridiag_solve(std::vector<double>{any, 1.0, 2.0}, b,
+                                         std::vector<double>{1.0, 2.0, any}, d);
+            CHECK(y == x);
+        }
+    }
+
+    TEST_CASE("det: of an integer matrix exact")
+    {
+        // against the expansion by the first row; cut off in the place of rounded, 377 of
+        // these 2000 came out one too small in magnitude
+        std::mt19937 gen(1);
+        int wrong = 0;
+        for (int k = 0; k < 2000; ++k) {
+            std::array<int, 9> a{};
+            for (int& v : a)
+                v = static_cast<int>(gen() % 19u) - 9;
+            int const exact = a[0] * (a[4] * a[8] - a[5] * a[7]) -
+                              a[1] * (a[3] * a[8] - a[5] * a[6]) +
+                              a[2] * (a[3] * a[7] - a[4] * a[6]);
+            if (det(std::mdspan<int, std::dextents<size_t, 2>>(a.data(), 3, 3)) != exact)
+                ++wrong;
+        }
+        CHECK(wrong == 0);
+    }
+
     TEST_CASE("tridiag_solve: rejects a system it cannot solve")
     {
         std::vector<double> const ok3{1.0, 1.0, 1.0};
@@ -721,6 +767,17 @@ TEST_SUITE("fd stencil generator")
         CHECK_THROWS_AS(tridiag_solve(std::vector<double>{0.0, 1.0, 1.0},
                                       std::vector<double>{0.0, 1.0, 1.0}, ok3, ok3d),
                         hd::ga::Solver_error);
+        // ... a row of zeros and a number that is none
+        CHECK_THROWS_AS(tridiag_solve(std::vector<double>{0.0, 0.0, 1.0},
+                                      std::vector<double>{1.0, 0.0, 1.0},
+                                      std::vector<double>{0.0, 0.0, 0.0}, ok3d),
+                        hd::ga::Solver_error);
+        CHECK_THROWS_AS(
+            tridiag_solve(
+                ok3,
+                std::vector<double>{4.0, std::numeric_limits<double>::quiet_NaN(), 4.0},
+                ok3, ok3d),
+            hd::ga::Solver_error);
         // ... including one that only goes singular during the elimination
         CHECK_THROWS_AS(tridiag_solve(std::vector<double>{0.0, 1.0, 1.0},
                                       std::vector<double>{1.0, 1.0, 1.0},

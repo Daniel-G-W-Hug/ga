@@ -159,6 +159,21 @@ struct stencil_t {
                 "Inconsistent specification of stencil in ctor of hd::ga::stencil_t.");
         }
 
+        // A point given twice leaves the share of each of the two open. The weights would
+        // be numbers of any size that cancel: for f at 0, 1, 1 and f' at 1/2, -22203.5
+        // and 22204.5 in the place of one weight 1, below the limit of the check for a
+        // singular system in calc_stencil().
+        for (auto const* x : {&this->xf0, &this->xf1, &this->xf2}) {
+            for (size_t i = 0; i < x->size(); ++i) {
+                for (size_t j = i + 1; j < x->size(); ++j) {
+                    if ((*x)[i] == (*x)[j]) {
+                        throw std::invalid_argument(
+                            "hd::ga::stencil_t: the points of a set must differ.");
+                    }
+                }
+            }
+        }
+
         wf0.reserve(this->xf0.size());
         wf1.reserve(this->xf1.size());
         wf2.reserve(this->xf2.size());

@@ -144,7 +144,7 @@
 /////////////////////////////////////////////////////////////////////////////////////////
 
 #include <algorithm>   // std::min, std::max, std::swap
-#include <cmath>       // std::abs
+#include <cmath>       // std::abs, std::round
 #include <limits>      // std::numeric_limits
 #include <mdspan>      // std::mdspan, std::dextents, std::extents
 #include <stdexcept>   // std::runtime_error, std::invalid_argument
@@ -470,8 +470,9 @@ std::vector<T> tridiag_solve(std::vector<double> const& a, std::vector<double> c
     // a pivot is judged against the size of the row it came from, so the test means
     // the same thing whatever the system is scaled in
     auto checked_pivot = [&](double piv, size_t i) {
-        double const row = std::abs(a[i]) + std::abs(b[i]) + std::abs(c[i]);
-        if (std::abs(piv) <= 1.0e-14 * (row > 0.0 ? row : 1.0)) {
+        double const row = (i > 0 ? std::abs(a[i]) : 0.0) + std::abs(b[i]) +
+                           (i + 1 < n ? std::abs(c[i]) : 0.0);
+        if (!(std::abs(piv) > 1.0e-14 * row)) { // (refuses NaN and a row of zeros too)
             throw Solver_error("hd::ga::tridiag_solve: vanishing pivot -- the system "
                                "is singular or not diagonally dominant.");
         }
@@ -2092,7 +2093,7 @@ std::vector<T> kkt_solve(std::vector<T> const& M, std::vector<T> const& G,
 // which is a rounding-level number, NOT zero (measured: det([[1,1],[1,1]]) = -1e-20; a
 // single point mass's 3x3 inertia gives 9e-20, its 6x6 one 1.9e-75). So never test
 // `det == 0`: compare |det| against a scale, as get_inertia_inverse does against
-// Hadamard's bound.
+// Hadamard's bound. For an integer T the result is rounded to the nearest integer.
 /////////////////////////////////////////////////////////////////////////////////////////
 template <typename T, typename Extents, typename LayoutPolicy, typename AccessorPolicy>
 T det(std::mdspan<T, Extents, LayoutPolicy, AccessorPolicy> A)
@@ -2130,7 +2131,11 @@ T det(std::mdspan<T, Extents, LayoutPolicy, AccessorPolicy> A)
         if (perm[i] != static_cast<int>(i)) ++swaps;
     }
 
-    return static_cast<T>((swaps % 2 == 0) ? result : -result);
+    if (swaps % 2 != 0) result = -result;
+
+    // the determinant of an integer matrix is an integer: round, do not cut off
+    if constexpr (std::is_integral_v<T>) result = std::round(result);
+    return static_cast<T>(result);
 }
 
 /////////////////////////////////////////////////////////////////////////////////////////
