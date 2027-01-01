@@ -20,6 +20,7 @@
 //     parts()              the multivector 1, 2, 3, ... built from its graded parts
 //     G(), rG()            the exported extended metric and, where it exists, the
 //                          regressive one
+//     vec_g()              the exported metric of the basis vectors, a part of G()
 //     one(), I()           the neutral elements
 //     lc, rc, ld, rd       the left and the right complement and dual (one function for
 //                          both in an odd dimension); the bulk dual in PGA
@@ -329,6 +330,23 @@ template <typename A> void check_metric()
     }
     CHECK(wrong_G == 0);
     CHECK(wrong_dot == 0);
+
+    // the exported metric of the vectors has the documented entries, and they are those
+    // of G, not a copy; it is a constant expression
+    constexpr auto vec_g = A::vec_g();
+    static_assert(vec_g.extent(0) == A::n && vec_g.extent(1) == A::n);
+    std::size_t wrong_vec_g = 0;
+    std::size_t copied = 0;
+    for (std::size_t i = 0; i < A::n; ++i) {
+        for (std::size_t j = 0; j < A::n; ++j) {
+            if (vec_g[i, j] != A::g(static_cast<int>(i), static_cast<int>(j))) {
+                ++wrong_vec_g;
+            }
+            if (&vec_g[i, j] != &A::G()[i + 1, j + 1]) ++copied;
+        }
+    }
+    CHECK(wrong_vec_g == 0);
+    CHECK(copied == 0);
     CHECK(is_bilinear<A>([](M const& a, M const& b) { return A::dot(a, b); }));
 
     if constexpr (requires { A::rG(); }) {

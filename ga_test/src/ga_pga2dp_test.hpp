@@ -4747,6 +4747,7 @@ TEST_SUITE("PGA 2DP Tests")
                               bivec2dp(4.0, 3.0, -2.0), pscalar2dp(-4.0));
         }
         static auto G() { return pga2dp_metric_view(); }
+        static constexpr auto vec_g() { return pga2dp_vec_metric_view(); }
         static auto rG() { return pga2dp_rmetric_view(); }
         static M one() { return M(one_2dp); }
         static M I() { return M(I_2dp); }

@@ -5781,6 +5781,7 @@ TEST_SUITE("EGA 2D Tests")
             return std::tuple(scalar2d(3.0), vec2d(2.0, -5.0), pscalar2d(-4.0));
         }
         static auto G() { return ega2d_metric_view(); }
+        static constexpr auto vec_g() { return ega2d_vec_metric_view(); }
         static M one() { return M(one_2d); }
         static M I() { return M(I_2d); }
 

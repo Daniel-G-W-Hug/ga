@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-30T09:19:49+00:00",
+  "generated_at": "2027-01-01T19:21:35+00:00",
   "source_files": [
     "ga/ga_ega.hpp",
     "ga/ga_pga.hpp",
@@ -14566,7 +14566,7 @@
           "return_type": "std::mdspan<const int, std::extents<size_t, 16, 16>>",
           "param_types": [],
           "source_file": "ga/ga_usr_consts.hpp",
-          "source_line": 543
+          "source_line": 622
         }
       ]
     },
@@ -14578,7 +14578,19 @@
           "return_type": "std::mdspan<const int, std::extents<size_t, 16, 16>>",
           "param_types": [],
           "source_file": "ga/ga_usr_consts.hpp",
-          "source_line": 570
+          "source_line": 662
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga::cga",
+      "name": "cga2dc_vec_metric_view",
+      "overloads": [
+        {
+          "return_type": "std::mdspan<const int, block, std::layout_stride>",
+          "param_types": [],
+          "source_file": "ga/ga_usr_consts.hpp",
+          "source_line": 635
         }
       ]
     },
@@ -14590,7 +14602,7 @@
           "return_type": "std::mdspan<const int, std::extents<size_t, 32, 32>>",
           "param_types": [],
           "source_file": "ga/ga_usr_consts.hpp",
-          "source_line": 785
+          "source_line": 877
         }
       ]
     },
@@ -14602,7 +14614,19 @@
           "return_type": "std::mdspan<const int, std::extents<size_t, 32, 32>>",
           "param_types": [],
           "source_file": "ga/ga_usr_consts.hpp",
-          "source_line": 862
+          "source_line": 968
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga::cga",
+      "name": "cga3dc_vec_metric_view",
+      "overloads": [
+        {
+          "return_type": "std::mdspan<const int, block, std::layout_stride>",
+          "param_types": [],
+          "source_file": "ga/ga_usr_consts.hpp",
+          "source_line": 891
         }
       ]
     },
@@ -25898,7 +25922,19 @@
           "return_type": "std::mdspan<const int, std::extents<size_t, 4, 4>>",
           "param_types": [],
           "source_file": "ga/ga_usr_consts.hpp",
-          "source_line": 67
+          "source_line": 85
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga::ega",
+      "name": "ega2d_vec_metric_view",
+      "overloads": [
+        {
+          "return_type": "std::mdspan<const int, block, std::layout_stride>",
+          "param_types": [],
+          "source_file": "ga/ga_usr_consts.hpp",
+          "source_line": 96
         }
       ]
     },
@@ -25910,7 +25946,19 @@
           "return_type": "std::mdspan<const int, std::extents<size_t, 8, 8>>",
           "param_types": [],
           "source_file": "ga/ga_usr_consts.hpp",
-          "source_line": 125
+          "source_line": 154
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga::ega",
+      "name": "ega3d_vec_metric_view",
+      "overloads": [
+        {
+          "return_type": "std::mdspan<const int, block, std::layout_stride>",
+          "param_types": [],
+          "source_file": "ga/ga_usr_consts.hpp",
+          "source_line": 166
         }
       ]
     },
@@ -31163,7 +31211,7 @@
             "const Vec2dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 793
+          "source_line": 798
         },
         {
           "return_type": "Scalar2dp<T>",
@@ -31171,7 +31219,7 @@
             "const Point2dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 800
+          "source_line": 805
         },
         {
           "return_type": "Vec2dp<T>",
@@ -31179,7 +31227,7 @@
             "const BiVec2dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 808
+          "source_line": 813
         },
         {
           "return_type": "Vec2dp<T>",
@@ -31187,7 +31235,7 @@
             "const Line2d<T> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 815
+          "source_line": 820
         },
         {
           "return_type": "BiVec2dp<T>",
@@ -31195,7 +31243,7 @@
             "PScalar2dp<T>"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 822
+          "source_line": 827
         },
         {
           "return_type": "Scalar3dp<T>",
@@ -31203,7 +31251,7 @@
             "const Vec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1423
+          "source_line": 1433
         },
         {
           "return_type": "Scalar3dp<T>",
@@ -31211,7 +31259,7 @@
             "const Point3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1430
+          "source_line": 1440
         },
         {
           "return_type": "Vec3dp<T>",
@@ -31219,7 +31267,7 @@
             "const BiVec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1438
+          "source_line": 1448
         },
         {
           "return_type": "Vec3dp<T>",
@@ -31227,7 +31275,7 @@
             "const Line3d<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1445
+          "source_line": 1455
         },
         {
           "return_type": "BiVec3dp<T>",
@@ -31235,7 +31283,7 @@
             "const TriVec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1453
+          "source_line": 1463
         },
         {
           "return_type": "BiVec3dp<T>",
@@ -31243,7 +31291,7 @@
             "const Plane3d<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1460
+          "source_line": 1470
         },
         {
           "return_type": "TriVec3dp<T>",
@@ -31251,7 +31299,7 @@
             "PScalar3dp<T>"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1468
+          "source_line": 1478
         }
       ]
     },
@@ -31291,7 +31339,7 @@
             "const Vec2dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 1069,
+          "source_line": 1074,
           "param_names": [
             "dx",
             "dy",
@@ -31312,7 +31360,7 @@
             "const Vec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1764,
+          "source_line": 1774,
           "param_names": [
             "dx",
             "dy",
@@ -31903,7 +31951,7 @@
             "arg2 &&"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 622
+          "source_line": 627
         }
       ]
     },
@@ -31918,7 +31966,7 @@
             "arg2 &&"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1134
+          "source_line": 1144
         }
       ]
     },
@@ -31933,7 +31981,7 @@
             "arg2 &&"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 598
+          "source_line": 603
         }
       ]
     },
@@ -31948,7 +31996,7 @@
             "arg2 &&"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1105
+          "source_line": 1115
         }
       ]
     },
@@ -32613,7 +32661,7 @@
             "size_t *"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 1019,
+          "source_line": 1024,
           "param_names": [
             "faces",
             "P",
@@ -32635,7 +32683,7 @@
             "size_t *"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 1039,
+          "source_line": 1044,
           "param_names": [
             "faces",
             "A",
@@ -32659,7 +32707,7 @@
             "size_t *"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1701,
+          "source_line": 1711,
           "param_names": [
             "faces",
             "P",
@@ -32681,7 +32729,7 @@
             "size_t *"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1723,
+          "source_line": 1733,
           "param_names": [
             "faces",
             "A",
@@ -32709,7 +32757,7 @@
             "PScalar2d<T>"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 958
+          "source_line": 963
         },
         {
           "return_type": "BiVec3dp<T>",
@@ -32717,7 +32765,7 @@
             "const BiVec3d<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1636
+          "source_line": 1646
         }
       ]
     },
@@ -32732,7 +32780,7 @@
             "arg2 &&"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 968
+          "source_line": 973
         }
       ]
     },
@@ -32747,7 +32795,7 @@
             "arg2 &&"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1647
+          "source_line": 1657
         }
       ]
     },
@@ -33052,7 +33100,7 @@
             "const Line2d<U> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 693
+          "source_line": 698
         },
         {
           "return_type": "Line3d<std::common_type_t<T, U>>",
@@ -33061,7 +33109,7 @@
             "const Plane3d<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1265
+          "source_line": 1275
         },
         {
           "return_type": "Plane3d<std::common_type_t<T, U>>",
@@ -33070,7 +33118,7 @@
             "const Line3d<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1276
+          "source_line": 1286
         },
         {
           "return_type": "Plane3d<std::common_type_t<T, U>>",
@@ -33079,7 +33127,7 @@
             "const Plane3d<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1287
+          "source_line": 1297
         }
       ]
     },
@@ -33648,7 +33696,7 @@
             "const BiVec3dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 591
+          "source_line": 596
         }
       ]
     },
@@ -34225,7 +34273,7 @@
             "const Vec2dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 742
+          "source_line": 747
         },
         {
           "return_type": "BiVec2dp<std::common_type_t<T, U>>",
@@ -34234,7 +34282,7 @@
             "const Vec2dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 754
+          "source_line": 759
         },
         {
           "return_type": "Vec3dp<std::common_type_t<T, U>>",
@@ -34243,7 +34291,7 @@
             "const Vec3dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1344
+          "source_line": 1354
         },
         {
           "return_type": "BiVec3dp<std::common_type_t<T, U>>",
@@ -34252,7 +34300,7 @@
             "const Vec3dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1356
+          "source_line": 1366
         },
         {
           "return_type": "TriVec3dp<std::common_type_t<T, U>>",
@@ -34261,7 +34309,7 @@
             "const Vec3dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1368
+          "source_line": 1378
         }
       ]
     },
@@ -34277,7 +34325,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 1152,
+          "source_line": 1157,
           "param_names": [
             "a",
             "b",
@@ -34297,7 +34345,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 1159,
+          "source_line": 1164,
           "param_names": [
             "a",
             "b",
@@ -34317,7 +34365,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 1167,
+          "source_line": 1172,
           "param_names": [
             "a",
             "b",
@@ -34337,7 +34385,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 1175,
+          "source_line": 1180,
           "param_names": [
             "a",
             "b",
@@ -34357,7 +34405,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 1182,
+          "source_line": 1187,
           "param_names": [
             "a",
             "b",
@@ -34377,7 +34425,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 1192,
+          "source_line": 1197,
           "param_names": [
             "a",
             "b",
@@ -34397,7 +34445,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 1202,
+          "source_line": 1207,
           "param_names": [
             "a",
             "b",
@@ -34417,7 +34465,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 1214,
+          "source_line": 1219,
           "param_names": [
             "a",
             "b",
@@ -34437,7 +34485,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1894,
+          "source_line": 1904,
           "param_names": [
             "a",
             "b",
@@ -34457,7 +34505,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1901,
+          "source_line": 1911,
           "param_names": [
             "a",
             "b",
@@ -34477,7 +34525,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1910,
+          "source_line": 1920,
           "param_names": [
             "a",
             "b",
@@ -34497,7 +34545,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1921,
+          "source_line": 1931,
           "param_names": [
             "a",
             "b",
@@ -34517,7 +34565,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1931,
+          "source_line": 1941,
           "param_names": [
             "a",
             "b",
@@ -34537,7 +34585,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1938,
+          "source_line": 1948,
           "param_names": [
             "a",
             "b",
@@ -34557,7 +34605,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1951,
+          "source_line": 1961,
           "param_names": [
             "a",
             "b",
@@ -34577,7 +34625,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1964,
+          "source_line": 1974,
           "param_names": [
             "a",
             "b",
@@ -34597,7 +34645,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1980,
+          "source_line": 1990,
           "param_names": [
             "a",
             "b",
@@ -34623,7 +34671,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 1085,
+          "source_line": 1090,
           "param_names": [
             "a",
             "b",
@@ -34643,7 +34691,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 1102,
+          "source_line": 1107,
           "param_names": [
             "a",
             "b",
@@ -34663,7 +34711,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 1113,
+          "source_line": 1118,
           "param_names": [
             "a",
             "b",
@@ -34683,7 +34731,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 1124,
+          "source_line": 1129,
           "param_names": [
             "a",
             "b",
@@ -34703,7 +34751,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1814,
+          "source_line": 1824,
           "param_names": [
             "a",
             "b",
@@ -34723,7 +34771,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1831,
+          "source_line": 1841,
           "param_names": [
             "a",
             "b",
@@ -34743,7 +34791,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1842,
+          "source_line": 1852,
           "param_names": [
             "a",
             "b",
@@ -34763,7 +34811,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1855,
+          "source_line": 1865,
           "param_names": [
             "a",
             "b",
@@ -34783,7 +34831,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1866,
+          "source_line": 1876,
           "param_names": [
             "a",
             "b",
@@ -34824,7 +34872,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 1247,
+          "source_line": 1252,
           "param_names": [
             "M1",
             "M2",
@@ -34844,7 +34892,7 @@
             "value_t"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 2013,
+          "source_line": 2023,
           "param_names": [
             "M1",
             "M2",
@@ -34869,7 +34917,7 @@
             "T"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1050,
+          "source_line": 1060,
           "param_names": [
             "B",
             "rel_tol"
@@ -35381,7 +35429,7 @@
             "const Vec2dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 861,
+          "source_line": 866,
           "param_names": [
             "n",
             "P"
@@ -35398,7 +35446,7 @@
             "const Vec2d<T> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 878,
+          "source_line": 883,
           "param_names": [
             "n",
             "P"
@@ -35415,7 +35463,7 @@
             "const Vec2d<T> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 885
+          "source_line": 890
         },
         {
           "return_type": "BiVec2dp<T>",
@@ -35424,7 +35472,7 @@
             "const Vec2dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 892
+          "source_line": 897
         }
       ]
     },
@@ -35952,7 +36000,7 @@
             "const MVec2dp_U<U> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 380
+          "source_line": 385
         },
         {
           "return_type": "BiVec2dp<std::common_type_t<T, U>>",
@@ -35961,7 +36009,7 @@
             "const MVec2dp_U<U> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 392
+          "source_line": 397
         },
         {
           "return_type": "MVec2dp_U<std::common_type_t<T, U>>",
@@ -35970,7 +36018,7 @@
             "const MVec2dp_U<U> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 405
+          "source_line": 410
         },
         {
           "return_type": "MVec2dp<std::common_type_t<T, U>>",
@@ -35979,7 +36027,7 @@
             "const MVec2dp_U<U> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 419
+          "source_line": 424
         },
         {
           "return_type": "std::vector<Vec2dp<std::common_type_t<T, U>>>",
@@ -35988,7 +36036,7 @@
             "const MVec2dp_U<U> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 462
+          "source_line": 467
         },
         {
           "return_type": "std::vector<BiVec2dp<std::common_type_t<T, U>>>",
@@ -35997,7 +36045,7 @@
             "const MVec2dp_U<U> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 525
+          "source_line": 530
         }
       ]
     },
@@ -36012,7 +36060,7 @@
             "const MVec2dp_U<U> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 432
+          "source_line": 437
         },
         {
           "return_type": "BiVec2dp<std::common_type_t<T, U>>",
@@ -36021,7 +36069,7 @@
             "const MVec2dp_U<U> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 496
+          "source_line": 501
         }
       ]
     },
@@ -36036,7 +36084,7 @@
             "const MVec3dp_E<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 648
+          "source_line": 658
         },
         {
           "return_type": "BiVec3dp<std::common_type_t<T, U>>",
@@ -36045,7 +36093,7 @@
             "const MVec3dp_E<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 660
+          "source_line": 670
         },
         {
           "return_type": "TriVec3dp<std::common_type_t<T, U>>",
@@ -36054,7 +36102,7 @@
             "const MVec3dp_E<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 672
+          "source_line": 682
         },
         {
           "return_type": "MVec3dp_E<std::common_type_t<T, U>>",
@@ -36063,7 +36111,7 @@
             "const MVec3dp_E<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 685
+          "source_line": 695
         },
         {
           "return_type": "MVec3dp<std::common_type_t<T, U>>",
@@ -36072,7 +36120,7 @@
             "const MVec3dp_E<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 699
+          "source_line": 709
         },
         {
           "return_type": "std::vector<Vec3dp<std::common_type_t<T, U>>>",
@@ -36081,7 +36129,7 @@
             "const MVec3dp_E<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 754
+          "source_line": 764
         },
         {
           "return_type": "std::vector<BiVec3dp<std::common_type_t<T, U>>>",
@@ -36090,7 +36138,7 @@
             "const MVec3dp_E<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 870
+          "source_line": 880
         },
         {
           "return_type": "std::vector<TriVec3dp<std::common_type_t<T, U>>>",
@@ -36099,7 +36147,7 @@
             "const MVec3dp_E<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 986
+          "source_line": 996
         }
       ]
     },
@@ -36114,7 +36162,7 @@
             "const MVec3dp_E<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 711
+          "source_line": 721
         },
         {
           "return_type": "BiVec3dp<std::common_type_t<T, U>>",
@@ -36123,7 +36171,7 @@
             "const MVec3dp_E<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 802
+          "source_line": 812
         },
         {
           "return_type": "TriVec3dp<std::common_type_t<T, U>>",
@@ -36132,7 +36180,7 @@
             "const MVec3dp_E<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 943
+          "source_line": 953
         }
       ]
     },
@@ -36161,7 +36209,7 @@
             "const BiVec2dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 845
+          "source_line": 850
         }
       ]
     },
@@ -36175,7 +36223,7 @@
             "const TriVec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1492
+          "source_line": 1502
         }
       ]
     },
@@ -36190,7 +36238,7 @@
             "arg2 &&"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 613
+          "source_line": 618
         }
       ]
     },
@@ -36205,7 +36253,7 @@
             "arg2 &&"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1125
+          "source_line": 1135
         }
       ]
     },
@@ -36220,7 +36268,7 @@
             "arg2 &&"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 584
+          "source_line": 589
         }
       ]
     },
@@ -36235,7 +36283,7 @@
             "arg2 &&"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1086
+          "source_line": 1096
         }
       ]
     },
@@ -36247,7 +36295,7 @@
           "return_type": "std::mdspan<const int, std::extents<size_t, 8, 8>>",
           "param_types": [],
           "source_file": "ga/ga_usr_consts.hpp",
-          "source_line": 198
+          "source_line": 239
         }
       ]
     },
@@ -36259,7 +36307,19 @@
           "return_type": "std::mdspan<const int, std::extents<size_t, 8, 8>>",
           "param_types": [],
           "source_file": "ga/ga_usr_consts.hpp",
-          "source_line": 217
+          "source_line": 270
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga::pga",
+      "name": "pga2dp_vec_metric_view",
+      "overloads": [
+        {
+          "return_type": "std::mdspan<const int, block, std::layout_stride>",
+          "param_types": [],
+          "source_file": "ga/ga_usr_consts.hpp",
+          "source_line": 251
         }
       ]
     },
@@ -36271,7 +36331,7 @@
           "return_type": "std::mdspan<const int, std::extents<size_t, 16, 16>>",
           "param_types": [],
           "source_file": "ga/ga_usr_consts.hpp",
-          "source_line": 322
+          "source_line": 375
         }
       ]
     },
@@ -36283,7 +36343,19 @@
           "return_type": "std::mdspan<const int, std::extents<size_t, 16, 16>>",
           "param_types": [],
           "source_file": "ga/ga_usr_consts.hpp",
-          "source_line": 349
+          "source_line": 415
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga::pga",
+      "name": "pga3dp_vec_metric_view",
+      "overloads": [
+        {
+          "return_type": "std::mdspan<const int, block, std::layout_stride>",
+          "param_types": [],
+          "source_file": "ga/ga_usr_consts.hpp",
+          "source_line": 388
         }
       ]
     },
@@ -36298,7 +36370,7 @@
             "const Vec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1508,
+          "source_line": 1518,
           "param_names": [
             "n",
             "P"
@@ -36315,7 +36387,7 @@
             "const Vec3d<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1525,
+          "source_line": 1535,
           "param_names": [
             "n",
             "P"
@@ -36332,7 +36404,7 @@
             "const Vec3d<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1532
+          "source_line": 1542
         },
         {
           "return_type": "TriVec3dp<T>",
@@ -36341,7 +36413,7 @@
             "const Vec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1539
+          "source_line": 1549
         }
       ]
     },
@@ -36463,7 +36535,7 @@
             "const Vec2dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 641
+          "source_line": 646
         },
         {
           "return_type": "Vec2dp<std::common_type_t<T, U>>",
@@ -36472,7 +36544,7 @@
             "const BiVec2dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 672
+          "source_line": 677
         },
         {
           "return_type": "Vec3dp<std::common_type_t<T, U>>",
@@ -36481,7 +36553,7 @@
             "const Vec3dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1153
+          "source_line": 1163
         },
         {
           "return_type": "Vec3dp<std::common_type_t<T, U>>",
@@ -36490,7 +36562,7 @@
             "const BiVec3dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1185
+          "source_line": 1195
         },
         {
           "return_type": "Vec3dp<std::common_type_t<T, U>>",
@@ -36499,7 +36571,7 @@
             "const TriVec3dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1207
+          "source_line": 1217
         },
         {
           "return_type": "BiVec3dp<std::common_type_t<T, U>>",
@@ -36508,7 +36580,7 @@
             "const TriVec3dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1228
+          "source_line": 1238
         }
       ]
     },
@@ -37387,7 +37459,7 @@
             "const BiVec2dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 711
+          "source_line": 716
         },
         {
           "return_type": "BiVec2dp<std::common_type_t<T, U>>",
@@ -37396,7 +37468,7 @@
             "const BiVec2dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 723
+          "source_line": 728
         },
         {
           "return_type": "Vec3dp<std::common_type_t<T, U>>",
@@ -37405,7 +37477,7 @@
             "const TriVec3dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1302
+          "source_line": 1312
         },
         {
           "return_type": "BiVec3dp<std::common_type_t<T, U>>",
@@ -37414,7 +37486,7 @@
             "const TriVec3dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1314
+          "source_line": 1324
         },
         {
           "return_type": "TriVec3dp<std::common_type_t<T, U>>",
@@ -37423,7 +37495,7 @@
             "const TriVec3dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1326
+          "source_line": 1336
         }
       ]
     },
@@ -37438,7 +37510,7 @@
             "const Vec2dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 658
+          "source_line": 663
         },
         {
           "return_type": "Vec2dp<std::common_type_t<T, U>>",
@@ -37447,7 +37519,7 @@
             "const BiVec2dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 682
+          "source_line": 687
         },
         {
           "return_type": "Vec3dp<std::common_type_t<T, U>>",
@@ -37456,7 +37528,7 @@
             "const Vec3dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1171
+          "source_line": 1181
         },
         {
           "return_type": "Vec3dp<std::common_type_t<T, U>>",
@@ -37465,7 +37537,7 @@
             "const BiVec3dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1196
+          "source_line": 1206
         },
         {
           "return_type": "Vec3dp<std::common_type_t<T, U>>",
@@ -37474,7 +37546,7 @@
             "const TriVec3dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1218
+          "source_line": 1228
         },
         {
           "return_type": "BiVec3dp<std::common_type_t<T, U>>",
@@ -37483,7 +37555,7 @@
             "const TriVec3dp<U> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1254
+          "source_line": 1264
         }
       ]
     },
@@ -40264,7 +40336,7 @@
             "const Vec2dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 990
+          "source_line": 995
         },
         {
           "return_type": "T",
@@ -40275,7 +40347,7 @@
             "const Vec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1671
+          "source_line": 1681
         }
       ]
     },
@@ -40289,7 +40361,7 @@
             "const BiVec2dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 769
+          "source_line": 774
         },
         {
           "return_type": "Vec3dp<T>",
@@ -40297,7 +40369,7 @@
             "const BiVec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1383
+          "source_line": 1393
         },
         {
           "return_type": "Vec3dp<T>",
@@ -40305,7 +40377,7 @@
             "const TriVec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1399
+          "source_line": 1409
         }
       ]
     },
@@ -40319,7 +40391,7 @@
             "const BiVec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1601
+          "source_line": 1611
         }
       ]
     },
@@ -40376,7 +40448,7 @@
             "const BiVec2dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 937
+          "source_line": 942
         }
       ]
     },
@@ -40390,7 +40462,7 @@
             "const TriVec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1615
+          "source_line": 1625
         }
       ]
     },
@@ -40404,7 +40476,7 @@
             "const Vec2dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 919
+          "source_line": 924
         },
         {
           "return_type": "Vec2d<T>",
@@ -40412,7 +40484,7 @@
             "const BiVec2dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga2dp_ops.hpp",
-          "source_line": 930
+          "source_line": 935
         }
       ]
     },
@@ -40426,7 +40498,7 @@
             "const Vec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1583
+          "source_line": 1593
         },
         {
           "return_type": "Vec3d<T>",
@@ -40434,7 +40506,7 @@
             "const BiVec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1594
+          "source_line": 1604
         },
         {
           "return_type": "Vec3d<T>",
@@ -40442,7 +40514,7 @@
             "const TriVec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1608
+          "source_line": 1618
         }
       ]
     },
@@ -40655,7 +40727,7 @@
             "const Vec3dp<T> &"
           ],
           "source_file": "ga/pga/ga_pga3dp_ops.hpp",
-          "source_line": 1794
+          "source_line": 1804
         }
       ]
     },
@@ -45759,7 +45831,19 @@
           "return_type": "std::mdspan<const int, std::extents<size_t, 16, 16>>",
           "param_types": [],
           "source_file": "ga/ga_usr_consts.hpp",
-          "source_line": 442
+          "source_line": 508
+        }
+      ]
+    },
+    {
+      "namespace": "hd::ga::sta",
+      "name": "sta4ds_vec_metric_view",
+      "overloads": [
+        {
+          "return_type": "std::mdspan<const int, block, std::layout_stride>",
+          "param_types": [],
+          "source_file": "ga/ga_usr_consts.hpp",
+          "source_line": 521
         }
       ]
     },
@@ -65119,2226 +65203,2226 @@
       "name": "I_2dc",
       "type": "const PScalar2dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 517
+      "source_line": 596
     },
     {
       "namespace": "hd::ga::cga",
       "name": "I_2dc_mv",
       "type": "const MVec2dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 518
+      "source_line": 597
     },
     {
       "namespace": "hd::ga::cga",
       "name": "I_2dc_mv_e",
       "type": "const MVec2dc_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 519
+      "source_line": 598
     },
     {
       "namespace": "hd::ga::cga",
       "name": "I_3dc",
       "type": "const PScalar3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 709
+      "source_line": 801
     },
     {
       "namespace": "hd::ga::cga",
       "name": "I_3dc_mv",
       "type": "const MVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 710
+      "source_line": 802
     },
     {
       "namespace": "hd::ga::cga",
       "name": "I_3dc_mv_u",
       "type": "const MVec3dc_U<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 711
+      "source_line": 803
     },
     {
       "namespace": "hd::ga::cga",
       "name": "cga2dc_metric",
       "type": "const std::array<int, 256>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 523
+      "source_line": 602
     },
     {
       "namespace": "hd::ga::cga",
       "name": "cga2dc_rmetric",
       "type": "const std::array<int, 256>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 550
+      "source_line": 642
     },
     {
       "namespace": "hd::ga::cga",
       "name": "cga3dc_metric",
       "type": "const std::array<int, 1024>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 717
+      "source_line": 809
     },
     {
       "namespace": "hd::ga::cga",
       "name": "cga3dc_rmetric",
       "type": "const std::array<int, 1024>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 794
+      "source_line": 900
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e12345_3dc",
       "type": "const PScalar3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 708
+      "source_line": 800
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e1234_2dc",
       "type": "const PScalar2dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 516
+      "source_line": 595
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e1234_3dc",
       "type": "const QuadVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 685
+      "source_line": 777
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e1234_3dc_mv",
       "type": "const MVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 691
+      "source_line": 783
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e1234_3dc_mv_e",
       "type": "const MVec3dc_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 701
+      "source_line": 793
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e124_2dc",
       "type": "const TriVec2dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 499
+      "source_line": 578
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e124_2dc_mv",
       "type": "const MVec2dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 504
+      "source_line": 583
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e124_2dc_mv_u",
       "type": "const MVec2dc_U<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 509
+      "source_line": 588
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e125_3dc",
       "type": "const TriVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 648
+      "source_line": 740
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e125_3dc_mv",
       "type": "const MVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 664
+      "source_line": 756
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e125_3dc_mv_u",
       "type": "const MVec3dc_U<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 675
+      "source_line": 767
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e12_2dc",
       "type": "const BiVec2dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 477
+      "source_line": 556
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e12_2dc_mv",
       "type": "const MVec2dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 484
+      "source_line": 563
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e12_2dc_mv_e",
       "type": "const MVec2dc_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 491
+      "source_line": 570
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e12_3dc",
       "type": "const BiVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 610
+      "source_line": 702
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e12_3dc_mv",
       "type": "const MVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 621
+      "source_line": 713
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e12_3dc_mv_e",
       "type": "const MVec3dc_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 632
+      "source_line": 724
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e14_2dc",
       "type": "const BiVec2dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 478
+      "source_line": 557
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e14_2dc_mv",
       "type": "const MVec2dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 485
+      "source_line": 564
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e14_2dc_mv_e",
       "type": "const MVec2dc_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 492
+      "source_line": 571
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e15_3dc",
       "type": "const BiVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 611
+      "source_line": 703
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e15_3dc_mv",
       "type": "const MVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 622
+      "source_line": 714
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e15_3dc_mv_e",
       "type": "const MVec3dc_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 633
+      "source_line": 725
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e1_2dc",
       "type": "const Vec2dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 464
+      "source_line": 543
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e1_2dc_mv",
       "type": "const MVec2dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 469
+      "source_line": 548
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e1_3dc",
       "type": "const Vec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 582
+      "source_line": 674
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e1_3dc_mv",
       "type": "const MVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 599
+      "source_line": 691
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e235_3dc",
       "type": "const TriVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 644
+      "source_line": 736
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e235_3dc_mv",
       "type": "const MVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 662
+      "source_line": 754
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e235_3dc_mv_u",
       "type": "const MVec3dc_U<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 673
+      "source_line": 765
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e23_3dc",
       "type": "const BiVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 608
+      "source_line": 700
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e23_3dc_mv",
       "type": "const MVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 619
+      "source_line": 711
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e23_3dc_mv_e",
       "type": "const MVec3dc_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 630
+      "source_line": 722
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e24_2dc",
       "type": "const BiVec2dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 479
+      "source_line": 558
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e24_2dc_mv",
       "type": "const MVec2dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 486
+      "source_line": 565
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e24_2dc_mv_e",
       "type": "const MVec2dc_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 493
+      "source_line": 572
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e25_3dc",
       "type": "const BiVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 612
+      "source_line": 704
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e25_3dc_mv",
       "type": "const MVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 623
+      "source_line": 715
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e25_3dc_mv_e",
       "type": "const MVec3dc_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 634
+      "source_line": 726
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e2_2dc",
       "type": "const Vec2dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 465
+      "source_line": 544
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e2_2dc_mv",
       "type": "const MVec2dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 470
+      "source_line": 549
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e2_3dc",
       "type": "const Vec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 583
+      "source_line": 675
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e2_3dc_mv",
       "type": "const MVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 600
+      "source_line": 692
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e314_2dc",
       "type": "const TriVec2dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 497
+      "source_line": 576
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e314_2dc_mv",
       "type": "const MVec2dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 502
+      "source_line": 581
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e314_2dc_mv_u",
       "type": "const MVec2dc_U<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 507
+      "source_line": 586
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e315_3dc",
       "type": "const TriVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 646
+      "source_line": 738
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e315_3dc_mv",
       "type": "const MVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 663
+      "source_line": 755
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e315_3dc_mv_u",
       "type": "const MVec3dc_U<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 674
+      "source_line": 766
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e31_2dc",
       "type": "const BiVec2dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 475
+      "source_line": 554
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e31_2dc_mv",
       "type": "const MVec2dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 482
+      "source_line": 561
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e31_2dc_mv_e",
       "type": "const MVec2dc_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 489
+      "source_line": 568
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e31_3dc",
       "type": "const BiVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 609
+      "source_line": 701
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e31_3dc_mv",
       "type": "const MVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 620
+      "source_line": 712
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e31_3dc_mv_e",
       "type": "const MVec3dc_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 631
+      "source_line": 723
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e3215_3dc",
       "type": "const QuadVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 684
+      "source_line": 776
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e3215_3dc_mv",
       "type": "const MVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 690
+      "source_line": 782
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e3215_3dc_mv_e",
       "type": "const MVec3dc_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 699
+      "source_line": 791
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e321_2dc",
       "type": "const TriVec2dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 500
+      "source_line": 579
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e321_2dc_mv",
       "type": "const MVec2dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 505
+      "source_line": 584
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e321_2dc_mv_u",
       "type": "const MVec2dc_U<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 510
+      "source_line": 589
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e321_3dc",
       "type": "const TriVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 656
+      "source_line": 748
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e321_3dc_mv",
       "type": "const MVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 668
+      "source_line": 760
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e321_3dc_mv_u",
       "type": "const MVec3dc_U<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 679
+      "source_line": 771
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e324_2dc",
       "type": "const TriVec2dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 498
+      "source_line": 577
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e324_2dc_mv",
       "type": "const MVec2dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 503
+      "source_line": 582
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e324_2dc_mv_u",
       "type": "const MVec2dc_U<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 508
+      "source_line": 587
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e32_2dc",
       "type": "const BiVec2dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 476
+      "source_line": 555
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e32_2dc_mv",
       "type": "const MVec2dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 483
+      "source_line": 562
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e32_2dc_mv_e",
       "type": "const MVec2dc_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 490
+      "source_line": 569
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e34_2dc",
       "type": "const BiVec2dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 480
+      "source_line": 559
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e34_2dc_mv",
       "type": "const MVec2dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 487
+      "source_line": 566
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e34_2dc_mv_e",
       "type": "const MVec2dc_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 494
+      "source_line": 573
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e35_3dc",
       "type": "const BiVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 613
+      "source_line": 705
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e35_3dc_mv",
       "type": "const MVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 624
+      "source_line": 716
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e35_3dc_mv_e",
       "type": "const MVec3dc_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 635
+      "source_line": 727
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e3_2dc",
       "type": "const Vec2dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 466
+      "source_line": 545
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e3_2dc_mv",
       "type": "const MVec2dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 471
+      "source_line": 550
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e3_3dc",
       "type": "const Vec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 584
+      "source_line": 676
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e3_3dc_mv",
       "type": "const MVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 601
+      "source_line": 693
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e4125_3dc",
       "type": "const QuadVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 683
+      "source_line": 775
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e4125_3dc_mv",
       "type": "const MVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 689
+      "source_line": 781
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e4125_3dc_mv_e",
       "type": "const MVec3dc_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 697
+      "source_line": 789
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e412_3dc",
       "type": "const TriVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 654
+      "source_line": 746
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e412_3dc_mv",
       "type": "const MVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 667
+      "source_line": 759
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e412_3dc_mv_u",
       "type": "const MVec3dc_U<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 678
+      "source_line": 770
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e415_3dc",
       "type": "const TriVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 638
+      "source_line": 730
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e415_3dc_mv",
       "type": "const MVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 659
+      "source_line": 751
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e415_3dc_mv_u",
       "type": "const MVec3dc_U<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 670
+      "source_line": 762
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e41_3dc",
       "type": "const BiVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 605
+      "source_line": 697
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e41_3dc_mv",
       "type": "const MVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 616
+      "source_line": 708
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e41_3dc_mv_e",
       "type": "const MVec3dc_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 627
+      "source_line": 719
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e4235_3dc",
       "type": "const QuadVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 681
+      "source_line": 773
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e4235_3dc_mv",
       "type": "const MVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 687
+      "source_line": 779
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e4235_3dc_mv_e",
       "type": "const MVec3dc_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 693
+      "source_line": 785
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e423_3dc",
       "type": "const TriVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 650
+      "source_line": 742
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e423_3dc_mv",
       "type": "const MVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 665
+      "source_line": 757
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e423_3dc_mv_u",
       "type": "const MVec3dc_U<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 676
+      "source_line": 768
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e425_3dc",
       "type": "const TriVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 640
+      "source_line": 732
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e425_3dc_mv",
       "type": "const MVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 660
+      "source_line": 752
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e425_3dc_mv_u",
       "type": "const MVec3dc_U<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 671
+      "source_line": 763
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e42_3dc",
       "type": "const BiVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 606
+      "source_line": 698
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e42_3dc_mv",
       "type": "const MVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 617
+      "source_line": 709
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e42_3dc_mv_e",
       "type": "const MVec3dc_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 628
+      "source_line": 720
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e4315_3dc",
       "type": "const QuadVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 682
+      "source_line": 774
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e4315_3dc_mv",
       "type": "const MVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 688
+      "source_line": 780
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e4315_3dc_mv_e",
       "type": "const MVec3dc_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 695
+      "source_line": 787
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e431_3dc",
       "type": "const TriVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 652
+      "source_line": 744
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e431_3dc_mv",
       "type": "const MVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 666
+      "source_line": 758
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e431_3dc_mv_u",
       "type": "const MVec3dc_U<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 677
+      "source_line": 769
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e435_3dc",
       "type": "const TriVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 642
+      "source_line": 734
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e435_3dc_mv",
       "type": "const MVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 661
+      "source_line": 753
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e435_3dc_mv_u",
       "type": "const MVec3dc_U<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 672
+      "source_line": 764
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e43_3dc",
       "type": "const BiVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 607
+      "source_line": 699
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e43_3dc_mv",
       "type": "const MVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 618
+      "source_line": 710
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e43_3dc_mv_e",
       "type": "const MVec3dc_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 629
+      "source_line": 721
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e45_3dc",
       "type": "const BiVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 614
+      "source_line": 706
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e45_3dc_mv",
       "type": "const MVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 625
+      "source_line": 717
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e45_3dc_mv_e",
       "type": "const MVec3dc_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 636
+      "source_line": 728
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e4_2dc",
       "type": "const Vec2dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 467
+      "source_line": 546
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e4_2dc_mv",
       "type": "const MVec2dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 472
+      "source_line": 551
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e4_3dc",
       "type": "const Vec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 585
+      "source_line": 677
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e4_3dc_mv",
       "type": "const MVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 602
+      "source_line": 694
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e5_3dc",
       "type": "const Vec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 587
+      "source_line": 679
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e5_3dc_mv",
       "type": "const MVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 603
+      "source_line": 695
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e_minus_3dc",
       "type": "const Vec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 595
+      "source_line": 687
     },
     {
       "namespace": "hd::ga::cga",
       "name": "e_plus_3dc",
       "type": "const Vec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 592
+      "source_line": 684
     },
     {
       "namespace": "hd::ga::cga",
       "name": "one_2dc",
       "type": "const Scalar2dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 512
+      "source_line": 591
     },
     {
       "namespace": "hd::ga::cga",
       "name": "one_2dc_mv",
       "type": "const MVec2dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 513
+      "source_line": 592
     },
     {
       "namespace": "hd::ga::cga",
       "name": "one_2dc_mv_e",
       "type": "const MVec2dc_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 514
+      "source_line": 593
     },
     {
       "namespace": "hd::ga::cga",
       "name": "one_3dc",
       "type": "const Scalar3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 704
+      "source_line": 796
     },
     {
       "namespace": "hd::ga::cga",
       "name": "one_3dc_mv",
       "type": "const MVec3dc<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 705
+      "source_line": 797
     },
     {
       "namespace": "hd::ga::cga",
       "name": "one_3dc_mv_e",
       "type": "const MVec3dc_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 706
+      "source_line": 798
     },
     {
       "namespace": "hd::ga::ega",
       "name": "I_2d",
       "type": "const PScalar2d<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 52
+      "source_line": 70
     },
     {
       "namespace": "hd::ga::ega",
       "name": "I_2d_mv",
       "type": "const MVec2d<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 54
+      "source_line": 72
     },
     {
       "namespace": "hd::ga::ega",
       "name": "I_2d_mv_e",
       "type": "const MVec2d_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 55
+      "source_line": 73
     },
     {
       "namespace": "hd::ga::ega",
       "name": "I_3d",
       "type": "const PScalar3d<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 106
+      "source_line": 135
     },
     {
       "namespace": "hd::ga::ega",
       "name": "I_3d_mv",
       "type": "const MVec3d<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 108
+      "source_line": 137
     },
     {
       "namespace": "hd::ga::ega",
       "name": "I_3d_mv_u",
       "type": "const MVec3d_U<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 109
+      "source_line": 138
     },
     {
       "namespace": "hd::ga::ega",
       "name": "O_2d",
       "type": "const Vec2d<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 43
+      "source_line": 61
     },
     {
       "namespace": "hd::ga::ega",
       "name": "O_3d",
       "type": "const Vec3d<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 82
+      "source_line": 111
     },
     {
       "namespace": "hd::ga::ega",
       "name": "e123_3d",
       "type": "const PScalar3d<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 107
+      "source_line": 136
     },
     {
       "namespace": "hd::ga::ega",
       "name": "e12_2d",
       "type": "const PScalar2d<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 53
+      "source_line": 71
     },
     {
       "namespace": "hd::ga::ega",
       "name": "e12_3d",
       "type": "const BiVec3d<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 90
+      "source_line": 119
     },
     {
       "namespace": "hd::ga::ega",
       "name": "e12_3d_mv",
       "type": "const MVec3d<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 97
+      "source_line": 126
     },
     {
       "namespace": "hd::ga::ega",
       "name": "e12_3d_mv_e",
       "type": "const MVec3d_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 100
+      "source_line": 129
     },
     {
       "namespace": "hd::ga::ega",
       "name": "e1_2d",
       "type": "const Vec2d<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 39
+      "source_line": 57
     },
     {
       "namespace": "hd::ga::ega",
       "name": "e1_2d_mv",
       "type": "const MVec2d<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 45
+      "source_line": 63
     },
     {
       "namespace": "hd::ga::ega",
       "name": "e1_3d",
       "type": "const Vec3d<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 76
+      "source_line": 105
     },
     {
       "namespace": "hd::ga::ega",
       "name": "e1_3d_mv",
       "type": "const MVec3d<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 84
+      "source_line": 113
     },
     {
       "namespace": "hd::ga::ega",
       "name": "e23_3d",
       "type": "const BiVec3d<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 88
+      "source_line": 117
     },
     {
       "namespace": "hd::ga::ega",
       "name": "e23_3d_mv",
       "type": "const MVec3d<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 95
+      "source_line": 124
     },
     {
       "namespace": "hd::ga::ega",
       "name": "e23_3d_mv_e",
       "type": "const MVec3d_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 98
+      "source_line": 127
     },
     {
       "namespace": "hd::ga::ega",
       "name": "e2_2d",
       "type": "const Vec2d<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 40
+      "source_line": 58
     },
     {
       "namespace": "hd::ga::ega",
       "name": "e2_2d_mv",
       "type": "const MVec2d<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 46
+      "source_line": 64
     },
     {
       "namespace": "hd::ga::ega",
       "name": "e2_3d",
       "type": "const Vec3d<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 77
+      "source_line": 106
     },
     {
       "namespace": "hd::ga::ega",
       "name": "e2_3d_mv",
       "type": "const MVec3d<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 85
+      "source_line": 114
     },
     {
       "namespace": "hd::ga::ega",
       "name": "e31_3d",
       "type": "const BiVec3d<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 89
+      "source_line": 118
     },
     {
       "namespace": "hd::ga::ega",
       "name": "e31_3d_mv",
       "type": "const MVec3d<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 96
+      "source_line": 125
     },
     {
       "namespace": "hd::ga::ega",
       "name": "e31_3d_mv_e",
       "type": "const MVec3d_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 99
+      "source_line": 128
     },
     {
       "namespace": "hd::ga::ega",
       "name": "e3_3d",
       "type": "const Vec3d<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 78
+      "source_line": 107
     },
     {
       "namespace": "hd::ga::ega",
       "name": "e3_3d_mv",
       "type": "const MVec3d<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 86
+      "source_line": 115
     },
     {
       "namespace": "hd::ga::ega",
       "name": "ega2d_metric",
       "type": "const std::array<int, 16>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 59
+      "source_line": 77
     },
     {
       "namespace": "hd::ga::ega",
       "name": "ega3d_metric",
       "type": "const std::array<int, 64>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 113
+      "source_line": 142
     },
     {
       "namespace": "hd::ga::ega",
       "name": "one_2d",
       "type": "const Scalar2d<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 48
+      "source_line": 66
     },
     {
       "namespace": "hd::ga::ega",
       "name": "one_2d_mv",
       "type": "const MVec2d<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 49
+      "source_line": 67
     },
     {
       "namespace": "hd::ga::ega",
       "name": "one_2d_mv_e",
       "type": "const MVec2d_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 50
+      "source_line": 68
     },
     {
       "namespace": "hd::ga::ega",
       "name": "one_3d",
       "type": "const Scalar3d<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 102
+      "source_line": 131
     },
     {
       "namespace": "hd::ga::ega",
       "name": "one_3d_mv",
       "type": "const MVec3d<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 103
+      "source_line": 132
     },
     {
       "namespace": "hd::ga::ega",
       "name": "one_3d_mv_e",
       "type": "const MVec3d_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 104
+      "source_line": 133
     },
     {
       "namespace": "hd::ga::ega",
       "name": "x_dir_2d",
       "type": "const Vec2d<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 41
+      "source_line": 59
     },
     {
       "namespace": "hd::ga::ega",
       "name": "x_dir_3d",
       "type": "const Vec3d<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 79
+      "source_line": 108
     },
     {
       "namespace": "hd::ga::ega",
       "name": "xy_3d",
       "type": "const BiVec3d<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 93
+      "source_line": 122
     },
     {
       "namespace": "hd::ga::ega",
       "name": "y_dir_2d",
       "type": "const Vec2d<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 42
+      "source_line": 60
     },
     {
       "namespace": "hd::ga::ega",
       "name": "y_dir_3d",
       "type": "const Vec3d<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 80
+      "source_line": 109
     },
     {
       "namespace": "hd::ga::ega",
       "name": "yz_3d",
       "type": "const BiVec3d<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 91
+      "source_line": 120
     },
     {
       "namespace": "hd::ga::ega",
       "name": "z_dir_3d",
       "type": "const Vec3d<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 81
+      "source_line": 110
     },
     {
       "namespace": "hd::ga::ega",
       "name": "zx_3d",
       "type": "const BiVec3d<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 92
+      "source_line": 121
     },
     {
       "namespace": "hd::ga::pga",
       "name": "H_2dp",
       "type": "const Vec3_t<double, hd::ga::bivec2dp_tag>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 165
+      "source_line": 206
     },
     {
       "namespace": "hd::ga::pga",
       "name": "H_3dp",
       "type": "const TriVec3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 284
+      "source_line": 337
     },
     {
       "namespace": "hd::ga::pga",
       "name": "I_2dp",
       "type": "const PScalar2dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 179
+      "source_line": 220
     },
     {
       "namespace": "hd::ga::pga",
       "name": "I_2dp_mv",
       "type": "const MVec2dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 181
+      "source_line": 222
     },
     {
       "namespace": "hd::ga::pga",
       "name": "I_2dp_mv_u",
       "type": "const MVec2dp_U<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 182
+      "source_line": 223
     },
     {
       "namespace": "hd::ga::pga",
       "name": "I_3dp",
       "type": "const PScalar3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 295
+      "source_line": 348
     },
     {
       "namespace": "hd::ga::pga",
       "name": "I_3dp_mv",
       "type": "const MVec3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 297
+      "source_line": 350
     },
     {
       "namespace": "hd::ga::pga",
       "name": "I_3dp_mv_e",
       "type": "const MVec3dp_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 298
+      "source_line": 351
     },
     {
       "namespace": "hd::ga::pga",
       "name": "O_2dp",
       "type": "const Vec2dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 142
+      "source_line": 183
     },
     {
       "namespace": "hd::ga::pga",
       "name": "O_3dp",
       "type": "const Vec3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 230
+      "source_line": 283
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e1234_3dp",
       "type": "const PScalar3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 296
+      "source_line": 349
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e12_2dp",
       "type": "const BiVec2dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 153
+      "source_line": 194
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e12_2dp_mv",
       "type": "const MVec2dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 169
+      "source_line": 210
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e12_2dp_mv_e",
       "type": "const MVec2dp_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 173
+      "source_line": 214
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e12_3dp",
       "type": "const BiVec3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 246
+      "source_line": 299
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e12_3dp_mv",
       "type": "const MVec3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 268
+      "source_line": 321
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e12_3dp_mv_e",
       "type": "const MVec3dp_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 275
+      "source_line": 328
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e1_2dp",
       "type": "const Vec2dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 139
+      "source_line": 180
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e1_2dp_mv",
       "type": "const MVec2dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 147
+      "source_line": 188
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e1_3dp",
       "type": "const Vec3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 226
+      "source_line": 279
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e1_3dp_mv",
       "type": "const MVec3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 236
+      "source_line": 289
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e23_3dp",
       "type": "const BiVec3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 244
+      "source_line": 297
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e23_3dp_mv",
       "type": "const MVec3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 266
+      "source_line": 319
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e23_3dp_mv_e",
       "type": "const MVec3dp_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 273
+      "source_line": 326
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e2_2dp",
       "type": "const Vec2dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 140
+      "source_line": 181
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e2_2dp_mv",
       "type": "const MVec2dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 148
+      "source_line": 189
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e2_3dp",
       "type": "const Vec3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 227
+      "source_line": 280
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e2_3dp_mv",
       "type": "const MVec3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 237
+      "source_line": 290
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e31_2dp",
       "type": "const BiVec2dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 151
+      "source_line": 192
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e31_2dp_mv",
       "type": "const MVec2dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 167
+      "source_line": 208
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e31_2dp_mv_e",
       "type": "const MVec2dp_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 171
+      "source_line": 212
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e31_3dp",
       "type": "const BiVec3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 245
+      "source_line": 298
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e31_3dp_mv",
       "type": "const MVec3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 267
+      "source_line": 320
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e31_3dp_mv_e",
       "type": "const MVec3dp_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 274
+      "source_line": 327
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e321_2dp",
       "type": "const PScalar2dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 180
+      "source_line": 221
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e321_3dp",
       "type": "const TriVec3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 280
+      "source_line": 333
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e321_3dp_mv",
       "type": "const MVec3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 289
+      "source_line": 342
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e32_2dp",
       "type": "const BiVec2dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 152
+      "source_line": 193
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e32_2dp_mv",
       "type": "const MVec2dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 168
+      "source_line": 209
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e32_2dp_mv_e",
       "type": "const MVec2dp_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 172
+      "source_line": 213
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e3_2dp",
       "type": "const Vec2dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 141
+      "source_line": 182
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e3_2dp_mv",
       "type": "const MVec2dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 149
+      "source_line": 190
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e3_3dp",
       "type": "const Vec3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 228
+      "source_line": 281
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e3_3dp_mv",
       "type": "const MVec3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 238
+      "source_line": 291
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e412_3dp",
       "type": "const TriVec3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 279
+      "source_line": 332
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e412_3dp_mv",
       "type": "const MVec3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 288
+      "source_line": 341
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e41_3dp",
       "type": "const BiVec3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 241
+      "source_line": 294
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e41_3dp_mv",
       "type": "const MVec3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 263
+      "source_line": 316
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e41_3dp_mv_e",
       "type": "const MVec3dp_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 270
+      "source_line": 323
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e423_3dp",
       "type": "const TriVec3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 277
+      "source_line": 330
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e423_3dp_mv",
       "type": "const MVec3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 286
+      "source_line": 339
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e42_3dp",
       "type": "const BiVec3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 242
+      "source_line": 295
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e42_3dp_mv",
       "type": "const MVec3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 264
+      "source_line": 317
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e42_3dp_mv_e",
       "type": "const MVec3dp_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 271
+      "source_line": 324
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e431_3dp",
       "type": "const TriVec3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 278
+      "source_line": 331
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e431_3dp_mv",
       "type": "const MVec3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 287
+      "source_line": 340
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e43_3dp",
       "type": "const BiVec3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 243
+      "source_line": 296
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e43_3dp_mv",
       "type": "const MVec3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 265
+      "source_line": 318
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e43_3dp_mv_e",
       "type": "const MVec3dp_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 272
+      "source_line": 325
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e4_3dp",
       "type": "const Vec3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 229
+      "source_line": 282
     },
     {
       "namespace": "hd::ga::pga",
       "name": "e4_3dp_mv",
       "type": "const MVec3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 239
+      "source_line": 292
     },
     {
       "namespace": "hd::ga::pga",
       "name": "one_2dp",
       "type": "const Scalar2dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 175
+      "source_line": 216
     },
     {
       "namespace": "hd::ga::pga",
       "name": "one_2dp_mv",
       "type": "const MVec2dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 176
+      "source_line": 217
     },
     {
       "namespace": "hd::ga::pga",
       "name": "one_2dp_mv_e",
       "type": "const MVec2dp_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 177
+      "source_line": 218
     },
     {
       "namespace": "hd::ga::pga",
       "name": "one_3dp",
       "type": "const Scalar3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 291
+      "source_line": 344
     },
     {
       "namespace": "hd::ga::pga",
       "name": "one_3dp_mv",
       "type": "const MVec3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 292
+      "source_line": 345
     },
     {
       "namespace": "hd::ga::pga",
       "name": "one_3dp_mv_e",
       "type": "const MVec3dp_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 293
+      "source_line": 346
     },
     {
       "namespace": "hd::ga::pga",
       "name": "pga2dp_metric",
       "type": "const std::array<int, 64>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 186
+      "source_line": 227
     },
     {
       "namespace": "hd::ga::pga",
       "name": "pga2dp_rmetric",
       "type": "const std::array<int, 64>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 205
+      "source_line": 258
     },
     {
       "namespace": "hd::ga::pga",
       "name": "pga3dp_metric",
       "type": "const std::array<int, 256>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 302
+      "source_line": 355
     },
     {
       "namespace": "hd::ga::pga",
       "name": "pga3dp_rmetric",
       "type": "const std::array<int, 256>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 329
+      "source_line": 395
     },
     {
       "namespace": "hd::ga::pga",
       "name": "x_axis_2dp",
       "type": "const BiVec2dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 158
+      "source_line": 199
     },
     {
       "namespace": "hd::ga::pga",
       "name": "x_axis_3dp",
       "type": "const BiVec3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 251
+      "source_line": 304
     },
     {
       "namespace": "hd::ga::pga",
       "name": "x_dir_2dp",
       "type": "const Vec2dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 144
+      "source_line": 185
     },
     {
       "namespace": "hd::ga::pga",
       "name": "x_dir_3dp",
       "type": "const Vec3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 232
+      "source_line": 285
     },
     {
       "namespace": "hd::ga::pga",
       "name": "xy_3dp",
       "type": "const TriVec3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 283
+      "source_line": 336
     },
     {
       "namespace": "hd::ga::pga",
       "name": "y_axis_2dp",
       "type": "const BiVec2dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 163
+      "source_line": 204
     },
     {
       "namespace": "hd::ga::pga",
       "name": "y_axis_3dp",
       "type": "const BiVec3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 256
+      "source_line": 309
     },
     {
       "namespace": "hd::ga::pga",
       "name": "y_dir_2dp",
       "type": "const Vec2dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 145
+      "source_line": 186
     },
     {
       "namespace": "hd::ga::pga",
       "name": "y_dir_3dp",
       "type": "const Vec3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 233
+      "source_line": 286
     },
     {
       "namespace": "hd::ga::pga",
       "name": "yz_3dp",
       "type": "const TriVec3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 281
+      "source_line": 334
     },
     {
       "namespace": "hd::ga::pga",
       "name": "z_axis_3dp",
       "type": "const BiVec3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 261
+      "source_line": 314
     },
     {
       "namespace": "hd::ga::pga",
       "name": "z_dir_3dp",
       "type": "const Vec3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 234
+      "source_line": 287
     },
     {
       "namespace": "hd::ga::pga",
       "name": "zx_3dp",
       "type": "const TriVec3dp<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 282
+      "source_line": 335
     },
     {
       "namespace": "hd::ga::sta",
       "name": "I_4ds",
       "type": "const PScalar4ds<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 413
+      "source_line": 479
     },
     {
       "namespace": "hd::ga::sta",
       "name": "I_4ds_mv",
       "type": "const MVec4ds<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 415
+      "source_line": 481
     },
     {
       "namespace": "hd::ga::sta",
       "name": "I_4ds_mv_e",
       "type": "const MVec4ds_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 416
+      "source_line": 482
     },
     {
       "namespace": "hd::ga::sta",
       "name": "g1234_4ds",
       "type": "const PScalar4ds<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 414
+      "source_line": 480
     },
     {
       "namespace": "hd::ga::sta",
       "name": "g123_4ds",
       "type": "const TriVec4ds<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 402
+      "source_line": 468
     },
     {
       "namespace": "hd::ga::sta",
       "name": "g123_4ds_mv",
       "type": "const MVec4ds<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 407
+      "source_line": 473
     },
     {
       "namespace": "hd::ga::sta",
       "name": "g124_4ds",
       "type": "const TriVec4ds<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 401
+      "source_line": 467
     },
     {
       "namespace": "hd::ga::sta",
       "name": "g124_4ds_mv",
       "type": "const MVec4ds<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 406
+      "source_line": 472
     },
     {
       "namespace": "hd::ga::sta",
       "name": "g12_4ds",
       "type": "const BiVec4ds<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 383
+      "source_line": 449
     },
     {
       "namespace": "hd::ga::sta",
       "name": "g12_4ds_mv",
       "type": "const MVec4ds<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 390
+      "source_line": 456
     },
     {
       "namespace": "hd::ga::sta",
       "name": "g12_4ds_mv_e",
       "type": "const MVec4ds_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 397
+      "source_line": 463
     },
     {
       "namespace": "hd::ga::sta",
       "name": "g14_4ds",
       "type": "const BiVec4ds<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 378
+      "source_line": 444
     },
     {
       "namespace": "hd::ga::sta",
       "name": "g14_4ds_mv",
       "type": "const MVec4ds<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 385
+      "source_line": 451
     },
     {
       "namespace": "hd::ga::sta",
       "name": "g14_4ds_mv_e",
       "type": "const MVec4ds_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 392
+      "source_line": 458
     },
     {
       "namespace": "hd::ga::sta",
       "name": "g1_4ds",
       "type": "const Vec4ds<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 363
+      "source_line": 429
     },
     {
       "namespace": "hd::ga::sta",
       "name": "g1_4ds_mv",
       "type": "const MVec4ds<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 373
+      "source_line": 439
     },
     {
       "namespace": "hd::ga::sta",
       "name": "g234_4ds",
       "type": "const TriVec4ds<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 399
+      "source_line": 465
     },
     {
       "namespace": "hd::ga::sta",
       "name": "g234_4ds_mv",
       "type": "const MVec4ds<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 404
+      "source_line": 470
     },
     {
       "namespace": "hd::ga::sta",
       "name": "g23_4ds",
       "type": "const BiVec4ds<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 381
+      "source_line": 447
     },
     {
       "namespace": "hd::ga::sta",
       "name": "g23_4ds_mv",
       "type": "const MVec4ds<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 388
+      "source_line": 454
     },
     {
       "namespace": "hd::ga::sta",
       "name": "g23_4ds_mv_e",
       "type": "const MVec4ds_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 395
+      "source_line": 461
     },
     {
       "namespace": "hd::ga::sta",
       "name": "g24_4ds",
       "type": "const BiVec4ds<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 379
+      "source_line": 445
     },
     {
       "namespace": "hd::ga::sta",
       "name": "g24_4ds_mv",
       "type": "const MVec4ds<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 386
+      "source_line": 452
     },
     {
       "namespace": "hd::ga::sta",
       "name": "g24_4ds_mv_e",
       "type": "const MVec4ds_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 393
+      "source_line": 459
     },
     {
       "namespace": "hd::ga::sta",
       "name": "g2_4ds",
       "type": "const Vec4ds<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 364
+      "source_line": 430
     },
     {
       "namespace": "hd::ga::sta",
       "name": "g2_4ds_mv",
       "type": "const MVec4ds<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 374
+      "source_line": 440
     },
     {
       "namespace": "hd::ga::sta",
       "name": "g314_4ds",
       "type": "const TriVec4ds<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 400
+      "source_line": 466
     },
     {
       "namespace": "hd::ga::sta",
       "name": "g314_4ds_mv",
       "type": "const MVec4ds<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 405
+      "source_line": 471
     },
     {
       "namespace": "hd::ga::sta",
       "name": "g31_4ds",
       "type": "const BiVec4ds<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 382
+      "source_line": 448
     },
     {
       "namespace": "hd::ga::sta",
       "name": "g31_4ds_mv",
       "type": "const MVec4ds<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 389
+      "source_line": 455
     },
     {
       "namespace": "hd::ga::sta",
       "name": "g31_4ds_mv_e",
       "type": "const MVec4ds_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 396
+      "source_line": 462
     },
     {
       "namespace": "hd::ga::sta",
       "name": "g34_4ds",
       "type": "const BiVec4ds<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 380
+      "source_line": 446
     },
     {
       "namespace": "hd::ga::sta",
       "name": "g34_4ds_mv",
       "type": "const MVec4ds<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 387
+      "source_line": 453
     },
     {
       "namespace": "hd::ga::sta",
       "name": "g34_4ds_mv_e",
       "type": "const MVec4ds_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 394
+      "source_line": 460
     },
     {
       "namespace": "hd::ga::sta",
       "name": "g3_4ds",
       "type": "const Vec4ds<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 365
+      "source_line": 431
     },
     {
       "namespace": "hd::ga::sta",
       "name": "g3_4ds_mv",
       "type": "const MVec4ds<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 375
+      "source_line": 441
     },
     {
       "namespace": "hd::ga::sta",
       "name": "g4_4ds",
       "type": "const Vec4ds<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 366
+      "source_line": 432
     },
     {
       "namespace": "hd::ga::sta",
       "name": "g4_4ds_mv",
       "type": "const MVec4ds<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 376
+      "source_line": 442
     },
     {
       "namespace": "hd::ga::sta",
       "name": "one_4ds",
       "type": "const Scalar4ds<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 409
+      "source_line": 475
     },
     {
       "namespace": "hd::ga::sta",
       "name": "one_4ds_mv",
       "type": "const MVec4ds<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 410
+      "source_line": 476
     },
     {
       "namespace": "hd::ga::sta",
       "name": "one_4ds_mv_e",
       "type": "const MVec4ds_E<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 411
+      "source_line": 477
     },
     {
       "namespace": "hd::ga::sta",
       "name": "sta4ds_metric",
       "type": "const std::array<int, 256>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 420
+      "source_line": 486
     },
     {
       "namespace": "hd::ga::sta",
       "name": "t_dir_4ds",
       "type": "const Vec4ds<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 371
+      "source_line": 437
     },
     {
       "namespace": "hd::ga::sta",
       "name": "x_dir_4ds",
       "type": "const Vec4ds<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 368
+      "source_line": 434
     },
     {
       "namespace": "hd::ga::sta",
       "name": "y_dir_4ds",
       "type": "const Vec4ds<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 369
+      "source_line": 435
     },
     {
       "namespace": "hd::ga::sta",
       "name": "z_dir_4ds",
       "type": "const Vec4ds<value_t>",
       "source_file": "ga/ga_usr_consts.hpp",
-      "source_line": 370
+      "source_line": 436
     }
   ],
   "enums": [

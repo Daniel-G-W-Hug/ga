@@ -28,6 +28,24 @@
 
 #include "detail/type_t/ga_mvec4ds.hpp" // MVec4ds<T> and subtypes
 
+namespace hd::ga::detail {
+
+// The metric of the n basis vectors as a part of an extended metric G: the n x n block
+// that starts at row 1, column 1, since every basis lists the scalar first and the
+// vectors directly after it. A view on the entries of G, without a copy.
+template <size_t n, size_t entries>
+constexpr auto vec_metric_view(std::array<int, entries> const& G)
+{
+    constexpr size_t N = size_t{1} << n; // number of basis elements, the row length of G
+    static_assert(entries == N * N, "G has one row and one column per basis element");
+    using block = std::extents<size_t, n, n>;
+    using mapping = std::layout_stride::mapping<block>;
+    return std::mdspan<int const, block, std::layout_stride>{
+        G.data() + N + 1, mapping{block{}, std::array<size_t, 2>{N, 1}}};
+}
+
+} // namespace hd::ga::detail
+
 // provide constants for ega and pga in their respective namespaces
 
 namespace hd::ga::ega {
@@ -67,6 +85,17 @@ inline constexpr std::array<int, 16> ega2d_metric = {
 inline constexpr auto ega2d_metric_view()
 {
     return std::mdspan<int const, std::extents<size_t, 4, 4>>{ega2d_metric.data()};
+}
+
+// The metric of the basis vectors e1, e2 alone, the block G[i + 1, j + 1] of the
+// extended metric: g[i,j] = e_(i+1) . e_(j+1), with i and j counted from 0
+//
+//     1, 0  (e1)
+//     0, 1  (e2)
+//
+inline constexpr auto ega2d_vec_metric_view()
+{
+    return detail::vec_metric_view<2>(ega2d_metric);
 }
 
 /////////////////////////////////////////////////////////////////////////////////////////
@@ -125,6 +154,18 @@ inline constexpr std::array<int, 64> ega3d_metric = {
 inline constexpr auto ega3d_metric_view()
 {
     return std::mdspan<int const, std::extents<size_t, 8, 8>>{ega3d_metric.data()};
+}
+
+// The metric of the basis vectors e1, e2, e3 alone, the block G[i + 1, j + 1] of the
+// extended metric: g[i,j] = e_(i+1) . e_(j+1), with i and j counted from 0
+//
+//     1, 0, 0  (e1)
+//     0, 1, 0  (e2)
+//     0, 0, 1  (e3)
+//
+inline constexpr auto ega3d_vec_metric_view()
+{
+    return detail::vec_metric_view<3>(ega3d_metric);
 }
 
 } // namespace hd::ga::ega
@@ -198,6 +239,18 @@ inline constexpr std::array<int, 64> pga2dp_metric = {
 inline constexpr auto pga2dp_metric_view()
 {
     return std::mdspan<int const, std::extents<size_t, 8, 8>>{pga2dp_metric.data()};
+}
+
+// The metric of the basis vectors e1, e2, e3 alone, the block G[i + 1, j + 1] of the
+// extended metric: g[i,j] = e_(i+1) . e_(j+1), with i and j counted from 0
+//
+//     1, 0, 0  (e1)
+//     0, 1, 0  (e2)
+//     0, 0, 0  (e3)
+//
+inline constexpr auto pga2dp_vec_metric_view()
+{
+    return detail::vec_metric_view<3>(pga2dp_metric);
 }
 
 // Regressive extended metric for pga2dp (8×8 matrix, 64 elements)
@@ -324,6 +377,19 @@ inline constexpr auto pga3dp_metric_view()
     return std::mdspan<int const, std::extents<size_t, 16, 16>>{pga3dp_metric.data()};
 }
 
+// The metric of the basis vectors e1, e2, e3, e4 alone, the block G[i + 1, j + 1] of the
+// extended metric: g[i,j] = e_(i+1) . e_(j+1), with i and j counted from 0
+//
+//     1, 0, 0, 0  (e1)
+//     0, 1, 0, 0  (e2)
+//     0, 0, 1, 0  (e3)
+//     0, 0, 0, 0  (e4)
+//
+inline constexpr auto pga3dp_vec_metric_view()
+{
+    return detail::vec_metric_view<4>(pga3dp_metric);
+}
+
 // Regressive extended metric for pga3dp (16×16 matrix, 256 elements)
 // Basis: 1, e1, e2, e3, e4, e41, e42, e43, e23, e31, e12, e423, e431, e412, e321, e1234
 inline constexpr std::array<int, 256> pga3dp_rmetric = {
@@ -444,6 +510,19 @@ inline constexpr auto sta4ds_metric_view()
     return std::mdspan<int const, std::extents<size_t, 16, 16>>{sta4ds_metric.data()};
 }
 
+// The metric of the basis vectors g1, g2, g3, g4 alone, the block G[i + 1, j + 1] of the
+// extended metric: g[i,j] = g_(i+1) . g_(j+1), with i and j counted from 0
+//
+//     -1,  0,  0, 0  (g1)
+//      0, -1,  0, 0  (g2)
+//      0,  0, -1, 0  (g3)
+//      0,  0,  0, 1  (g4)
+//
+inline constexpr auto sta4ds_vec_metric_view()
+{
+    return detail::vec_metric_view<4>(sta4ds_metric);
+}
+
 } // namespace hd::ga::sta
 
 namespace hd::ga::cga {
@@ -543,6 +622,19 @@ inline constexpr std::array<int, 256> cga2dc_metric = {
 inline constexpr auto cga2dc_metric_view()
 {
     return std::mdspan<int const, std::extents<size_t, 16, 16>>{cga2dc_metric.data()};
+}
+
+// The metric of the basis vectors e1, e2, e3, e4 alone, the block G[i + 1, j + 1] of the
+// extended metric: g[i,j] = e_(i+1) . e_(j+1), with i and j counted from 0
+//
+//     1, 0,  0,  0  (e1)
+//     0, 1,  0,  0  (e2)
+//     0, 0,  0, -1  (e3)
+//     0, 0, -1,  0  (e4)
+//
+inline constexpr auto cga2dc_vec_metric_view()
+{
+    return detail::vec_metric_view<4>(cga2dc_metric);
 }
 
 // Regressive extended metric for cga2dc (16×16 matrix, 256 elements)
@@ -785,6 +877,20 @@ inline constexpr std::array<int, 1024> cga3dc_metric = {
 inline constexpr auto cga3dc_metric_view()
 {
     return std::mdspan<int const, std::extents<size_t, 32, 32>>{cga3dc_metric.data()};
+}
+
+// The metric of the basis vectors e1, e2, e3, e4, e5 alone, the block G[i + 1, j + 1] of
+// the extended metric: g[i,j] = e_(i+1) . e_(j+1), with i and j counted from 0
+//
+//     1, 0, 0,  0,  0  (e1)
+//     0, 1, 0,  0,  0  (e2)
+//     0, 0, 1,  0,  0  (e3)
+//     0, 0, 0,  0, -1  (e4)
+//     0, 0, 0, -1,  0  (e5)
+//
+inline constexpr auto cga3dc_vec_metric_view()
+{
+    return detail::vec_metric_view<5>(cga3dc_metric);
 }
 
 // Regressive extended metric for cga3dc (32×32 matrix, 1024 elements)

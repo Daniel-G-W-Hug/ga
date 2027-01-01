@@ -4621,6 +4621,7 @@ TEST_SUITE("STA 3D Tests")
                               trivec4ds(-3.0, 2.0, 5.0, 7.0), pscalar4ds(-4.0));
         }
         static auto G() { return sta4ds_metric_view(); }
+        static constexpr auto vec_g() { return sta4ds_vec_metric_view(); }
         static M one() { return M(one_4ds); }
         static M I() { return M(I_4ds); }
 

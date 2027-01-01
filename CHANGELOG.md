@@ -1973,3 +1973,7 @@
            ValueError for a list whose length does not fit the sizes. Until now lu_solve,
            matrix_rank, nullspace_project and, with a damping, lstsq_solve read past the
            end of a list that was too short. See ga_py/README.md, section 4.6.
+- 2027/01: the metric of the basis vectors alone as a view, in every algebra:
+           ega2d_vec_metric_view() ... cga3dc_vec_metric_view() in ga/ga_usr_consts.hpp,
+           n x n for n basis vectors. It shows the vectors' block of the extended metric
+           <alg>_metric_view() and holds no numbers of its own.

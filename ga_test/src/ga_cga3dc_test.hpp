@@ -1800,6 +1800,7 @@ TEST_SUITE("CGA 3dc Tests")
                 quadvec3dc(3.0, -1.0, 4.0, 2.0, -5.0), pscalar3dc(-4.0));
         }
         static auto G() { return cga3dc_metric_view(); }
+        static constexpr auto vec_g() { return cga3dc_vec_metric_view(); }
         static auto rG() { return cga3dc_rmetric_view(); }
         static M one() { return M(one_3dc); }
         static M I() { return M(I_3dc); }

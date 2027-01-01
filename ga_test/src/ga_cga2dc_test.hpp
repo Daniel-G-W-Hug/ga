@@ -1812,6 +1812,7 @@ TEST_SUITE("CGA 2dc Tests")
                               trivec2dc(-3.0, 2.0, 5.0, 7.0), pscalar2dc(-4.0));
         }
         static auto G() { return cga2dc_metric_view(); }
+        static constexpr auto vec_g() { return cga2dc_vec_metric_view(); }
         static auto rG() { return cga2dc_rmetric_view(); }
         static M one() { return M(one_2dc); }
         static M I() { return M(I_2dc); }

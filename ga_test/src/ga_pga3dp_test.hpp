@@ -6911,6 +6911,7 @@ TEST_SUITE("PGA 3DP Tests")
                               trivec3dp(-3.0, 2.0, 5.0, 7.0), pscalar3dp(-4.0));
         }
         static auto G() { return pga3dp_metric_view(); }
+        static constexpr auto vec_g() { return pga3dp_vec_metric_view(); }
         static auto rG() { return pga3dp_rmetric_view(); }
         static M one() { return M(one_3dp); }
         static M I() { return M(I_3dp); }

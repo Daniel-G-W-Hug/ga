@@ -8727,6 +8727,7 @@ TEST_SUITE("EGA 3D Tests")
                               bivec3d(4.0, 3.0, -2.0), pscalar3d(-4.0));
         }
         static auto G() { return ega3d_metric_view(); }
+        static constexpr auto vec_g() { return ega3d_vec_metric_view(); }
         static M one() { return M(one_3d); }
         static M I() { return M(I_3d); }
 
