@@ -134,12 +134,6 @@ void register_functions_top(nb::module_& m)
         "four_velocity", [](vec3d const& a0, double a1) { return four_velocity(a0, a1); },
         nb::arg("v"), nb::arg("c") = double(speed_of_light));
     m.def(
-        "generalized_sym_eigen",
-        [](std::vector<double> const& a0, std::vector<double> const& a1, int a2, int a3) {
-            return generalized_sym_eigen(a0, a1, a2, a3);
-        },
-        nb::arg("K"), nb::arg("M"), nb::arg("n"), nb::arg("max_sweeps") = int(50));
-    m.def(
         "geodesic_direct",
         [](geo_pos const& a0, double a1, double a2, ellipsoid const& a3) {
             return geodesic_direct(a0, a1, a2, a3);
@@ -235,13 +229,6 @@ void register_functions_top(nb::module_& m)
           [](bivec4ds const& a0, mvec4ds_e const& a1, double a2, double a3) {
               return lorentz_rotor_rate(a0, a1, a2, a3);
           });
-    m.def(
-        "lstsq_solve",
-        [](std::vector<double> const& a0, std::vector<double> const& a1, int a2,
-           double a3) { return lstsq_solve(a0, a1, a2, a3); },
-        nb::arg("A"), nb::arg("b"), nb::arg("ncols"), nb::arg("damping") = double(0.0));
-    m.def("lu_solve", [](std::vector<double> const& a0, std::vector<double> const& a1,
-                         int a2) { return lu_solve(a0, a1, a2); });
     m.def("magnetic_field", [](bivec4ds const& a0) { return magnetic_field(a0); });
     m.def("magnetised_disc_currents",
           [](vec2d const& a0, double a1, vec2d const& a2, int a3) {
@@ -258,24 +245,11 @@ void register_functions_top(nb::module_& m)
         nb::arg("a"), nb::arg("b"), nb::arg("nodes"),
         nb::arg("d_nodes") = std::vector<double>{});
     m.def(
-        "matrix_rank",
-        [](std::vector<double> const& a0, int a1, int a2, double a3) {
-            return matrix_rank(a0, a1, a2, a3);
-        },
-        nb::arg("A"), nb::arg("rows"), nb::arg("ncols"),
-        nb::arg("rtol") = double(1.0e-12));
-    m.def(
         "max_explicit_stiffness",
         [](double a0, double a1, double a2) {
             return max_explicit_stiffness(a0, a1, a2);
         },
         nb::arg("I"), nb::arg("dt"), nb::arg("ratio") = double(1.0));
-    m.def(
-        "nullspace_project",
-        [](std::vector<double> const& a0, std::vector<double> const& a1, int a2, int a3,
-           double a4) { return nullspace_project(a0, a1, a2, a3, a4); },
-        nb::arg("A"), nb::arg("v"), nb::arg("rows"), nb::arg("ncols"),
-        nb::arg("damping") = double(0.0));
     m.def("rad2deg", [](double a0) { return rad2deg(a0); });
     m.def(
         "rad2dms",

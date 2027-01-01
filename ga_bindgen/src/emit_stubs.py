@@ -89,6 +89,13 @@ def inject_format(text: str) -> str:
     return _STR_LINE_RE.sub(r"\1" + _FORMAT_LINE, text)
 
 
+def relative_submodules(text: str) -> str:
+    """The submodules imported from the package, whose stubs lie beside this one: some
+    nanobind releases write `from . import ega as ega, ...`, others `from _ga_py import
+    ...`, and the compiled module has no stubs for a type checker to find."""
+    return re.sub(r"^from _ga_py import ", "from . import ", text, flags=re.MULTILINE)
+
+
 # ---------------------------------------------------------------------------
 # Post-pass 2 — discover forwarders in ga_py/__init__.py and append
 # matching `def NAME(a, b) -> Any: ...` lines to the relevant submodule
@@ -166,7 +173,7 @@ def main() -> None:
         forwarders = extract_forwarders()
         for stub_name in STUB_FILES:
             text = (src_pkg / stub_name).read_text()
-            text = inject_format(text)
+            text = relative_submodules(inject_format(text))
             submod = stub_name.removesuffix(".pyi")  # __init__ / ega / pga
             if submod in forwarders:
                 text = ensure_any_import(text)

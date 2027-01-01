@@ -437,9 +437,54 @@ help(ega.is_close)                       # the names and the values
 ```
 
 An overload without defaults takes its arguments by position only. The names are those of
-the C++ declaration. Functions with an output pointer as a defaulted parameter are not
-bound (`minnorm_solve`, `pseudo_inverse`, `qp_ls_solve`), or have a hand-written form that
-returns it (`try_unitize`, `unproject`).
+the C++ declaration. A function with an output pointer as a defaulted parameter has a
+hand-written form that returns the value beside its result (the solvers of section 4.6,
+`try_unitize`, `unproject`).
+
+### 4.6 The dense solvers
+
+The solvers the library's own dynamics uses are functions of `ga_py`. A matrix is a
+two-dimensional NumPy array; the results are NumPy arrays then:
+
+```python
+import math
+import numpy as np
+import ga_py
+
+A = np.array([[1.0, 2.0]])
+x, rank = ga_py.minnorm_solve(A, [3.2])              # [0.64, 1.28], rank 1
+x, iterations = ga_py.bvls_solve(A, [3.2], [-1, -1], [1, 1])     # [1, 1]: in the box
+
+# a mass of 2 kg resting on the ground: M x + G^T l = f, G x = g
+x, l, rank = ga_py.kkt_solve(np.diag([2.0, 2.0]), np.array([[0.0, 1.0]]),
+                             [0.0, -19.62], [0.0])   # x = 0, l = -19.62
+
+# |x - (2, 1)| smallest with x1 + x2 = 1 and x2 >= 0.2, from a feasible start
+free = [math.inf] * 2
+x, iterations, certified = ga_py.qp_ls_solve(
+    np.eye(2), [2.0, 1.0], np.array([[1.0, 1.0]]), [1.0],
+    np.array([[0.0, 1.0]]), [0.2], [-math.inf] * 2, free, [0.5, 0.5])   # [0.8, 0.2]
+```
+
+| Function | Returns |
+| -------- | ------- |
+| `lu_solve(A, b)` | `x`, for a square `A` |
+| `tridiag_solve(a, b, c, d)` | `x`; `a`, `b`, `c` the sub-, main and super-diagonal |
+| `minnorm_solve(A, b)` | `(x, rank)`: least squares and minimum norm at any shape and rank |
+| `lstsq_solve(A, b, damping=0.0)` | `x`: the same, or the damped solution |
+| `pseudo_inverse(A)`, `nullspace_basis(A)` | `(matrix, rank)`; the basis vectors are columns |
+| `matrix_rank(A)`, `nullspace_project(A, v)` | the rank; the part of `v` that `A` does not see |
+| `generalized_sym_eigen(K, M)` | `(lambda, V)` of `K v = lambda M v` |
+| `bvls_solve(A, b, lo, hi)` | `(x, iterations)`: least squares in a box |
+| `qp_ls_solve(A, b, E, e, C, d, lo, hi, x)` | `(x, iterations, certified)`: with `E x = e` and `C x >= d`, `None` for no rows; `x` is a feasible start |
+| `kkt_solve(M, G, f, g)` | `(x, l, rank)`: constrained dynamics, `G` of any rank |
+
+The form of C++ works as well: a matrix as a flat row-major list with its sizes as
+arguments, `lu_solve([2.0, 0.0, 0.0, 4.0], [2.0, 4.0], 2)`, and lists as the results. A
+size that does not fit raises `ValueError`; a start that is not feasible, and an iteration
+that does not converge, `RuntimeError`. What each function guarantees is described in
+`ga/detail/ga_solver.hpp`. For large or sparse systems use SciPy: these are written for
+tens of variables.
 
 ## 5. For contributors
 
@@ -489,6 +534,8 @@ ga_py/
 │   ├── bindings_mechanics.cpp  # hand-written: the inertia surface (§6.6), screw_axis3dp
 │   ├── bindings_projections.cpp # hand-written: the generic templates (§6.10)
 │   ├── bindings_geodesics.cpp  # hand-written: the ellipsoid and unproject (geodesy)
+│   ├── bindings_linear_maps.cpp # hand-written: the linear maps and the camera
+│   ├── bindings_solver.cpp     # hand-written: the dense solvers (§4.6)
 │   └── generated/              # produced by ga_bindgen — do not edit
 │       ├── bindings_*.cpp      # one file per bound user type (46 today)
 │       ├── bindings_constants_*.cpp

@@ -460,6 +460,15 @@ SKIP_FREE_FN_NAMES = {
     # Internal, configuration, and false-positive cursor names that shouldn't
     # leak through. Uppercase-leading names are filtered separately.
     "abs",  # collides with Python builtin; not a GA op
+    # The dense solvers that take a matrix are HAND-bound (ga_py/src/bindings_solver.cpp),
+    # for flat lists and for two-dimensional NumPy arrays: some of them read n * n entries
+    # of whatever they are given, and a generated overload passed a list that is too short
+    # straight on. (tridiag_solve checks its sizes itself and is generated.)
+    "generalized_sym_eigen",
+    "lstsq_solve",
+    "lu_solve",
+    "matrix_rank",
+    "nullspace_project",
 }
 
 

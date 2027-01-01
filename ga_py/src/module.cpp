@@ -13,6 +13,7 @@ void register_all(nb::module_& top, nb::module_& ega, nb::module_& pga, nb::modu
 
 // Hand-written bindings — see the corresponding bindings_*.cpp for rationale.
 void bind_rk4_step(nb::module_& m);
+void bind_solver(nb::module_& m);
 void bind_mechanics(nb::module_& pga);
 void bind_projections(nb::module_& ega, nb::module_& pga, nb::module_& sta);
 void bind_geodesics_types(nb::module_& ega);
@@ -39,6 +40,7 @@ NB_MODULE(_ga_py, m)
     bind_linear_maps_types(ega, pga);
     register_all(m, ega, pga, cga, sta);
     bind_rk4_step(m);
+    bind_solver(m);
     bind_mechanics(pga);
     bind_projections(ega, pga, sta);
     bind_geodesics(pga);

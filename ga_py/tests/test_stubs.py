@@ -62,8 +62,11 @@ def test_stub_parses_as_python(name: str):
 def test_init_pyi_contains_top_level_symbols():
     text = STUBS["__init__"].read_text()
     for sym in ("def Hz2radps", "def deg2rad", "def rk4_get_time",
-                "def rk4_step", "def sign"):
+                "def rk4_step", "def sign", "def lu_solve", "def qp_ls_solve"):
         assert sym in text, f"{sym} missing from __init__.pyi"
+    # the submodules' stubs lie beside this one; `_ga_py` has none to follow
+    assert "\nfrom . import cga as cga, ega as ega" in text
+    assert "from _ga_py import" not in text
 
 
 def test_ega_pyi_contains_core_types():

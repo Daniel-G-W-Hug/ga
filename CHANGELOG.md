@@ -1962,3 +1962,14 @@
            refuse an ideal plane or line with std::invalid_argument, as get_motor(L, phi)
            does. BEHAVIOR: until now they returned a result that is no motor, of weight 0
            or NaN. Parallel planes and lines are finite and give a translation as before.
+- 2027/01: ga_py: the dense solvers in Python. New are minnorm_solve, pseudo_inverse,
+           nullspace_basis, bvls_solve, qp_ls_solve and kkt_solve, which were missing
+           because they report a second result through an output pointer: the rank, the
+           iterations, the multipliers, whether the optimum is proven. They are returned
+           beside the solution, (x, rank). Every solver that takes a matrix takes a
+           two-dimensional NumPy array now and returns arrays for it; the flat list with
+           the sizes as arguments stays, lists for lists. BEHAVIOR: lu_solve,
+           lstsq_solve, matrix_rank, nullspace_project and generalized_sym_eigen raise
+           ValueError for a list whose length does not fit the sizes. Until now lu_solve,
+           matrix_rank, nullspace_project and, with a damping, lstsq_solve read past the
+           end of a list that was too short. See ga_py/README.md, section 4.6.

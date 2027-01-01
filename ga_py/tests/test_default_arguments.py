@@ -22,7 +22,8 @@ MODULES = {"hd::ga": ga_py, "hd::ga::ega": ega, "hd::ga::pga": pga, "hd::ga::cga
 # Bound by hand (ga_py/src/bindings_*.cpp), where the default is an output pointer that
 # Python gets as part of the result, or a mesh argument no generator maps
 HAND_BOUND = {"try_unitize", "unproject", "convex_distance", "get_mesh_inertia",
-              "make_body_from_mesh"}
+              "make_body_from_mesh", "minnorm_solve", "pseudo_inverse", "nullspace_basis",
+              "bvls_solve", "qp_ls_solve", "kkt_solve"}
 
 
 def _manifest() -> dict:

@@ -5,7 +5,10 @@ Generated from C++ headers by ga_bindgen.
 
 from collections.abc import Sequence
 import enum
-from typing import overload
+from typing import Annotated, overload
+
+import numpy
+from numpy.typing import NDArray
 
 from . import cga as cga, ega as ega, pga as pga, sta as sta
 
@@ -125,8 +128,6 @@ def faraday_bivector(E: ega.vec3d, b: ega.vec3d, c: float = 299792458.0) -> sta.
 def fd_derivative(x: Sequence[float], f: Sequence[float], deriv: int, kind: fd_kind = fd_kind.explicit_fd, order: int = 2) -> list[float]: ...
 
 def four_velocity(v: ega.vec3d, c: float = 299792458.0) -> sta.vec4ds: ...
-
-def generalized_sym_eigen(K: Sequence[float], M: Sequence[float], n: int, max_sweeps: int = 50) -> tuple[list[float], list[float]]: ...
 
 def geodesic_direct(a: ega.geo_pos, azi1: float, s12: float, el: ega.ellipsoid = ...) -> ega.geodesic_destination: ...
 
@@ -257,10 +258,6 @@ def lorentz_force(arg0: sta.bivec4ds, arg1: sta.vec4ds, arg2: float, /) -> sta.v
 
 def lorentz_rotor_rate(arg0: sta.bivec4ds, arg1: sta.mvec4ds_e, arg2: float, arg3: float, /) -> sta.mvec4ds_e: ...
 
-def lstsq_solve(A: Sequence[float], b: Sequence[float], ncols: int, damping: float = 0.0) -> list[float]: ...
-
-def lu_solve(arg0: Sequence[float], arg1: Sequence[float], arg2: int, /) -> list[float]: ...
-
 def magnetic_field(arg: sta.bivec4ds, /) -> ega.vec3d: ...
 
 def magnetised_disc_currents(arg0: ega.vec2d, arg1: float, arg2: ega.vec2d, arg3: int, /) -> list[ega.line_current]: ...
@@ -269,11 +266,7 @@ def magnetised_sphere_currents(arg0: ega.vec3d, arg1: float, arg2: ega.vec3d, ar
 
 def make_quadrature(a: float, b: float, nodes: Sequence[float], d_nodes: Sequence[float] = []) -> ega.quadrature_rule: ...
 
-def matrix_rank(A: Sequence[float], rows: int, ncols: int, rtol: float = 1e-12) -> int: ...
-
 def max_explicit_stiffness(I: float, dt: float, ratio: float = 1.0) -> float: ...
-
-def nullspace_project(A: Sequence[float], v: Sequence[float], rows: int, ncols: int, damping: float = 0.0) -> list[float]: ...
 
 def rad2deg(arg: float, /) -> float: ...
 
@@ -422,4 +415,99 @@ def rk4_step(u: Sequence[pga.vec2dp], uh: Sequence[Sequence[pga.vec2dp]], rhs: S
 def rk4_step(u: Sequence[pga.vec3dp], uh: Sequence[Sequence[pga.vec3dp]], rhs: Sequence[pga.vec3dp], dt: float, rk_step: int) -> tuple[list[pga.vec3dp], list[list[pga.vec3dp]]]:
     """
     Runge-Kutta 4 sub-step (vector overload). Returns (u_new, (uh0_new, uh1_new)). VecType is dispatched on the element type of `u`.
+    """
+
+@overload
+def minnorm_solve(A: Annotated[NDArray[numpy.float64], dict(shape=(None, None), order='C', device='cpu', writable=False)], b: Sequence[float], rtol: float = 1e-12, max_rank: int | None = None) -> tuple[Annotated[NDArray[numpy.float64], dict(shape=(None,))], int]: ...
+
+@overload
+def minnorm_solve(A: Sequence[float], b: Sequence[float], ncols: int, rtol: float = 1e-12, max_rank: int | None = None) -> tuple[list[float], int]:
+    """
+    The Moore-Penrose solution A^+ b at any shape and rank: least squares where A has more rows than columns, minimum norm where it has fewer, both where its rank drops. Returns (x, rank); a pivot below rtol of the largest counts as zero.
+    """
+
+@overload
+def pseudo_inverse(A: Annotated[NDArray[numpy.float64], dict(shape=(None, None), order='C', device='cpu', writable=False)], rtol: float = 1e-12) -> tuple[Annotated[NDArray[numpy.float64], dict(shape=(None, None))], int]: ...
+
+@overload
+def pseudo_inverse(A: Sequence[float], rows: int, ncols: int, rtol: float = 1e-12) -> tuple[list[float], int]:
+    """
+    The Moore-Penrose inverse A^+ as an ncols x rows matrix. Returns (A^+, rank). For one right-hand side minnorm_solve gives the same answer without forming it.
+    """
+
+@overload
+def nullspace_basis(A: Annotated[NDArray[numpy.float64], dict(shape=(None, None), order='C', device='cpu', writable=False)], rtol: float = 1e-12, max_rank: int | None = None) -> tuple[Annotated[NDArray[numpy.float64], dict(shape=(None, None))], int]: ...
+
+@overload
+def nullspace_basis(A: Sequence[float], rows: int, ncols: int, rtol: float = 1e-12, max_rank: int | None = None) -> tuple[list[float], int]:
+    """
+    An orthonormal basis of the null space of A, one vector per COLUMN of an ncols x (ncols - rank) matrix. Returns (N, rank).
+    """
+
+@overload
+def bvls_solve(A: Annotated[NDArray[numpy.float64], dict(shape=(None, None), order='C', device='cpu', writable=False)], b: Sequence[float], lo: Sequence[float], hi: Sequence[float], max_iter: int = 0) -> tuple[Annotated[NDArray[numpy.float64], dict(shape=(None,))], int]: ...
+
+@overload
+def bvls_solve(A: Sequence[float], b: Sequence[float], ncols: int, lo: Sequence[float], hi: Sequence[float], max_iter: int = 0) -> tuple[list[float], int]:
+    """
+    The minimizer of |A x - b| within the box lo <= x <= hi (math.inf where a variable is unbounded). Returns (x, iterations); max_iter = 0 is the C++ default. Raises RuntimeError where it does not converge.
+    """
+
+@overload
+def qp_ls_solve(A: Annotated[NDArray[numpy.float64], dict(shape=(None, None), order='C', device='cpu', writable=False)], b: Sequence[float], E: Annotated[NDArray[numpy.float64], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, e: Sequence[float] | None, C: Annotated[NDArray[numpy.float64], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, d: Sequence[float] | None, lo: Sequence[float], hi: Sequence[float], x: Sequence[float], max_iter: int = 0, tol: float = 1e-10) -> tuple[Annotated[NDArray[numpy.float64], dict(shape=(None,))], int, bool]: ...
+
+@overload
+def qp_ls_solve(A: Sequence[float], b: Sequence[float], ncols: int, E: Sequence[float], e: Sequence[float], C: Sequence[float], d: Sequence[float], lo: Sequence[float], hi: Sequence[float], x: Sequence[float], max_iter: int = 0, tol: float = 1e-10) -> tuple[list[float], int, bool]:
+    """
+    The minimizer of |A x - b| with E x = e, C x >= d and lo <= x <= hi (empty lists for no rows). x is a FEASIBLE starting point and is not changed. Returns (x, iterations, certified); certified is False where the solver stopped at a point it could not prove to be the optimum. Raises RuntimeError for a start that is not feasible and where it does not converge.
+    """
+
+@overload
+def kkt_solve(M: Annotated[NDArray[numpy.float64], dict(shape=(None, None), order='C', device='cpu', writable=False)], G: Annotated[NDArray[numpy.float64], dict(shape=(None, None), order='C', device='cpu', writable=False)], f: Sequence[float], g: Sequence[float], rank: int | None = None) -> tuple[Annotated[NDArray[numpy.float64], dict(shape=(None,))], Annotated[NDArray[numpy.float64], dict(shape=(None,))], int]: ...
+
+@overload
+def kkt_solve(M: Sequence[float], G: Sequence[float], f: Sequence[float], g: Sequence[float], n: int, m: int, rank: int | None = None) -> tuple[list[float], list[float], int]:
+    """
+    The constrained system M x + G^T l = f, G x = g, with M (n x n) symmetric and G (m x n) of any rank: the accelerations x and the multipliers l of a mechanism with constraints. Returns (x, l, rank of G); where rows of G depend on each other, l is the multiplier of minimum norm.
+    """
+
+@overload
+def lu_solve(A: Annotated[NDArray[numpy.float64], dict(shape=(None, None), order='C', device='cpu', writable=False)], b: Sequence[float]) -> Annotated[NDArray[numpy.float64], dict(shape=(None,))]: ...
+
+@overload
+def lu_solve(A: Sequence[float], b: Sequence[float], n: int) -> list[float]:
+    """
+    The solution of the square system A x = b. A singular A is not refused: minnorm_solve is the function for a system that may lose rank.
+    """
+
+@overload
+def lstsq_solve(A: Annotated[NDArray[numpy.float64], dict(shape=(None, None), order='C', device='cpu', writable=False)], b: Sequence[float], damping: float = 0.0) -> Annotated[NDArray[numpy.float64], dict(shape=(None,))]: ...
+
+@overload
+def lstsq_solve(A: Sequence[float], b: Sequence[float], ncols: int, damping: float = 0.0) -> list[float]:
+    """
+    minnorm_solve without the rank; with damping > 0 the damped least-squares (Tikhonov) solution instead.
+    """
+
+@overload
+def matrix_rank(A: Annotated[NDArray[numpy.float64], dict(shape=(None, None), order='C', device='cpu', writable=False)], rtol: float = 1e-12) -> int: ...
+
+@overload
+def matrix_rank(A: Sequence[float], rows: int, ncols: int, rtol: float = 1e-12) -> int:
+    """The number of pivots above rtol of the largest."""
+
+@overload
+def nullspace_project(A: Annotated[NDArray[numpy.float64], dict(shape=(None, None), order='C', device='cpu', writable=False)], v: Sequence[float], damping: float = 0.0) -> Annotated[NDArray[numpy.float64], dict(shape=(None,))]: ...
+
+@overload
+def nullspace_project(A: Sequence[float], v: Sequence[float], rows: int, ncols: int, damping: float = 0.0) -> list[float]:
+    """The part of v that A does not see: v - A^+ A v."""
+
+@overload
+def generalized_sym_eigen(K: Annotated[NDArray[numpy.float64], dict(shape=(None, None), order='C', device='cpu', writable=False)], M: Annotated[NDArray[numpy.float64], dict(shape=(None, None), order='C', device='cpu', writable=False)], max_sweeps: int = 50) -> tuple[Annotated[NDArray[numpy.float64], dict(shape=(None,))], Annotated[NDArray[numpy.float64], dict(shape=(None, None))]]: ...
+
+@overload
+def generalized_sym_eigen(K: Sequence[float], M: Sequence[float], n: int, max_sweeps: int = 50) -> tuple[list[float], list[float]]:
+    """
+    K v = lambda M v for symmetric K and M, M positive definite: (lambda, V), the eigenvalues ascending, the eigenvectors the columns of V with V^T M V = 1.
     """

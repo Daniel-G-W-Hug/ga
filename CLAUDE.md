@@ -1232,22 +1232,26 @@ NON-generated files — each one surfaced as a test failure when missed:
 Helpers used only by the C++ ops (not public API) belong in `hd::ga::detail`, which
 `scan.py` excludes from the binding — see the STA rotor section below.
 
-**Five files are HAND-written and the generator never touches them** (`ga_py/src/`):
+**Six files are HAND-written and the generator never touches them** (`ga_py/src/`):
 `bindings_rk4_step.cpp` (templated on `VecType`), `bindings_mechanics.cpp` (the `inertia*`
 struct shapes; `screw_axis3dp`, whose `pitch()` member makes it no pure-data struct; and
 `get_mesh_inertia` / `make_body_from_mesh`, whose `std::span` meshes become NumPy arrays
 `(n, 3)` of floats and `(m, 3)` of integers -- their result records are generated),
 `bindings_projections.cpp` (the fully generic `decltype(auto) f(arg1&&, arg2&&)`
 templates: the projection / antiprojection families, `dist{2,3}dp`, `try_unitize`, and
-`convex_distance`, whose faces are a `std::span` the generator cannot map), and
+`convex_distance`, whose faces are a `std::span` the generator cannot map),
 `bindings_geodesics.cpp` (the `ellipsoid`, which has member functions and so is no
 pure-data struct -- without it every geodesy function, all taking an `ellipsoid const&`,
 was dropped silently -- and `unproject`, whose `bool*` miss flag becomes a `None` return),
-and `bindings_linear_maps.cpp` (the classes `linear_map3dp`, `linear_map2dp`,
+`bindings_linear_maps.cpp` (the classes `linear_map3dp`, `linear_map2dp`,
 `linear_map3d` and `camera3dp`, whose names `emit_nanobind.py` registers as hand-bound so
 that `apply`, `inverse`, `project`, `back_project`, ... are generated, and
 `grade_matrix(f, k)`, whose C++ form takes the grade as a template argument and returns
-`auto`). Adding one means a declaration + call in `module.cpp` and an entry in
+`auto`), and `bindings_solver.cpp` (the dense solvers that take a matrix, for flat lists
+and for two-dimensional NumPy arrays: six have an output pointer, whose value is returned
+beside the solution, and the other five are on `emit_nanobind.py`'s `SKIP_FREE_FN_NAMES`,
+since the C++ functions read `n * n` entries of whatever they are given and a generated
+overload passed a list that is too short straight on; every size is checked there). Adding one means a declaration + call in `module.cpp` and an entry in
 `ga_py/CMakeLists.txt`'s source list. **`bind_geodesics_types()` and
 `bind_linear_maps_types()` run BEFORE `register_all`**: the generated constants `wgs84` /
 `grs80` are converted at import and need the class registered, and the generated functions
@@ -1260,9 +1264,9 @@ manifest, the default as C++ source text), and the emitter writes them as `nb::a
 b)`, `is_close(a, b, rel_tol=1e-9)`, `geo_to_ecef(p)`. nanobind wants every argument named
 once one is: **the parameter names of such an overload are Python API**, and renaming one
 in C++ breaks a caller's keyword. An overload without defaults stays positional. Not
-bound: a function whose defaulted parameter is an output pointer (`minnorm_solve`'s
-`rank_out`), dropped like any type that does not resolve; `try_unitize` and `unproject`
-have hand-written forms that return it. `test_default_arguments.py` audits the built
+generated: a function whose defaulted parameter is an output pointer (`minnorm_solve`'s
+`rank_out`), dropped like any type that does not resolve; the solvers, `try_unitize` and
+`unproject` have hand-written forms that return it. `test_default_arguments.py` audits the built
 module against the manifest.
 
 **The line between a C++ binding and a Python forwarder in `__init__.py`** — both exist
