@@ -2149,3 +2149,18 @@
            and det (std::invalid_argument) and by the damped lstsq_solve and
            nullspace_project, where it was a crash. Every other call gives the same
            result, bit for bit.
+- 2027/01: BEHAVIOR: flat or round in cga2dc and cga3dc is decided by the length of an
+           object's radius. is_flat, is_round and is_degenerate compared the round part
+           with the largest coefficient, which grows with the square of the distance from
+           the origin: in double a sphere or circle of radius 1 was called flat from the
+           distance 1.4e6 on and one about the origin from that radius on, in float from
+           61, and position() refused it; radius_sq(), and with it radius() and
+           dipole_points(), refused round objects from 7.7e3 on (51 in float). Now an
+           object is flat from the radius 1e8 on, 300 in float (flat_radius), wherever it
+           lies, and a round point is the point at infinity from 1.4e14 on, 2.6e5 in float
+           (flat_distance). Computed lines moved along themselves, called round from 1e4
+           on before, are flat. The optional argument of the three functions is this
+           length now and no longer a relative tolerance: a value below 1 is refused
+           (std::invalid_argument, a ValueError in Python, where its name is radius or
+           distance). radius_sq() refuses what is_degenerate() names. The radius of a far
+           object is only as good as its coefficients: see the comment at radius_sq().

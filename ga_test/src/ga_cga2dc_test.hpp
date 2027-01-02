@@ -823,12 +823,19 @@ TEST_SUITE("CGA 2dc Tests")
         CHECK(is_flat(1.0e8 * l));
         CHECK(is_round(1.0e8 * c));
 
-        // discriminates at the tolerance, not at exact zero
-        CHECK(is_flat(l + scaled_tol(1.0e-13) * c));
-        CHECK(is_round(l + scaled_tol(1.0e-10) * c));
-        CHECK(is_flat(1.0e8 * (l + scaled_tol(1.0e-13) * c)));
-        CHECK(is_round(1.0e8 * (l + scaled_tol(1.0e-10) * c)));
-        CHECK(is_flat(l + 1.0e-6 * c, 1.0e-3));
+        // discriminates at the limit, not at exact zero: l + f c is a circle of radius
+        // 1 / f, flat from flat_radius on, which goes with the objects' own type: 1e8 for
+        // these, doubles in a float build too
+        double const fl = 1.0e-9;
+        double const ro = 1.0e-7;
+        CHECK(is_flat(l + fl * c));
+        CHECK(is_round(l + ro * c));
+        CHECK(is_flat(1.0e8 * (l + fl * c)));
+        CHECK(is_round(1.0e8 * (l + ro * c)));
+        // the limit as an argument is a length; a tolerance is refused
+        CHECK(is_flat(l + ro * c, 50.0));
+        CHECK_THROWS_WITH_AS(is_flat(l, 1.0e-3), doctest::Contains("is a length"),
+                             std::invalid_argument);
 
         CHECK(round_weight_nrm_sq(l) == 0.0);
         CHECK(round_weight_nrm_sq(c) != 0.0);
@@ -1023,7 +1030,7 @@ TEST_SUITE("CGA 2dc Tests")
         CHECK(is_round(dcc)); // round AND degenerate: the two are independent
         CHECK(is_degenerate(circle2dc(0.0, 0.0, 1.0)) == false); // an ordinary circle
         // nearly concentric: an exact `round_weight_nrm_sq == 0` test misses it,
-        // the relative one does not -- the reason this is a function
+        // the length of its radius does not -- the reason this is a function
         auto const near_ = rwdg(circle2dc(0.0, 0.0, 1.0), circle2dc(1.0e-16, 0.0, 2.0));
         CHECK(round_weight_nrm_sq(near_) > 0.0);
         CHECK(is_degenerate(near_));

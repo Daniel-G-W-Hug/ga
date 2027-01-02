@@ -46,6 +46,21 @@
 // - unitize()                     -> scale so the round weight norm equals one
 /////////////////////////////////////////////////////////////////////////////////////////
 
+namespace hd::ga::detail {
+
+// the antidot square rdot(u, u), which is radius_nrm_sq(u) = r^2 w^2, signed, written
+// out: is_flat() and is_degenerate() need it below the layer that has the products
+template <typename T> constexpr T antidot_sq(BiVec2dc<T> const& B)
+{
+    return T(-2.0) * (B.vx * B.mx + B.vy * B.my) - B.vz * B.vz + B.mz * B.mz;
+}
+template <typename T> constexpr T antidot_sq(TriVec2dc<T> const& t)
+{
+    return t.x * t.x + t.y * t.y - T(2.0) * t.z * t.w;
+}
+
+} // namespace hd::ga::detail
+
 namespace hd::ga::cga {
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -1235,42 +1250,63 @@ constexpr T center_nrm(TriVec2dc<T> const& t)
 // that already contain it. The split form is used here: it needs no product,
 // which keeps the test in this layer.
 //
-// The comparison is RELATIVE -- the round part is measured against the
-// object's own magnitude -- so the answer does not depend on the object's
-// weight, nor on its scale: total_sq IS the sum of the squared coefficients
-// (the four parts partition them), so it is the gauge and not a threshold.
-// The zero element is not an object: it has no round part and is reported
-// flat (and rejected by check_nonzero in an extended-test build).
+// An object that was computed has a round part of rounding, and then the question is
+// one of LENGTH: a circle or dipole whose radius is `radius` or more is called
+// flat, a round point at the distance `distance` or more is the point at infinity. With
+// w, b, W, B the norms of the round weight, round bulk, flat weight and flat bulk and N
+// the radius norm (N = r w for a round object, N = W for a flat one; the square root of
+// |radius_nrm_sq|),
+//
+//     flat   <=>   w radius <= N   and   b <= N / radius + w B / N
+//
+// The second condition allows the round bulk that the round weight explains where the
+// object lies, B / N being a flat object's distance from the origin, and no more: it
+// keeps the meet of two concentric circles round, which has a round bulk and no round
+// weight. For a vector, whose one flat object is e4:
+//
+//     flat   <=>   hypot(w, b) distance <= 2 B
+//
+// Neither depends on the object's weight, and the first not on its place: a circle of
+// radius 1 is round at every distance from the origin. The default limits and their
+// reasons: flat_radius and flat_distance in ga_value_t.hpp. The zero element is not an
+// object (rejected by check_nonzero in an extended-test build).
 ////////////////////////////////////////////////////////////////////////////////
 
 template <typename T>
     requires(numeric_type<T>)
-inline bool is_flat(Vec2dc<T> const& v, value_t rel_tol = eps_congruent)
+inline bool is_flat(Vec2dc<T> const& v, value_t distance = flat_distance<T>)
 {
+    hd::ga::detail::check_flat_limit(distance);
     T const round_sq = round_bulk_nrm_sq(v) + round_weight_nrm_sq(v);
-    T const total_sq = round_sq + flat_bulk_nrm_sq(v) + flat_weight_nrm_sq(v);
-    hd::ga::detail::check_nonzero<T>(total_sq, "conformal object");
-    return round_sq <= T(rel_tol) * T(rel_tol) * total_sq;
+    T const flat_sq = flat_bulk_nrm_sq(v);
+    hd::ga::detail::check_nonzero<T>(round_sq + flat_sq, "conformal object");
+    return round_sq * T(distance) * T(distance) <= T(4.0) * flat_sq;
 }
 
 template <typename T>
     requires(numeric_type<T>)
-inline bool is_flat(BiVec2dc<T> const& B, value_t rel_tol = eps_congruent)
+inline bool is_flat(BiVec2dc<T> const& B, value_t radius = flat_radius<T>)
 {
-    T const round_sq = round_bulk_nrm_sq(B) + round_weight_nrm_sq(B);
-    T const total_sq = round_sq + flat_bulk_nrm_sq(B) + flat_weight_nrm_sq(B);
-    hd::ga::detail::check_nonzero<T>(total_sq, "conformal object");
-    return round_sq <= T(rel_tol) * T(rel_tol) * total_sq;
+    hd::ga::detail::check_flat_limit(radius);
+    hd::ga::detail::check_nonzero<T>(round_weight_nrm_sq(B) + round_bulk_nrm_sq(B) +
+                                         flat_bulk_nrm_sq(B) + flat_weight_nrm_sq(B),
+                                     "conformal object");
+    return hd::ga::detail::is_flat_by_radius(round_weight_nrm(B), round_bulk_nrm(B),
+                                             flat_bulk_nrm(B),
+                                             hd::ga::detail::antidot_sq(B), radius);
 }
 
 template <typename T>
     requires(numeric_type<T>)
-inline bool is_flat(TriVec2dc<T> const& t, value_t rel_tol = eps_congruent)
+inline bool is_flat(TriVec2dc<T> const& t, value_t radius = flat_radius<T>)
 {
-    T const round_sq = round_bulk_nrm_sq(t) + round_weight_nrm_sq(t);
-    T const total_sq = round_sq + flat_bulk_nrm_sq(t) + flat_weight_nrm_sq(t);
-    hd::ga::detail::check_nonzero<T>(total_sq, "conformal object");
-    return round_sq <= T(rel_tol) * T(rel_tol) * total_sq;
+    hd::ga::detail::check_flat_limit(radius);
+    hd::ga::detail::check_nonzero<T>(round_weight_nrm_sq(t) + round_bulk_nrm_sq(t) +
+                                         flat_bulk_nrm_sq(t) + flat_weight_nrm_sq(t),
+                                     "conformal object");
+    return hd::ga::detail::is_flat_by_radius(round_weight_nrm(t), round_bulk_nrm(t),
+                                             flat_bulk_nrm(t),
+                                             hd::ga::detail::antidot_sq(t), radius);
 }
 
 // a round object is one that is not flat (the two are complementary for every
@@ -1278,23 +1314,23 @@ inline bool is_flat(TriVec2dc<T> const& t, value_t rel_tol = eps_congruent)
 
 template <typename T>
     requires(numeric_type<T>)
-inline bool is_round(Vec2dc<T> const& v, value_t rel_tol = eps_congruent)
+inline bool is_round(Vec2dc<T> const& v, value_t distance = flat_distance<T>)
 {
-    return !is_flat(v, rel_tol);
+    return !is_flat(v, distance);
 }
 
 template <typename T>
     requires(numeric_type<T>)
-inline bool is_round(BiVec2dc<T> const& B, value_t rel_tol = eps_congruent)
+inline bool is_round(BiVec2dc<T> const& B, value_t radius = flat_radius<T>)
 {
-    return !is_flat(B, rel_tol);
+    return !is_flat(B, radius);
 }
 
 template <typename T>
     requires(numeric_type<T>)
-inline bool is_round(TriVec2dc<T> const& t, value_t rel_tol = eps_congruent)
+inline bool is_round(TriVec2dc<T> const& t, value_t radius = flat_radius<T>)
 {
-    return !is_flat(t, rel_tol);
+    return !is_flat(t, radius);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -1312,9 +1348,9 @@ inline bool is_round(TriVec2dc<T> const& t, value_t rel_tol = eps_congruent)
 //
 // Why a function rather than `round_weight_nrm_sq(u) == 0.0` at the call site:
 // exact equality only catches exactly-equal centres, and a meet computed
-// through a chain lands near zero instead. This compares the round weight
-// against the object's own magnitude, so it is scale-free and has a tolerance
-// the caller can widen.
+// through a chain lands near zero instead. So it is asked as is_flat() asks: has the
+// object a radius, real or imaginary, of `radius` or more (flat_radius by default)? A
+// round point has none: its centre is gone where it lies at `distance` or beyond.
 //
 // The intended use is the three-way ladder of any meet-based intersection,
 // which needs no comparison of the inputs' centres:
@@ -1324,39 +1360,37 @@ inline bool is_round(TriVec2dc<T> const& t, value_t rel_tol = eps_congruent)
 //     else if (radius_sq(m)<0) -> no real intersection (imaginary radius)
 //     else                     -> real: radius(m), position(m)
 //
-// Only the first branch is new: a merely NEAR-concentric pair leaves a tiny
-// round weight and a hugely negative radius_sq, which the sign test in the
-// second branch already reads correctly as "no intersection".
+// A merely NEAR-concentric pair leaves a small round weight and a hugely negative
+// radius_sq, "no intersection" by the second branch, until its imaginary radius reaches
+// the limit too. radius_sq() refuses what is degenerate, so ask in this order.
 ////////////////////////////////////////////////////////////////////////////////
 
 template <typename T>
     requires(numeric_type<T>)
-inline bool is_degenerate(Vec2dc<T> const& v, value_t rel_tol = eps_congruent)
+inline bool is_degenerate(Vec2dc<T> const& v, value_t distance = flat_distance<T>)
 {
-    T const w_sq = round_weight_nrm_sq(v);
-    T const total_sq =
-        round_bulk_nrm_sq(v) + w_sq + flat_bulk_nrm_sq(v) + flat_weight_nrm_sq(v);
-    return w_sq <= T(rel_tol) * T(rel_tol) * total_sq;
+    hd::ga::detail::check_flat_limit(distance);
+    T const w_sq = round_weight_nrm_sq(v), b_sq = round_bulk_nrm_sq(v);
+    T const d_sq = T(distance) * T(distance);
+    return w_sq * d_sq <= b_sq || (w_sq + b_sq) * d_sq <= T(4.0) * flat_bulk_nrm_sq(v);
 }
 
 template <typename T>
     requires(numeric_type<T>)
-inline bool is_degenerate(BiVec2dc<T> const& B, value_t rel_tol = eps_congruent)
+inline bool is_degenerate(BiVec2dc<T> const& B, value_t radius = flat_radius<T>)
 {
-    T const w_sq = round_weight_nrm_sq(B);
-    T const total_sq =
-        round_bulk_nrm_sq(B) + w_sq + flat_bulk_nrm_sq(B) + flat_weight_nrm_sq(B);
-    return w_sq <= T(rel_tol) * T(rel_tol) * total_sq;
+    hd::ga::detail::check_flat_limit(radius);
+    return hd::ga::detail::radius_beyond(round_weight_nrm_sq(B),
+                                         hd::ga::detail::antidot_sq(B), radius);
 }
 
 template <typename T>
     requires(numeric_type<T>)
-inline bool is_degenerate(TriVec2dc<T> const& t, value_t rel_tol = eps_congruent)
+inline bool is_degenerate(TriVec2dc<T> const& t, value_t radius = flat_radius<T>)
 {
-    T const w_sq = round_weight_nrm_sq(t);
-    T const total_sq =
-        round_bulk_nrm_sq(t) + w_sq + flat_bulk_nrm_sq(t) + flat_weight_nrm_sq(t);
-    return w_sq <= T(rel_tol) * T(rel_tol) * total_sq;
+    hd::ga::detail::check_flat_limit(radius);
+    return hd::ga::detail::radius_beyond(round_weight_nrm_sq(t),
+                                         hd::ga::detail::antidot_sq(t), radius);
 }
 
 // scale a round object so its round weight becomes one (throws for flat objects).

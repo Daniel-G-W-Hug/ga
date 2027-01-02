@@ -531,73 +531,73 @@ void register_functions_cga(nb::module_& m)
     m.def(
         "is_degenerate",
         [](vec2dc const& a0, double a1) { return is_degenerate(a0, a1); }, nb::arg("v"),
-        nb::arg("rel_tol") = double(eps_congruent));
+        nb::arg("distance") = double(flat_distance<double>));
     m.def(
         "is_degenerate",
         [](bivec2dc const& a0, double a1) { return is_degenerate(a0, a1); }, nb::arg("B"),
-        nb::arg("rel_tol") = double(eps_congruent));
+        nb::arg("radius") = double(flat_radius<double>));
     m.def(
         "is_degenerate",
         [](trivec2dc const& a0, double a1) { return is_degenerate(a0, a1); },
-        nb::arg("t"), nb::arg("rel_tol") = double(eps_congruent));
+        nb::arg("t"), nb::arg("radius") = double(flat_radius<double>));
     m.def(
         "is_degenerate",
         [](vec3dc const& a0, double a1) { return is_degenerate(a0, a1); }, nb::arg("v"),
-        nb::arg("rel_tol") = double(eps_congruent));
+        nb::arg("distance") = double(flat_distance<double>));
     m.def(
         "is_degenerate",
         [](bivec3dc const& a0, double a1) { return is_degenerate(a0, a1); }, nb::arg("B"),
-        nb::arg("rel_tol") = double(eps_congruent));
+        nb::arg("radius") = double(flat_radius<double>));
     m.def(
         "is_degenerate",
         [](trivec3dc const& a0, double a1) { return is_degenerate(a0, a1); },
-        nb::arg("t"), nb::arg("rel_tol") = double(eps_congruent));
+        nb::arg("t"), nb::arg("radius") = double(flat_radius<double>));
     m.def(
         "is_degenerate",
         [](quadvec3dc const& a0, double a1) { return is_degenerate(a0, a1); },
-        nb::arg("Q"), nb::arg("rel_tol") = double(eps_congruent));
+        nb::arg("Q"), nb::arg("radius") = double(flat_radius<double>));
     m.def(
         "is_flat", [](vec2dc const& a0, double a1) { return is_flat(a0, a1); },
-        nb::arg("v"), nb::arg("rel_tol") = double(eps_congruent));
+        nb::arg("v"), nb::arg("distance") = double(flat_distance<double>));
     m.def(
         "is_flat", [](bivec2dc const& a0, double a1) { return is_flat(a0, a1); },
-        nb::arg("B"), nb::arg("rel_tol") = double(eps_congruent));
+        nb::arg("B"), nb::arg("radius") = double(flat_radius<double>));
     m.def(
         "is_flat", [](trivec2dc const& a0, double a1) { return is_flat(a0, a1); },
-        nb::arg("t"), nb::arg("rel_tol") = double(eps_congruent));
+        nb::arg("t"), nb::arg("radius") = double(flat_radius<double>));
     m.def(
         "is_flat", [](vec3dc const& a0, double a1) { return is_flat(a0, a1); },
-        nb::arg("v"), nb::arg("rel_tol") = double(eps_congruent));
+        nb::arg("v"), nb::arg("distance") = double(flat_distance<double>));
     m.def(
         "is_flat", [](bivec3dc const& a0, double a1) { return is_flat(a0, a1); },
-        nb::arg("B"), nb::arg("rel_tol") = double(eps_congruent));
+        nb::arg("B"), nb::arg("radius") = double(flat_radius<double>));
     m.def(
         "is_flat", [](trivec3dc const& a0, double a1) { return is_flat(a0, a1); },
-        nb::arg("t"), nb::arg("rel_tol") = double(eps_congruent));
+        nb::arg("t"), nb::arg("radius") = double(flat_radius<double>));
     m.def(
         "is_flat", [](quadvec3dc const& a0, double a1) { return is_flat(a0, a1); },
-        nb::arg("Q"), nb::arg("rel_tol") = double(eps_congruent));
+        nb::arg("Q"), nb::arg("radius") = double(flat_radius<double>));
     m.def(
         "is_round", [](vec2dc const& a0, double a1) { return is_round(a0, a1); },
-        nb::arg("v"), nb::arg("rel_tol") = double(eps_congruent));
+        nb::arg("v"), nb::arg("distance") = double(flat_distance<double>));
     m.def(
         "is_round", [](bivec2dc const& a0, double a1) { return is_round(a0, a1); },
-        nb::arg("B"), nb::arg("rel_tol") = double(eps_congruent));
+        nb::arg("B"), nb::arg("radius") = double(flat_radius<double>));
     m.def(
         "is_round", [](trivec2dc const& a0, double a1) { return is_round(a0, a1); },
-        nb::arg("t"), nb::arg("rel_tol") = double(eps_congruent));
+        nb::arg("t"), nb::arg("radius") = double(flat_radius<double>));
     m.def(
         "is_round", [](vec3dc const& a0, double a1) { return is_round(a0, a1); },
-        nb::arg("v"), nb::arg("rel_tol") = double(eps_congruent));
+        nb::arg("v"), nb::arg("distance") = double(flat_distance<double>));
     m.def(
         "is_round", [](bivec3dc const& a0, double a1) { return is_round(a0, a1); },
-        nb::arg("B"), nb::arg("rel_tol") = double(eps_congruent));
+        nb::arg("B"), nb::arg("radius") = double(flat_radius<double>));
     m.def(
         "is_round", [](trivec3dc const& a0, double a1) { return is_round(a0, a1); },
-        nb::arg("t"), nb::arg("rel_tol") = double(eps_congruent));
+        nb::arg("t"), nb::arg("radius") = double(flat_radius<double>));
     m.def(
         "is_round", [](quadvec3dc const& a0, double a1) { return is_round(a0, a1); },
-        nb::arg("Q"), nb::arg("rel_tol") = double(eps_congruent));
+        nb::arg("Q"), nb::arg("radius") = double(flat_radius<double>));
     m.def(
         "is_same_transform",
         [](mvec2dc_e const& a0, mvec2dc_e const& a1, double a2) {

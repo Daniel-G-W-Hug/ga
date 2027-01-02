@@ -606,9 +606,15 @@ constexpr TriVec2dc<T> line2dc(Vec2d<T> const& p, Vec2d<T> const& dir)
 // keeps a round bulk). That guard is unconditional; leaving it to the
 // _HD_GA_EXTENDED_TEST_DIV_BY_ZERO check would return +/-inf in an ordinary
 // build, which a caller's `radius_sq(m) < 0` sign test reads as a clean
-// miss. These live in
-// the geometric layer (not in ops_basics with the other norms) because rdot is
-// a product-layer operation.
+// miss. It asks is_degenerate(), so a radius, real or imaginary, of flat_radius or more
+// is refused as well. These live in the geometric layer (not in ops_basics with the other
+// norms) because rdot is a product-layer operation.
+//
+// How good the answer is: r^2 is the difference of coefficients that grow with the square
+// of the distance D from the origin, so it is off by some roundings of D^2, and for a
+// meet of D^3 over the distance of the centres (two circles 6 apart at D = 1e6, in
+// double: 23 for 16). The position does not suffer. Far objects are measured near the
+// origin: move them there, or compute with coordinates relative to them.
 ////////////////////////////////////////////////////////////////////////////////
 
 // the antidot square (SIGNED; = r^2 for a unitized object)
@@ -642,39 +648,30 @@ template <typename T>
     requires(numeric_type<T>)
 inline T radius_sq(Vec2dc<T> const& v)
 {
-    T const wn_sq = round_weight_nrm_sq(v);
-    if (wn_sq == T(0.0))
+    if (is_degenerate(v))
         throw std::runtime_error(
             "radius_sq: no round weight (flat, or a degenerate meet) -- no radius");
-    hd::ga::detail::check_invertible<T>(wn_sq, hd::ga::detail::coeff_sq(v),
-                                        "round point (round weight)");
-    return radius_nrm_sq(v) / wn_sq;
+    return radius_nrm_sq(v) / round_weight_nrm_sq(v);
 }
 
 template <typename T>
     requires(numeric_type<T>)
 inline T radius_sq(BiVec2dc<T> const& B)
 {
-    T const wn_sq = round_weight_nrm_sq(B);
-    if (wn_sq == T(0.0))
+    if (is_degenerate(B))
         throw std::runtime_error(
             "radius_sq: no round weight (flat, or a degenerate meet) -- no radius");
-    hd::ga::detail::check_invertible<T>(wn_sq, hd::ga::detail::coeff_sq(B),
-                                        "dipole (round weight)");
-    return radius_nrm_sq(B) / wn_sq;
+    return radius_nrm_sq(B) / round_weight_nrm_sq(B);
 }
 
 template <typename T>
     requires(numeric_type<T>)
 inline T radius_sq(TriVec2dc<T> const& t)
 {
-    T const wn_sq = round_weight_nrm_sq(t);
-    if (wn_sq == T(0.0))
+    if (is_degenerate(t))
         throw std::runtime_error(
             "radius_sq: no round weight (flat, or a degenerate meet) -- no radius");
-    hd::ga::detail::check_invertible<T>(wn_sq, hd::ga::detail::coeff_sq(t),
-                                        "circle (round weight)");
-    return radius_nrm_sq(t) / wn_sq;
+    return radius_nrm_sq(t) / round_weight_nrm_sq(t);
 }
 
 

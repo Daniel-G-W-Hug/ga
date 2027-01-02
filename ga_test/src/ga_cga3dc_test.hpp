@@ -373,8 +373,8 @@ TEST_SUITE("CGA 3dc Tests")
             CHECK(radius_sq(vec3dc(w * rp0)) == doctest::Approx(r * r));
             CHECK(radius(quadvec3dc(w * s0)) == doctest::Approx(r));
 
-            // is_flat measures the round part against the object's own magnitude,
-            // which IS the sum of its squared coefficients -- so it is the gauge
+            // is_flat compares the round weight with the radius norm, which both go
+            // with the object's weight
             CHECK(!is_flat(quadvec3dc(w * s0)));
             CHECK(is_round(quadvec3dc(w * s0)));
             CHECK(is_flat(trivec3dc(w * l0)));
@@ -537,21 +537,22 @@ TEST_SUITE("CGA 3dc Tests")
         CHECK(is_flat(1.0e-8 * l));
         CHECK(is_round(1.0e8 * s));
 
-        // and it discriminates at the tolerance, not at exact zero: a line
-        // contaminated by a fraction f of a circle is flat below eps_congruent
-        // and round above it (falsification of the tolerance itself -- an
-        // absolute test would answer differently at the two scales below)
-        CHECK(is_flat(l + scaled_tol(1.0e-13) * c));
-        CHECK(is_round(l + scaled_tol(1.0e-10) * c));
-        CHECK(is_flat(1.0e8 * (l + scaled_tol(1.0e-13) * c)));
-        CHECK(is_round(1.0e8 * (l + scaled_tol(1.0e-10) * c)));
+        // and it discriminates at the limit, not at exact zero: a line with a fraction f
+        // of a circle added is a circle of a radius of about 1 / f, flat from
+        // flat_radius on, which goes with the objects' own type: 1e8 for these, doubles
+        // in a float build too (an absolute test would answer differently at the two
+        // scales below)
+        double const fl = 1.0e-9;
+        double const ro = 1.0e-7;
+        CHECK(is_flat(l + fl * c));
+        CHECK(is_round(l + ro * c));
+        CHECK(is_flat(1.0e8 * (l + fl * c)));
+        CHECK(is_round(1.0e8 * (l + ro * c)));
 
-        // an explicit tolerance moves the threshold
-        // (1e-6 against 1e-3 in double; float's default tolerance is 5e-4, so there the
-        // pair is 1e-2 against 0.5)
-        value_t const f = per_precision(1.0e-6, 1.0e-2);
-        CHECK(is_round(l + f * c));
-        CHECK(is_flat(l + f * c, per_precision(1.0e-3, 0.5)));
+        // the limit as an argument is a length; a tolerance is refused
+        CHECK(is_flat(l + ro * c, 50.0));
+        CHECK_THROWS_WITH_AS(is_flat(l, 1.0e-3), doctest::Contains("is a length"),
+                             std::invalid_argument);
 
         // a flat has no radius: radius_sq divides by the vanishing round weight
         CHECK(round_weight_nrm_sq(l) == 0.0);
@@ -926,18 +927,20 @@ TEST_SUITE("CGA 3dc Tests")
 
         // the reason it is a FUNCTION and not `round_weight_nrm_sq(m) == 0.0`
         // at the call site: a meet of NEARLY concentric spheres leaves a tiny
-        // but non-zero weight, which an exact test misses. The relative test
-        // catches it, and widening rel_tol moves the threshold.
+        // but non-zero weight, which an exact test misses. Asked for the radius
+        // it is caught, and the limit, a length, can be given.
         auto const near_ =
             meet2(sphere3dc(0.0, 0.0, 0.0, 1.0), sphere3dc(1.0e-16, 0.0, 0.0, 2.0));
         CHECK(round_weight_nrm_sq(near_) > 0.0); // an exact == 0.0 test FAILS here
-        CHECK(is_degenerate(near_));             // the relative one does not
+        CHECK(is_degenerate(near_));             // the length of its radius does not
         // further apart, it is an ordinary (here: non-intersecting) pair again
         auto const far_ =
             meet2(sphere3dc(0.0, 0.0, 0.0, 1.0), sphere3dc(0.1, 0.0, 0.0, 2.0));
         CHECK_FALSE(is_degenerate(far_));
-        CHECK(radius_sq(far_) < 0.0);    // nested, so no real intersection
-        CHECK(is_degenerate(far_, 0.5)); // a wide tolerance calls it degenerate
+        CHECK(radius_sq(far_) < 0.0); // nested, so no real intersection
+        // its radius is imaginary, 14.9 i, and so beyond a limit of 10
+        CHECK(is_degenerate(far_, 10.0));
+        CHECK_FALSE(is_degenerate(far_, 20.0));
 
         // the documented three-way ladder, exercised as a caller would write it
         auto const classify = [](quadvec3dc const& a, quadvec3dc const& b) -> int {

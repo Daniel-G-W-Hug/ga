@@ -8,6 +8,7 @@
 #include <cmath>     // std::abs (detail::coeffs_congruent)
 #include <cstddef>   // std::size_t
 #include <limits>    // std::numeric_limits
+#include <stdexcept> // std::invalid_argument (detail::check_flat_limit)
 
 ////////////////////////////////////////////////////////////////////////////////
 // consistent type definitions
@@ -57,7 +58,66 @@ constexpr value_t eps = 5.0 * std::numeric_limits<value_t>::epsilon();
 //
 constexpr value_t eps_congruent = 4.5e3 * std::numeric_limits<value_t>::epsilon();
 
+// Flat or round, in the conformal algebras: the LENGTHS from which on is_flat(),
+// is_round() and is_degenerate() no longer tell a round object from a flat one.
+//
+// - flat_radius   : a sphere, circle or dipole with this radius or a larger one
+// - flat_distance : a round point this far from the origin or farther (it is then the
+//                   point at infinity)
+//
+// They are lengths, in the unit the coordinates are given in, and not relative
+// tolerances, since a sphere IS a plane seen from close enough: only a length says from
+// where on. A tolerance on the coefficients, the rule until 2027-01-02, called a sphere
+// of radius 1 a plane from the distance 1.4e6 on in double and from 61 in float, for a
+// sphere's largest coefficient grows with the square of its distance.
+//
+// flat_radius lies between what has to be round and what has to be flat: a plane, line
+// or flat point that was computed has the radius 1 / (some 10 roundings), 4e14 in double
+// and 8e5 in float; a plane through points close together has a far smaller one, which
+// shrinks with their distance from the origin (points 1 apart, in double: some 1e12 at
+// the distance 100, 1e8 at 1e4). flat_distance leaves a factor of ten to the rounding of
+// a computed e5.
+template <typename T>
+inline constexpr value_t flat_radius =
+    std::numeric_limits<T>::digits >= std::numeric_limits<double>::digits ? 1.0e8 : 300.0;
+template <typename T>
+inline constexpr value_t flat_distance =
+    1.0 / (32.0 * (std::numeric_limits<T>::digits >= std::numeric_limits<double>::digits
+                       ? std::numeric_limits<double>::epsilon()
+                       : std::numeric_limits<float>::epsilon()));
+
 namespace detail {
+
+// the limit handed to is_flat(), is_round(), is_degenerate(): a length. A value below 1
+// is a relative tolerance, which these functions took until 2027-01-02, and is refused
+// rather than read as a length.
+inline void check_flat_limit(value_t limit)
+{
+    if (!(limit >= value_t(1.0))) {
+        throw std::invalid_argument("flat or round: the limit is a length (a radius or a "
+                                    "distance, 1 or more), not a relative tolerance");
+    }
+}
+
+// Is the radius of a round object, real or imaginary, `radius` or more? From the squares
+// of its round weight w and of its radius norm N = r w; without a round weight: yes.
+// N is |radius_nrm_sq|^(1/2), for a flat object its flat weight: the same wherever the
+// object lies, and proportional to its weight as w is.
+template <typename T> constexpr bool radius_beyond(T w_sq, T n_sq, value_t radius)
+{
+    return w_sq * T(radius) * T(radius) <= (n_sq < T(0.0) ? -n_sq : n_sq);
+}
+
+// Is an object flat, by its radius? From the norms of its round weight w, its round bulk
+// b and its flat bulk B and the square of its radius norm N: w radius <= N as above, and
+// no more round bulk than that weight explains where the object lies, b <= N / radius + w
+// B / N, B / N being the distance of a flat object from the origin.
+template <typename T> bool is_flat_by_radius(T w, T b, T B, T n_sq, value_t radius)
+{
+    if (!radius_beyond(w * w, n_sq, radius)) return false;
+    T const N = std::sqrt(std::abs(n_sq));
+    return N > T(0.0) ? b <= N / T(radius) + w * B / N : b == T(0.0);
+}
 
 // The smallest rotation the PGA logarithms read (pga2dp and pga3dp rlog(),
 // pose3dp_from_motor()): a motor whose rotation part -- the sine of its half angle --

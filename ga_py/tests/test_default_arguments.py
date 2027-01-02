@@ -58,7 +58,7 @@ def test_no_default_is_lost():
 
 @pytest.mark.parametrize("fn, value", [
     (pga.is_close, ga_py.eps_congruent),
-    (cga.is_flat, ga_py.eps_congruent),
+    (cga.is_close, ga_py.eps_congruent),
     (sta.is_timelike, ga_py.eps_congruent),
     (ega.polar_decomposition, ga_py.eps_congruent),
     (ga_py.four_velocity, ga_py.speed_of_light),
@@ -71,6 +71,22 @@ def test_the_value_is_the_cpp_one(fn, value):
     for values in _defaults(fn):
         assert values == (value,)
         assert type(values[0]) is type(value)
+
+
+def test_flat_or_round_by_a_length():
+    """is_flat, is_round and is_degenerate take a length: a radius of 1e8 or more is flat,
+    a point 1 / (32 eps) away is the point at infinity. A relative tolerance, their
+    argument until 2027-01-02, is refused."""
+    far_point = 1.0 / (32.0 * 2.0**-52)
+    for fn in (cga.is_flat, cga.is_round, cga.is_degenerate):
+        assert sorted(set(_defaults(fn))) == [(1.0e8,), (far_point,)]
+    earth = cga.sphere3dc(0.0, 0.0, 0.0, 6.371e6)
+    assert cga.is_round(earth) and not cga.is_degenerate(earth)
+    assert cga.position(cga.sphere3dc(6.371e6, 0.0, 0.0, 1.0)).x == 6.371e6
+    assert cga.is_flat(earth, radius=1.0e6)
+    assert cga.is_flat(cga.sphere3dc(0.0, 0.0, 0.0, 2.0e8))
+    with pytest.raises(ValueError, match="is a length"):
+        cga.is_flat(earth, 1.0e-9)
 
 
 def test_a_predicate_without_its_tolerance():
