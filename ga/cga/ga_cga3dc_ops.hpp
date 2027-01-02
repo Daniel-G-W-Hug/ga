@@ -504,12 +504,12 @@ template <typename T>
     requires(numeric_type<T>)
 inline MVec3dc_U<T> get_rotation(T px, T py, T pz, T vx, T vy, T vz, T theta)
 {
-    auto const l = line3dc(px, py, pz, vx, vy, vz);
-    auto const sq = rgpr(l, l); // = alpha * I, alpha = -|v|^2 (elliptic)
-    T const alpha = T(gr5(sq));
-    hd::ga::detail::check_invertible<T>(alpha, hd::ga::detail::coeff_sq(l),
-                                        "rotation axis line");
-    auto const lu = T(1.0) / std::sqrt(-alpha) * l;
+    // rgpr(l, l) = -|v|^2 I, so the line is unit with a unit direction. Only the zero
+    // direction gives none: judged against the line's moment (until 2027-01-02), every
+    // axis farther than about 3e7 |v| from the origin was refused, in float 1e3
+    T const len = std::sqrt(vx * vx + vy * vy + vz * vz);
+    hd::ga::detail::check_nonzero<T>(len, "rotation axis direction");
+    auto const lu = line3dc(px, py, pz, vx / len, vy / len, vz / len);
     return rexp(TriVec3dc<T>(T(0.5) * theta * lu));
 }
 
@@ -595,9 +595,9 @@ inline MVec3dc_U<T> get_loxodromic(BiVec3dc<T> const& d, T phi, T delta)
 // point at infinity: flat point (bivector), line (trivector), plane
 // (quadvector).
 //
-// The derived constructors are product chains over round points (wedge =
-// join, rwdg = meet), so their component forms follow from the generated
-// products; the orientation conventions are pinned in the tests.
+// The circle and the dipole are meets (rwdg) of a sphere with a plane and a line, so
+// their component forms follow from the generated products; the line and the plane are
+// written by their coefficients. The orientation conventions are pinned in the tests.
 //
 // DIRECTIONAL ARGUMENTS (one rule, both algebras). Every constructor that
 // takes a direction is given the object's OWN direction -- its attitude --
@@ -658,15 +658,31 @@ constexpr QuadVec3dc<T> sphere3dc(T px, T py, T pz, T r)
         Vec3dc<T>(px, py, pz, T(1.0), T(0.5) * (px * px + py * py + pz * pz - r * r)));
 }
 
-// line through (px, py, pz) with direction (vx, vy, vz): the join of two round
-// points on it with the point at infinity
+// line through p = (px, py, pz) with direction v = (vx, vy, vz): the join of two round
+// points on it, at p and at p + v, with the point at infinity,
+//
+//     v.x e415 + v.y e425 + v.z e435 + m.x e235 + m.y e315 + m.z e125,   m = p x v
+//
+// written by its coefficients, since computed as the join it loses digits with the square
+// of the distance: v is then the difference of the two points, and the small moment of a
+// line that passes near the origin is left of products of the size of p^2. What is left
+// of m along v by rounding is taken out, which makes the line a blade to rounding of its
+// OWN coefficients: rexp() refuses a generator that is none. Until 2027-01-02 the line
+// was the join: a point near an axis 1e6 from the origin came out of get_rotation() 4e-5
+// beside its place, and axes that point at the origin from 1e3 away were mostly refused.
 template <typename T>
     requires(numeric_type<T>)
 constexpr TriVec3dc<T> line3dc(T px, T py, T pz, T vx, T vy, T vz)
 {
-    auto const a1 = round_point3dc(px, py, pz, T(0.0));
-    auto const a2 = round_point3dc(px + vx, py + vy, pz + vz, T(0.0));
-    return wdg(wdg(a1, a2), Vec3dc<T>(T(0.0), T(0.0), T(0.0), T(0.0), T(1.0)));
+    T mx = py * vz - pz * vy, my = pz * vx - px * vz, mz = px * vy - py * vx;
+    T const v_sq = vx * vx + vy * vy + vz * vz;
+    if (v_sq > T(0.0)) { // no direction, no line: all coefficients are zero then
+        T const along = (mx * vx + my * vy + mz * vz) / v_sq;
+        mx -= along * vx;
+        my -= along * vy;
+        mz -= along * vz;
+    }
+    return TriVec3dc<T>(vx, vy, vz, mx, my, mz, T(0.0), T(0.0), T(0.0), T(0.0));
 }
 
 // plane with normal (nx, ny, nz) and signed origin distance d, the points n . x = d for

@@ -976,6 +976,109 @@ TEST_SUITE("CGA contracts")
                              OP_COUNT_PRODUCT(rtwdg1(a, b))) >= 6);
     }
 
+    TEST_CASE("cga2dc / cga3dc: a line far from the origin, and the turn about it")
+    {
+        sandwich_forms::draws d;
+        auto const r = [&] { return d.integer(); };
+        auto const u = [&] { return value_t(d.real()); };
+
+        // the line is the join of two of its points with the point at infinity: on
+        // integers, where nothing is rounded, number by number
+        auto const join2 = [](vec2d const& p, vec2d const& v) {
+            return trivec2dc(wdg(wdg(round_point2dc(p.x, p.y, value_t(0.0)),
+                                     round_point2dc(p.x + v.x, p.y + v.y, value_t(0.0))),
+                                 vec2dc(0.0, 0.0, 0.0, 1.0)));
+        };
+        auto const join3 = [](vec3d const& p, vec3d const& v) {
+            return trivec3dc(
+                wdg(wdg(round_point3dc(p.x, p.y, p.z, value_t(0.0)),
+                        round_point3dc(p.x + v.x, p.y + v.y, p.z + v.z, value_t(0.0))),
+                    vec3dc(0.0, 0.0, 0.0, 0.0, 1.0)));
+        };
+        for (int k = 0; k < 200; ++k) {
+            vec2d const p2(r(), r()), v2(r(), r());
+            CHECK(sandwich_forms::same_numbers(line2dc(p2, v2), join2(p2, v2)));
+            vec3d const p3(r(), r(), r()), v3(r(), r(), r());
+            CHECK(sandwich_forms::same_numbers(line3dc(p3, v3), join3(p3, v3)));
+        }
+        value_t const one(1.0), zero(0.0);
+        CHECK(line3dc(one, one, one, zero, zero, zero) == trivec3dc{}); // no direction
+        CHECK_THROWS_WITH_AS(get_rotation(one, one, one, zero, zero, zero, one),
+                             doctest::Contains("rotation axis direction"),
+                             std::runtime_error);
+        // a distance is no reason to refuse an axis
+        CHECK_NOTHROW(get_rotation(value_t(1.0e12), one, one, zero, zero, one, one));
+
+        // Far away: the direction is the one that was given, and a turn about the line
+        // takes a point beside it to its place within a few units of rounding of the
+        // distance. Every second line points at the origin, or nearly: its moment is
+        // small, and what the join leaves of it is no blade for rexp()
+        double const eps_v = double(std::numeric_limits<value_t>::epsilon());
+        for (double const dist :
+             {1.0e2, 1.0e3, 1.0e4, double(per_precision(1.0e6, 1.0e4))}) {
+            CAPTURE(dist);
+            double worst = 0.0, worst_join = 0.0;
+            int refused_join = 0;
+            for (int k = 0; k < 300; ++k) {
+                vec3d const v(u(), u(), u());
+                double const len = std::sqrt(double(hd::ga::detail::coeff_sq(v)));
+                if (len < 0.1) continue;
+                bool const aimed = k % 2 == 1;
+                auto const at = [&](value_t c) {
+                    return value_t(aimed ? dist * double(c) + double(u())
+                                         : dist * double(u()));
+                };
+                vec3d const p(at(v.x), at(v.y), at(v.z));
+                vec3d const q(p.x + u(), p.y + u(), p.z + u());
+                value_t const theta = value_t(3.0) * u();
+                trivec3dc const l = line3dc(p, v);
+                CHECK(vec3d(l.vx, l.vy, l.vz) == v);
+
+                // the turned point by the axis and the angle, in double
+                double const c = std::cos(double(theta)), s = std::sin(double(theta));
+                double const e[3] = {double(v.x) / len, double(v.y) / len,
+                                     double(v.z) / len};
+                double const w[3] = {double(q.x) - double(p.x), double(q.y) - double(p.y),
+                                     double(q.z) - double(p.z)};
+                double const ew = e[0] * w[0] + e[1] * w[1] + e[2] * w[2];
+                double const want[3] = {
+                    double(p.x) + c * w[0] + s * (e[1] * w[2] - e[2] * w[1]) +
+                        (1.0 - c) * ew * e[0],
+                    double(p.y) + c * w[1] + s * (e[2] * w[0] - e[0] * w[2]) +
+                        (1.0 - c) * ew * e[1],
+                    double(p.z) + c * w[2] + s * (e[0] * w[1] - e[1] * w[0]) +
+                        (1.0 - c) * ew * e[2]};
+                auto const off = [&](MVec3dc_U<double> const& M) {
+                    double const x = double(q.x), y = double(q.y), z = double(q.z);
+                    // not by position(): in float it takes a point beyond 3.7e3 for the
+                    // point at infinity
+                    auto const o = transform(
+                        Vec3dc<double>(x, y, z, 1.0, 0.5 * (x * x + y * y + z * z)), M);
+                    double const dx = o.x / o.w - want[0], dy = o.y / o.w - want[1],
+                                 dz = o.z / o.w - want[2];
+                    return std::sqrt(dx * dx + dy * dy + dz * dz) / (eps_v * dist);
+                };
+                worst = std::max(worst, off(MVec3dc_U<double>(get_rotation(
+                                            p.x, p.y, p.z, v.x, v.y, v.z, theta))));
+                // the same turn about the join
+                try {
+                    mvec3dc_u const M = rexp(
+                        trivec3dc(value_t(0.5) * theta / value_t(len) * join3(p, v)));
+                    worst_join = std::max(worst_join, off(MVec3dc_U<double>(M)));
+                }
+                catch (std::invalid_argument const&) {
+                    ++refused_join;
+                }
+            }
+            INFO("largest error, in eps times the distance: "
+                 << worst << ", of the join " << worst_join << ", refused "
+                 << refused_join);
+            CHECK(worst < 10.0);
+            CHECK(worst_join > 0.1 * dist); // the error the join made grew with dist^2
+            if (dist > 5.0e2) CHECK(refused_join > 50);
+        }
+    }
+
     TEST_CASE("cga2dc / cga3dc: every form of a transformation is the sandwich, exactly")
     {
         // for any numbers in the motor, no versors, and in the object

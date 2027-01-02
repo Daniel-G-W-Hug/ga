@@ -530,16 +530,18 @@ constexpr BiVec2dc<T> dipole2dc(T px, T py, T r, T dx, T dy)
     return rwdg(circle2dc(px, py, r), line2dc(px, py, dx, dy));
 }
 
-// line through (px, py) with direction (vx, vy): the join of two round points
-// on it with the point at infinity -- the plane's flat of grade 3, built
-// exactly as line3dc is
+// line through p = (px, py) with direction v = (vx, vy): the join of two round points on
+// it, at p and at p + v, with the point at infinity -- the plane's flat of grade 3,
+//
+//     v.x e314 + v.y e324 + (p.x v.y - p.y v.x) e124
+//
+// written by its coefficients, as line3dc is: computed as the join (until 2027-01-02) it
+// lost digits of v with the distance from the origin, and of the moment with its square
 template <typename T>
     requires(numeric_type<T>)
 constexpr TriVec2dc<T> line2dc(T px, T py, T vx, T vy)
 {
-    auto const a1 = round_point2dc(px, py, T(0.0));
-    auto const a2 = round_point2dc(px + vx, py + vy, T(0.0));
-    return wdg(wdg(a1, a2), Vec2dc<T>(T(0.0), T(0.0), T(0.0), T(1.0)));
+    return TriVec2dc<T>(vx, vy, px * vy - py * vx, T(0.0));
 }
 
 // circle with center (px, py) and radius r (round weight -1, see the head of this

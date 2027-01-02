@@ -2083,3 +2083,12 @@
            to rounding, and a large dilation loses fewer digits. New:
            ga/detail/ga_moebius_matrices.hpp. In every algebra the loop over many objects
            now keeps a copy of the matrix of its own.
+- 2027/01: corrected: lines of cga2dc and cga3dc far from the origin. line2dc and line3dc
+           were computed as the join of two points and lost digits with the square of the
+           distance; they are written by their coefficients now, the direction and the
+           moment p x v. get_rotation about an axis 1000 away is 200 times more accurate,
+           1e6 away 2e5 times (a point beside the axis was 4e-5 off), and no axis is
+           refused any more: until now most of those that point nearly at the origin from
+           1000 away were ("non-simple generator"), and in float every axis beyond 1000,
+           in double beyond 3e7 ("degenerate"). A zero direction still is, with the
+           message "rotation axis direction is zero".
