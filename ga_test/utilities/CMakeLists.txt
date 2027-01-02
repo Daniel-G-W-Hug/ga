@@ -2,7 +2,7 @@
 #
 # These are NOT part of any test run --- they are built and run on demand only.
 # Each is a plain executable (ga + fmt, no doctest). Build a single one with e.g.
-#     cmake --build . --target ga_sta_bench_transform
+#     cmake --build . --target ga_bench_transformations
 # then run it directly, or use the convenience `run_<target>` custom target which
 # builds AND runs it.
 #
@@ -84,7 +84,7 @@ else()
     target_compile_options(${BENCH_LINMAPS} PRIVATE -O3)
 endif()
 
-# moving an object by a versor in EGA and PGA, against the classical code written by hand
+# moving an object by a versor in EGA, PGA and STA, against classical code written by hand
 set(BENCH_TRAFO ga_bench_transformations)
 add_executable(${BENCH_TRAFO} bench_transformations.cpp)
 target_link_libraries(${BENCH_TRAFO} PRIVATE ga)
@@ -98,6 +98,15 @@ if(MSVC)
 else()
     target_compile_options(${BENCH_TRAFO} PRIVATE -O3)
 endif()
+
+# Convenience: build AND run the benchmark in one step.
+add_custom_target(run_${BENCH_TRAFO}
+    COMMAND ${BENCH_TRAFO}
+    DEPENDS ${BENCH_TRAFO}
+    WORKING_DIRECTORY "${_BENCH_OUTPUT_DIR}"
+    COMMENT "Running the benchmark of the transformations"
+    VERBATIM
+)
 
 # the mass properties of a closed triangle mesh against Eberly's classical formula
 set(BENCH_MESHMP ga_bench_mesh_mass_properties)
@@ -128,31 +137,6 @@ if(MSVC)
 else()
     target_compile_options(${BENCH_POISSON} PRIVATE -O3)
 endif()
-
-set(BENCH_TRANSFORM ga_sta_bench_transform)
-add_executable(${BENCH_TRANSFORM} bench_sta4ds_transform.cpp)
-target_include_directories(${BENCH_TRANSFORM} PRIVATE ${GA_ROOT})
-target_link_libraries(${BENCH_TRANSFORM} PRIVATE ga)
-link_fmt_to_target(${BENCH_TRANSFORM})
-# exclude from the default "build all" so a normal build/test cycle never builds it
-set_target_properties(${BENCH_TRANSFORM} PROPERTIES
-    EXCLUDE_FROM_ALL TRUE
-    RUNTIME_OUTPUT_DIRECTORY "${_BENCH_OUTPUT_DIR}")
-target_compile_definitions(${BENCH_TRANSFORM} PRIVATE NDEBUG)
-if(MSVC)
-    target_compile_options(${BENCH_TRANSFORM} PRIVATE /O2)
-else()
-    target_compile_options(${BENCH_TRANSFORM} PRIVATE -O3)
-endif()
-
-# Convenience: build AND run the benchmark in one step.
-add_custom_target(run_${BENCH_TRANSFORM}
-    COMMAND ${BENCH_TRANSFORM}
-    DEPENDS ${BENCH_TRANSFORM}
-    WORKING_DIRECTORY "${_BENCH_OUTPUT_DIR}"
-    COMMENT "Running sta4ds transform benchmark"
-    VERBATIM
-)
 
 # a sliding and a rolling contact per step, against a pinned one (both contact layers)
 set(BENCH_CONTACT ga_bench_contact_friction)

@@ -3,6 +3,7 @@
 
 #include "ga_test_arith_check.hpp"
 #include "ga_test_op_count.hpp"
+#include "ga_test_sandwich_forms.hpp"
 #include "ga_test_transwedge.hpp"
 
 #include <cstddef>
@@ -474,38 +475,126 @@ TEST_SUITE("STA contracts")
         CHECK(check_products(all, "sta4ds rtwdg1", OP_COUNT_PRODUCT(rtwdg1(a, b))) >= 10);
     }
 
+    TEST_CASE("sta4ds: every form of a transformation is the sandwich, exactly")
+    {
+        // for any eight numbers in the rotor, no unit rotors: R rev(R) = n + d I then,
+        // and what each form makes of it is part of what is compared
+        sandwich_forms::draws d;
+        auto const r = [&] { return d.integer(); };
+        auto const one = [](auto const& x, auto const& R) { return transform(x, R); };
+        auto const list = one;
+        auto const into = [](auto in, auto const& R, auto out) { transform(in, R, out); };
+        auto const rotor = [&] {
+            return mvec4ds_e(scalar4ds(r()), bivec4ds(r(), r(), r(), r(), r(), r()),
+                             pscalar4ds(r()));
+        };
+        CHECK(sandwich_forms::exact(
+                  rotor, [&] { return vec4ds(r(), r(), r(), r()); },
+                  [](auto const& x, auto const& R) { return gr1(R * x * rev(R)); }, one,
+                  list, into)
+                  .none());
+        CHECK(sandwich_forms::exact(
+                  rotor, [&] { return bivec4ds(r(), r(), r(), r(), r(), r()); },
+                  [](auto const& x, auto const& R) { return gr2(R * x * rev(R)); }, one,
+                  list, into)
+                  .none());
+        CHECK(sandwich_forms::exact(
+                  rotor, [&] { return trivec4ds(r(), r(), r(), r()); },
+                  [](auto const& x, auto const& R) { return gr3(R * x * rev(R)); }, one,
+                  list, into)
+                  .none());
+
+        // a full multivector transforms grade by grade
+        std::size_t off = 0;
+        for (int k = 0; k < 200; ++k) {
+            mvec4ds_e const R = rotor();
+            mvec4ds const M(scalar4ds(r()), vec4ds(r(), r(), r(), r()),
+                            bivec4ds(r(), r(), r(), r(), r(), r()),
+                            trivec4ds(r(), r(), r(), r()), pscalar4ds(r()));
+            off +=
+                !sandwich_forms::same_numbers(transform(M, R), mvec4ds(R * M * rev(R)));
+        }
+        CHECK(off == 0);
+    }
+
+    TEST_CASE("sta4ds: what the forms of a transformation lose to rounding")
+    {
+        // boosts up to rapidity 2 after a rotation, in units of float's epsilon, root
+        // mean square: two products / one object / a list of them
+        sandwich_forms::draws d;
+        auto const r = [&] { return d.real(); };
+        auto const f = [&] { return float(r()); };
+        auto const rotor = [&] {
+            return MVec4ds_E<float>(exp(BiVec4ds<double>(r(), r(), r(), 0.0, 0.0, 0.0)) *
+                                    exp(BiVec4ds<double>(0.0, 0.0, 0.0, r(), r(), r())));
+        };
+        auto const one = [](auto const& x, auto const& R) { return transform(x, R); };
+        auto const report = [](char const* object, sandwich_forms::losses const& l) {
+            INFO(object << ": rms " << l.two.rms() << " " << l.one.rms() << " "
+                        << l.list.rms() << ", largest " << l.two.worst << " "
+                        << l.one.worst << " " << l.list.worst);
+            CHECK(l.one.rms() < 1.4 * l.two.rms());
+            CHECK(l.list.rms() < 2.0 * l.two.rms());
+        };
+        report("vector",
+               sandwich_forms::rounding<MVec4ds_E<double>, Vec4ds<double>>(
+                   rotor, [&] { return Vec4ds<float>(f(), f(), f(), f()); },
+                   [](auto const& x, auto const& R) { return gr1(R * x * rev(R)); }, one,
+                   one));
+        report("bivector",
+               sandwich_forms::rounding<MVec4ds_E<double>, BiVec4ds<double>>(
+                   rotor, [&] { return BiVec4ds<float>(f(), f(), f(), f(), f(), f()); },
+                   [](auto const& x, auto const& R) { return gr2(R * x * rev(R)); }, one,
+                   one));
+    }
+
+    TEST_CASE("sta4ds: many objects transformed into existing memory")
+    {
+        mvec4ds_e const R = mvec4ds_e(get_boost(g14_4ds, value_t(0.5)) *
+                                      get_rotor(g12_4ds, value_t(0.6)));
+        std::vector<vec4ds> const v{g1_4ds, g4_4ds, vec4ds(1.0, -2.0, 0.5, 3.0)};
+        std::vector<vec4ds> out(3);
+        transform(v, R, out);
+        for (size_t k = 0; k < v.size(); ++k)
+            CHECK(is_close(out[k], transform(v[k], R)));
+
+        // nothing to transform is no error, memory of another size is
+        std::vector<vec4ds> none;
+        CHECK_NOTHROW(transform(none, R, none));
+        CHECK_THROWS_WITH_AS(transform(v, R, none),
+                             doctest::Contains("transform: the memory for the results"),
+                             std::invalid_argument);
+    }
+
     TEST_CASE("sta4ds: what a transformation evaluates, for one object and for many")
     {
         using op_count::batch_ops, op_count::count, op_count::count_batch;
         using op_count::general, op_count::of, op_count::ops;
 
-        // transform multiplies the two products of the sandwich out; transform_opt forms
-        // the matrix of the rotor, which a list of objects shares. For one bivector that
-        // takes more operations than the two products: its matrix is for lists
+        // one object: in light-cone coordinates, without what the result makes
+        // superfluous; a list of them: by the rotor's matrix, whose columns are the
+        // transformed basis blades, once
         auto const R = general<mvec4ds_e>();
         auto const v = general<vec4ds>();
         auto const B = general<bivec4ds>();
         auto const t = general<trivec4ds>();
-        CHECK(count([&] { return transform(v, R); }) == ops{96, 80});
-        CHECK(count([&] { return transform_opt(v, R); }) == ops{60, 76});
-        CHECK(count([&] { return transform(B, R); }) == ops{112, 96});
-        CHECK(count([&] { return transform_opt(B, R); }) == ops{102, 162});
-        CHECK(count([&] { return transform(t, R); }) == ops{96, 80});
-        CHECK(count([&] { return transform_opt(t, R); }) == ops{60, 76});
+        CHECK(count([&] { return transform(v, R); }) == ops{42, 40});
+        CHECK(count([&] { return transform(B, R); }) == ops{60, 58});
+        CHECK(count([&] { return transform(t, R); }) == ops{42, 40});
         batch_ops const vecs = count_batch([&](std::size_t n) {
-            return transform_opt(std::vector<of<vec4ds>>(n, general<vec4ds>()), R);
+            return transform(std::vector<of<vec4ds>>(n, general<vec4ds>()), R);
         });
-        CHECK(vecs.once == ops{44, 64});
+        CHECK(vecs.once == ops{36, 48});
         CHECK(vecs.each == ops{16, 12});
         batch_ops const bivecs = count_batch([&](std::size_t n) {
-            return transform_opt(std::vector<of<bivec4ds>>(n, general<bivec4ds>()), R);
+            return transform(std::vector<of<bivec4ds>>(n, general<bivec4ds>()), R);
         });
-        CHECK(bivecs.once == ops{66, 132});
+        CHECK(bivecs.once == ops{44, 62});
         CHECK(bivecs.each == ops{36, 30});
         batch_ops const trivecs = count_batch([&](std::size_t n) {
-            return transform_opt(std::vector<of<trivec4ds>>(n, general<trivec4ds>()), R);
+            return transform(std::vector<of<trivec4ds>>(n, general<trivec4ds>()), R);
         });
-        CHECK(trivecs.once == ops{44, 64});
+        CHECK(trivecs.once == ops{36, 48});
         CHECK(trivecs.each == ops{16, 12});
     }
 }

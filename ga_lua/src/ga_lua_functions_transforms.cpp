@@ -5,6 +5,7 @@
 // transwedge products, the batch transforms, poses, boosts and splits, unit conversions
 
 #include "ga_lua.hpp"
+#include "ga_lua_tables.hpp"
 
 void register_functions_transforms(sol::state& lua)
 {
@@ -475,20 +476,13 @@ void register_functions_transforms(sol::state& lua)
             sol::resolve<vec4ds(vec4ds const&, mvec4ds_e const&)>(transform),
             sol::resolve<bivec4ds(bivec4ds const&, mvec4ds_e const&)>(transform),
             sol::resolve<trivec4ds(trivec4ds const&, mvec4ds_e const&)>(transform),
-            sol::resolve<mvec4ds(mvec4ds const&, mvec4ds_e const&)>(transform)));
-
-    sta.set_function(
-        "transform_opt",
-        sol::overload(
-            sol::resolve<vec4ds(vec4ds const&, mvec4ds_e const&)>(transform_opt),
-            sol::resolve<trivec4ds(trivec4ds const&, mvec4ds_e const&)>(transform_opt),
-            sol::resolve<bivec4ds(bivec4ds const&, mvec4ds_e const&)>(transform_opt),
-            sol::resolve<std::vector<vec4ds>(std::vector<vec4ds> const&,
-                                             mvec4ds_e const&)>(transform_opt),
-            sol::resolve<std::vector<trivec4ds>(std::vector<trivec4ds> const&,
-                                                mvec4ds_e const&)>(transform_opt),
-            sol::resolve<std::vector<bivec4ds>(std::vector<bivec4ds> const&,
-                                               mvec4ds_e const&)>(transform_opt)));
+            sol::resolve<mvec4ds(mvec4ds const&, mvec4ds_e const&)>(transform),
+            // many objects by one rotor
+            [](sol::table const& t, mvec4ds_e const& R) {
+                return apply_to_table(
+                    t, R, [](auto const& x, auto const& V) { return transform(x, V); },
+                    one_of<vec4ds, bivec4ds, trivec4ds>{});
+            }));
 
     // ---- Phase 4: top-level helpers (unit conversions, rgr, sign). The
     // solver/integrator free functions lu_solve/lstsq_solve/rk4_* are skipped

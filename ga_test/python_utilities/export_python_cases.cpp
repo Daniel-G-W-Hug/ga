@@ -790,16 +790,16 @@ void emit_sta_cases()
         auto Rgen = get_boost(g14, 0.5) * get_rotor(g12, 0.6);
         add_case("sta_sqrt_rotor", "sta", "sqrt", sqrt(Rgen), 1e-9, Rgen);
 
-        // closed-form transform_opt (vec / bivec / trivec) -- must match transform()
+        // transform of every grade by the same rotor
         vec4ds v{2.0, 3.0, 5.0, 7.0};
         bivec4ds B{1.0, 2.0, 3.0, 4.0, 5.0, 6.0};
         trivec4ds t{1.0, 2.0, 3.0, 4.0};
-        add_case("sta_transform_opt_vec", "sta", "transform_opt", transform_opt(v, Rgen),
-                 1e-9, v, Rgen);
-        add_case("sta_transform_opt_bivec", "sta", "transform_opt",
-                 transform_opt(B, Rgen), 1e-9, B, Rgen);
-        add_case("sta_transform_opt_trivec", "sta", "transform_opt",
-                 transform_opt(t, Rgen), 1e-9, t, Rgen);
+        add_case("sta_transform_vec", "sta", "transform", transform(v, Rgen), 1e-9, v,
+                 Rgen);
+        add_case("sta_transform_bivec", "sta", "transform", transform(B, Rgen), 1e-9, B,
+                 Rgen);
+        add_case("sta_transform_trivec", "sta", "transform", transform(t, Rgen), 1e-9, t,
+                 Rgen);
     }
 
     // --- projection / rejection / reflection (vector onto vector) ---

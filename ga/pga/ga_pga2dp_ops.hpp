@@ -20,45 +20,44 @@
 /////////////////////////////////////////////////////////////////////////////////////////
 // provides functionality that is based on pga2dp ops basics and products:
 //
-// - angle()                             -> angle operations
-// - rexp()                              -> exponential (w.r.t. rgpr)
-// - rlog()                              -> logarithm (w.r.t. rgpr, inverse of rexp)
-// - rlog_shortest()                     -> the shortest motion's generator (|angle| <=
-// pi)
-// - motion_error_body(),                -> the twist from M_ref to M (relative log)
+// - angle()                        -> angle operations
+// - rexp()                         -> exponential (w.r.t. rgpr)
+// - rlog()                         -> logarithm (w.r.t. rgpr, inverse of rexp)
+// - rlog_shortest()                -> the shortest motion's generator (|angle| <= pi)
+// - motion_error_body(),           -> the twist from M_ref to M (relative log)
 //   motion_error_world()
-// - rlog_continued()                    -> the generator nearest a previous one (turns)
-// - rsqrt(M)                            -> sqrt of a motor (w.r.t. rgpr)
+// - rlog_continued()               -> the generator nearest a previous one (turns)
+// - rsqrt(M)                       -> sqrt of a motor (w.r.t. rgpr)
 //
-// - get_motor()                         -> provide a motor from (point, phi), or (delta),
-// - get_motor_from_lines()              -> provide a motor (from two line reflections)
-// - move2dp()                            -> move one object with a motor, or many at once
+// - get_motor()                    -> provide a motor from (point, phi), or (delta),
+// - get_motor_from_lines()         -> provide a motor (from two line reflections)
+// - move2dp()                      -> move one object with a motor, or many at once
 //
-// - project_onto(), reject_from()       -> simple projection and rejection
-// - expand()                            -> expansion: new line through point
-//                                                     perpendicular to line
-// - ortho_proj2dp()                     -> orthogonal projection onto object
-// - central_proj2dp()                   -> central projection towards origin onto object
-// - ortho_antiproj2dp()                 -> orthogonal antiprojection onto object
-// - central_antiproj2dp()               -> central antiprojection onto object
-// - reflect_on()                        -> reflections
-// - invert_on()                         -> inversions
-// - sup()                               -> point on line that is nearest to origin
-// - att()                               -> object attitude
-// - normal_from_line()                  -> the unit normal of a line
-// - line_from_normal()                  -> the line with a normal, through a point
+// - project_onto(), reject_from()  -> simple projection and rejection
+// - expand()                       -> expansion: new line through point
+//                                                perpendicular to line
+// - ortho_proj2dp()                -> orthogonal projection onto object
+// - central_proj2dp()              -> central projection towards origin onto object
+// - ortho_antiproj2dp()            -> orthogonal antiprojection onto object
+// - central_antiproj2dp()          -> central antiprojection onto object
+// - reflect_on()                   -> reflections
+// - invert_on()                    -> inversions
+// - sup()                          -> point on line that is nearest to origin
+// - att()                          -> object attitude
+// - normal_from_line()             -> the unit normal of a line
+// - line_from_normal()             -> the line with a normal, through a point
 //
-// - to_vec2d(), to_pscalar2d()          -> the Euclidean (ega) part of an object
-// - couple()                             -> a torque lifted to a bivector of zero weight
-// - dist2dp()                           -> Euclidean distance and homogeneous magnitude
-// - segment_distance()                  -> distance of two segments (bounded lines)
-// - convex_distance(), box_faces()      -> how far a point, or a segment, is outside a
-//                                          convex region given by its face lines
+// - to_vec2d(), to_pscalar2d()     -> the Euclidean (ega) part of an object
+// - couple()                       -> a torque lifted to a bivector of zero weight
+// - dist2dp()                      -> Euclidean distance and homogeneous magnitude
+// - segment_distance()             -> distance of two segments (bounded lines)
+// - convex_distance(), box_faces() -> how far a point, or a segment, is outside a
+//                                     convex region given by its face lines
 //
-// - is_congruent()                      -> Same up to a scalar factor (is same subspace)
-// - is_close()                          -> Same value within a RELATIVE tolerance
-// - is_same_motion()                    -> Do two motors describe the same rigid
-//                                          motion? (motors double-cover them)
+// - is_congruent()                 -> Same up to a scalar factor (is same subspace)
+// - is_close()                     -> Same value within a RELATIVE tolerance
+// - is_same_motion()               -> Do two motors describe the same rigid
+//                                     motion? (motors double-cover them)
 /////////////////////////////////////////////////////////////////////////////////////////
 
 namespace hd::ga::pga {

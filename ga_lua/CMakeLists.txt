@@ -7,6 +7,7 @@ set(EXEC_NAME ga_lua)
 set(SOURCES                                    #dep: lua, sol2, ga
   src/ga_lua.cpp
   src/ga_lua.hpp
+  src/ga_lua_tables.hpp
   src/ga_lua_constants.cpp
   src/ga_lua_electrodynamics.cpp
   src/ga_lua_forwarders.cpp

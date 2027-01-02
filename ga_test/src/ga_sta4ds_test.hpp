@@ -759,47 +759,39 @@ TEST_SUITE("STA 3D Tests")
                      transform(g4_4ds, get_boost(g14_4ds, p1 + p2))) ==
               doctest::Approx(0.0));
 
-        // ---- optimized closed-form transform_opt() matches the direct sandwich ----
-        // (validated for a general rotor = boost composed with a spatial rotation,
-        //  exercising all 8 even-grade rotor coefficients, on a generic vector)
+        // ---- the evaluation in light-cone coordinates is the sandwich of two products
+        // ---- (for a general rotor = boost composed with a spatial rotation, exercising
+        // all 8
+        //  even-grade rotor coefficients; exactly, on integers: ga_sta_contract_test.hpp)
         auto const Rgen = Rb * Rr; // mixes boost + rotation -> all c0..c7 populated
-        CHECK(nrm_sq(transform_opt(x, Rgen) - transform(x, Rgen)) ==
-              doctest::Approx(0.0));
-        CHECK(nrm_sq(transform_opt(g1_4ds, Rgen) - transform(g1_4ds, Rgen)) ==
-              doctest::Approx(0.0));
-        CHECK(nrm_sq(transform_opt(g4_4ds, Rgen) - transform(g4_4ds, Rgen)) ==
-              doctest::Approx(0.0));
-        // also preserves the interval, like the direct form
-        CHECK(nrm_sq(transform_opt(x, Rgen)) == doctest::Approx(nrm_sq(x)));
+        bivec4ds const Bgen{1.0, 2.0, 3.0, 4.0, 5.0, 6.0};
+        trivec4ds const Tgen{1.0, 2.0, 3.0, 4.0};
+        for (vec4ds const& a : {x, g1_4ds, g4_4ds})
+            CHECK(is_close(transform(a, Rgen), vec4ds(gr1(Rgen * a * rev(Rgen)))));
+        for (bivec4ds const& b : {Bgen, g14_4ds, g23_4ds})
+            CHECK(is_close(transform(b, Rgen), bivec4ds(gr2(Rgen * b * rev(Rgen)))));
+        for (trivec4ds const& c : {Tgen, g123_4ds})
+            CHECK(is_close(transform(c, Rgen), trivec4ds(gr3(Rgen * c * rev(Rgen)))));
+        CHECK(nrm_sq(transform(x, Rgen)) == doctest::Approx(nrm_sq(x)));
 
-        // ---- transform_opt for bivectors and trivectors matches the direct form ----
-        bivec4ds Bgen{1.0, 2.0, 3.0, 4.0, 5.0, 6.0};
-        trivec4ds Tgen{1.0, 2.0, 3.0, 4.0};
-        CHECK(nrm_sq(transform_opt(Bgen, Rgen) - transform(Bgen, Rgen)) ==
-              doctest::Approx(0.0));
-        CHECK(nrm_sq(transform_opt(Tgen, Rgen) - transform(Tgen, Rgen)) ==
-              doctest::Approx(0.0));
-        // each basis bivector / trivector too (exercises every matrix column)
-        CHECK(nrm_sq(transform_opt(g14_4ds, Rgen) - transform(g14_4ds, Rgen)) ==
-              doctest::Approx(0.0));
-        CHECK(nrm_sq(transform_opt(g23_4ds, Rgen) - transform(g23_4ds, Rgen)) ==
-              doctest::Approx(0.0));
-        CHECK(nrm_sq(transform_opt(g123_4ds, Rgen) - transform(g123_4ds, Rgen)) ==
-              doctest::Approx(0.0));
-        // batch overloads agree with the scalar form
-        std::vector<vec4ds> vs{x, g1_4ds, g4_4ds};
-        std::vector<bivec4ds> Bs{Bgen, g14_4ds, g23_4ds};
-        std::vector<trivec4ds> Ts{Tgen, g123_4ds};
-        auto vo = transform_opt(vs, Rgen);
-        auto Bo = transform_opt(Bs, Rgen);
-        auto To = transform_opt(Ts, Rgen);
-        CHECK(nrm_sq(vo[0] - transform(x, Rgen)) == doctest::Approx(0.0));
-        CHECK(nrm_sq(Bo[0] - transform(Bgen, Rgen)) == doctest::Approx(0.0));
-        CHECK(nrm_sq(To[0] - transform(Tgen, Rgen)) == doctest::Approx(0.0));
+        // ---- a list of objects, by the rotor's matrix, is each of them transformed ----
+        std::vector<vec4ds> const vs{x, g1_4ds, g4_4ds};
+        std::vector<bivec4ds> const Bs{Bgen, g14_4ds, g23_4ds};
+        std::vector<trivec4ds> const Ts{Tgen, g123_4ds};
+        auto const vo = transform(vs, Rgen);
+        auto const Bo = transform(Bs, Rgen);
+        auto const To = transform(Ts, Rgen);
+        for (size_t k = 0; k < vs.size(); ++k)
+            CHECK(is_close(vo[k], transform(vs[k], Rgen)));
+        for (size_t k = 0; k < Bs.size(); ++k)
+            CHECK(is_close(Bo[k], transform(Bs[k], Rgen)));
+        for (size_t k = 0; k < Ts.size(); ++k)
+            CHECK(is_close(To[k], transform(Ts[k], Rgen)));
 
-        fmt::println("transform: interval-invariant; rotation==3D; boost gamma=cosh, "
-                     "beta=tanh; collinear boosts add rapidity; transform_opt==transform "
-                     "(vec/bivec/trivec, scalar + batch)");
+        fmt::println(
+            "transform: interval-invariant; rotation==3D; boost gamma=cosh, "
+            "beta=tanh; collinear boosts add rapidity; the two products' results, "
+            "one object and lists");
     }
 
     ////////////////////////////////////////////////////////////////////////////////

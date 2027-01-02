@@ -39,7 +39,6 @@
 // - is_close()                      -> Same value within a RELATIVE tolerance
 // - is_same_rotation()              -> Do two rotors describe the same rotation?
 //                                      (rotors double-cover the rotations)
-//
 /////////////////////////////////////////////////////////////////////////////////////////
 
 namespace hd::ga::detail {

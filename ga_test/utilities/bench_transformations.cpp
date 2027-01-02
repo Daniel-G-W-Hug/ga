@@ -2,18 +2,25 @@
 // Licensed under the terms specified in LICENSE.txt file.
 
 /////////////////////////////////////////////////////////////////////////////////////////
-// What moving an object by a versor costs in EGA and PGA (rotate, move2dp, move3dp),
-// against the classical code for the same motion, written out by hand.
+// What moving an object by a versor costs in EGA, PGA and STA (rotate, move2dp, move3dp,
+// transform), against the classical code for the same motion, written out by hand.
 //
 //   A  one versor for many objects. Classical: the rotation matrix and the translation,
-//      prepared once and written into existing memory. The library: one call per object,
-//      and the calls for all of them, into a new std::vector and into existing memory
+//   in
+//      STA the Lorentz matrix, prepared once and written into existing memory. The
+//      library: one call per object, and the calls for all of them, into a new
+//      std::vector and into existing memory
 //
 //   B  a versor of its own for each object. Classical, in its own storage: a unit
 //      quaternion and a translation (in 2D the cosine and the sine of the angle and a
-//      translation). By hand from the versor's numbers: what one would write for a unit
-//      dual quaternion -- the same numbers as the library gets, but a versor that is not
-//      a unit one gives a wrong result, where the library scales by its square.
+//      translation, in STA the Lorentz matrix itself, twice the rotor's numbers). By hand
+//      from the versor's numbers: what one would write for a unit dual quaternion -- the
+//      same numbers as the library gets, but a versor that is not a unit one gives a
+//      wrong result, where the library scales by its square --, in STA for the 2 x 2
+//      matrix of SL(2, C), A V A*, without what its Hermitian result makes superfluous.
+//      The objects are taken in scattered order: over neighbours in memory a compiler
+//      vectorizes the loop, several objects at a time, which says nothing about a call in
+//      a program.
 //
 // Every form is compared with the two products of the sandwich before it is timed; a
 // difference ends in exit 1. Each number is the median over 21 trials taken in turn, in
@@ -28,6 +35,7 @@
 
 #include "ga/ga_ega.hpp"
 #include "ga/ga_pga.hpp"
+#include "ga/ga_sta.hpp"
 
 #include <algorithm>   // std::sort, std::max
 #include <chrono>      // std::chrono::steady_clock
@@ -61,6 +69,7 @@
 using namespace hd::ga;
 namespace ega = hd::ga::ega;
 namespace pga = hd::ga::pga;
+namespace sta = hd::ga::sta;
 
 namespace {
 
@@ -112,6 +121,12 @@ struct quaternion {
 };
 struct quaternion_pose {
     double w, x, y, z, t[3];
+};
+struct lorentz { // of a vector; a trivector's components transform alike
+    double k[16];
+};
+struct lorentz_field { // of a bivector, the complex 3 x 3 matrix p + i q
+    double p[9], q[9];
 };
 
 template <typename A> // matrix3d, pose3d
@@ -189,7 +204,51 @@ struct classical {
         turn(a, p.x, p.y, p.z, x, y, z);
         return {x, y, z, p.w - (x * a.t[0] + y * a.t[1] + z * a.t[2])};
     }
+    template <typename X>
+        requires(std::is_same_v<X, vec4ds> || std::is_same_v<X, trivec4ds>)
+    BENCH_INLINE X operator()(X const& v, lorentz const& L) const
+    {
+        return X(L.k[0] * v.x + L.k[1] * v.y + L.k[2] * v.z + L.k[3] * v.w,
+                 L.k[4] * v.x + L.k[5] * v.y + L.k[6] * v.z + L.k[7] * v.w,
+                 L.k[8] * v.x + L.k[9] * v.y + L.k[10] * v.z + L.k[11] * v.w,
+                 L.k[12] * v.x + L.k[13] * v.y + L.k[14] * v.z + L.k[15] * v.w);
+    }
+    BENCH_INLINE bivec4ds operator()(bivec4ds const& F, lorentz_field const& L) const
+    {
+        auto const& p = L.p;
+        auto const& q = L.q;
+        return {p[0] * F.vx + p[1] * F.vy + p[2] * F.vz - q[0] * F.mx - q[1] * F.my -
+                    q[2] * F.mz,
+                p[3] * F.vx + p[4] * F.vy + p[5] * F.vz - q[3] * F.mx - q[4] * F.my -
+                    q[5] * F.mz,
+                p[6] * F.vx + p[7] * F.vy + p[8] * F.vz - q[6] * F.mx - q[7] * F.my -
+                    q[8] * F.mz,
+                q[0] * F.vx + q[1] * F.vy + q[2] * F.vz + p[0] * F.mx + p[1] * F.my +
+                    p[2] * F.mz,
+                q[3] * F.vx + q[4] * F.vy + q[5] * F.vz + p[3] * F.mx + p[4] * F.my +
+                    p[5] * F.mz,
+                q[6] * F.vx + q[7] * F.vy + q[8] * F.vz + p[6] * F.mx + p[7] * F.my +
+                    p[8] * F.mz};
+    }
 };
+
+struct z { // a complex number
+    double r, i;
+};
+BENCH_INLINE z sum(z const& a, z const& b, z const& c, z const& d) // a b + c d
+{
+    return {a.r * b.r - a.i * b.i + c.r * d.r - c.i * d.i,
+            a.r * b.i + a.i * b.r + c.r * d.i + c.i * d.r};
+}
+BENCH_INLINE z diff(z const& a, z const& b, z const& c, z const& d) // a b - c d
+{
+    return {a.r * b.r - a.i * b.i - c.r * d.r + c.i * d.i,
+            a.r * b.i + a.i * b.r - c.r * d.i - c.i * d.r};
+}
+BENCH_INLINE z sum(z const& a, double b, z const& c, z const& d) // b real
+{
+    return {a.r * b + c.r * d.r - c.i * d.i, a.i * b + c.r * d.i + c.i * d.r};
+}
 
 // by hand from a unit versor's own numbers: no factor for its weight anywhere
 struct by_hand {
@@ -254,6 +313,34 @@ struct by_hand {
                              c * (M.c4 * p.x + M.c5 * p.y + M.c6 * p.z) -
                              (M.c4 * ax + M.c5 * ay + M.c6 * az))};
     }
+
+    // STA: the rotor as the matrix A = (a b; c d) of SL(2, C)
+    template <typename X>
+        requires(std::is_same_v<X, vec4ds> || std::is_same_v<X, trivec4ds>)
+    BENCH_INLINE X operator()(X const& v, mvec4ds_e const& R) const
+    {
+        z const a{R.c0 + R.c3, R.c7 + R.c6}, b{R.c1 - R.c5, R.c4 + R.c2};
+        z const c{R.c1 + R.c5, R.c4 - R.c2}, d{R.c0 - R.c3, R.c7 - R.c6};
+        double const s = v.w + v.z, t = v.w - v.z;
+        z const e{v.x, v.y}, f{v.x, -v.y};
+        z const q1 = sum(a, s, b, f), q2 = sum(b, t, a, e);
+        z const q3 = sum(c, s, d, f), q4 = sum(d, t, c, e);
+        double const p = q1.r * a.r + q1.i * a.i + q2.r * b.r + q2.i * b.i;
+        double const q = q3.r * c.r + q3.i * c.i + q4.r * d.r + q4.i * d.i;
+        z const o = sum(q1, {c.r, -c.i}, q2, {d.r, -d.i});
+        return X(o.r, o.i, 0.5 * (p - q), 0.5 * (p + q));
+    }
+    BENCH_INLINE bivec4ds operator()(bivec4ds const& F, mvec4ds_e const& R) const
+    {
+        z const a{R.c0 + R.c3, R.c7 + R.c6}, b{R.c1 - R.c5, R.c4 + R.c2};
+        z const c{R.c1 + R.c5, R.c4 - R.c2}, d{R.c0 - R.c3, R.c7 - R.c6};
+        z const h{F.vz, F.mz}, e{F.vx - F.my, F.mx + F.vy}, m{F.vx + F.my, F.mx - F.vy};
+        z const q1 = sum(a, h, b, m), q2 = diff(a, e, b, h);
+        z const q3 = sum(c, h, d, m), q4 = diff(c, e, d, h);
+        z const H = diff(q1, d, q2, c), E = diff(q2, a, q1, b), M = diff(q3, d, q4, c);
+        return {0.5 * (E.r + M.r), 0.5 * (E.i - M.i), H.r,
+                0.5 * (E.i + M.i), 0.5 * (M.r - E.r), H.i};
+    }
 };
 
 /////////////////////////////////////////////////////////////////////////////////////////
@@ -276,12 +363,17 @@ struct moved {
     {
         return pga::move3dp(x, M);
     }
+    template <typename X> BENCH_INLINE X operator()(X const& x, mvec4ds_e const& R) const
+    {
+        return sta::transform(x, R);
+    }
 };
 template <typename X, typename V>
 std::vector<X> new_vector(std::vector<X> const& x, V const& M)
 {
     if constexpr (std::is_same_v<V, mvec2dp_u>) return pga::move2dp(x, M);
     else if constexpr (std::is_same_v<V, mvec3dp_e>) return pga::move3dp(x, M);
+    else if constexpr (std::is_same_v<V, mvec4ds_e>) return sta::transform(x, M);
     else return ega::rotate(x, M);
 }
 
@@ -293,12 +385,15 @@ constexpr bool has_into = requires(std::span<X const> in, V const& M, std::span<
     pga::move2dp(in, M, out);
 } || requires(std::span<X const> in, V const& M, std::span<X> out) {
     ega::rotate(in, M, out);
+} || requires(std::span<X const> in, V const& M, std::span<X> out) {
+    sta::transform(in, M, out);
 };
 template <typename X, typename V>
 void into(std::vector<X> const& x, V const& M, std::vector<X>& out)
 {
     if constexpr (std::is_same_v<V, mvec2dp_u>) pga::move2dp(x, M, out);
     else if constexpr (std::is_same_v<V, mvec3dp_e>) pga::move3dp(x, M, out);
+    else if constexpr (std::is_same_v<V, mvec4ds_e>) sta::transform(x, M, out);
     else ega::rotate(x, M, out);
 }
 
@@ -308,6 +403,10 @@ template <typename X, typename V> auto two_products(X const& x, V const& M)
 {
     if constexpr (std::is_same_v<V, mvec2d_e> || std::is_same_v<V, mvec3d_e>) {
         using namespace hd::ga::ega;
+        return M * x * rev(M);
+    }
+    else if constexpr (std::is_same_v<V, mvec4ds_e>) {
+        using namespace hd::ga::sta;
         return M * x * rev(M);
     }
     else {
@@ -345,6 +444,19 @@ template <typename V> trivec3dp sandwich(trivec3dp const& x, V const& M)
     return trivec3dp(gr3(two_products(x, M)));
 }
 
+vec4ds sandwich(vec4ds const& x, mvec4ds_e const& R)
+{
+    return vec4ds(gr1(two_products(x, R)));
+}
+bivec4ds sandwich(bivec4ds const& x, mvec4ds_e const& R)
+{
+    return bivec4ds(gr2(two_products(x, R)));
+}
+trivec4ds sandwich(trivec4ds const& x, mvec4ds_e const& R)
+{
+    return trivec4ds(gr3(two_products(x, R)));
+}
+
 /////////////////////////////////////////////////////////////////////////////////////////
 // the timed loops and their medians
 /////////////////////////////////////////////////////////////////////////////////////////
@@ -356,10 +468,13 @@ BENCH_NOINLINE void one_for_all(A const& a_in, X const* in, X* out, size_t n)
         out[k] = F{}(in[k], a);
 }
 template <typename F, typename X, typename A>
-BENCH_NOINLINE void one_for_each(A const* a, X const* in, X* out, size_t n)
+BENCH_NOINLINE void one_for_each(A const* a, X const* in, X* out, unsigned const* order,
+                                 size_t n)
 {
-    for (size_t k = 0; k < n; ++k)
-        out[k] = F{}(in[k], a[k]);
+    for (size_t k = 0; k < n; ++k) {
+        unsigned const j = order[k];
+        out[j] = F{}(in[j], a[j]);
+    }
 }
 
 struct arm {
@@ -391,6 +506,15 @@ void time_in_turn(std::string const& object, std::vector<arm>& arms)
 }
 
 double largest_difference = 0.0;
+
+// 0 ... n_obj - 1 in steps of 389, a prime: every index once, since n_obj is a power of
+// two
+std::vector<unsigned> const order = [] {
+    std::vector<unsigned> o(n_obj);
+    for (size_t k = 0; k < n_obj; ++k)
+        o[k] = unsigned((k * 389u) % n_obj);
+    return o;
+}();
 
 template <typename X> void compare(X const& got, X const& want)
 {
@@ -432,7 +556,8 @@ void measure(std::string const& object, bool own, Draw draw,
     };
     auto const each = [&]<typename F, typename A>(char const* name, F, A const& a) {
         arms.push_back({name, [&in, &out, &a] {
-                            one_for_each<F>(a.data(), in.data(), out.data(), n_obj);
+                            one_for_each<F>(a.data(), in.data(), out.data(), order.data(),
+                                            n_obj);
                             keep(out.data());
                         }});
     };
@@ -440,12 +565,12 @@ void measure(std::string const& object, bool own, Draw draw,
         each("classical", classical{}, compacts);
         each("again", classical{}, compacts);
         each("by hand from the versor", by_hand{}, versors);
-        each("rotate / move*", moved{}, versors);
+        each("one call", moved{}, versors);
     }
     else {
         shared("matrix", classical{}, prepared);
         shared("again", classical{}, prepared);
-        shared("rotate / move*", moved{}, V0);
+        shared("one call", moved{}, V0);
         arms.push_back({"new std::vector", [&] {
                             auto const r = new_vector(in, V0);
                             keep(r.data());
@@ -492,12 +617,14 @@ int main()
     std::vector<mvec3d_e> R3;
     std::vector<mvec2dp_u> M2;
     std::vector<mvec3dp_e> M3;
+    std::vector<mvec4ds_e> R4;
     for (size_t k = 0; k < n_obj; ++k) {
         R2.push_back(ega::get_rotor(ega::I_2d, 3.0 * r()));
         double const a = r(), b = r(), c = r(), d = r(), e = r(), f = r();
         R3.push_back(ega::exp(bivec3d{a, b, c}));
         M2.push_back(pga::rexp(vec2dp{a, b, c}));
         M3.push_back(pga::rexp(bivec3dp{a, b, c, d, e, f}));
+        R4.push_back(sta::exp(bivec4ds{0.5 * a, 0.5 * b, 0.5 * c, d, e, f}));
     }
     // the classical data of a versor, read off the images of the basis
     auto const angle = [](mvec2d_e const& R) {
@@ -529,6 +656,35 @@ int main()
         return quaternion_pose{M.c7, M.c1, M.c2, M.c3, {a.t[0], a.t[1], a.t[2]}};
     };
 
+    auto const lorentz_matrix = [](mvec4ds_e const& R) {
+        lorentz L{};
+        for (size_t k = 0; k < 4; ++k) {
+            vec4ds const f = sandwich(
+                vec4ds{double(k == 0), double(k == 1), double(k == 2), double(k == 3)},
+                R);
+            L.k[k] = f.x;
+            L.k[4 + k] = f.y;
+            L.k[8 + k] = f.z;
+            L.k[12 + k] = f.w;
+        }
+        return L;
+    };
+    auto const field_matrix = [](mvec4ds_e const& R) {
+        lorentz_field L{};
+        for (size_t k = 0; k < 3; ++k) {
+            bivec4ds const f = sandwich(
+                bivec4ds{double(k == 0), double(k == 1), double(k == 2), 0.0, 0.0, 0.0},
+                R);
+            L.p[k] = f.vx;
+            L.p[3 + k] = f.vy;
+            L.p[6 + k] = f.vz;
+            L.q[k] = f.mx;
+            L.q[3 + k] = f.my;
+            L.q[6 + k] = f.mz;
+        }
+        return L;
+    };
+
     for (bool const own : {false, true}) {
         fmt::print("{}\n", own ? "\nB  a versor of its own for each object"
                                : "A  one versor for many objects");
@@ -554,6 +710,15 @@ int main()
         measure<trivec3dp>(
             "PGA3DP plane", own, [&] { return trivec3dp{r(), r(), r(), r()}; }, M3, pose,
             quat_pose);
+        measure<vec4ds>(
+            "STA vector", own, [&] { return vec4ds{r(), r(), r(), r()}; }, R4,
+            lorentz_matrix, lorentz_matrix);
+        measure<bivec4ds>(
+            "STA bivector", own, [&] { return bivec4ds{r(), r(), r(), r(), r(), r()}; },
+            R4, field_matrix, field_matrix);
+        measure<trivec4ds>(
+            "STA trivector", own, [&] { return trivec4ds{r(), r(), r(), r()}; }, R4,
+            lorentz_matrix, lorentz_matrix);
     }
     bool const ok = largest_difference < 1.0e-13;
     fmt::print("\nlargest difference from the two products: {:.1e}, {}\n",

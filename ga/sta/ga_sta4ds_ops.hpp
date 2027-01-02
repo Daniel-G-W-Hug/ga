@@ -3,18 +3,21 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include "../ga_usr_consts.hpp" // named basis-blade constants
+#include "../detail/ga_versor_matrices.hpp" // the rotor in light-cone coordinates
+#include "../ga_usr_consts.hpp"             // named basis-blade constants
 #include "ga_sta4ds_ops_basics.hpp"
 #include "ga_sta4ds_ops_products.hpp"
 
-#include <algorithm> // std::clamp, std::max
-#include <array>     // std::array (transform_opt coefficient matrices)
-#include <cmath>     // std::cos, std::sin, std::cosh, std::sinh, std::sqrt, std::abs
-#include <limits>    // std::numeric_limits
-#include <numbers>   // std::numbers::pi_v
-#include <stdexcept> // std::runtime_error
-#include <utility>   // std::forward
-#include <vector>    // std::vector (the transform_opt batch overloads)
+#include <algorithm>   // std::clamp, std::max
+#include <array>       // std::array (reciprocal_frame)
+#include <cmath>       // std::cos, std::sin, std::cosh, std::sinh, std::sqrt, std::abs
+#include <limits>      // std::numeric_limits
+#include <numbers>     // std::numbers::pi_v
+#include <span>        // std::span (transform of many objects)
+#include <stdexcept>   // std::runtime_error
+#include <type_traits> // std::type_identity_t
+#include <utility>     // std::forward
+#include <vector>      // std::vector (transform of many objects)
 
 /////////////////////////////////////////////////////////////////////////////////////////
 // High-level STA (G(1,3,0)) operations built on the geometric product (gpr).
@@ -36,11 +39,11 @@
 //   - get_boost(plane, phi)           -> rotor for a Lorentz boost (rapidity phi)
 //   - sqrt(rotor)                     -> rotor halving the rotation angle / rapidity
 //   - angle() / rapidity()            -> separation of two vectors (spacelike / timelike)
-//   - transform(X, R)                 -> apply a rotor via the sandwich R*X*rev(R)
-//   - transform_opt(X, R)             -> closed-form transform, vec/bivec/trivec
-//                                        (scalar + std::vector batch overloads)
+//   - transform()                     -> apply a rotor via the sandwich R*X*rev(R), to
+//                                        one object or to many at once
 //   - time_split() / space_split()    -> spacetime split of a vector (time + rel. space)
-//   - rel_vec_split() / rel_bivec_split() -> spacetime split of a bivector (E / B parts)
+//   - rel_vec_split()                 -> spacetime split of a bivector (E / B parts)
+//     rel_bivec_split()
 //   - is_simple()                     -> does the bivector lie in a single plane?
 //   - boost_part() / rot_part()       -> invariant (observer-independent) decomposition
 //                                        of a bivector into its two orthogonal planes
@@ -63,92 +66,6 @@
 
 namespace hd::ga::detail {
 
-// Closed-form rotor-sandwich coefficient matrices for sta::transform_opt(), kept in
-// `detail` so the binding generator (which scans hd::ga / ::ega / ::pga / ::sta) skips
-// them. Each is built once from the rotor coefficients R.c0..R.c7 and reused by both
-// the scalar and the std::vector batch transform_opt overloads.
-//
-// The matrices are the "after transformation" coefficients emitted by ga_prdxpr, with
-// every distinct product R.ci*R.cj collected into a named temporary once (squares reused
-// on the diagonal, mixed products reused across symmetric off-diagonal entries).
-
-// 4x4 matrix M(R) for the grade-1 (vector) AND grade-3 (trivector) sandwich -- these
-// share identical coefficients in sta. Row-major: entry (row r, col c) is k[4*r + c],
-// rows/cols ordered (g1,g2,g3,g4) for vectors / (g234,g314,g124,g123) for trivectors.
-template <typename T> inline std::array<T, 16> sta_rotor_xf_mat_vec(MVec4ds_E<T> const& R)
-{
-    T const a0 = R.c0 * R.c0, a1 = R.c1 * R.c1, a2 = R.c2 * R.c2, a3 = R.c3 * R.c3;
-    T const a4 = R.c4 * R.c4, a5 = R.c5 * R.c5, a6 = R.c6 * R.c6, a7 = R.c7 * R.c7;
-
-    T const b01 = R.c0 * R.c1, b02 = R.c0 * R.c2, b03 = R.c0 * R.c3, b04 = R.c0 * R.c4;
-    T const b05 = R.c0 * R.c5, b06 = R.c0 * R.c6;
-    T const b12 = R.c1 * R.c2, b13 = R.c1 * R.c3, b15 = R.c1 * R.c5, b16 = R.c1 * R.c6;
-    T const b17 = R.c1 * R.c7;
-    T const b23 = R.c2 * R.c3, b24 = R.c2 * R.c4, b26 = R.c2 * R.c6, b27 = R.c2 * R.c7;
-    T const b34 = R.c3 * R.c4, b35 = R.c3 * R.c5, b37 = R.c3 * R.c7;
-    T const b45 = R.c4 * R.c5, b46 = R.c4 * R.c6, b47 = R.c4 * R.c7;
-    T const b56 = R.c5 * R.c6, b57 = R.c5 * R.c7;
-    T const b67 = R.c6 * R.c7;
-
-    return {a0 + a1 - a2 - a3 + a4 - a5 - a6 + a7, T(2.0) * (-b06 + b12 + b37 + b45),
-            T(2.0) * (b05 + b13 - b27 + b46),      T(2.0) * (b01 - b26 + b35 + b47),
-
-            T(2.0) * (b06 + b12 - b37 + b45),      a0 - a1 + a2 - a3 - a4 + a5 - a6 + a7,
-            T(2.0) * (-b04 + b17 + b23 + b56),     T(2.0) * (b02 + b16 - b34 + b57),
-
-            T(2.0) * (-b05 + b13 + b27 + b46),     T(2.0) * (b04 - b17 + b23 + b56),
-            a0 - a1 - a2 + a3 - a4 - a5 + a6 + a7, T(2.0) * (b03 - b15 + b24 + b67),
-
-            T(2.0) * (b01 + b26 - b35 + b47),      T(2.0) * (b02 - b16 + b34 + b57),
-            T(2.0) * (b03 + b15 - b24 + b67),      a0 + a1 + a2 + a3 + a4 + a5 + a6 + a7};
-}
-
-// 6x6 matrix M(R) for the grade-2 (bivector) sandwich. Row-major: entry (row r, col c)
-// is k[6*r + c]; rows/cols ordered (vx,vy,vz,mx,my,mz) = (g14,g24,g34,g23,g31,g12).
-// All 28 distinct mixed products appear here (none is unused).
-template <typename T>
-inline std::array<T, 36> sta_rotor_xf_mat_bivec(MVec4ds_E<T> const& R)
-{
-    T const a0 = R.c0 * R.c0, a1 = R.c1 * R.c1, a2 = R.c2 * R.c2, a3 = R.c3 * R.c3;
-    T const a4 = R.c4 * R.c4, a5 = R.c5 * R.c5, a6 = R.c6 * R.c6, a7 = R.c7 * R.c7;
-
-    T const b01 = R.c0 * R.c1, b02 = R.c0 * R.c2, b03 = R.c0 * R.c3, b04 = R.c0 * R.c4;
-    T const b05 = R.c0 * R.c5, b06 = R.c0 * R.c6, b07 = R.c0 * R.c7;
-    T const b12 = R.c1 * R.c2, b13 = R.c1 * R.c3, b14 = R.c1 * R.c4, b15 = R.c1 * R.c5;
-    T const b16 = R.c1 * R.c6, b17 = R.c1 * R.c7;
-    T const b23 = R.c2 * R.c3, b24 = R.c2 * R.c4, b25 = R.c2 * R.c5, b26 = R.c2 * R.c6;
-    T const b27 = R.c2 * R.c7;
-    T const b34 = R.c3 * R.c4, b35 = R.c3 * R.c5, b36 = R.c3 * R.c6, b37 = R.c3 * R.c7;
-    T const b45 = R.c4 * R.c5, b46 = R.c4 * R.c6, b47 = R.c4 * R.c7;
-    T const b56 = R.c5 * R.c6, b57 = R.c5 * R.c7;
-    T const b67 = R.c6 * R.c7;
-
-    return {// g14 <- (vx,vy,vz,mx,my,mz)
-            a0 - a1 + a2 + a3 + a4 - a5 - a6 - a7, T(2.0) * (-b06 - b12 - b37 + b45),
-            T(2.0) * (b05 - b13 + b27 + b46), T(2.0) * (-b07 + b14 - b25 - b36),
-            T(2.0) * (-b03 + b15 + b24 + b67), T(2.0) * (b02 + b16 + b34 - b57),
-            // g24
-            T(2.0) * (b06 - b12 + b37 + b45), a0 + a1 - a2 + a3 - a4 + a5 - a6 - a7,
-            T(2.0) * (-b04 - b17 - b23 + b56), T(2.0) * (b03 + b15 + b24 - b67),
-            T(2.0) * (-b07 - b14 + b25 - b36), T(2.0) * (-b01 + b26 + b35 + b47),
-            // g34
-            T(2.0) * (-b05 - b13 - b27 + b46), T(2.0) * (b04 + b17 - b23 + b56),
-            a0 + a1 + a2 - a3 - a4 - a5 + a6 - a7, T(2.0) * (-b02 + b16 + b34 + b57),
-            T(2.0) * (b01 + b26 + b35 - b47), T(2.0) * (-b07 - b14 - b25 + b36),
-            // g23
-            T(2.0) * (b07 - b14 + b25 + b36), T(2.0) * (b03 - b15 - b24 - b67),
-            T(2.0) * (-b02 - b16 - b34 + b57), a0 - a1 + a2 + a3 + a4 - a5 - a6 - a7,
-            T(2.0) * (-b06 - b12 - b37 + b45), T(2.0) * (b05 - b13 + b27 + b46),
-            // g31
-            T(2.0) * (-b03 - b15 - b24 + b67), T(2.0) * (b07 + b14 - b25 + b36),
-            T(2.0) * (b01 - b26 - b35 - b47), T(2.0) * (b06 - b12 + b37 + b45),
-            a0 + a1 - a2 + a3 - a4 + a5 - a6 - a7, T(2.0) * (-b04 - b17 - b23 + b56),
-            // g12
-            T(2.0) * (b02 - b16 - b34 - b57), T(2.0) * (-b01 - b26 - b35 + b47),
-            T(2.0) * (b07 + b14 + b25 - b36), T(2.0) * (-b05 - b13 - b27 + b46),
-            T(2.0) * (b04 + b17 - b23 + b56), a0 + a1 + a2 - a3 - a4 - a5 + a6 - a7};
-}
-
 /////////////////////////////////////////////////////////////////////////////////////////
 // rotor exp / log / sqrt support helpers.
 //
@@ -160,10 +77,10 @@ inline std::array<T, 36> sta_rotor_xf_mat_bivec(MVec4ds_E<T> const& R)
 // Study number), so the paper's Listing 1 signs must be re-derived for this signature;
 // the code below is written signature-agnostically from the paper's sec. 5-6 instead.
 //
-// These live in hd::ga::detail (like the transform_opt matrices above) so the binding
-// generator -- which scans hd::ga / ::ega / ::pga / ::sta -- skips them. They use the
-// sta:: geometric product and reversion, brought in with local using-declarations since
-// ADL on the hd::ga-scoped operand types would not otherwise reach hd::ga::sta.
+// These live in hd::ga::detail so the binding generator -- which scans hd::ga / ::ega /
+// ::pga / ::sta -- skips them. They use the sta:: geometric product and reversion,
+// brought in with local using-declarations since ADL on the hd::ga-scoped operand types
+// would not otherwise reach hd::ga::sta.
 /////////////////////////////////////////////////////////////////////////////////////////
 
 // exp of a SIMPLE bivector b whose geometric square is the scalar lambda = gr0(b*b):
@@ -706,44 +623,51 @@ inline std::common_type_t<T, U> rapidity(Vec4ds<T> const& u1, Vec4ds<U> const& u
 }
 
 
-////////////////////////////////////////////////////////////////////////////////
-// apply a Lorentz transformation (rotation and/or boost) via the rotor sandwich
+/////////////////////////////////////////////////////////////////////////////////////////
+// apply a Lorentz transformation, a rotation, a boost or both, to a vector, a bivector or
+// a trivector X by a rotor R: R ⟑ X ⟑ rev(R), up to rounding in every form.
 //
-//     transform(X, R) = R * X * rev(R)
+//     transform(X, R)                    one object
+//     transform(objects, R)              a std::vector of them, in a new std::vector
+//     transform(objects, R, out)         written into existing memory; out may be objects
 //
-// with R a unit rotor (from get_rotor / get_boost / exp). The transformation is
-// grade-preserving and preserves the spacetime interval nrm_sq(X).
+// R is a unit rotor (from get_rotor, get_boost or exp); by another one the result is
+// scaled by its square. The transformation keeps the grade of X and its interval
+// nrm_sq(X).
 //
-// (direct geometric-product form. A closed-form transform_opt() built from the
-//  ga_prdxpr sandwich coefficients follows below; for one-off transforms this
-//  direct form is actually faster -- only the batch std::vector overload of
-//  transform_opt() wins, by amortizing the rotor-only matrix over many vectors.)
-////////////////////////////////////////////////////////////////////////////////
+// One object is transformed in light-cone coordinates (detail::light_cone_rotor in
+// ga_versor_matrices.hpp): 42 multiplications for a vector or a trivector where the two
+// products take 64, 60 for a bivector where they take 96. One rotor for many objects:
+// hand over all of them at once. The rotor's matrix is then built once, and 16
+// multiplications per vector or trivector are left, 36 per bivector. Measured by
+// ga_test/utilities/bench_transformations.cpp.
+/////////////////////////////////////////////////////////////////////////////////////////
+
 template <typename T, typename U>
     requires(numeric_type<T> && numeric_type<U>)
-constexpr Vec4ds<std::common_type_t<T, U>> transform(Vec4ds<T> const& v,
-                                                     MVec4ds_E<U> const& R)
+HD_GA_FORCE_INLINE constexpr Vec4ds<std::common_type_t<T, U>>
+transform(Vec4ds<T> const& v, MVec4ds_E<U> const& R)
 {
-    using ctype = std::common_type_t<T, U>;
-    return Vec4ds<ctype>(gr1(R * v * rev(R)));
+    // computes R ⟑ v ⟑ rev(R), i.e. gr1(R * v * rev(R))
+    return detail::light_cone_rotor<std::common_type_t<T, U>>(R)(v);
 }
 
 template <typename T, typename U>
     requires(numeric_type<T> && numeric_type<U>)
-constexpr BiVec4ds<std::common_type_t<T, U>> transform(BiVec4ds<T> const& B,
-                                                       MVec4ds_E<U> const& R)
+HD_GA_FORCE_INLINE constexpr BiVec4ds<std::common_type_t<T, U>>
+transform(BiVec4ds<T> const& B, MVec4ds_E<U> const& R)
 {
-    using ctype = std::common_type_t<T, U>;
-    return BiVec4ds<ctype>(gr2(R * B * rev(R)));
+    // computes R ⟑ B ⟑ rev(R), i.e. gr2(R * B * rev(R))
+    return detail::light_cone_rotor<std::common_type_t<T, U>>(R)(B);
 }
 
 template <typename T, typename U>
     requires(numeric_type<T> && numeric_type<U>)
-constexpr TriVec4ds<std::common_type_t<T, U>> transform(TriVec4ds<T> const& t,
-                                                        MVec4ds_E<U> const& R)
+HD_GA_FORCE_INLINE constexpr TriVec4ds<std::common_type_t<T, U>>
+transform(TriVec4ds<T> const& t, MVec4ds_E<U> const& R)
 {
-    using ctype = std::common_type_t<T, U>;
-    return TriVec4ds<ctype>(gr3(R * t * rev(R)));
+    // computes R ⟑ t ⟑ rev(R), i.e. gr3(R * t * rev(R))
+    return detail::light_cone_rotor<std::common_type_t<T, U>>(R)(t);
 }
 
 template <typename T, typename U>
@@ -751,141 +675,84 @@ template <typename T, typename U>
 constexpr MVec4ds<std::common_type_t<T, U>> transform(MVec4ds<T> const& M,
                                                       MVec4ds_E<U> const& R)
 {
+    // computes R ⟑ M ⟑ rev(R), i.e. R * M * rev(R), grade by grade. The scalar and the
+    // pseudoscalar part are multiplied by R ⟑ rev(R) = n + d I, which is 1 for a unit
+    // rotor
     using ctype = std::common_type_t<T, U>;
-    return MVec4ds<ctype>(R * M * rev(R));
-}
-
-// optimized closed-form Lorentz transformation:  X' = R * X * rev(R)
-//
-// The sandwich collapses to a single matrix M(R) acting on the blade's components,
-// quadratic in the rotor coefficients R.c0..R.c7 (the "after transformation"
-// coefficients emitted by ga_prdxpr). The matrix is built once by the helpers in
-// hd::ga::detail (collecting every distinct R.ci*R.cj product), then applied:
-//   - grade 1 (vector)    and grade 3 (trivector) share one 4x4 matrix
-//   - grade 2 (bivector)  uses a 6x6 matrix
-//
-// validated against the direct transform() in the test suite. For a single one-off
-// transform the direct transform() is faster (the matrix-build cost is not amortised);
-// the closed form only pays off in the std::vector batch overloads below, where one
-// matrix is reused across many blades. See ga_test/utilities/bench_sta4ds_transform.
-
-template <typename T, typename U>
-    requires(numeric_type<T> && numeric_type<U>)
-constexpr Vec4ds<std::common_type_t<T, U>> transform_opt(Vec4ds<T> const& v,
-                                                         MVec4ds_E<U> const& R)
-{
-    using ctype = std::common_type_t<T, U>;
-    auto const k = detail::sta_rotor_xf_mat_vec<ctype>(R);
-    return Vec4ds<ctype>(k[0] * v.x + k[1] * v.y + k[2] * v.z + k[3] * v.w,
-                         k[4] * v.x + k[5] * v.y + k[6] * v.z + k[7] * v.w,
-                         k[8] * v.x + k[9] * v.y + k[10] * v.z + k[11] * v.w,
-                         k[12] * v.x + k[13] * v.y + k[14] * v.z + k[15] * v.w);
+    ctype const n = R.c0 * R.c0 - R.c1 * R.c1 - R.c2 * R.c2 - R.c3 * R.c3 + R.c4 * R.c4 +
+                    R.c5 * R.c5 + R.c6 * R.c6 - R.c7 * R.c7;
+    ctype const d = ctype(2) * (R.c0 * R.c7 - R.c1 * R.c4 - R.c2 * R.c5 - R.c3 * R.c6);
+    return MVec4ds<ctype>(Scalar4ds<ctype>(n * M.c0 - d * M.c15), transform(gr1(M), R),
+                          transform(gr2(M), R), transform(gr3(M), R),
+                          PScalar4ds<ctype>(n * M.c15 + d * M.c0));
 }
 
 template <typename T, typename U>
     requires(numeric_type<T> && numeric_type<U>)
-constexpr TriVec4ds<std::common_type_t<T, U>> transform_opt(TriVec4ds<T> const& t,
-                                                            MVec4ds_E<U> const& R)
+constexpr std::vector<Vec4ds<std::common_type_t<T, U>>>
+transform(std::vector<Vec4ds<T>> const& vs, MVec4ds_E<U> const& R)
 {
+    // computes R ⟑ v ⟑ rev(R) for every v: it is linear in v, so one matrix, R's, serves
+    // all
     using ctype = std::common_type_t<T, U>;
-    // trivectors transform with the same 4x4 matrix as vectors in sta
-    auto const k = detail::sta_rotor_xf_mat_vec<ctype>(R);
-    return TriVec4ds<ctype>(k[0] * t.x + k[1] * t.y + k[2] * t.z + k[3] * t.w,
-                            k[4] * t.x + k[5] * t.y + k[6] * t.z + k[7] * t.w,
-                            k[8] * t.x + k[9] * t.y + k[10] * t.z + k[11] * t.w,
-                            k[12] * t.x + k[13] * t.y + k[14] * t.z + k[15] * t.w);
+    return detail::apply_to_all<Vec4ds<ctype>>(vs, detail::lorentz_matrix4ds<ctype>(R));
+}
+
+template <typename T>
+    requires(numeric_type<T>)
+constexpr void transform(std::span<Vec4ds<std::type_identity_t<T>> const> vs,
+                         MVec4ds_E<T> const& R,
+                         std::span<Vec4ds<std::type_identity_t<T>>> out)
+{
+    // computes R ⟑ v ⟑ rev(R) for every v: it is linear in v, so one matrix, R's, serves
+    // all
+    detail::apply_to_all(vs, detail::lorentz_matrix4ds<T>(R), out, "transform");
 }
 
 template <typename T, typename U>
     requires(numeric_type<T> && numeric_type<U>)
-constexpr BiVec4ds<std::common_type_t<T, U>> transform_opt(BiVec4ds<T> const& B,
-                                                           MVec4ds_E<U> const& R)
+constexpr std::vector<BiVec4ds<std::common_type_t<T, U>>>
+transform(std::vector<BiVec4ds<T>> const& Bs, MVec4ds_E<U> const& R)
 {
+    // computes R ⟑ B ⟑ rev(R) for every B: it is linear in B, so one matrix, R's, serves
+    // all
     using ctype = std::common_type_t<T, U>;
-    auto const k = detail::sta_rotor_xf_mat_bivec<ctype>(R);
-    return BiVec4ds<ctype>(k[0] * B.vx + k[1] * B.vy + k[2] * B.vz + k[3] * B.mx +
-                               k[4] * B.my + k[5] * B.mz,
-                           k[6] * B.vx + k[7] * B.vy + k[8] * B.vz + k[9] * B.mx +
-                               k[10] * B.my + k[11] * B.mz,
-                           k[12] * B.vx + k[13] * B.vy + k[14] * B.vz + k[15] * B.mx +
-                               k[16] * B.my + k[17] * B.mz,
-                           k[18] * B.vx + k[19] * B.vy + k[20] * B.vz + k[21] * B.mx +
-                               k[22] * B.my + k[23] * B.mz,
-                           k[24] * B.vx + k[25] * B.vy + k[26] * B.vz + k[27] * B.mx +
-                               k[28] * B.my + k[29] * B.mz,
-                           k[30] * B.vx + k[31] * B.vy + k[32] * B.vz + k[33] * B.mx +
-                               k[34] * B.my + k[35] * B.mz);
+    return detail::apply_to_all<BiVec4ds<ctype>>(
+        Bs, detail::lorentz_matrix_bivec4ds<ctype>(R));
 }
 
-// batch Lorentz transformation of many blades by the SAME rotor R.
-//
-// This is the variant where the closed form actually pays off: the matrix M(R) depends
-// only on the rotor, so it is built once and then applied to every blade (one
-// matrix-vector product each). For a single one-off transform prefer transform().
-
-template <typename T, typename U>
-    requires(numeric_type<T> && numeric_type<U>)
-std::vector<Vec4ds<std::common_type_t<T, U>>>
-transform_opt(std::vector<Vec4ds<T>> const& vecs, MVec4ds_E<U> const& R)
+template <typename T>
+    requires(numeric_type<T>)
+constexpr void transform(std::span<BiVec4ds<std::type_identity_t<T>> const> Bs,
+                         MVec4ds_E<T> const& R,
+                         std::span<BiVec4ds<std::type_identity_t<T>>> out)
 {
-    using ctype = std::common_type_t<T, U>;
-    auto const k = detail::sta_rotor_xf_mat_vec<ctype>(R);
-    std::vector<Vec4ds<ctype>> res(vecs.size());
-
-    for (size_t i = 0; i < vecs.size(); ++i) {
-        auto const& v = vecs[i];
-        res[i] = Vec4ds<ctype>(k[0] * v.x + k[1] * v.y + k[2] * v.z + k[3] * v.w,
-                               k[4] * v.x + k[5] * v.y + k[6] * v.z + k[7] * v.w,
-                               k[8] * v.x + k[9] * v.y + k[10] * v.z + k[11] * v.w,
-                               k[12] * v.x + k[13] * v.y + k[14] * v.z + k[15] * v.w);
-    }
-    return res;
+    // computes R ⟑ B ⟑ rev(R) for every B: it is linear in B, so one matrix, R's, serves
+    // all
+    detail::apply_to_all(Bs, detail::lorentz_matrix_bivec4ds<T>(R), out, "transform");
 }
 
 template <typename T, typename U>
     requires(numeric_type<T> && numeric_type<U>)
-std::vector<TriVec4ds<std::common_type_t<T, U>>>
-transform_opt(std::vector<TriVec4ds<T>> const& tris, MVec4ds_E<U> const& R)
+constexpr std::vector<TriVec4ds<std::common_type_t<T, U>>>
+transform(std::vector<TriVec4ds<T>> const& ts, MVec4ds_E<U> const& R)
 {
+    // computes R ⟑ t ⟑ rev(R) for every t: it is linear in t, so one matrix, R's, serves
+    // all
     using ctype = std::common_type_t<T, U>;
-    auto const k = detail::sta_rotor_xf_mat_vec<ctype>(R);
-    std::vector<TriVec4ds<ctype>> res(tris.size());
-
-    for (size_t i = 0; i < tris.size(); ++i) {
-        auto const& t = tris[i];
-        res[i] = TriVec4ds<ctype>(k[0] * t.x + k[1] * t.y + k[2] * t.z + k[3] * t.w,
-                                  k[4] * t.x + k[5] * t.y + k[6] * t.z + k[7] * t.w,
-                                  k[8] * t.x + k[9] * t.y + k[10] * t.z + k[11] * t.w,
-                                  k[12] * t.x + k[13] * t.y + k[14] * t.z + k[15] * t.w);
-    }
-    return res;
+    return detail::apply_to_all<TriVec4ds<ctype>>(ts,
+                                                  detail::lorentz_matrix4ds<ctype>(R));
 }
 
-template <typename T, typename U>
-    requires(numeric_type<T> && numeric_type<U>)
-std::vector<BiVec4ds<std::common_type_t<T, U>>>
-transform_opt(std::vector<BiVec4ds<T>> const& bivecs, MVec4ds_E<U> const& R)
+template <typename T>
+    requires(numeric_type<T>)
+constexpr void transform(std::span<TriVec4ds<std::type_identity_t<T>> const> ts,
+                         MVec4ds_E<T> const& R,
+                         std::span<TriVec4ds<std::type_identity_t<T>>> out)
 {
-    using ctype = std::common_type_t<T, U>;
-    auto const k = detail::sta_rotor_xf_mat_bivec<ctype>(R);
-    std::vector<BiVec4ds<ctype>> res(bivecs.size());
-
-    for (size_t i = 0; i < bivecs.size(); ++i) {
-        auto const& B = bivecs[i];
-        res[i] = BiVec4ds<ctype>(k[0] * B.vx + k[1] * B.vy + k[2] * B.vz + k[3] * B.mx +
-                                     k[4] * B.my + k[5] * B.mz,
-                                 k[6] * B.vx + k[7] * B.vy + k[8] * B.vz + k[9] * B.mx +
-                                     k[10] * B.my + k[11] * B.mz,
-                                 k[12] * B.vx + k[13] * B.vy + k[14] * B.vz +
-                                     k[15] * B.mx + k[16] * B.my + k[17] * B.mz,
-                                 k[18] * B.vx + k[19] * B.vy + k[20] * B.vz +
-                                     k[21] * B.mx + k[22] * B.my + k[23] * B.mz,
-                                 k[24] * B.vx + k[25] * B.vy + k[26] * B.vz +
-                                     k[27] * B.mx + k[28] * B.my + k[29] * B.mz,
-                                 k[30] * B.vx + k[31] * B.vy + k[32] * B.vz +
-                                     k[33] * B.mx + k[34] * B.my + k[35] * B.mz);
-    }
-    return res;
+    // computes R ⟑ t ⟑ rev(R) for every t: it is linear in t, so one matrix, R's, serves
+    // all
+    detail::apply_to_all(ts, detail::lorentz_matrix4ds<T>(R), out, "transform");
 }
 
 

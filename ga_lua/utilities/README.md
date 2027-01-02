@@ -163,14 +163,14 @@ formatted and a long signature is wrapped at whatever column the formatter chose
 
 ```cpp
 sol::resolve<std::vector<vec4ds>(std::vector<vec4ds> const&,
-                                 mvec4ds_e const&)>(transform_opt),
+                                 mvec4ds_e const&)>(transform),
 ```
 
 A line-based substring test does not find that, and appends a **second, identical**
 `sol::resolve` — which compiles, since `sol::overload` accepts duplicates, so nothing
 downstream complains. Measured on the tree as it stood: 7 such duplicates across four
 families, all in the longest signatures (the `std::vector` batch overloads of
-`transform_opt` and EGA's `rotate`, the 7-argument `circle3dc`/`dipole3dc`). Fixed 2026-09-01;
+`transform` and EGA's `rotate`, the 7-argument `circle3dc`/`dipole3dc`). Fixed 2026-09-01;
 if the tool ever grows another comparison against the file's text, normalise it the
 same way.
 
@@ -210,7 +210,7 @@ fall.
   `#include "ga/ga_sta.hpp"` and `register_4ds_types` (adapted from `register_3dp_types`
   by `3dp→4ds` / `pga→sta`, since STA shares pga3dp's grade structure and underlying
   `_t` templates). Added the 45 STA constants, the 13 STA-only functions
-  (`transform`/`transform_opt`, the space-time splits, `rapidity`, `get_boost`,
+  (`transform`, the space-time splits, `rapidity`, `get_boost`,
   `is_{timelike,spacelike,lightlike}`, `l_undual`/`r_undual`), and STA overloads on the
   26 shared `set_function`s
   (`nrm`/`dot`/`inv`/`exp`/`log`/`sqrt`/duals/complements/`wdg`/`rwdg`/…) via

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2027-01-02T00:41:08+00:00",
+  "generated_at": "2027-01-02T08:59:25+00:00",
   "source_files": [
     "ga/ga_ega.hpp",
     "ga/ga_pga.hpp",
@@ -43076,7 +43076,7 @@
             "const Vec4ds<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 661
+          "source_line": 577
         }
       ]
     },
@@ -43090,7 +43090,7 @@
             "const BiVec4ds<T> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1002
+          "source_line": 868
         }
       ]
     },
@@ -43654,7 +43654,7 @@
             "const BiVec4ds<T> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 329
+          "source_line": 245
         },
         {
           "return_type": "MVec4ds_E<T>",
@@ -43662,7 +43662,7 @@
             "PScalar4ds<T>"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 371
+          "source_line": 287
         }
       ]
     },
@@ -43677,7 +43677,7 @@
             "U"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 592
+          "source_line": 508
         }
       ]
     },
@@ -43692,7 +43692,7 @@
             "U"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 570
+          "source_line": 486
         }
       ]
     },
@@ -43848,7 +43848,7 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1349,
+          "source_line": 1215,
           "param_names": [
             "a",
             "b",
@@ -43868,7 +43868,7 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1356,
+          "source_line": 1222,
           "param_names": [
             "a",
             "b",
@@ -43888,7 +43888,7 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1365,
+          "source_line": 1231,
           "param_names": [
             "a",
             "b",
@@ -43908,7 +43908,7 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1376,
+          "source_line": 1242,
           "param_names": [
             "a",
             "b",
@@ -43928,7 +43928,7 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1386,
+          "source_line": 1252,
           "param_names": [
             "a",
             "b",
@@ -43948,7 +43948,7 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1393,
+          "source_line": 1259,
           "param_names": [
             "a",
             "b",
@@ -43968,7 +43968,7 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1406,
+          "source_line": 1272,
           "param_names": [
             "a",
             "b",
@@ -43988,7 +43988,7 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1419,
+          "source_line": 1285,
           "param_names": [
             "a",
             "b",
@@ -44014,7 +44014,7 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1268,
+          "source_line": 1134,
           "param_names": [
             "a",
             "b",
@@ -44034,7 +44034,7 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1285,
+          "source_line": 1151,
           "param_names": [
             "a",
             "b",
@@ -44054,7 +44054,7 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1296,
+          "source_line": 1162,
           "param_names": [
             "a",
             "b",
@@ -44074,7 +44074,7 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1309,
+          "source_line": 1175,
           "param_names": [
             "a",
             "b",
@@ -44094,7 +44094,7 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1320,
+          "source_line": 1186,
           "param_names": [
             "a",
             "b",
@@ -44177,7 +44177,7 @@
             "value_t"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1459,
+          "source_line": 1325,
           "param_names": [
             "R1",
             "R2",
@@ -44202,7 +44202,7 @@
             "T"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 992,
+          "source_line": 858,
           "param_names": [
             "B",
             "rel_tol"
@@ -44563,7 +44563,7 @@
             "const MVec4ds_E<T> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 540
+          "source_line": 456
         }
       ]
     },
@@ -44577,7 +44577,7 @@
             "const MVec4ds_E<T> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 629
+          "source_line": 545
         }
       ]
     },
@@ -44914,7 +44914,7 @@
             "arg2 &&"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1029
+          "source_line": 895
         }
       ]
     },
@@ -44929,7 +44929,7 @@
             "const Vec4ds<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1090
+          "source_line": 956
         },
         {
           "return_type": "Vec4ds<std::common_type_t<T, U>>",
@@ -44938,7 +44938,7 @@
             "const BiVec4ds<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1114
+          "source_line": 980
         },
         {
           "return_type": "Vec4ds<std::common_type_t<T, U>>",
@@ -44947,7 +44947,7 @@
             "const TriVec4ds<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1136
+          "source_line": 1002
         },
         {
           "return_type": "BiVec4ds<std::common_type_t<T, U>>",
@@ -44956,7 +44956,7 @@
             "const TriVec4ds<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1157
+          "source_line": 1023
         }
       ]
     },
@@ -45196,7 +45196,7 @@
             "const Vec4ds<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 689
+          "source_line": 605
         }
       ]
     },
@@ -45213,7 +45213,7 @@
             "const Vec4ds<T> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1507
+          "source_line": 1373
         }
       ]
     },
@@ -45228,7 +45228,7 @@
             "const Vec4ds<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1203
+          "source_line": 1069
         },
         {
           "return_type": "Vec4ds<std::common_type_t<T, U>>",
@@ -45237,7 +45237,7 @@
             "const TriVec4ds<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1216
+          "source_line": 1082
         },
         {
           "return_type": "Vec4ds<std::common_type_t<T, U>>",
@@ -45246,7 +45246,7 @@
             "const BiVec4ds<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1227
+          "source_line": 1093
         },
         {
           "return_type": "BiVec4ds<std::common_type_t<T, U>>",
@@ -45255,7 +45255,7 @@
             "const BiVec4ds<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1240
+          "source_line": 1106
         }
       ]
     },
@@ -45270,7 +45270,7 @@
             "const Vec4ds<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1253
+          "source_line": 1119
         }
       ]
     },
@@ -45285,7 +45285,7 @@
             "const Vec4ds<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1103
+          "source_line": 969
         },
         {
           "return_type": "Vec4ds<std::common_type_t<T, U>>",
@@ -45294,7 +45294,7 @@
             "const BiVec4ds<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1124
+          "source_line": 990
         },
         {
           "return_type": "Vec4ds<std::common_type_t<T, U>>",
@@ -45303,7 +45303,7 @@
             "const TriVec4ds<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1146
+          "source_line": 1012
         },
         {
           "return_type": "BiVec4ds<std::common_type_t<T, U>>",
@@ -45312,7 +45312,7 @@
             "const TriVec4ds<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1167
+          "source_line": 1033
         }
       ]
     },
@@ -45327,7 +45327,7 @@
             "const Vec4ds<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 946
+          "source_line": 812
         }
       ]
     },
@@ -45342,7 +45342,7 @@
             "const Vec4ds<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 937
+          "source_line": 803
         }
       ]
     },
@@ -45426,7 +45426,7 @@
             "const BiVec4ds<T> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 1010
+          "source_line": 876
         }
       ]
     },
@@ -46189,7 +46189,7 @@
             "const Vec4ds<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 914
+          "source_line": 780
         }
       ]
     },
@@ -46203,7 +46203,7 @@
             "const MVec4ds_E<T> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 619
+          "source_line": 535
         }
       ]
     },
@@ -46242,7 +46242,7 @@
             "const Vec4ds<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 906
+          "source_line": 772
         }
       ]
     },
@@ -46257,7 +46257,7 @@
             "const MVec4ds_E<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 724
+          "source_line": 648
         },
         {
           "return_type": "BiVec4ds<std::common_type_t<T, U>>",
@@ -46266,7 +46266,7 @@
             "const MVec4ds_E<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 733
+          "source_line": 657
         },
         {
           "return_type": "TriVec4ds<std::common_type_t<T, U>>",
@@ -46275,7 +46275,7 @@
             "const MVec4ds_E<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 742
+          "source_line": 666
         },
         {
           "return_type": "MVec4ds<std::common_type_t<T, U>>",
@@ -46284,40 +46284,7 @@
             "const MVec4ds_E<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 751
-        }
-      ]
-    },
-    {
-      "namespace": "hd::ga::sta",
-      "name": "transform_opt",
-      "overloads": [
-        {
-          "return_type": "Vec4ds<std::common_type_t<T, U>>",
-          "param_types": [
-            "const Vec4ds<T> &",
-            "const MVec4ds_E<U> &"
-          ],
-          "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 774
-        },
-        {
-          "return_type": "TriVec4ds<std::common_type_t<T, U>>",
-          "param_types": [
-            "const TriVec4ds<T> &",
-            "const MVec4ds_E<U> &"
-          ],
-          "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 787
-        },
-        {
-          "return_type": "BiVec4ds<std::common_type_t<T, U>>",
-          "param_types": [
-            "const BiVec4ds<T> &",
-            "const MVec4ds_E<U> &"
-          ],
-          "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 801
+          "source_line": 674
         },
         {
           "return_type": "std::vector<Vec4ds<std::common_type_t<T, U>>>",
@@ -46326,16 +46293,17 @@
             "const MVec4ds_E<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 829
+          "source_line": 692
         },
         {
-          "return_type": "std::vector<TriVec4ds<std::common_type_t<T, U>>>",
+          "return_type": "void",
           "param_types": [
-            "const std::vector<TriVec4ds<T>> &",
-            "const MVec4ds_E<U> &"
+            "std::span<const Vec4ds<std::type_identity_t<T>>>",
+            "const MVec4ds_E<T> &",
+            "std::span<Vec4ds<std::type_identity_t<T>>>"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 848
+          "source_line": 702
         },
         {
           "return_type": "std::vector<BiVec4ds<std::common_type_t<T, U>>>",
@@ -46344,7 +46312,36 @@
             "const MVec4ds_E<U> &"
           ],
           "source_file": "ga/sta/ga_sta4ds_ops.hpp",
-          "source_line": 867
+          "source_line": 714
+        },
+        {
+          "return_type": "void",
+          "param_types": [
+            "std::span<const BiVec4ds<std::type_identity_t<T>>>",
+            "const MVec4ds_E<T> &",
+            "std::span<BiVec4ds<std::type_identity_t<T>>>"
+          ],
+          "source_file": "ga/sta/ga_sta4ds_ops.hpp",
+          "source_line": 725
+        },
+        {
+          "return_type": "std::vector<TriVec4ds<std::common_type_t<T, U>>>",
+          "param_types": [
+            "const std::vector<TriVec4ds<T>> &",
+            "const MVec4ds_E<U> &"
+          ],
+          "source_file": "ga/sta/ga_sta4ds_ops.hpp",
+          "source_line": 737
+        },
+        {
+          "return_type": "void",
+          "param_types": [
+            "std::span<const TriVec4ds<std::type_identity_t<T>>>",
+            "const MVec4ds_E<T> &",
+            "std::span<TriVec4ds<std::type_identity_t<T>>>"
+          ],
+          "source_file": "ga/sta/ga_sta4ds_ops.hpp",
+          "source_line": 748
         }
       ]
     },

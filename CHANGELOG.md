@@ -2046,12 +2046,26 @@
 - 2027/01: faster motions in EGA and PGA. rotate, move2dp and move3dp are written out
            without what cancels in their two products, and in PGA with the whole
            translation in one of them: a point of pga3dp takes 33 multiplications in place
-           of 68. One object of PGA by a motor of its own moves 1.1 to 1.6 times faster (2
-           to 3 times without fused multiply-add, with clang), one vector or bivector of
-           EGA as fast as before or a tenth faster. The results are the same up to
-           rounding, except for rotate of a vec2d, which did not change by a bit. The calls
-           for a std::vector construct their result directly and are 1.1 to 2 times faster,
+           of 68. One object of PGA by a motor of its own moves 1.1 to 1.4 times faster
+           (1.4 to 2.4 times without fused multiply-add, with clang), one vector or
+           bivector of EGA as fast as before. The results are the same up to rounding,
+           except for rotate of a vec2d, which did not change by a bit. The calls for a
+           std::vector construct their result directly and are 1.1 to 1.7 times faster,
            and NEW ones write into existing memory, the objects' own included:
            rotate(vectors, R, out), move3dp(points, M, out). Motors and full multivectors
            move grade by grade, up to twice as fast. New bench ga_bench_transformations;
            new tests compare every form with the two products exactly, on integers.
+- 2027/01: faster Lorentz transformations. transform of a vector, a trivector or a
+           bivector of sta4ds is evaluated in light-cone coordinates: the pseudoscalar
+           commutes with the even elements and squares to -1, so a rotor is a complex 2 x
+           2 matrix A of its eight numbers, and R * X * rev(R) is A V A* for a vector or a
+           trivector and A F adj(A) for a bivector. 42 and 60 multiplications in place of
+           96 and 112. One object by a rotor of its own is 1.2 to 1.3 times faster,
+           without fused multiply-add 1.4 to 2.3 times, and as fast as the same written by
+           hand. Many objects by one rotor: transform(objects, R), and NEW into existing
+           memory, the objects' own included, transform(objects, R, out), at 1.0 of the
+           prepared Lorentz matrix there and 1.0 to 1.1 in a new std::vector, 1.1 to 1.4
+           times faster than before. In Lua a table of objects. BEHAVIOR: transform_opt is
+           gone; for one object and for a std::vector call transform. The results are the
+           same up to rounding. The bench ga_sta_bench_transform is gone too, its arms are
+           in ga_bench_transformations.

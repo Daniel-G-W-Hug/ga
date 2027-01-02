@@ -439,20 +439,14 @@ void register_functions_sta(nb::module_& m)
           [](trivec4ds const& a0, mvec4ds_e const& a1) { return transform(a0, a1); });
     m.def("transform",
           [](mvec4ds const& a0, mvec4ds_e const& a1) { return transform(a0, a1); });
-    m.def("transform_opt",
-          [](vec4ds const& a0, mvec4ds_e const& a1) { return transform_opt(a0, a1); });
-    m.def("transform_opt",
-          [](trivec4ds const& a0, mvec4ds_e const& a1) { return transform_opt(a0, a1); });
-    m.def("transform_opt",
-          [](bivec4ds const& a0, mvec4ds_e const& a1) { return transform_opt(a0, a1); });
-    m.def("transform_opt", [](std::vector<vec4ds> const& a0, mvec4ds_e const& a1) {
-        return transform_opt(a0, a1);
+    m.def("transform", [](std::vector<vec4ds> const& a0, mvec4ds_e const& a1) {
+        return transform(a0, a1);
     });
-    m.def("transform_opt", [](std::vector<trivec4ds> const& a0, mvec4ds_e const& a1) {
-        return transform_opt(a0, a1);
+    m.def("transform", [](std::vector<bivec4ds> const& a0, mvec4ds_e const& a1) {
+        return transform(a0, a1);
     });
-    m.def("transform_opt", [](std::vector<bivec4ds> const& a0, mvec4ds_e const& a1) {
-        return transform_opt(a0, a1);
+    m.def("transform", [](std::vector<trivec4ds> const& a0, mvec4ds_e const& a1) {
+        return transform(a0, a1);
     });
     m.def("twdg1", [](pscalar4ds const& a0, vec4ds const& a1) { return twdg1(a0, a1); });
     m.def("twdg1", [](vec4ds const& a0, pscalar4ds const& a1) { return twdg1(a0, a1); });

@@ -20,51 +20,51 @@
 /////////////////////////////////////////////////////////////////////////////////////////
 // provides functionality that is based on pga3dp ops basics and products:
 //
-// - angle()                              -> angle operations
-// - rexp()                               -> exponential (w.r.t. rgpr)
-// - rlog()                               -> logarithm (w.r.t. rgpr, inverse of rexp)
-// - rlog_shortest()                      -> the shortest motion's generator (|angle| <=
-// pi)
-// - motion_error_body(), motion_error_world() -> the twist from M_ref to M (relative log)
-// - rlog_continued()                     -> the generator nearest a previous one (turns)
-// - rsqrt(M)                             -> sqrt of a motor (w.r.t. rgpr)
+// - angle()                        -> angle operations
+// - rexp()                         -> exponential (w.r.t. rgpr)
+// - rlog()                         -> logarithm (w.r.t. rgpr, inverse of rexp)
+// - rlog_shortest()                -> the shortest motion's generator (|angle| <= pi)
+// - motion_error_body(),           -> the twist from M_ref to M (relative log)
+//   motion_error_world()
+// - rlog_continued()               -> the generator nearest a previous one (turns)
+// - rsqrt(M)                       -> sqrt of a motor (w.r.t. rgpr)
 //
-// - get_motor()                          -> provide a motor from (line, phi), or (delta),
-//                                           or (line, phi, dist along line)
-// - get_motor_from_planes()              -> provide a motor (from two plane reflections)
-// - get_motor_from_lines()               -> provide a motor (from two lines moved
-//                                                            into each other)
-// - move3dp()                            -> move one object with a motor, or many at once
+// - get_motor()                    -> provide a motor from (line, phi), or (delta),
+//                                     or (line, phi, dist along line)
+// - get_motor_from_planes()        -> provide a motor (from two plane reflections)
+// - get_motor_from_lines()         -> provide a motor (from two lines moved
+//                                                      into each other)
+// - move3dp()                      -> move one object with a motor, or many at once
 //
-// - project_onto(), reject_from()        -> simple projection and rejection
-// - expand()                             -> expansion: new line/plane through point/line
-//                                                      perpendicular to line/plane
-// - ortho_proj3dp()                      -> orthogonal projection onto object
-// - central_proj3dp()                    -> central projection towards origin onto object
-// - ortho_antiproj3dp()                  -> orthogonal antiprojection onto object
-// - central_antiproj3dp()                -> central antiprojection onto object
-// - reflect_on()                         -> reflections
-// - invert_on()                          -> inversions
-// - sup()                                -> point on line/plane that is nearest to origin
-// - att()                                -> object attitude
-// - normal_from_plane()                  -> the unit normal of a plane
-// - plane_from_normal()                  -> the plane with a normal, through a point
+// - project_onto(), reject_from()  -> simple projection and rejection
+// - expand()                       -> expansion: new line/plane through point/line
+//                                                perpendicular to line/plane
+// - ortho_proj3dp()                -> orthogonal projection onto object
+// - central_proj3dp()              -> central projection towards origin onto object
+// - ortho_antiproj3dp()            -> orthogonal antiprojection onto object
+// - central_antiproj3dp()          -> central antiprojection onto object
+// - reflect_on()                   -> reflections
+// - invert_on()                    -> inversions
+// - sup()                          -> point on line/plane that is nearest to origin
+// - att()                          -> object attitude
+// - normal_from_plane()            -> the unit normal of a plane
+// - plane_from_normal()            -> the plane with a normal, through a point
 //
-// - to_vec3d(), to_bivec3d()             -> the Euclidean (ega) part of an object
+// - to_vec3d(), to_bivec3d()       -> the Euclidean (ega) part of an object
 //   to_scalar3d()
-// - couple()                             -> a torque lifted to a bivector of zero weight
-// - dist3dp()                            -> Euclidean distance and homogeneous magnitude
-// - segment_distance()                   -> distance of two segments (bounded lines)
-// - convex_distance(), box_faces()       -> how far a point, or a segment, is outside a
-//                                           convex region given by its face planes
-// - turn_about()                         -> a motor's turn about a direction (the twist
-//                                           of swing and twist)
+// - couple()                       -> a torque lifted to a bivector of zero weight
+// - dist3dp()                      -> Euclidean distance and homogeneous magnitude
+// - segment_distance()             -> distance of two segments (bounded lines)
+// - convex_distance(), box_faces() -> how far a point, or a segment, is outside a
+//                                     convex region given by its face planes
+// - turn_about()                   -> a motor's turn about a direction (the twist
+//                                     of swing and twist)
 //
-// - is_simple()                          -> is a bivector a line? (Pluecker condition)
-// - is_congruent()                       -> Same up to a scalar factor (is same subspace)
-// - is_close()                           -> Same value within a RELATIVE tolerance
-// - is_same_motion()                     -> Do two motors describe the same rigid
-//                                           motion? (motors double-cover them)
+// - is_simple()                    -> is a bivector a line? (Pluecker condition)
+// - is_congruent()                 -> Same up to a scalar factor (is same subspace)
+// - is_close()                     -> Same value within a RELATIVE tolerance
+// - is_same_motion()               -> Do two motors describe the same rigid
+//                                     motion? (motors double-cover them)
 /////////////////////////////////////////////////////////////////////////////////////////
 
 namespace hd::ga::pga {
@@ -700,9 +700,10 @@ move3dp(Vec3dp<T> const& p, MVec3dp_E<U> const& M)
 }
 
 // A line: a = (weight(M) + 2 bulk(M)) ⟇ l, then a ⟇ rrev(weight(M)). Every sum has the
-// order of terms of the library's products, and the reversed motor is an object: written
-// in the order of the point above, GCC 16 evaluates the same arithmetic up to 1.6 times
-// slower.
+// order of terms of the library's products, and the reversed motor is an object: for a
+// single call that is as fast as the order of the point above, and where a loop runs over
+// lines and motors that lie side by side in memory, GCC 16 vectorizes it 1.3 times
+// better.
 template <typename T, typename U>
     requires(numeric_type<T> && numeric_type<U>)
 HD_GA_FORCE_INLINE constexpr BiVec3dp<std::common_type_t<T, U>>

@@ -32,14 +32,16 @@
 // - log_shortest(rotor) -> bivec    -> generator of the shorter representative
 // - sqrt(rotor) -> rotor            -> sqrt function (w.r.t. gpr) halves the rot. angle
 // - get_rotor()                     -> provide a rotor
-// - euler_zyz(), rotor_from_euler_zyz()
-//                                   -> proper Euler angles of a rotor, and back
-// - euler_zyx(), rotor_from_euler_zyx()
-//                                   -> yaw, pitch, roll of a rotor, and back
-// - get_rotor_from_frame(), get_rotor_from_matrix()
-//                                   -> the rotor of a frame / of a rotation matrix (an
-//                                      array of rows or a std::mdspan,
+// - euler_zyz(),                    -> proper Euler angles of a rotor, and back
+//   rotor_from_euler_zyz()
+//
+// - euler_zyx(),                    -> yaw, pitch, roll of a rotor, and back
+//   rotor_from_euler_zyx()
+//
+// - get_rotor_from_frame(),         -> the rotor of a frame / of a rotation matrix (an
+//   get_rotor_from_matrix()            array of rows or a std::mdspan,
 //                                      detail/ga_matrix_view.hpp)
+//
 // - rotation_matrix()               -> the rotation matrix of a rotor
 // - fit_rotor()                     -> the rotor best mapping directions onto others
 // - polar_decomposition()           -> a linear map as a stretch, then a turn: A = R S
@@ -54,7 +56,6 @@
 // - is_close()                      -> Same value within a RELATIVE tolerance
 // - is_same_rotation()              -> Do two rotors describe the same rotation?
 //                                      (rotors double-cover the rotations)
-//
 /////////////////////////////////////////////////////////////////////////////////////////
 
 namespace hd::ga::detail {
