@@ -5,6 +5,8 @@
 
 #include "ga_pga2dp_ops_basics.hpp"
 
+#include "../detail/ga_join.hpp" // join of points that lie close together
+
 #include <utility> // std::forward (the generic expansion wrappers)
 
 /////////////////////////////////////////////////////////////////////////////////////////
@@ -850,6 +852,12 @@ constexpr Line2d<std::common_type_t<T, U>> wdg(Point2d<T> const& p, Point2d<U> c
 
 ////////////////////////////////////////////////////////////////////////////////
 // convenience functions wdg -> join
+//
+// join() is the wedge product. Of two points it loses no digits where they lie close
+// together far from the origin: the moment is then computed from the nearer point and the
+// line's direction, P ^ (Q - P) for equal weights, in the place of a small difference of
+// large products (detail/ga_join.hpp). wdg(P, Q) is the product as it stands: half the
+// time, and a line that misses its points by rounding times |P|^2 / |PQ|.
 ////////////////////////////////////////////////////////////////////////////////
 
 template <typename T, typename U>
@@ -873,14 +881,21 @@ template <typename T, typename U>
 constexpr BiVec2dp<std::common_type_t<T, U>> join(Vec2dp<T> const& v1,
                                                   Vec2dp<U> const& v2)
 {
-    return wdg(v1, v2);
+    // v1 ^ v2
+    using ctype = std::common_type_t<T, U>;
+    hd::ga::detail::joined_points2dp<ctype> const l(v1.x, v1.y, v1.z, v2.x, v2.y, v2.z);
+    return BiVec2dp<ctype>(l.x, l.y, l.z);
 }
 
 template <typename T, typename U>
     requires(numeric_type<T> && numeric_type<U>)
 constexpr Line2d<std::common_type_t<T, U>> join(Point2d<T> const& p, Point2d<U> const& q)
 {
-    return wdg(p, q);
+    // p ^ q
+    using ctype = std::common_type_t<T, U>;
+    hd::ga::detail::joined_points2dp<ctype> const l(p.x, p.y, ctype(1), q.x, q.y,
+                                                    ctype(1));
+    return Line2d<ctype>(l.x, l.y, l.z);
 }
 
 

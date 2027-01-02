@@ -14,6 +14,8 @@
 #include "ga_mvec2_t.hpp" // for DualNum2dp
 #include "ga_type2d.hpp"  // for Vec2d<T>
 
+#include "../ga_join.hpp" // the line through two points
+
 /////////////////////////////////////////////////////////////////////////////////////////
 //
 // consistent type and grade definitions for pga2dp (in namespace hd::ga)
@@ -217,11 +219,16 @@ struct Line2d : public BiVec2dp<T> {
     Line2d(T x_in, T y_in, T z_in) : BiVec2dp<T>(x_in, y_in, z_in) {};
     Line2d(BiVec2dp<T> const& b) : BiVec2dp<T>(b) {};
     Line2d(Point2d<T> const& p, Point2d<T> const& q) :
-        // Line2d = wdg(p,q), but wdg() cannot be used here to avoid circular dependency
-        BiVec2dp<T>(q.x - p.x, q.y - p.y, p.x * q.y - p.y * q.x) {};
+        // join(p, q), which cannot be called here: its header includes this one
+        Line2d(hd::ga::detail::joined_points2dp<T>(p.x, p.y, T(1), q.x, q.y, T(1))) {};
     Line2d(Point2d<T> const& p, Vec2d<T> const& v) :
         // Line2d constructed from a point and a direction vector
         BiVec2dp<T>(v.x, v.y, p.x * v.y - p.y * v.x) {};
+
+  private:
+
+    explicit Line2d(hd::ga::detail::joined_points2dp<T> const& l) :
+        BiVec2dp<T>(l.x, l.y, l.z) {};
 };
 
 } // namespace hd::ga::pga

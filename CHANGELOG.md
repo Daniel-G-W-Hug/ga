@@ -2092,3 +2092,12 @@
            1000 away were ("non-simple generator"), and in float every axis beyond 1000,
            in double beyond 3e7 ("degenerate"). A zero direction still is, with the
            message "rotation axis direction is zero".
+- 2027/01: join of pga2dp and pga3dp keeps its digits for points that lie close together
+           far from the origin. The line through two points ran beside them by a unit of
+           rounding times the square of the distance over their separation, 1e-4 for two
+           points 1 apart at 1e6, and a plane through three likewise; now by rounding of
+           the distance, for points of any weights. The moment is computed from the nearer
+           point and the line's direction, P ^ (Q - P) for equal weights, and the plane's
+           offset from its normal, wherever that loses less than the product does.
+           Line2d(p, q) and Plane3d(p, q, r) too. wdg stays the product as it stands: half
+           the time of a join. New: ga/detail/ga_join.hpp.

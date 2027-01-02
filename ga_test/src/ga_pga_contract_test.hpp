@@ -638,6 +638,149 @@ TEST_SUITE("PGA contracts")
         CHECK(single > 900);
     }
 
+    TEST_CASE("pga2dp / pga3dp: a join is the wedge product, exactly")
+    {
+        // on integers, for any weights, zero and negative ones included: every form of
+        // the moment and of a plane's offset has an exact quotient there
+        sandwich_forms::draws d;
+        auto const r = [&] { return d.integer(); };
+        auto const w = [&] {
+            return value_t(int(double(d.integer()) / 3.0));
+        }; // -3 ... 3
+        std::size_t off = 0;
+        for (int k = 0; k < 3000; ++k) {
+            vec2dp const A(r(), r(), w()), B(r(), r(), w());
+            off += !sandwich_forms::same_numbers(join(A, B), wdg(A, B));
+            point2d const a(r(), r()), b(r(), r());
+            off +=
+                !sandwich_forms::same_numbers(bivec2dp(join(a, b)), bivec2dp(wdg(a, b)));
+            off += !sandwich_forms::same_numbers(bivec2dp(line2d(a, b)),
+                                                 bivec2dp(wdg(a, b)));
+
+            vec3dp const P(r(), r(), r(), w()), Q(r(), r(), r(), w());
+            vec3dp const R(r(), r(), r(), w());
+            bivec3dp const L = wdg(P, Q);
+            off += !sandwich_forms::same_numbers(join(P, Q), L);
+            off += !sandwich_forms::same_numbers(join(L, R), wdg(L, R));
+            off += !sandwich_forms::same_numbers(join(R, L), wdg(R, L));
+            point3d const p(r(), r(), r()), q(r(), r(), r()), s(r(), r(), r());
+            line3d const l = wdg(p, q);
+            off += !sandwich_forms::same_numbers(bivec3dp(join(p, q)), bivec3dp(l));
+            off += !sandwich_forms::same_numbers(trivec3dp(join(l, s)),
+                                                 trivec3dp(wdg(l, s)));
+            off += !sandwich_forms::same_numbers(trivec3dp(join(s, l)),
+                                                 trivec3dp(wdg(s, l)));
+            off += !sandwich_forms::same_numbers(trivec3dp(plane3d(p, q, s)),
+                                                 trivec3dp(wdg(l, s)));
+        }
+        CHECK(off == 0);
+    }
+
+    TEST_CASE("pga2dp / pga3dp: the join of points close together, far from the origin")
+    {
+        // How far the line runs beside its points, and the plane beside its three, in
+        // units of rounding times the distance from the origin: 1 is what the points'
+        // own coordinates are rounded by. The wedge product as it stands misses them by
+        // the square of the distance. Each point gets a weight of its own: 1, two that
+        // differ in the last digit, as the points of two bodies moved by two motors
+        // have, and any
+        double const eps_v = double(std::numeric_limits<value_t>::epsilon());
+        sandwich_forms::draws d;
+        auto const u = [&] { return d.real(); };
+
+        struct number3 {
+            double x, y, z;
+        };
+        auto const at = [](vec3dp const& P) {
+            double const a = double(P.w);
+            return number3{double(P.x) / a, double(P.y) / a, double(P.z) / a};
+        };
+        auto const beside_line = [&](bivec3dp const& L, vec3dp const& P) {
+            number3 const p = at(P);
+            double const vx = double(L.vx), vy = double(L.vy), vz = double(L.vz);
+            double const x = double(L.mx) - (p.y * vz - p.z * vy);
+            double const y = double(L.my) - (p.z * vx - p.x * vz);
+            double const z = double(L.mz) - (p.x * vy - p.y * vx);
+            return std::sqrt((x * x + y * y + z * z) / (vx * vx + vy * vy + vz * vz));
+        };
+        auto const beside_plane = [&](trivec3dp const& t, vec3dp const& P) {
+            number3 const p = at(P);
+            double const x = double(t.x), y = double(t.y), z = double(t.z);
+            return std::abs(x * p.x + y * p.y + z * p.z + double(t.w)) /
+                   std::sqrt(x * x + y * y + z * z);
+        };
+        auto const beside_line2d = [](bivec2dp const& L, vec2dp const& P) {
+            double const vx = double(L.x), vy = double(L.y);
+            double const px = double(P.x) / double(P.z), py = double(P.y) / double(P.z);
+            return std::abs(double(L.z) - (px * vy - py * vx)) /
+                   std::sqrt(vx * vx + vy * vy);
+        };
+
+        for (double const dist : {1.0e2, 1.0e3, double(per_precision(1.0e6, 1.0e4))}) {
+            for (int const weights : {0, 1, 2}) {
+                CAPTURE(dist);
+                CAPTURE(weights);
+                auto const weight = [&] {
+                    return weights == 0   ? value_t(1.0)
+                           : weights == 1 ? value_t(1.0 + 2.0 * eps_v * u())
+                                          : value_t(1.25 + 0.75 * u());
+                };
+                double line = 0.0, line_wdg = 0.0, plane = 0.0, plane_wdg = 0.0;
+                double line2 = 0.0, line2_wdg = 0.0;
+                for (int k = 0; k < 200; ++k) {
+                    // three points about 1 apart that are not nearly on one line
+                    double const o[3] = {dist * u(), dist * u(), dist * u()};
+                    auto const point = [&](double x, double y, double z) {
+                        value_t const a = weight();
+                        return vec3dp(value_t(o[0] + x + 0.2 * u()) * a,
+                                      value_t(o[1] + y + 0.2 * u()) * a,
+                                      value_t(o[2] + z + 0.2 * u()) * a, a);
+                    };
+                    vec3dp const A = point(1.0, 0.0, 0.0), B = point(0.0, 1.0, 0.0),
+                                 C = point(0.0, 0.0, 1.0);
+                    auto const L = join(A, B);
+                    auto const t = join(L, C);
+                    for (vec3dp const& P : {A, B}) {
+                        line = std::max(line, beside_line(L, P));
+                        line_wdg = std::max(line_wdg, beside_line(wdg(A, B), P));
+                    }
+                    for (vec3dp const& P : {A, B, C}) {
+                        plane = std::max(plane, beside_plane(t, P));
+                        plane_wdg =
+                            std::max(plane_wdg, beside_plane(wdg(wdg(A, B), C), P));
+                    }
+                    vec2dp const A2(A.x, A.y, A.w), B2(B.x, B.y, B.w);
+                    for (vec2dp const& P : {A2, B2}) {
+                        line2 = std::max(line2, beside_line2d(join(A2, B2), P));
+                        line2_wdg = std::max(line2_wdg, beside_line2d(wdg(A2, B2), P));
+                    }
+                }
+                double const unit = eps_v * dist;
+                INFO("line " << line / unit << " (wdg " << line_wdg / unit << "), plane "
+                             << plane / unit << " (wdg " << plane_wdg / unit
+                             << "), 2D line " << line2 / unit << " (wdg "
+                             << line2_wdg / unit << ")");
+                CHECK(line < 5.0 * unit);
+                CHECK(plane < 10.0 * unit);
+                CHECK(line2 < 5.0 * unit);
+                CHECK(line_wdg > 0.1 * dist * unit);
+                CHECK(plane_wdg > 0.1 * dist * unit);
+                CHECK(line2_wdg > 0.1 * dist * unit);
+            }
+        }
+
+        // the types with an implied weight, and the constructors, take the same way
+        value_t const away = value_t(per_precision(1.0e6, 1.0e4));
+        point3d const p(away + value_t(1.0), away, away),
+            q(away, away + value_t(1.0), away), s(away, away, away + value_t(1.0));
+        CHECK(bivec3dp(join(p, q)) == join(point3dp(p), point3dp(q)));
+        CHECK(trivec3dp(plane3d(p, q, s)) ==
+              join(join(point3dp(p), point3dp(q)), point3dp(s)));
+        point2d const a(away + value_t(1.0), away), b(away, away + value_t(1.0));
+        CHECK(bivec2dp(line2d(a, b)) == join(point2dp(a), point2dp(b)));
+        CHECK(bivec2dp(join(a, b)) == join(point2dp(a), point2dp(b)));
+    }
+
     TEST_CASE("pga2dp / pga3dp: what the forms of a motion lose to rounding")
     {
         // in units of float's epsilon, root mean square, translations of the order of

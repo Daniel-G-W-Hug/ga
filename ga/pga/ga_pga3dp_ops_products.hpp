@@ -5,6 +5,8 @@
 
 #include "ga_pga3dp_ops_basics.hpp"
 
+#include "../detail/ga_join.hpp" // join of points that lie close together
+
 #include <utility> // std::forward (the generic expansion wrappers)
 
 /////////////////////////////////////////////////////////////////////////////////////////
@@ -1314,6 +1316,13 @@ constexpr Line3d<std::common_type_t<T, U>> wdg(Point3d<T> const& p, Point3d<U> c
 
 ////////////////////////////////////////////////////////////////////////////////
 // convenience functions wdg -> join
+//
+// join() is the wedge product. Of two points, and of a line and a point, it loses no
+// digits where they lie close together far from the origin: the line's moment is then
+// computed from the nearer point and the line's direction, P ^ (Q - P) for equal weights,
+// and the plane's offset from its normal and the point, in the place of small differences
+// of large products (detail/ga_join.hpp). wdg(P, Q) is the product as it stands: half the
+// time, and a line that misses its points by rounding times |P|^2 / |PQ|.
 ////////////////////////////////////////////////////////////////////////////////
 
 template <typename T, typename U>
@@ -1338,7 +1347,11 @@ template <typename T, typename U>
 constexpr TriVec3dp<std::common_type_t<T, U>> join(BiVec3dp<T> const& B,
                                                    Vec3dp<U> const& v)
 {
-    return wdg(B, v);
+    // B ^ v
+    using ctype = std::common_type_t<T, U>;
+    hd::ga::detail::joined_line_and_point3dp<ctype> const t(B.vx, B.vy, B.vz, B.mx, B.my,
+                                                            B.mz, v.x, v.y, v.z, v.w);
+    return TriVec3dp<ctype>(t.x, t.y, t.z, t.w);
 }
 
 template <typename T, typename U>
@@ -1346,28 +1359,36 @@ template <typename T, typename U>
 constexpr TriVec3dp<std::common_type_t<T, U>> join(Vec3dp<T> const& v,
                                                    BiVec3dp<U> const& B)
 {
-    return wdg(v, B);
+    return join(B, v); // v ^ B = B ^ v
 }
 
 template <typename T, typename U>
     requires(numeric_type<T> && numeric_type<U>)
 constexpr Plane3d<std::common_type_t<T, U>> join(Line3d<T> const& l, Point3d<U> const& p)
 {
-    return wdg(l, p);
+    // l ^ p
+    using ctype = std::common_type_t<T, U>;
+    hd::ga::detail::joined_line_and_point3dp<ctype> const t(
+        l.vx, l.vy, l.vz, l.mx, l.my, l.mz, p.x, p.y, p.z, ctype(1));
+    return Plane3d<ctype>(t.x, t.y, t.z, t.w);
 }
 
 template <typename T, typename U>
     requires(numeric_type<T> && numeric_type<U>)
 constexpr Plane3d<std::common_type_t<T, U>> join(Point3d<T> const& p, Line3d<U> const& l)
 {
-    return wdg(p, l);
+    return join(l, p); // p ^ l = l ^ p
 }
 
 template <typename T, typename U>
     requires(numeric_type<T> && numeric_type<U>)
 constexpr Line3d<std::common_type_t<T, U>> join(Point3d<T> const& p, Point3d<U> const& q)
 {
-    return wdg(p, q);
+    // p ^ q
+    using ctype = std::common_type_t<T, U>;
+    hd::ga::detail::joined_points3dp<ctype> const l(p.x, p.y, p.z, ctype(1), q.x, q.y,
+                                                    q.z, ctype(1));
+    return Line3d<ctype>(l.vx, l.vy, l.vz, l.mx, l.my, l.mz);
 }
 
 template <typename T, typename U>
@@ -1375,7 +1396,11 @@ template <typename T, typename U>
 constexpr BiVec3dp<std::common_type_t<T, U>> join(Vec3dp<T> const& v1,
                                                   Vec3dp<U> const& v2)
 {
-    return wdg(v1, v2);
+    // v1 ^ v2
+    using ctype = std::common_type_t<T, U>;
+    hd::ga::detail::joined_points3dp<ctype> const l(v1.x, v1.y, v1.z, v1.w, v2.x, v2.y,
+                                                    v2.z, v2.w);
+    return BiVec3dp<ctype>(l.vx, l.vy, l.vz, l.mx, l.my, l.mz);
 }
 
 
