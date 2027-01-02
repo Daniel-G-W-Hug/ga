@@ -26,11 +26,11 @@
 // same function. A test on bivectors alone does not see the difference in 4D.
 /////////////////////////////////////////////////////////////////////////////////////////
 
+#include <cstddef>
+
 #include "doctest/doctest.h"
 
 #include "ga_test_transwedge.hpp" // the basis blades as full multivectors
-
-#include <cstddef>
 
 namespace de_morgan {
 

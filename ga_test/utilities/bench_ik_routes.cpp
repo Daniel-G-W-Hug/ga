@@ -32,12 +32,15 @@
 //     ./build/ga_test/ga_bench_ik_routes
 /////////////////////////////////////////////////////////////////////////////////////////
 
-#include "ga/ga_cga.hpp"
-#include "ga/ga_pga.hpp"
 #include <chrono>
 #include <cmath>
-#include <fmt/format.h>
 #include <vector>
+
+#include <fmt/format.h>
+
+#include "ga/ga_cga.hpp"
+#include "ga/ga_pga.hpp"
+
 using namespace hd::ga;
 using namespace hd::ga::cga;
 

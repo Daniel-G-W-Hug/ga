@@ -10,15 +10,6 @@
 // The arrays are copied into grid fields and go through the library's own functions, so a
 // file written from Python is the file C++ writes.
 
-#include <nanobind/nanobind.h>
-#include <nanobind/ndarray.h>
-#include <nanobind/stl/filesystem.h>
-#include <nanobind/stl/optional.h>
-#include <nanobind/stl/pair.h>
-#include <nanobind/stl/string.h>
-#include <nanobind/stl/variant.h>
-#include <nanobind/stl/vector.h>
-
 #include <array>
 #include <cstddef>
 #include <filesystem>
@@ -29,6 +20,15 @@
 #include <utility>
 #include <variant>
 #include <vector>
+
+#include <nanobind/nanobind.h>
+#include <nanobind/ndarray.h>
+#include <nanobind/stl/filesystem.h>
+#include <nanobind/stl/optional.h>
+#include <nanobind/stl/pair.h>
+#include <nanobind/stl/string.h>
+#include <nanobind/stl/variant.h>
+#include <nanobind/stl/vector.h>
 
 #include "ga/ga_ega.hpp"
 #include "ga/ga_usr_grid_vtk.hpp"

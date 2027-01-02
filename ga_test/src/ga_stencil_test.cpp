@@ -11,10 +11,6 @@
 // reported order.
 
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
-#include "doctest/doctest.h"
-
-#include "fmt/format.h"
-#include "fmt/ranges.h" // printing the node sets
 
 #include <algorithm>   // std::max, std::sort
 #include <array>       // std::array
@@ -27,6 +23,10 @@
 #include <type_traits> // std::remove_cvref_t
 #include <utility>     // std::pair
 #include <vector>      // std::vector
+
+#include "doctest/doctest.h"
+#include "fmt/format.h"
+#include "fmt/ranges.h" // printing the node sets
 
 #include "ga/detail/ga_solver.hpp"
 #include "ga/detail/ga_stencil.hpp"

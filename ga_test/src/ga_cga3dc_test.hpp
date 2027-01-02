@@ -1,8 +1,6 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include "doctest/doctest.h"
-
 #include <array>
 #include <bit>
 #include <cstddef>
@@ -10,6 +8,7 @@
 #include <string_view>
 #include <tuple>
 
+#include "doctest/doctest.h"
 #include "fmt/format.h" // formatting
 
 // include functions to be tested

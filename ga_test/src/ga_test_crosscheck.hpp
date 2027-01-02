@@ -35,6 +35,7 @@
 #include <utility>
 
 #include "doctest/doctest.h"
+
 #include "ga/ga_value_t.hpp"
 #include "ga_test_tolerance.hpp" // value_t_is_double
 

@@ -2,7 +2,6 @@
 // Licensed under the terms specified in LICENSE.txt file.
 
 #include "doctest/doctest.h"
-
 #include "fmt/format.h"
 
 #include "ga/ga_pga.hpp"

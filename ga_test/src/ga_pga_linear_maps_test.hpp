@@ -10,12 +10,12 @@
 // (3-1.21a), with complements in the place of products with I^-1)
 /////////////////////////////////////////////////////////////////////////////////////////
 
-#include "doctest/doctest.h"
-
 #include <algorithm> // std::max
 #include <array>
 #include <cmath>
 #include <cstdint>
+
+#include "doctest/doctest.h"
 
 #include "ga/ga_pga.hpp"
 #include "ga_test_tolerance.hpp" // scaled_tol

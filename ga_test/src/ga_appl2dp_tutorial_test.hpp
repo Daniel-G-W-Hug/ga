@@ -19,6 +19,7 @@
 
 #include "doctest/doctest.h"
 #include "fmt/format.h"
+
 #include "ga/ga_ega.hpp"
 #include "ga/ga_pga.hpp"
 

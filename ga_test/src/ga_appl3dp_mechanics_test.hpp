@@ -1,8 +1,6 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include "doctest/doctest.h"
-
 #include <algorithm> // std::max
 #include <array>     // std::array
 #include <cmath>
@@ -12,6 +10,7 @@
 #include <memory>
 #include <utility> // std::pair
 
+#include "doctest/doctest.h"
 #include "fmt/format.h"  // formatting
 #include "fmt/ostream.h" // ostream support
 #include "fmt/ranges.h"  // support printing of (nested) containers & tuples

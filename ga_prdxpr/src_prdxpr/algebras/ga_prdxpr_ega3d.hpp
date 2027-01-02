@@ -3,10 +3,10 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
+#include <vector>
+
 #include "core/ga_prdxpr_common.hpp"
 #include "rules/ga_prdxpr_rule_generator.hpp"
-
-#include <vector>
 
 // ega3d: euclidean geometric algebra with
 //        e1*e1 = +1, e2*e2 = +1, e3*e3 = +1

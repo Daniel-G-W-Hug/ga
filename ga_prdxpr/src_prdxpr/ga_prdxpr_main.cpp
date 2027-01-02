@@ -2,6 +2,11 @@
 // Licensed under the terms specified in LICENSE.txt file.
 // Complete configurable GA product expression generator for all four algebras
 
+#include <exception>
+#include <vector>
+
+#include <fmt/core.h>
+
 #include "algebras/ga_prdxpr_cga2dc_config.hpp"
 #include "algebras/ga_prdxpr_cga3dc_config.hpp"
 #include "algebras/ga_prdxpr_ega2d_config.hpp"
@@ -13,9 +18,6 @@
 #include "generator/ga_prdxpr_generator.hpp"
 #include "rules/ga_prdxpr_metric_export.hpp"
 #include "rules/ga_prdxpr_rule_generator.hpp"
-#include <exception>
-#include <fmt/core.h>
-#include <vector>
 
 using namespace configurable;
 

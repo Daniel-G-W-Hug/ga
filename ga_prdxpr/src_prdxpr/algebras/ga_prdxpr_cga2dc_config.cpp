@@ -1,10 +1,10 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include "algebras/ga_prdxpr_cga2dc_config.hpp"
-#include "algebras/ga_prdxpr_cga2dc.hpp"
-
 #include <string>
+
+#include "algebras/ga_prdxpr_cga2dc.hpp"
+#include "algebras/ga_prdxpr_cga2dc_config.hpp"
 
 ////////////////////////////////////////////////////////////////////////////////
 // cga2dc algebra configuration

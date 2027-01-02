@@ -1,6 +1,12 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
+#include <algorithm>
+#include <exception>
+#include <mdspan>
+#include <string>
+#include <vector>
+
 #include "algebras/ga_prdxpr_cga2dc.hpp"
 #include "algebras/ga_prdxpr_cga2dc_config.hpp"
 #include "algebras/ga_prdxpr_cga3dc.hpp"
@@ -11,12 +17,6 @@
 #include "algebras/ga_prdxpr_pga3dp.hpp"
 #include "algebras/ga_prdxpr_sta4ds.hpp"
 #include "rules/ga_prdxpr_rule_generator.hpp"
-
-#include <algorithm>
-#include <exception>
-#include <mdspan>
-#include <string>
-#include <vector>
 
 // Helper function to print all rules in grade-ordered way
 void print_all_rules(prd_rules const& rules, std::string const& title,

@@ -18,7 +18,6 @@
 // model. FIXED dt here; an adaptive-dt variant is layered on top later.
 
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
-#include "doctest/doctest.h"
 
 #include <algorithm>
 #include <chrono>
@@ -27,6 +26,7 @@
 #include <tuple>
 #include <vector>
 
+#include "doctest/doctest.h"
 #include "fmt/format.h"
 
 #include "ga/ga_ega.hpp" // brings in value_t + ga/ga_usr_utilities.hpp (the integrators)
@@ -451,6 +451,7 @@ TEST_SUITE("usr_utilities: step functions")
     }
 
 } // TEST_SUITE("usr_utilities: step functions")
+
 #include "ga_integrator_dop853_test.hpp"
 #include "ga_integrator_literature_test.hpp"
 #include "ga_utilities_contract_test.hpp"

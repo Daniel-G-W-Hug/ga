@@ -382,8 +382,17 @@ Key settings to match even when hand-writing (full config in the repo-root `.cla
   true`.
 - `PointerAlignment: Left` / `ReferenceAlignment: Left` → `Type* p`, `Type& r` (compatible
   with the east-const convention below: `Type const& name`).
-- Includes are **sorted within each group** — keep includes grouped and let clang-format
-  settle the order rather than fighting it.
+- **Includes stand in three groups: the C++ standard library, then the other libraries
+  (fmt, Eigen, doctest, ...), then our own headers.** An empty line separates the groups,
+  one stands before the first include and one after the last. clang-format sorts within
+  each group and moves nothing across an empty line, so let it settle the order there.
+  Our own headers may keep several blocks; system headers (`<unistd.h>`), includes inside
+  an `#if` and includes placed after code on purpose stay where they are. Check it after
+  adding a file or an include (about a second; `--fix` moves the lines):
+
+  ```bash
+  python3 ga_test/utilities/check_include_order.py
+  ```
 - `EmptyLineBeforeAccessModifier: Always`, `EmptyLineAfterAccessModifier: Always`;
   `MaxEmptyLinesToKeep: 2`.
 

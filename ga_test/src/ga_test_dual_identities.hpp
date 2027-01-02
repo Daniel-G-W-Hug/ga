@@ -32,11 +32,11 @@
 // the product with the dual is not wherever one blade is contained in the other.
 /////////////////////////////////////////////////////////////////////////////////////////
 
+#include <cstddef>
+
 #include "doctest/doctest.h"
 
 #include "ga_test_transwedge.hpp" // the basis blades as full multivectors
-
-#include <cstddef>
 
 namespace dual_identities {
 

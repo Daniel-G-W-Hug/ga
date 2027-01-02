@@ -31,6 +31,7 @@
 
 #include "doctest/doctest.h"
 #include "fmt/format.h"
+
 #include "ga/ga_ega.hpp"
 
 TEST_SUITE("derivative examples")

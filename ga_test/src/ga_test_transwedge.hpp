@@ -23,10 +23,10 @@
 // The full multivector stores its components grade by grade, scalar first.
 /////////////////////////////////////////////////////////////////////////////////////////
 
-#include "ga/ga_value_t.hpp"
-
 #include <cstddef>
 #include <utility>
+
+#include "ga/ga_value_t.hpp"
 
 namespace transwedge {
 

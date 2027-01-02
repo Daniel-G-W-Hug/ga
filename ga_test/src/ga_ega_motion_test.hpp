@@ -8,12 +8,12 @@
 // sandwich that is kept: ga_ega_contract_test.hpp).
 /////////////////////////////////////////////////////////////////////////////////////////
 
-#include "doctest/doctest.h"
-
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <vector>
+
+#include "doctest/doctest.h"
 
 #include "ga/detail/ga_solver.hpp" // detail::sym_eigen
 #include "ga_test_crosscheck.hpp"  // xcheck::rng

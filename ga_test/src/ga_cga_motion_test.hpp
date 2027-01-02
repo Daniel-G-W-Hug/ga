@@ -9,15 +9,15 @@
 // numbers of the figure
 /////////////////////////////////////////////////////////////////////////////////////////
 
-#include "doctest/doctest.h"
-
-#include "ga/ga_pga.hpp" // the rigid motors that are lifted
-
 #include <array>
 #include <cmath>
 #include <string>
 #include <utility>
 #include <vector>
+
+#include "doctest/doctest.h"
+
+#include "ga/ga_pga.hpp" // the rigid motors that are lifted
 
 #include "ga/ga_cga.hpp"
 #include "ga_test_tolerance.hpp" // scaled_tol, per_precision

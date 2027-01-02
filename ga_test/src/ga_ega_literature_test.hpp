@@ -15,12 +15,12 @@
 // multiply-add contraction.
 /////////////////////////////////////////////////////////////////////////////////////////
 
-#include "doctest/doctest.h"
-
 #include <array>
 #include <cmath>
 #include <cstdint>
 #include <vector>
+
+#include "doctest/doctest.h"
 
 #include "ga/ga_ega.hpp"
 #include "ga_test_tolerance.hpp" // value_t_is_double

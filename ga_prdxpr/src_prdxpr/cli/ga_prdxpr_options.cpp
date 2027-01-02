@@ -1,13 +1,15 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include "cli/ga_prdxpr_options.hpp"
 #include <algorithm>
-#include <fmt/core.h>
 #include <set>
 #include <sstream>
 #include <string>
 #include <vector>
+
+#include <fmt/core.h>
+
+#include "cli/ga_prdxpr_options.hpp"
 
 namespace configurable {
 

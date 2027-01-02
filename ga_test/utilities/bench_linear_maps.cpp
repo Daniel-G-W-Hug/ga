@@ -44,9 +44,6 @@
 //     ./build/ga_test/ga_bench_linear_maps
 /////////////////////////////////////////////////////////////////////////////////////////
 
-#include "ga/ga_pga.hpp"
-#include "ga/ga_usr_geodesics.hpp"
-
 #include <algorithm>  // std::sort, std::max
 #include <array>      // std::array
 #include <chrono>     // std::chrono::steady_clock
@@ -59,6 +56,9 @@
 #include <vector>     // std::vector
 
 #include <fmt/format.h>
+
+#include "ga/ga_pga.hpp"
+#include "ga/ga_usr_geodesics.hpp"
 
 // keep a timed kernel out of line; an unknown attribute is fatal under /WX
 #if defined(_MSC_VER)

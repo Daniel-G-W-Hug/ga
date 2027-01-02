@@ -1,19 +1,6 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include "sandwich/ga_prdxpr_sandwich_transformer.hpp"
-#include "sandwich/ga_prdxpr_sandwich_nary_expression.hpp"
-
-// Pull in canonical per-algebra basis declarations so the sandwich configs
-// stay in sync with whatever ordering / naming the algebra headers use.
-#include "algebras/ga_prdxpr_cga2dc.hpp" // mv2dc_basis_kvec
-#include "algebras/ga_prdxpr_cga3dc.hpp" // mv3dc_basis_kvec
-#include "algebras/ga_prdxpr_ega2d.hpp"  // mv2d_basis_kvec
-#include "algebras/ga_prdxpr_ega3d.hpp"  // mv3d_basis_kvec
-#include "algebras/ga_prdxpr_pga2dp.hpp" // mv2dp_basis_kvec
-#include "algebras/ga_prdxpr_pga3dp.hpp" // mv3dp_basis_kvec
-#include "algebras/ga_prdxpr_sta4ds.hpp" // mvsta4ds_basis_kvec
-
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -26,6 +13,19 @@
 #include <vector>
 
 #include "fmt/format.h"
+
+#include "sandwich/ga_prdxpr_sandwich_nary_expression.hpp"
+#include "sandwich/ga_prdxpr_sandwich_transformer.hpp"
+
+// Pull in canonical per-algebra basis declarations so the sandwich configs
+// stay in sync with whatever ordering / naming the algebra headers use.
+#include "algebras/ga_prdxpr_cga2dc.hpp" // mv2dc_basis_kvec
+#include "algebras/ga_prdxpr_cga3dc.hpp" // mv3dc_basis_kvec
+#include "algebras/ga_prdxpr_ega2d.hpp"  // mv2d_basis_kvec
+#include "algebras/ga_prdxpr_ega3d.hpp"  // mv3d_basis_kvec
+#include "algebras/ga_prdxpr_pga2dp.hpp" // mv2dp_basis_kvec
+#include "algebras/ga_prdxpr_pga3dp.hpp" // mv3dp_basis_kvec
+#include "algebras/ga_prdxpr_sta4ds.hpp" // mvsta4ds_basis_kvec
 
 // Concatenate the named grade slices of a per-algebra basis_kvec into the flat
 // list of basis-element names that the sandwich transformer iterates over as

@@ -106,9 +106,9 @@
  * - Zero results: Use "0" as result type for operations that yield zero
  */
 
-#include "algebras/ga_prdxpr_ega3d_config.hpp"
-
 #include <string>
+
+#include "algebras/ga_prdxpr_ega3d_config.hpp"
 
 // Automatic rule generation configuration for EGA3D
 AlgebraConfig get_ega3d_algebra_config()

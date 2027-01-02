@@ -22,16 +22,17 @@
 //   cmake --build . --target ga_export_python_cases
 //   ./ga_test/ga_export_python_cases
 
+#include <cstdio>
+#include <fstream>
+#include <string>
+#include <vector>
+
+#include <fmt/format.h>
+
 #include "ga/ga_cga.hpp"
 #include "ga/ga_ega.hpp"
 #include "ga/ga_pga.hpp"
 #include "ga/ga_sta.hpp"
-
-#include <cstdio>
-#include <fmt/format.h>
-#include <fstream>
-#include <string>
-#include <vector>
 
 using namespace hd::ga;
 using namespace hd::ga::ega;

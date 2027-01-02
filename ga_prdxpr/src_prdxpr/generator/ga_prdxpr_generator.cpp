@@ -1,15 +1,10 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include "generator/ga_prdxpr_generator.hpp"
-#include "codegen/ga_codegen_emitter.hpp"
-#include "codegen/ga_codegen_types.hpp"
-#include "sandwich/ga_prdxpr_sandwich_simplifier.hpp"
 #include <algorithm>
 #include <cctype>
 #include <cstddef>
 #include <exception>
-#include <fmt/core.h>
 #include <limits>
 #include <map>
 #include <optional>
@@ -20,6 +15,13 @@
 #include <string_view>
 #include <utility>
 #include <vector>
+
+#include <fmt/core.h>
+
+#include "codegen/ga_codegen_emitter.hpp"
+#include "codegen/ga_codegen_types.hpp"
+#include "generator/ga_prdxpr_generator.hpp"
+#include "sandwich/ga_prdxpr_sandwich_simplifier.hpp"
 
 // Include mathematical definitions
 #include "algebras/ga_prdxpr_cga2dc.hpp"

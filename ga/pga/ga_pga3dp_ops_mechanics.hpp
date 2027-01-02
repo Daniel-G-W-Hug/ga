@@ -3,14 +3,6 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include "../detail/ga_solver.hpp" // hd::ga::lu_decomp / lu_backsubs / det
-#include "../ega/ga_ega3d_ops.hpp" // ega::wdg (the volume of a tetrahedron)
-#include "../ga_usr_types.hpp"     // value_t type aliases
-#include "../ga_usr_utilities.hpp" // hd::ga::rk4_step (shared RK4 integrator)
-#include "../ga_value_t.hpp"       // for value_t used in convenience type alias
-#include "fmt/format.h"            // fmt::format (the refusals' messages)
-#include "ga_pga3dp_ops.hpp"
-
 #include <algorithm> // std::find, std::reverse
 #include <array>
 #include <cmath>      // std::abs
@@ -26,6 +18,15 @@
 #include <unordered_map> // std::unordered_map (frame name -> index)
 #include <utility>       // std::pair, std::move (assemble_mass_bias return)
 #include <vector>
+
+#include "fmt/format.h" // fmt::format (the refusals' messages)
+
+#include "../detail/ga_solver.hpp" // hd::ga::lu_decomp / lu_backsubs / det
+#include "../ega/ga_ega3d_ops.hpp" // ega::wdg (the volume of a tetrahedron)
+#include "../ga_usr_types.hpp"     // value_t type aliases
+#include "../ga_usr_utilities.hpp" // hd::ga::rk4_step (shared RK4 integrator)
+#include "../ga_value_t.hpp"       // for value_t used in convenience type alias
+#include "ga_pga3dp_ops.hpp"
 
 /////////////////////////////////////////////////////////////////////////////////////////
 // provides pga3dp rigid-body mechanics, built on the pga3dp ops:

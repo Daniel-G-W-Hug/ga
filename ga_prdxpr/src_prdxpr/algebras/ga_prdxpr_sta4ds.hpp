@@ -3,10 +3,10 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
+#include <vector>
+
 #include "core/ga_prdxpr_common.hpp"
 #include "rules/ga_prdxpr_rule_generator.hpp"
-
-#include <vector>
 
 // sta4ds: space-time geometric algebra with (g is short for gamma)
 

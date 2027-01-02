@@ -7,12 +7,12 @@
 // its index twin, an exact answer, or its documented default
 /////////////////////////////////////////////////////////////////////////////////////////
 
-#include "doctest/doctest.h"
-
 #include <algorithm>
 #include <cmath>
 #include <functional>
 #include <vector>
+
+#include "doctest/doctest.h"
 
 #include "ga/ga_pga.hpp"
 

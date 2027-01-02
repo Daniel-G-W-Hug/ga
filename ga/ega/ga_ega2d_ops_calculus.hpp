@@ -3,17 +3,17 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include "../ga_usr_consts.hpp" // named basis-blade constants
-#include "../ga_usr_fd.hpp"     // fd_scheme, central/compact schemes, fd_derivative
-#include "../ga_usr_grid.hpp"   // grid_field, grid_derivative (the grid operators)
-#include "ga_ega2d_ops.hpp"     // ega2d ops (products, basics, exp/log, rotations)
-
 #include <array>       // std::array (a grid field's two partials)
 #include <cmath>       // std::sqrt
 #include <stdexcept>   // std::invalid_argument (grid_flux)
 #include <string>      // std::to_string
 #include <type_traits> // std::invoke_result_t, std::is_same_v, std::remove_cvref_t
 #include <utility>     // std::forward
+
+#include "../ga_usr_consts.hpp" // named basis-blade constants
+#include "../ga_usr_fd.hpp"     // fd_scheme, central/compact schemes, fd_derivative
+#include "../ga_usr_grid.hpp"   // grid_field, grid_derivative (the grid operators)
+#include "ga_ega2d_ops.hpp"     // ega2d ops (products, basics, exp/log, rotations)
 
 /////////////////////////////////////////////////////////////////////////////////////////
 // provides ega2d differential operations on multivector FIELDS:

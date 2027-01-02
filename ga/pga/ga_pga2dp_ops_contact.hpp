@@ -96,14 +96,6 @@
 // torso: a falling mechanism then lands on whatever touches first and lies on the
 // ground, instead of sinking through it.
 
-#include "../detail/ga_friction_solve.hpp" // hd::ga::detail::cones_admit, slip_ends
-#include "../detail/ga_impact.hpp"         // hd::ga::detail::landing_rates
-#include "../detail/ga_solver.hpp"         // hd::ga::matrix_rank
-#include "../ga_usr_consts.hpp"            // O_2dp
-#include "../ga_usr_types.hpp"             // value_t type aliases
-#include "../ga_value_t.hpp"               // value_t
-#include "ga_pga2dp_ops_constraints.hpp"   // closed_loop_system2dp
-
 #include <algorithm> // std::min, std::max, std::find_if
 #include <cmath>     // std::abs, std::sqrt
 #include <cstddef>   // size_t
@@ -112,6 +104,14 @@
 #include <string>
 #include <utility> // std::pair, std::move
 #include <vector>
+
+#include "../detail/ga_friction_solve.hpp" // hd::ga::detail::cones_admit, slip_ends
+#include "../detail/ga_impact.hpp"         // hd::ga::detail::landing_rates
+#include "../detail/ga_solver.hpp"         // hd::ga::matrix_rank
+#include "../ga_usr_consts.hpp"            // O_2dp
+#include "../ga_usr_types.hpp"             // value_t type aliases
+#include "../ga_value_t.hpp"               // value_t
+#include "ga_pga2dp_ops_constraints.hpp"   // closed_loop_system2dp
 
 /////////////////////////////////////////////////////////////////////////////////////////
 // provides unilateral ground-contact operations:

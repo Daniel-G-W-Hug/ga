@@ -3,12 +3,12 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include "doctest/doctest.h"
-
 #include <algorithm> // std::max
 #include <cmath>     // std::abs, std::atan2, std::cos, std::hypot, std::sin
 #include <cstddef>   // size_t
 #include <vector>    // std::vector
+
+#include "doctest/doctest.h"
 
 #include "ga/ga_ega.hpp" // nabla, laplacian
 #include "ga/ga_pga.hpp" // ga_usr_magnetostatics.hpp

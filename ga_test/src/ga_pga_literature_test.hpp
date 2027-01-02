@@ -10,12 +10,12 @@
 // largest over the configurations, with / without fused multiply-add contraction.
 /////////////////////////////////////////////////////////////////////////////////////////
 
-#include "doctest/doctest.h"
-
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
+
+#include "doctest/doctest.h"
 
 #include "ga/ga_pga.hpp"
 #include "ga_test_tolerance.hpp" // value_t_is_double

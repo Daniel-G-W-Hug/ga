@@ -8,14 +8,14 @@
 // section 8-4)
 /////////////////////////////////////////////////////////////////////////////////////////
 
-#include "doctest/doctest.h"
-
 #include <algorithm>
 #include <cmath>
 #include <complex>
 #include <numbers>
 #include <type_traits>
 #include <vector>
+
+#include "doctest/doctest.h"
 
 #include "ga/ga_ega.hpp" // with ga/ga_usr_utilities.hpp
 

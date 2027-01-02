@@ -1,13 +1,14 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include "rules/ga_prdxpr_metric_calc.hpp"
-#include "rules/ga_prdxpr_rule_generator.hpp" // For calculate_extended_metric()
 #include <algorithm>
 #include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
+
+#include "rules/ga_prdxpr_metric_calc.hpp"
+#include "rules/ga_prdxpr_rule_generator.hpp" // For calculate_extended_metric()
 
 ////////////////////////////////////////////////////////////////////////////////
 // Integer Determinant Computation for Gram Matrices

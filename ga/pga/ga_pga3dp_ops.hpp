@@ -3,12 +3,6 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include "../detail/ga_segment_distance.hpp"
-#include "../detail/ga_versor_matrices.hpp" // the versors' matrices, HD_GA_FORCE_INLINE
-#include "../ga_usr_consts.hpp"
-#include "ga_pga3dp_ops_basics.hpp"
-#include "ga_pga3dp_ops_products.hpp"
-
 #include <array>       // std::array
 #include <numbers>     // std::numbers::pi_v
 #include <span>        // std::span
@@ -16,6 +10,12 @@
 #include <type_traits> // std::type_identity_t
 #include <utility>     // std::forward
 #include <vector>      // std::vector
+
+#include "../detail/ga_segment_distance.hpp"
+#include "../detail/ga_versor_matrices.hpp" // the versors' matrices, HD_GA_FORCE_INLINE
+#include "../ga_usr_consts.hpp"
+#include "ga_pga3dp_ops_basics.hpp"
+#include "ga_pga3dp_ops_products.hpp"
 
 /////////////////////////////////////////////////////////////////////////////////////////
 // provides functionality that is based on pga3dp ops basics and products:

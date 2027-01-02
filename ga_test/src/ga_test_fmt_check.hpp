@@ -26,9 +26,9 @@
 #include <string_view>
 #include <utility>
 
+#include "doctest/doctest.h"
 #include "fmt/format.h"
 
-#include "doctest/doctest.h"
 #include "ga/ga_value_t.hpp"
 
 namespace fmt_check {

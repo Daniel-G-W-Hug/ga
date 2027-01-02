@@ -2128,3 +2128,9 @@
            point all but stops", since the table asked for more than a time's rounding
            leaves. In double nothing changes for times that are not 1000 times as far
            from zero as the curve is long.
+- 2027/01: one order of the #include lines in every C++ file, the generated bindings too:
+           the C++ standard library, then the other libraries, then the library's own
+           headers, an empty line between the groups and around them.
+           ga_test/utilities/check_include_order.py checks it and, with --fix, restores
+           it. No other line changed. ga_bench_transformations compiles again: since the
+           conformal transformations it stopped at a function nothing used.

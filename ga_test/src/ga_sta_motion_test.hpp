@@ -8,10 +8,10 @@
 // the numbers of the figure
 /////////////////////////////////////////////////////////////////////////////////////////
 
-#include "doctest/doctest.h"
-
 #include <cmath>
 #include <utility>
+
+#include "doctest/doctest.h"
 
 #include "ga/ga_sta.hpp"
 #include "ga_test_tolerance.hpp" // scaled_tol

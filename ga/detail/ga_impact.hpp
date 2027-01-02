@@ -3,9 +3,6 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include "ga_friction_solve.hpp" // slip_response, slip_end, slip_ends
-#include "ga_solver.hpp"         // lu_solve, minnorm_solve
-
 #include <algorithm> // std::max, std::min
 #include <array>     // std::array
 #include <cmath>     // std::abs, std::hypot, std::sqrt
@@ -13,6 +10,9 @@
 #include <limits>    // std::numeric_limits
 #include <stdexcept> // std::runtime_error
 #include <vector>    // std::vector
+
+#include "ga_friction_solve.hpp" // slip_response, slip_end, slip_ends
+#include "ga_solver.hpp"         // lu_solve, minnorm_solve
 
 /////////////////////////////////////////////////////////////////////////////////////////
 // provides the arithmetic of an impact with restitution and friction, shared by the

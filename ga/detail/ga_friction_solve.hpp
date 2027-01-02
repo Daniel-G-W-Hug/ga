@@ -3,8 +3,6 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include "ga_solver.hpp" // lu_solve, minnorm_solve, nullspace_basis, bvls_solve
-
 #include <algorithm> // std::max, std::find
 #include <array>     // std::array
 #include <cmath>     // std::abs, std::sqrt
@@ -14,6 +12,8 @@
 #include <string>    // std::string, std::to_string
 #include <utility>   // std::move, std::pair
 #include <vector>    // std::vector
+
+#include "ga_solver.hpp" // lu_solve, minnorm_solve, nullspace_basis, bvls_solve
 
 /////////////////////////////////////////////////////////////////////////////////////////
 // provides the arithmetic of contacts with friction, shared by the closed-loop and

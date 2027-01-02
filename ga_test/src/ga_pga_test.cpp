@@ -9,8 +9,8 @@
 // uses __COUNTER__ again. Track at: https://github.com/doctest/doctest/issues
 #define DOCTEST_COUNTER __COUNTER__
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
-#include "doctest/doctest.h"
 
+#include "doctest/doctest.h"
 #include "fmt/chrono.h"  // chrono support
 #include "fmt/format.h"  // formatting
 #include "fmt/ostream.h" // ostream support

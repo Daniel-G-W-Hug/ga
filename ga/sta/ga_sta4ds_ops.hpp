@@ -3,11 +3,6 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include "../detail/ga_versor_matrices.hpp" // the rotor in light-cone coordinates
-#include "../ga_usr_consts.hpp"             // named basis-blade constants
-#include "ga_sta4ds_ops_basics.hpp"
-#include "ga_sta4ds_ops_products.hpp"
-
 #include <algorithm>   // std::clamp, std::max
 #include <array>       // std::array (reciprocal_frame)
 #include <cmath>       // std::cos, std::sin, std::cosh, std::sinh, std::sqrt, std::abs
@@ -18,6 +13,11 @@
 #include <type_traits> // std::type_identity_t
 #include <utility>     // std::forward
 #include <vector>      // std::vector (transform of many objects)
+
+#include "../detail/ga_versor_matrices.hpp" // the rotor in light-cone coordinates
+#include "../ga_usr_consts.hpp"             // named basis-blade constants
+#include "ga_sta4ds_ops_basics.hpp"
+#include "ga_sta4ds_ops_products.hpp"
 
 /////////////////////////////////////////////////////////////////////////////////////////
 // High-level STA (G(1,3,0)) operations built on the geometric product (gpr).

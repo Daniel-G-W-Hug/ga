@@ -42,13 +42,6 @@
 // The typed overloads are held to the full multivector's by the generated cross-checks.
 /////////////////////////////////////////////////////////////////////////////////////////
 
-#include "doctest/doctest.h"
-
-#include "ga/detail/ga_solver.hpp"          // lu_solve
-#include "ga/detail/type_t/ga_scalar_t.hpp" // detail::coeff_sq
-
-#include "ga_test_transwedge.hpp" // the basis blades as full multivectors
-
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -57,6 +50,13 @@
 #include <string_view>
 #include <tuple>
 #include <vector>
+
+#include "doctest/doctest.h"
+
+#include "ga/detail/ga_solver.hpp"          // lu_solve
+#include "ga/detail/type_t/ga_scalar_t.hpp" // detail::coeff_sq
+
+#include "ga_test_transwedge.hpp" // the basis blades as full multivectors
 
 namespace foundations {
 

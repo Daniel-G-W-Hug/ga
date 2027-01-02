@@ -19,10 +19,10 @@
 // at a degenerate vertex" (ga_stencil_test.cpp). Data only: every number to full
 // precision.
 
-#include "ga/ga_value_t.hpp"
-
 #include <cstddef>
 #include <vector>
+
+#include "ga/ga_value_t.hpp"
 
 namespace qp_degenerate_cycle {
 

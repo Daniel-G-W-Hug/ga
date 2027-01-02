@@ -1,8 +1,6 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include "doctest/doctest.h"
-
 #include <algorithm> // std::max, std::sort
 #include <array>     // std::array
 #include <cmath>
@@ -11,7 +9,10 @@
 #include <limits>    // std::numeric_limits
 #include <stdexcept> // std::runtime_error
 #include <string>
-#include <utility>                    // std::pair
+#include <utility> // std::pair
+
+#include "doctest/doctest.h"
+
 using namespace std::string_literals; // enable s-suffix for std::string literals
 
 #include "fmt/format.h"  // formatting

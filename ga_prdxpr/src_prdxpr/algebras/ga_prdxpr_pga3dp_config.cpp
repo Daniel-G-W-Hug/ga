@@ -108,9 +108,9 @@
  * - Zero results: Use "0" as result type for operations that yield zero
  */
 
-#include "algebras/ga_prdxpr_pga3dp_config.hpp"
-
 #include <string>
+
+#include "algebras/ga_prdxpr_pga3dp_config.hpp"
 
 // Automatic rule generation configuration for PGA3DP
 AlgebraConfig get_pga3dp_algebra_config()

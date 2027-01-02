@@ -1,8 +1,6 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include "doctest/doctest.h"
-
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -11,6 +9,7 @@
 #include <tuple>
 #include <vector>
 
+#include "doctest/doctest.h"
 #include "fmt/chrono.h"  // chrono support
 #include "fmt/format.h"  // formatting
 #include "fmt/ostream.h" // ostream support

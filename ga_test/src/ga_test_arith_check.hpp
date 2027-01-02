@@ -26,6 +26,7 @@
 #include <utility>
 
 #include "doctest/doctest.h"
+
 #include "ga/detail/type_t/ga_scalar_t.hpp" // Scalar_t, detail::coeff_sq
 #include "ga/ga_value_t.hpp"
 

@@ -35,14 +35,14 @@
 // (point*, line*, plane*) need no entries of their own: their bindings declare the graded
 // type as a base class, so nanobind upcasts them into these overloads.
 
+#include <tuple>
+#include <utility>
+#include <vector>
+
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/pair.h>
 #include <nanobind/stl/tuple.h>
 #include <nanobind/stl/vector.h>
-
-#include <tuple>
-#include <utility>
-#include <vector>
 
 #include "ga/ga_ega.hpp"
 #include "ga/ga_pga.hpp"

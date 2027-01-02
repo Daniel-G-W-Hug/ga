@@ -3,14 +3,14 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include "../ga_usr_consts.hpp" // named basis-blade constants
-#include "../ga_usr_fd.hpp"     // fd_scheme, central/compact schemes, fd_derivative
-#include "ga_sta4ds_ops.hpp"    // sta4ds ops (products, basics, exp/log, transform)
-
 #include <array>       // std::array (the partial derivatives)
 #include <cmath>       // std::sqrt
 #include <type_traits> // std::invoke_result_t, std::is_same_v, std::remove_cvref_t
 #include <utility>     // std::forward
+
+#include "../ga_usr_consts.hpp" // named basis-blade constants
+#include "../ga_usr_fd.hpp"     // fd_scheme, central/compact schemes, fd_derivative
+#include "ga_sta4ds_ops.hpp"    // sta4ds ops (products, basics, exp/log, transform)
 
 /////////////////////////////////////////////////////////////////////////////////////////
 // provides sta4ds differential operations on multivector FIELDS:

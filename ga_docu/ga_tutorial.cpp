@@ -1,8 +1,9 @@
 // The example of ga_tutorial.pdf as one program.
-#include "ga/ga_ega.hpp"
-#include "ga/ga_pga.hpp"
 
 #include <fmt/format.h>
+
+#include "ga/ga_ega.hpp"
+#include "ga/ga_pga.hpp"
 
 using namespace hd::ga;
 using namespace hd::ga::ega;

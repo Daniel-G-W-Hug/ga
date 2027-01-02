@@ -14,8 +14,9 @@
 #include <utility>     // std::pair, std::move
 #include <vector>      // std::vector
 
+#include "fmt/format.h" // fmt::format (the numbers in a message)
+
 #include "detail/ga_solver.hpp" // lu_solve (the weights of a one-sided derivative)
-#include "fmt/format.h"         // fmt::format (the numbers in a message)
 #include "ga_usr_fd.hpp"        // central_scheme
 #include "ga_usr_grid.hpp"      // grid_field, grid_boundary_data, detail::axis_rows
 #include "ga_value_t.hpp"       // value_t

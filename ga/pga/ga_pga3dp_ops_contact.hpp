@@ -84,14 +84,6 @@
 // knees, the corners of a torso: a falling mechanism then lands on whatever touches
 // first and lies on the ground, instead of sinking through it.
 
-#include "../detail/ga_friction_solve.hpp" // hd::ga::detail::cones_admit, slip_ends
-#include "../detail/ga_impact.hpp"         // hd::ga::detail::landing_rates
-#include "../detail/ga_solver.hpp"         // hd::ga::matrix_rank
-#include "../ga_usr_consts.hpp"            // O_3dp
-#include "../ga_usr_types.hpp"             // value_t type aliases
-#include "../ga_value_t.hpp"               // value_t
-#include "ga_pga3dp_ops_constraints.hpp"   // closed_loop_system3dp
-
 #include <algorithm> // std::clamp, std::min, std::max, std::find_if
 #include <array>     // std::array
 #include <cmath>     // std::abs, std::sqrt
@@ -101,6 +93,14 @@
 #include <string>
 #include <utility> // std::pair, std::move
 #include <vector>
+
+#include "../detail/ga_friction_solve.hpp" // hd::ga::detail::cones_admit, slip_ends
+#include "../detail/ga_impact.hpp"         // hd::ga::detail::landing_rates
+#include "../detail/ga_solver.hpp"         // hd::ga::matrix_rank
+#include "../ga_usr_consts.hpp"            // O_3dp
+#include "../ga_usr_types.hpp"             // value_t type aliases
+#include "../ga_value_t.hpp"               // value_t
+#include "ga_pga3dp_ops_constraints.hpp"   // closed_loop_system3dp
 
 /////////////////////////////////////////////////////////////////////////////////////////
 // provides unilateral ground-contact operations:

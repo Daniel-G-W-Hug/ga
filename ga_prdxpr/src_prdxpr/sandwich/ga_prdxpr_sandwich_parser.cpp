@@ -1,8 +1,6 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include "sandwich/ga_prdxpr_sandwich_parser.hpp"
-
 #include <cctype>
 #include <exception>
 #include <iterator>
@@ -16,6 +14,8 @@
 #include "fmt/format.h"  // formatting
 #include "fmt/ostream.h" // ostream support
 #include "fmt/ranges.h"  // support printing of (nested) containers & tuples
+
+#include "sandwich/ga_prdxpr_sandwich_parser.hpp"
 
 ///////////////////////////////////////////////////////////////////////////////
 // Validation classes

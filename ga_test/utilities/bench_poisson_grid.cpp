@@ -32,8 +32,6 @@
 // the library's setup time, and the ratios. Last, what the order buys: the error of a
 // smooth solution with mixed walls in the cube, against the time of the whole solve.
 
-#include "ga/ga_ega.hpp"
-
 #include <algorithm> // std::min
 #include <chrono>    // std::chrono::steady_clock
 #include <cmath>     // std::sin, std::sqrt
@@ -42,6 +40,8 @@
 #include <vector>    // std::vector
 
 #include <fmt/format.h>
+
+#include "ga/ga_ega.hpp"
 
 // keep a timed solve out of line; an unknown attribute is fatal under /WX
 #if defined(_MSC_VER)

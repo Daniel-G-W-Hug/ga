@@ -3,13 +3,6 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include "../detail/ga_matrix_view.hpp"     // detail::matrix_rows (matrices as views)
-#include "../detail/ga_solver.hpp"          // detail::sym_eigen (fit_rotor)
-#include "../detail/ga_versor_matrices.hpp" // the versors' matrices, HD_GA_FORCE_INLINE
-#include "../ga_usr_consts.hpp"             // named basis-blade constants
-#include "ga_ega3d_ops_basics.hpp"          // ega3d ops basics
-#include "ga_ega3d_ops_products.hpp"        // ega3d ops products
-
 #include <array>       // std::array (reciprocal_frame, the Euler angles)
 #include <complex>     // std::complex (the centre span{1, I_3d} of ega3d)
 #include <limits>      // std::numeric_limits (the Euler angles' gimbal lock)
@@ -17,6 +10,13 @@
 #include <type_traits> // std::remove_cv_t
 #include <utility>     // std::forward, std::pair (polar_decomposition)
 #include <vector>
+
+#include "../detail/ga_matrix_view.hpp"     // detail::matrix_rows (matrices as views)
+#include "../detail/ga_solver.hpp"          // detail::sym_eigen (fit_rotor)
+#include "../detail/ga_versor_matrices.hpp" // the versors' matrices, HD_GA_FORCE_INLINE
+#include "../ga_usr_consts.hpp"             // named basis-blade constants
+#include "ga_ega3d_ops_basics.hpp"          // ega3d ops basics
+#include "ga_ega3d_ops_products.hpp"        // ega3d ops products
 
 /////////////////////////////////////////////////////////////////////////////////////////
 // provides ega3d functionality that is based on ega3d ops basics and products:

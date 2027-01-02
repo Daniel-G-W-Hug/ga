@@ -3,12 +3,6 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include "doctest/doctest.h"
-
-#include "ga/ega/ga_ega2d_ops_calculus.hpp" // nabla of a grid field
-#include "ga/ega/ga_ega3d_ops_calculus.hpp"
-#include "ga/ga_usr_grid_vtk.hpp"
-
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -25,6 +19,12 @@
 #include <string>
 #include <utility>
 #include <vector>
+
+#include "doctest/doctest.h"
+
+#include "ga/ega/ga_ega2d_ops_calculus.hpp" // nabla of a grid field
+#include "ga/ega/ga_ega3d_ops_calculus.hpp"
+#include "ga/ga_usr_grid_vtk.hpp"
 
 /////////////////////////////////////////////////////////////////////////////////////////
 // write_vti, write_tiles and write_pvd (ga/ga_usr_grid_vtk.hpp): what is in the files,

@@ -1,15 +1,15 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include "doctest/doctest.h"
-
-#include "ga/ga_usr_motion_laws.hpp"
-
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <stdexcept>
 #include <vector>
+
+#include "doctest/doctest.h"
+
+#include "ga/ga_usr_motion_laws.hpp"
 
 #include "ga/ga_pga.hpp"
 #include "ga_pga_motion_curve_test.hpp" // motion_space, apart, size, draw, journey

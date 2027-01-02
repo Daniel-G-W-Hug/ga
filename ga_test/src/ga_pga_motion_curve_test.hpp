@@ -3,11 +3,6 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include "doctest/doctest.h"
-
-#include "ga/ga_usr_motion_curves.hpp"
-#include "ga/ga_usr_motion_laws.hpp"
-
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -15,6 +10,11 @@
 #include <random>
 #include <stdexcept>
 #include <vector>
+
+#include "doctest/doctest.h"
+
+#include "ga/ga_usr_motion_curves.hpp"
+#include "ga/ga_usr_motion_laws.hpp"
 
 #include "ga/ga_pga.hpp"
 #include "ga_test_tolerance.hpp" // scaled_tol, value_t_is_double

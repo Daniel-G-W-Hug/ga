@@ -24,14 +24,15 @@
 // library's e_plus_3dc / e_minus_3dc, (e4 -/+ e5)/√2 (see the cga3dc config)
 
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
-#include "doctest/doctest.h"
-
-#include "rules/ga_prdxpr_metric_calc.hpp"
-#include "rules/ga_prdxpr_rule_generator.hpp"
 
 #include <algorithm>
 #include <map>
 #include <string>
+
+#include "doctest/doctest.h"
+
+#include "rules/ga_prdxpr_metric_calc.hpp"
+#include "rules/ga_prdxpr_rule_generator.hpp"
 
 namespace {
 

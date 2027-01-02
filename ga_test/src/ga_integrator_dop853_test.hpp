@@ -14,13 +14,13 @@
 // to the digits stated, unless two are given).
 /////////////////////////////////////////////////////////////////////////////////////////
 
-#include "doctest/doctest.h"
-
 #include <cmath>
 #include <numbers>
 #include <stdexcept>
 #include <type_traits>
 #include <vector>
+
+#include "doctest/doctest.h"
 
 #include "ga/ga_ega.hpp" // with ga/ga_usr_utilities.hpp
 

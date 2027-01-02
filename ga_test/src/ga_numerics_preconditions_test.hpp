@@ -8,10 +8,10 @@
 // cannot pass for the one under test.
 /////////////////////////////////////////////////////////////////////////////////////////
 
-#include "doctest/doctest.h"
-
 #include <array>
 #include <mdspan>
+
+#include "doctest/doctest.h"
 
 #include "ga/detail/ga_solver.hpp"
 #include "ga/detail/ga_stencil.hpp"

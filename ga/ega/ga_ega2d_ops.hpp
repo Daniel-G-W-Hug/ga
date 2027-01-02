@@ -3,17 +3,17 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include "../detail/ga_matrix_view.hpp"     // detail::matrix_rows (matrices as views)
-#include "../detail/ga_versor_matrices.hpp" // the versors' matrices, HD_GA_FORCE_INLINE
-#include "../ga_usr_consts.hpp"             // named basis-blade constants
-#include "ga_ega2d_ops_basics.hpp"          // ega2d ops basics
-#include "ga_ega2d_ops_products.hpp"        // ega2d ops products
-
 #include <array>       // std::array (reciprocal_frame, the rotation matrices)
 #include <mdspan>      // std::mdspan (matrices as views)
 #include <type_traits> // std::remove_cv_t
 #include <utility>     // std::pair (polar_decomposition)
 #include <vector>
+
+#include "../detail/ga_matrix_view.hpp"     // detail::matrix_rows (matrices as views)
+#include "../detail/ga_versor_matrices.hpp" // the versors' matrices, HD_GA_FORCE_INLINE
+#include "../ga_usr_consts.hpp"             // named basis-blade constants
+#include "ga_ega2d_ops_basics.hpp"          // ega2d ops basics
+#include "ga_ega2d_ops_products.hpp"        // ega2d ops products
 
 /////////////////////////////////////////////////////////////////////////////////////////
 // provides ega2d functionality that is based on ega2d ops basics and products:

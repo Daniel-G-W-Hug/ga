@@ -14,10 +14,11 @@
 #include <utility>      // std::swap
 #include <vector>       // std::vector (densify)
 
+#include "fmt/format.h" // fmt::format (deg2dms)
+
 #include "detail/ga_quadrature.hpp" // gauss_legendre12 (the geodesic integrals)
 #include "ega/ga_ega2d_ops.hpp"     // normalize, r_dual, ... for the 2D frame
 #include "ega/ga_ega3d_ops.hpp"     // wdg, dual, normalize, ... for the direction frame
-#include "fmt/format.h"             // fmt::format (deg2dms)
 #include "ga_usr_consts.hpp"        // e3_3d, I_3d, O_3dp, x_axis_3dp, z_axis_3dp, ...
 #include "ga_usr_linear_maps.hpp"   // linear_map3dp, camera3dp (the prepared maps)
 #include "ga_usr_types.hpp"         // vec3d, vec3dp, mvec3dp_e

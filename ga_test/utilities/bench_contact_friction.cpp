@@ -29,8 +29,6 @@
 //     ./build/ga_test/ga_bench_contact_friction
 /////////////////////////////////////////////////////////////////////////////////////////
 
-#include "ga/ga_pga.hpp"
-
 #include <algorithm>  // std::sort, std::min_element
 #include <chrono>     // std::chrono::steady_clock
 #include <cmath>      // std::abs, std::hypot
@@ -42,6 +40,8 @@
 #include <vector>     // std::vector
 
 #include <fmt/format.h>
+
+#include "ga/ga_pga.hpp"
 
 using namespace hd::ga;
 using namespace hd::ga::pga;

@@ -32,9 +32,6 @@
 //     ./build/ga_test/ga_bench_field_operators
 /////////////////////////////////////////////////////////////////////////////////////////
 
-#include "ga/ga_ega.hpp"
-#include "ga/ga_sta.hpp"
-
 #include <algorithm>  // std::sort, std::max
 #include <array>      // std::array
 #include <chrono>     // std::chrono::steady_clock
@@ -47,6 +44,9 @@
 #include <vector>     // std::vector
 
 #include <fmt/format.h>
+
+#include "ga/ga_ega.hpp"
+#include "ga/ga_sta.hpp"
 
 // keep a timed kernel out of line; an unknown attribute is fatal under /WX
 #if defined(_MSC_VER)

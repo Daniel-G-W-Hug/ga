@@ -35,11 +35,6 @@
 //   count_batch(), for a list. A smaller one is an improvement: update the number.
 /////////////////////////////////////////////////////////////////////////////////////////
 
-#include "doctest/doctest.h"
-
-#include "ga/detail/type_t/ga_type_tags.hpp" // numeric_type, enable_numeric_type
-#include "ga/ga_value_t.hpp"                 // value_t
-
 #include <array>
 #include <compare>
 #include <cstddef>
@@ -49,6 +44,11 @@
 #include <string_view>
 #include <type_traits>
 #include <utility>
+
+#include "doctest/doctest.h"
+
+#include "ga/detail/type_t/ga_type_tags.hpp" // numeric_type, enable_numeric_type
+#include "ga/ga_value_t.hpp"                 // value_t
 
 namespace op_count {
 

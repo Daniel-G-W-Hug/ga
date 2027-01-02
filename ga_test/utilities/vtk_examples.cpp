@@ -23,16 +23,16 @@
 // ParaView by hand just as well.
 /////////////////////////////////////////////////////////////////////////////////////////
 
-#include "ga/ga_ega.hpp"
-#include "ga/ga_pga.hpp"
-#include "ga/ga_usr_grid_vtk.hpp"
-#include "ga/ga_usr_magnetostatics.hpp"
-
 #include <array>
 #include <cmath>
 #include <cstdio>
 #include <exception>
 #include <filesystem>
+
+#include "ga/ga_ega.hpp"
+#include "ga/ga_pga.hpp"
+#include "ga/ga_usr_grid_vtk.hpp"
+#include "ga/ga_usr_magnetostatics.hpp"
 
 int main(int argc, char** argv)
 {

@@ -12,19 +12,18 @@
 //   and returns `auto` (a matrix whose size depends on the grade), which the bindgen
 //   cannot map; bound here with the grade as an argument, returning a list of rows.
 
-#include <nanobind/nanobind.h>
-#include <nanobind/stl/array.h>
-#include <nanobind/stl/string.h>
-#include <nanobind/stl/string_view.h>
-
-#include <fmt/format.h>
-#include <fmt/ranges.h>
-
 #include <array>
 #include <cstddef>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+
+#include <fmt/format.h>
+#include <fmt/ranges.h>
+#include <nanobind/nanobind.h>
+#include <nanobind/stl/array.h>
+#include <nanobind/stl/string.h>
+#include <nanobind/stl/string_view.h>
 
 #include "ga/ga_pga.hpp"
 

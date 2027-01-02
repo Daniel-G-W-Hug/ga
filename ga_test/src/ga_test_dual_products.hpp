@@ -27,11 +27,11 @@
 // dimension.
 /////////////////////////////////////////////////////////////////////////////////////////
 
+#include <cstddef>
+
 #include "doctest/doctest.h"
 
 #include "ga_test_transwedge.hpp" // the basis blades as full multivectors
-
-#include <cstddef>
 
 namespace dual_products {
 

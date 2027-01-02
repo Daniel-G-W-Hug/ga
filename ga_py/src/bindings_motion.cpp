@@ -11,15 +11,14 @@
 // joins the overloads of the linear maps, which the generated layer has registered
 // before.
 
-#include <nanobind/nanobind.h>
-#include <nanobind/stl/string.h>
-#include <nanobind/stl/vector.h>
-
-#include <fmt/format.h>
-
 #include <stdexcept>
 #include <string>
 #include <vector>
+
+#include <fmt/format.h>
+#include <nanobind/nanobind.h>
+#include <nanobind/stl/string.h>
+#include <nanobind/stl/vector.h>
 
 #include "ga/ga_pga.hpp"
 

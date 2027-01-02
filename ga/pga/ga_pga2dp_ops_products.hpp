@@ -3,11 +3,11 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
+#include <utility> // std::forward (the generic expansion wrappers)
+
 #include "ga_pga2dp_ops_basics.hpp"
 
 #include "../detail/ga_join.hpp" // join of points that lie close together
-
-#include <utility> // std::forward (the generic expansion wrappers)
 
 /////////////////////////////////////////////////////////////////////////////////////////
 // provides pga2dp product operations:

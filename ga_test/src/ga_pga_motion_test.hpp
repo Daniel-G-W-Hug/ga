@@ -9,13 +9,13 @@
 // rate series, the read-off functions).
 /////////////////////////////////////////////////////////////////////////////////////////
 
-#include "doctest/doctest.h"
-
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <utility>
 #include <vector>
+
+#include "doctest/doctest.h"
 
 #include "ga_pga_linear_maps_test.hpp" // linear_maps::draws, rel, cn
 

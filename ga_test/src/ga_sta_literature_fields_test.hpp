@@ -1,13 +1,13 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include "doctest/doctest.h"
-
 #include <array>   // std::array
 #include <cmath>   // std::sqrt, std::cosh, std::sinh, std::log, std::atan2, std::hypot
 #include <mdspan>  // std::mdspan (rk4_step on a spinor)
 #include <utility> // std::pair
 #include <vector>  // std::vector
+
+#include "doctest/doctest.h"
 
 #include "ga/ga_usr_magnetostatics.hpp" // traction(): the magnetic Maxwell stress
 

@@ -3,13 +3,13 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include "sandwich/ga_prdxpr_sandwich_parser.hpp"
-
 #include <map>
 #include <memory>
 #include <string>
 #include <utility>
 #include <vector>
+
+#include "sandwich/ga_prdxpr_sandwich_parser.hpp"
 
 // Forward declarations
 class SimplifiedTerm;

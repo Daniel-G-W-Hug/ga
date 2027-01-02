@@ -19,13 +19,13 @@
 // loop, byte-identical output. Both binaries print a checksum so a reader can see the
 // two computations agree to the bit.
 
-#include "ga/ga_ega.hpp"
-
 #include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <vector>
+
+#include "ga/ga_ega.hpp"
 
 using namespace hd::ga;
 using namespace hd::ga::ega;

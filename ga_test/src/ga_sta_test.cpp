@@ -2,8 +2,8 @@
 // Licensed under the terms specified in LICENSE.txt file.
 
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
-#include "doctest/doctest.h"
 
+#include "doctest/doctest.h"
 #include "fmt/chrono.h"  // chrono support
 #include "fmt/format.h"  // formatting
 #include "fmt/ostream.h" // ostream support

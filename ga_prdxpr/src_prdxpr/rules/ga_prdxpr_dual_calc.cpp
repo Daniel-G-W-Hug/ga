@@ -1,12 +1,13 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include "rules/ga_prdxpr_dual_calc.hpp"
-#include "rules/ga_prdxpr_metric_calc.hpp"
 #include <mdspan>
 #include <sstream>
 #include <string>
 #include <vector>
+
+#include "rules/ga_prdxpr_dual_calc.hpp"
+#include "rules/ga_prdxpr_metric_calc.hpp"
 
 ////////////////////////////////////////////////////////////////////////////////
 // Helper Functions for Dual Expression Construction

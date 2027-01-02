@@ -3,9 +3,9 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include "core/ga_prdxpr_common.hpp"
-
 #include <vector>
+
+#include "core/ga_prdxpr_common.hpp"
 
 ////////////////////////////////////////////////////////////////////////////////
 // cga2dc: conformal geometric algebra of 2D Euclidean space

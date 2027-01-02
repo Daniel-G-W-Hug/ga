@@ -6,10 +6,6 @@
 // be compared with the modified result" "lines 20 and 21 contain the original input
 // strings and line 31 and 32 contain the reference solution"
 
-#include "ga_prdxpr_viscmp_tests.hpp"
-#include "sandwich/ga_prdxpr_sandwich_simplifier.hpp"
-#include "sandwich/ga_prdxpr_sandwich_transformer.hpp"
-
 #include <algorithm>
 #include <cstdio>
 #include <exception>
@@ -20,6 +16,10 @@
 #include <vector>
 
 #include "fmt/format.h"
+
+#include "ga_prdxpr_viscmp_tests.hpp"
+#include "sandwich/ga_prdxpr_sandwich_simplifier.hpp"
+#include "sandwich/ga_prdxpr_sandwich_transformer.hpp"
 
 struct ComparisonTestCase {
     std::string algebra;

@@ -1,14 +1,14 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include "core/ga_prdxpr_common.hpp"
-
 #include <algorithm>
 #include <map>
 #include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
+
+#include "core/ga_prdxpr_common.hpp"
 
 ////////////////////////////////////////////////////////////////////////////////
 // user related functions

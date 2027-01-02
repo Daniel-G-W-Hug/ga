@@ -1,13 +1,13 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include "doctest/doctest.h"
-
 #include <algorithm> // std::max
 #include <array>
 #include <cmath>
 #include <utility> // std::pair
 #include <vector>
+
+#include "doctest/doctest.h"
 
 #include "ga/ga_ega.hpp"
 #include "ga/ga_pga.hpp"

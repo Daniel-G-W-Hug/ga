@@ -1,13 +1,14 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include "ga_lua.hpp"
+#include <exception>  // std::exception
+#include <filesystem> // std::filesystem::exists
+#include <iostream>   // std::cerr, std::cin
+#include <string>     // std::string
 
 #include "fmt/format.h" // fmt::print, fmt::println
-#include <exception>    // std::exception
-#include <filesystem>   // std::filesystem::exists
-#include <iostream>     // std::cerr, std::cin
-#include <string>       // std::string
+
+#include "ga_lua.hpp"
 
 #ifdef _HD_GA_HAVE_READLINE
 #include <readline/history.h>

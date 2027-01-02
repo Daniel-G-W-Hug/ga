@@ -36,11 +36,6 @@
 //     ./build/ga_test/ga_bench_transformations
 /////////////////////////////////////////////////////////////////////////////////////////
 
-#include "ga/ga_cga.hpp"
-#include "ga/ga_ega.hpp"
-#include "ga/ga_pga.hpp"
-#include "ga/ga_sta.hpp"
-
 #include <algorithm>   // std::sort, std::max
 #include <chrono>      // std::chrono::steady_clock
 #include <cmath>       // std::sqrt
@@ -55,6 +50,11 @@
 #include <vector>      // std::vector
 
 #include <fmt/format.h>
+
+#include "ga/ga_cga.hpp"
+#include "ga/ga_ega.hpp"
+#include "ga/ga_pga.hpp"
+#include "ga/ga_sta.hpp"
 
 #if defined(_MSC_VER) && !defined(__clang__)
 #include <intrin.h>
@@ -326,17 +326,6 @@ BENCH_INLINE z sum(z const& a, double b, z const& c, z const& d) // b real
 struct quat {
     double w, x, y, z;
 };
-BENCH_INLINE quat sum(quat const& a, quat const& p, quat const& b, quat const& q)
-{ // a p + b q
-    return {a.w * p.w - a.x * p.x - a.y * p.y - a.z * p.z + b.w * q.w - b.x * q.x -
-                b.y * q.y - b.z * q.z,
-            a.w * p.x + a.x * p.w + a.y * p.z - a.z * p.y + b.w * q.x + b.x * q.w +
-                b.y * q.z - b.z * q.y,
-            a.w * p.y - a.x * p.z + a.y * p.w + a.z * p.x + b.w * q.y - b.x * q.z +
-                b.y * q.w + b.z * q.x,
-            a.w * p.z + a.x * p.y - a.y * p.x + a.z * p.w + b.w * q.z + b.x * q.y -
-                b.y * q.x + b.z * q.w};
-}
 BENCH_INLINE quat sum(quat const& a, double s, quat const& b, vec3d const& v)
 { // a s + b v, v imaginary
     return {a.w * s - b.x * v.x - b.y * v.y - b.z * v.z,

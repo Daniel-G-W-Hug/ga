@@ -48,13 +48,6 @@
 // detail/ga_solver.hpp) are shared verbatim with the 3D layer
 // (ga_pga3dp_ops_constraints.hpp).
 
-#include "../detail/ga_friction_solve.hpp" // hd::ga::detail::friction_solve
-#include "../detail/ga_solver.hpp"     // hd::ga::lstsq_solve / kkt_solve (shared solvers)
-#include "../ga_usr_types.hpp"         // value_t type aliases
-#include "../ga_usr_utilities.hpp"     // hd::ga::rk4_step (shared RK4 integrator)
-#include "../ga_value_t.hpp"           // value_t
-#include "ga_pga2dp_ops_mechanics.hpp" // dynamic_system2dp (the reused spanning tree)
-
 #include <algorithm> // std::max
 #include <cmath>     // std::abs, std::sqrt
 #include <cstddef>   // size_t
@@ -62,6 +55,13 @@
 #include <stdexcept> // std::runtime_error, std::invalid_argument
 #include <string>
 #include <vector>
+
+#include "../detail/ga_friction_solve.hpp" // hd::ga::detail::friction_solve
+#include "../detail/ga_solver.hpp"     // hd::ga::lstsq_solve / kkt_solve (shared solvers)
+#include "../ga_usr_types.hpp"         // value_t type aliases
+#include "../ga_usr_utilities.hpp"     // hd::ga::rk4_step (shared RK4 integrator)
+#include "../ga_value_t.hpp"           // value_t
+#include "ga_pga2dp_ops_mechanics.hpp" // dynamic_system2dp (the reused spanning tree)
 
 /////////////////////////////////////////////////////////////////////////////////////////
 // provides the OPT-IN closed-loop (KKT) layer on top of the pga2dp mechanics:

@@ -1,12 +1,9 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include "codegen/ga_codegen_emitter.hpp"
-
 #include <cctype>
 #include <cstddef>
 #include <exception>
-#include <fmt/core.h>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -14,6 +11,10 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
+
+#include <fmt/core.h>
+
+#include "codegen/ga_codegen_emitter.hpp"
 
 namespace codegen {
 

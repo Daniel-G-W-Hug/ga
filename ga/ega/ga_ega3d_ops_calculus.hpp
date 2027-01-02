@@ -3,11 +3,6 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include "../ga_usr_consts.hpp" // named basis-blade constants
-#include "../ga_usr_fd.hpp"     // fd_scheme, central/compact schemes, fd_derivative
-#include "../ga_usr_grid.hpp"   // grid_field, grid_derivative (the grid operators)
-#include "ga_ega3d_ops.hpp"     // ega3d ops (products, basics, exp/log, rotations)
-
 #include <array>       // std::array (a grid field's three partials)
 #include <cmath>       // std::sqrt, std::cbrt
 #include <limits>      // std::numeric_limits
@@ -15,6 +10,11 @@
 #include <string>      // std::to_string
 #include <type_traits> // std::invoke_result_t, std::remove_cvref_t
 #include <utility>     // std::forward
+
+#include "../ga_usr_consts.hpp" // named basis-blade constants
+#include "../ga_usr_fd.hpp"     // fd_scheme, central/compact schemes, fd_derivative
+#include "../ga_usr_grid.hpp"   // grid_field, grid_derivative (the grid operators)
+#include "ga_ega3d_ops.hpp"     // ega3d ops (products, basics, exp/log, rotations)
 
 /////////////////////////////////////////////////////////////////////////////////////////
 // provides ega3d differential operations on multivector FIELDS:

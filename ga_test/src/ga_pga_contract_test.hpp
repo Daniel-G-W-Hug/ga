@@ -1,6 +1,13 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <cmath>
+#include <type_traits>
+#include <vector>
+
 #include "doctest/doctest.h"
 
 #include "ga/ga_pga.hpp"
@@ -13,13 +20,6 @@
 #include "ga_test_sandwich_forms.hpp"
 #include "ga_test_tolerance.hpp" // scaled_tol, per_precision, value_t_is_double
 #include "ga_test_transwedge.hpp"
-
-#include <algorithm>
-#include <array>
-#include <bit>
-#include <cmath>
-#include <type_traits>
-#include <vector>
 
 using namespace hd::ga;      // use ga types, constants, etc.
 using namespace hd::ga::pga; // use specific operations of PGA (Projective GA)

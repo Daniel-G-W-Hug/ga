@@ -36,8 +36,6 @@
 // needs for a phase error of 1e-3 per period, and from them the cost of one cubic
 // wavelength over one period.
 
-#include "ga/ga_ega.hpp"
-
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -47,6 +45,8 @@
 #include <cstdlib>
 #include <string>
 #include <vector>
+
+#include "ga/ga_ega.hpp"
 
 #if defined(_MSC_VER)
 #define BENCH_NOINLINE __declspec(noinline)

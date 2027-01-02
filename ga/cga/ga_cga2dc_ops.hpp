@@ -3,6 +3,14 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
+#include <cmath>       // dipole_points
+#include <complex>     // exp/log/sqrt of regressive versors (central subalgebra = C)
+#include <span>        // std::span (transform of many objects)
+#include <stdexcept>   // dipole_points: the imaginary dipole
+#include <type_traits> // std::type_identity_t
+#include <utility>     // std::pair
+#include <vector>      // std::vector (transform of many objects)
+
 #include "ga_cga2dc_ops_basics.hpp"
 #include "ga_cga2dc_ops_products.hpp"
 
@@ -11,14 +19,6 @@
 #include "../detail/type_t/ga_type2d.hpp" // Vec2d<T>: the Euclidean position and
                                           // direction arguments, and what the
                                           // position / direction accessors return
-
-#include <cmath>       // dipole_points
-#include <complex>     // exp/log/sqrt of regressive versors (central subalgebra = C)
-#include <span>        // std::span (transform of many objects)
-#include <stdexcept>   // dipole_points: the imaginary dipole
-#include <type_traits> // std::type_identity_t
-#include <utility>     // std::pair
-#include <vector>      // std::vector (transform of many objects)
 
 /////////////////////////////////////////////////////////////////////////////////////////
 // provides cga2dc geometric operations (layer under construction):

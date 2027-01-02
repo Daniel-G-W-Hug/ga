@@ -17,14 +17,14 @@
 // resolution is by argument type — calling `rk4_step([vec3d(...)], ...)`
 // dispatches to the vec3d instantiation automatically.
 
+#include <array>
+#include <utility>
+#include <vector>
+
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/array.h>
 #include <nanobind/stl/pair.h>
 #include <nanobind/stl/vector.h>
-
-#include <array>
-#include <utility>
-#include <vector>
 
 #include "ga/ga_ega.hpp"
 #include "ga/ga_pga.hpp"

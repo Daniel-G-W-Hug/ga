@@ -10,6 +10,10 @@
 #error "this check is meant to be compiled with _HD_GA_VALUE_T_FLOAT defined"
 #endif
 
+#include <span>
+#include <type_traits>
+#include <vector>
+
 #include "ga/ga_cga.hpp"
 #include "ga/ga_ega.hpp"
 #include "ga/ga_pga.hpp"
@@ -28,10 +32,6 @@
 #include "ga/detail/ga_segment_distance.hpp"
 #include "ga/detail/ga_solver.hpp"
 #include "ga/detail/ga_stencil.hpp"
-
-#include <span>
-#include <type_traits>
-#include <vector>
 
 static_assert(std::is_same_v<hd::ga::value_t, float>);
 static_assert(std::is_same_v<decltype(hd::ga::eps), float const>);

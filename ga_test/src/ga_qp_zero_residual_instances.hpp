@@ -9,11 +9,11 @@
 // in "qp_ls_solve: two instances that looped at a zero residual" (ga_stencil_test.cpp).
 // Data only: the solver's inputs at the throw, every number to 17 digits.
 
-#include "ga/ga_value_t.hpp"
-
 #include <cstddef>
 #include <limits>
 #include <vector>
+
+#include "ga/ga_value_t.hpp"
 
 namespace qp_zero_residual {
 

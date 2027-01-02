@@ -3,15 +3,6 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include "ga_cga3dc_ops_basics.hpp"
-#include "ga_cga3dc_ops_products.hpp"
-
-#include "../detail/ga_moebius_matrices.hpp" // how transform moves one object, and many
-
-#include "../detail/type_t/ga_type3d.hpp" // Vec3d<T>: the Euclidean position and
-                                          // direction arguments, and what the
-                                          // position / direction accessors return
-
 #include <cmath>       // dipole_points
 #include <complex>     // exp/log/sqrt of regressive versors (central subalgebra = C)
 #include <limits>      // get_translation zero-direction guard
@@ -20,6 +11,15 @@
 #include <type_traits> // std::type_identity_t
 #include <utility>     // std::pair
 #include <vector>      // std::vector (transform of many objects)
+
+#include "ga_cga3dc_ops_basics.hpp"
+#include "ga_cga3dc_ops_products.hpp"
+
+#include "../detail/ga_moebius_matrices.hpp" // how transform moves one object, and many
+
+#include "../detail/type_t/ga_type3d.hpp" // Vec3d<T>: the Euclidean position and
+                                          // direction arguments, and what the
+                                          // position / direction accessors return
 
 ////////////////////////////////////////////////////////////////////////////////
 // provides cga3dc geometric operations (layer under construction):

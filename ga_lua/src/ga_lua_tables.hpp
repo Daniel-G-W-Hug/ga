@@ -3,10 +3,10 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include "ga_lua.hpp"
-
 #include <stdexcept> // std::invalid_argument
 #include <vector>    // std::vector
+
+#include "ga_lua.hpp"
 
 // Many objects by one versor: a Lua table of objects of one type, 1, 2, ..., becomes the
 // std::vector that the C++ call takes, and its result a table again. The first entry says

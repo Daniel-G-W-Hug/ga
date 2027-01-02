@@ -26,8 +26,6 @@
 //     ./build/ga_test/ga_bench_mesh_mass_properties
 /////////////////////////////////////////////////////////////////////////////////////////
 
-#include "ga/ga_pga.hpp"
-
 #include <algorithm>  // std::sort, std::max, std::min_element
 #include <array>      // std::array
 #include <chrono>     // std::chrono::steady_clock
@@ -43,6 +41,8 @@
 #include <vector>     // std::vector
 
 #include <fmt/format.h>
+
+#include "ga/ga_pga.hpp"
 
 // keep a timed kernel out of line; an unknown attribute is fatal under /WX
 #if defined(_MSC_VER)

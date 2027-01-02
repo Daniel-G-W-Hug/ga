@@ -24,15 +24,6 @@
 // PGA primitives are routed by canonical_underlying namespace, not by
 // typedef location.
 
-#include <nanobind/nanobind.h>
-#include <nanobind/ndarray.h>
-#include <nanobind/operators.h>
-#include <nanobind/stl/pair.h>
-#include <nanobind/stl/string.h>
-#include <nanobind/stl/string_view.h>
-
-#include <fmt/format.h>
-
 #include <array>
 #include <cstdint>
 #include <stdexcept>
@@ -40,6 +31,14 @@
 #include <string_view>
 #include <utility>
 #include <vector>
+
+#include <fmt/format.h>
+#include <nanobind/nanobind.h>
+#include <nanobind/ndarray.h>
+#include <nanobind/operators.h>
+#include <nanobind/stl/pair.h>
+#include <nanobind/stl/string.h>
+#include <nanobind/stl/string_view.h>
 
 #include "ga/ga_pga.hpp"
 

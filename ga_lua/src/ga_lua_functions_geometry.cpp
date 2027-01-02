@@ -4,10 +4,10 @@
 // ga_lua_functions_geometry.cpp -- attitude and support, projections and distances,
 // angles, rotors and motors, duals and complements, congruence
 
+#include <vector>
+
 #include "ga_lua.hpp"
 #include "ga_lua_tables.hpp"
-
-#include <vector>
 
 void register_functions_geometry(sol::state& lua)
 {

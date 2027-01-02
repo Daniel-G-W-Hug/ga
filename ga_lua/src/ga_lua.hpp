@@ -8,6 +8,7 @@
 #include <cmath> // std::cosh/sinh/tanh, supplied when Lua's own were removed in 5.4
 
 #define SOL_ALL_SAFETIES_ON 1
+
 #include "sol/sol.hpp"
 
 #include "ga/ga_cga.hpp"

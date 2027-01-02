@@ -1,13 +1,13 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include "codegen/ga_codegen_types.hpp"
-
 #include <cstddef>
 #include <map>
 #include <stdexcept>
 #include <string>
 #include <vector>
+
+#include "codegen/ga_codegen_types.hpp"
 
 namespace codegen {
 

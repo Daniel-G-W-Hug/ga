@@ -24,13 +24,6 @@
 // in that order, and an older NumPy converts an array of one entry to a number (2.5
 // refuses it), so a matrix of one column would pass for a list there.
 
-#include <nanobind/nanobind.h>
-#include <nanobind/ndarray.h>
-#include <nanobind/stl/optional.h>
-#include <nanobind/stl/pair.h>
-#include <nanobind/stl/tuple.h>
-#include <nanobind/stl/vector.h>
-
 #include <cstddef>
 #include <optional>
 #include <stdexcept>
@@ -38,6 +31,13 @@
 #include <tuple>
 #include <utility>
 #include <vector>
+
+#include <nanobind/nanobind.h>
+#include <nanobind/ndarray.h>
+#include <nanobind/stl/optional.h>
+#include <nanobind/stl/pair.h>
+#include <nanobind/stl/tuple.h>
+#include <nanobind/stl/vector.h>
 
 #include "ga/detail/ga_solver.hpp"
 

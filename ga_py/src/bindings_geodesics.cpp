@@ -15,18 +15,17 @@
 // The ellipsoid lives in ga_py.ega beside geo_pos and transverse_mercator, where the
 // bindgen routes the plain value types of hd::ga.
 
-#include <nanobind/nanobind.h>
-#include <nanobind/stl/optional.h>
-#include <nanobind/stl/string.h>
-#include <nanobind/stl/string_view.h>
-
-#include <fmt/format.h>
-
 #include <new>
 #include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+
+#include <fmt/format.h>
+#include <nanobind/nanobind.h>
+#include <nanobind/stl/optional.h>
+#include <nanobind/stl/string.h>
+#include <nanobind/stl/string_view.h>
 
 #include "ga/ga_pga.hpp"
 

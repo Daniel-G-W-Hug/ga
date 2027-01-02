@@ -17,13 +17,13 @@
 // Run: build/ga_py/benchmark/gpr_overhead_bench [N] [repeats]
 //   defaults: N = 50000, repeats = 7 (best-of-N is reported)
 
-#include "ga/ga_ega.hpp"
-
-#include <fmt/format.h>
-
 #include <chrono>
 #include <cstdlib>
 #include <vector>
+
+#include <fmt/format.h>
+
+#include "ga/ga_ega.hpp"
 
 using namespace hd::ga;      // type aliases (vec3d, mvec3d_e, …)
 using namespace hd::ga::ega; // EGA-specific operators (operator*, gpr, …)

@@ -7,11 +7,11 @@
 // crept at a nearly degenerate vertex" (ga_stencil_test.cpp). Data only: the solver's
 // inputs at the throw, every number to 17 digits.
 
-#include "ga/ga_value_t.hpp"
-
 #include <cstddef>
 #include <limits>
 #include <vector>
+
+#include "ga/ga_value_t.hpp"
 
 namespace qp_crawl {
 

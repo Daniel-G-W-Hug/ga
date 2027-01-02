@@ -1,13 +1,14 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include "rules/ga_prdxpr_metric_export.hpp"
-#include "rules/ga_prdxpr_metric_calc.hpp"
 #include <algorithm>
 #include <iostream>
 #include <sstream>
 #include <string>
 #include <vector>
+
+#include "rules/ga_prdxpr_metric_calc.hpp"
+#include "rules/ga_prdxpr_metric_export.hpp"
 
 ////////////////////////////////////////////////////////////////////////////////
 // Helper Functions

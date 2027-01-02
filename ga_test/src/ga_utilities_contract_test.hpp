@@ -7,10 +7,10 @@
 // formula or an exact solution
 /////////////////////////////////////////////////////////////////////////////////////////
 
-#include "doctest/doctest.h"
-
 #include <cmath>
 #include <vector>
+
+#include "doctest/doctest.h"
 
 #include "ga/ga_ega.hpp" // with ga/ga_usr_utilities.hpp
 

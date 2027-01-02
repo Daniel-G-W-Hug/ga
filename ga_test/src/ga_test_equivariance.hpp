@@ -23,11 +23,11 @@
 // motors (a std::vector) and returning a twist.
 /////////////////////////////////////////////////////////////////////////////////////////
 
-#include "ga/ga_pga.hpp"
-
 #include <algorithm>
 #include <cmath>
 #include <vector>
+
+#include "ga/ga_pga.hpp"
 
 namespace equivariance {
 
