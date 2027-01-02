@@ -1351,7 +1351,8 @@ TEST_SUITE("PGA3DP: dynamic_system3dp (M2)")
             value_t const cf = amp_cf(c.Om, c.K, c.R);
             fmt::println("  {}: A_lib = {:.4e}, A_cf = {:.4e}, err% = {:.3f}", c.nm, a,
                          cf, 100.0 * std::abs(a - cf) / cf);
-            CHECK(a == doctest::Approx(cf).epsilon(0.01)); // matches B.1's Eq. (4)
+            CHECK(a ==
+                  doctest::Approx(cf).epsilon(0.01).scale(0.0)); // matches B.1's Eq. (4)
         }
 
         fmt::println("");
@@ -1421,7 +1422,7 @@ TEST_SUITE("PGA3DP: dynamic_system3dp (M2)")
         value_t const q_eq = m * Om * Om * L / (k - m * Om * Om);
         fmt::println("  q_settled = {:.5f} (analytic q_eq = {:.5f})", sys.joint_phi(B),
                      q_eq);
-        CHECK(sys.joint_phi(B) == doctest::Approx(q_eq).epsilon(0.01));
+        CHECK(sys.joint_phi(B) == doctest::Approx(q_eq).epsilon(0.01).scale(0.0));
         fmt::println("");
     }
 
@@ -2214,7 +2215,7 @@ TEST_SUITE("PGA3DP: dynamic_system3dp (M3)")
             auto cl = make(3.0e-4);
             value_t g = -1.0;
             CHECK_NOTHROW(g = cl.assemble());
-            CHECK(g == doctest::Approx(3.0e-4).epsilon(0.05));
+            CHECK(g == doctest::Approx(3.0e-4).epsilon(0.05).scale(0.0));
         }
         {
             auto cl = make(1.0e-2);
@@ -9298,7 +9299,7 @@ TEST_SUITE("PGA3DP: coordinate transformation")
 
         // the geodesic is SHORTER -- it must be, it is the shortest path
         CHECK(g.length < L_planar);
-        CHECK(L_planar - g.length == doctest::Approx(0.036).epsilon(0.3));
+        CHECK(L_planar - g.length == doctest::Approx(0.036).epsilon(0.3).scale(0.0));
 
         fmt::println("   Berlin -> Madrid");
         fmt::println("     great ellipse (planar, rotor-swept) : {:15.3f} m", L_planar);

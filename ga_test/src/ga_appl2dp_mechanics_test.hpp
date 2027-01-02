@@ -3805,7 +3805,7 @@ TEST_SUITE("PGA2DP: physics tests implementation")
             value_t const a = run(Om), cf = amp_cf(Om);
             fmt::println("  Omega = {:.3f}: A_lib = {:.4e}, A_cf = {:.4e}, err% = {:.3f}",
                          Om, a, cf, 100.0 * std::abs(a - cf) / cf);
-            CHECK(a == doctest::Approx(cf).epsilon(0.01));
+            CHECK(a == doctest::Approx(cf).epsilon(0.01).scale(0.0));
         }
 
         fmt::println("");
@@ -3842,7 +3842,7 @@ TEST_SUITE("PGA2DP: physics tests implementation")
         value_t const q_eq = m * Om * Om * L / (k - m * Om * Om);
         fmt::println("  q_settled = {:.5f} (analytic q_eq = {:.5f})", sys.joint_phi(B),
                      q_eq);
-        CHECK(sys.joint_phi(B) == doctest::Approx(q_eq).epsilon(0.01));
+        CHECK(sys.joint_phi(B) == doctest::Approx(q_eq).epsilon(0.01).scale(0.0));
         fmt::println("");
     }
 
@@ -5207,7 +5207,8 @@ TEST_SUITE("PGA2DP: physics tests implementation")
             auto cl = make(3.0e-4); // a sub-millimetre floor: returned, not thrown
             value_t g = -1.0;
             CHECK_NOTHROW(g = cl.assemble());
-            CHECK(g == doctest::Approx(3.0e-4).epsilon(0.05)); // the floor reported
+            CHECK(g ==
+                  doctest::Approx(3.0e-4).epsilon(0.05).scale(0.0)); // the floor reported
         }
         {
             auto cl = make(1.0e-2); // a real failure to close

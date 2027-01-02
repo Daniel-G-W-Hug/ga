@@ -365,8 +365,9 @@ TEST_SUITE("magnetostatics 3d")
         // stress wrench integrates with. Near the surface the integrand peaks, and the
         // rule needs more points; that resolution is stated as measured.
         value_t const eps0 = 1.0 / (mu0 * speed_of_light * speed_of_light);
-        CHECK(eps0 == doctest::Approx(8.854187817e-12).epsilon(1.0e-9)); // CODATA 2014
-        value_t const q = 1.0e-9;                                        // [C]
+        CHECK(eps0 ==
+              doctest::Approx(8.854187817e-12).epsilon(1.0e-9).scale(0.0)); // CODATA 2014
+        value_t const q = 1.0e-9;                                           // [C]
         vec3d const centre{0.1, -0.2, 0.3};
         value_t const radius = 0.5;
         auto flux = [&](vec3d const& p, size_t panels, size_t n_phi) {

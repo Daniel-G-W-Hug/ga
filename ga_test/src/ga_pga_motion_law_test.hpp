@@ -289,12 +289,16 @@ TEST_SUITE("PGA motion laws")
                     off = std::max(off, std::abs(space::length(velocity_at(s, X)) - 1));
                 }
                 CHECK(off < scaled_tol(1e-13));
-                // the way from s to s + d is d long, to the chord's second order
+                // the way from s to s + d is d long, to the chord's second order: at most
+                // 2.0e-3 of d here, where the way bends most, and a quarter of it with
+                // half of d. In float the table of times is good to 5e-4 of the length,
+                // and a thousandth of it comes out up to 6 % off
+                value_t const chord_tol = per_precision(3e-3, 0.1);
                 for (int k = 0; k < 50; ++k) {
                     value_t const s = p.length() * value_t(k) / 50, d = p.length() / 1000;
                     value_t const chord =
                         space::length(at_time(p.time_at(s + d)) - at_time(p.time_at(s)));
-                    CHECK(chord == doctest::Approx(d).epsilon(1e-3));
+                    CHECK(chord == doctest::Approx(d).epsilon(chord_tol).scale(0.0));
                 }
                 CHECK(p.time_at(0) == j.times.front());
                 CHECK(p.time_at(p.length()) == j.times.back());

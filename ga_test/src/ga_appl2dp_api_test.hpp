@@ -201,7 +201,7 @@ TEST_SUITE("PGA2DP mechanics API")
         ground_contact2dp gc(cl, ground_contact2dp::ground_line(vec2dp(0.0, 0.0, 1.0),
                                                                 vec2dp(1.0, 0.0, 0.0)));
         size_t const c = gc.add({cl.index_of("foot"), O_2dp});
-        CHECK(gc.release_threshold(c) == doctest::Approx(50.252e-6));
+        CHECK(gc.release_threshold(c) == doctest::Approx(50.252e-6).scale(0.0));
     }
 
     TEST_CASE("ground_contact2dp: defaults and the run-time switches")
@@ -212,13 +212,13 @@ TEST_SUITE("PGA2DP mechanics API")
                     make_plate_body(2.0, 1.0, 0.02));
         ground_contact2dp gc(cl, ground_contact2dp::ground_line(vec2dp(0.0, 0.0, 1.0),
                                                                 vec2dp(1.0, 0.0, 1.0)));
-        CHECK(gc.simultaneity() == doctest::Approx(1.0e-6));
+        CHECK(gc.simultaneity() == doctest::Approx(1.0e-6).scale(0.0));
         gc.set_simultaneity(1.0e-4);
-        CHECK(gc.simultaneity() == doctest::Approx(1.0e-4));
-        CHECK(gc.release_acceleration() == doctest::Approx(1.0e-6));
+        CHECK(gc.simultaneity() == doctest::Approx(1.0e-4).scale(0.0));
+        CHECK(gc.release_acceleration() == doctest::Approx(1.0e-6).scale(0.0));
 
         size_t const c = gc.add({cl.index_of("rod"), vec2dp(-0.5, 0.0, 1.0)});
-        CHECK(gc.release_threshold(c) == doctest::Approx(2.0e-6)); // of 2 kg
+        CHECK(gc.release_threshold(c) == doctest::Approx(2.0e-6).scale(0.0)); // of 2 kg
         gc.set_release_acceleration(0.1);
         CHECK(gc.release_acceleration() == doctest::Approx(0.1));
         CHECK(gc.release_threshold(c) == doctest::Approx(0.2));
@@ -258,7 +258,8 @@ TEST_SUITE("PGA2DP mechanics API")
         value_t max_q = 0.0;
         value_t const omega_out = bounce(elastic, max_q);
         CHECK(omega_out == doctest::Approx(-omega0).epsilon(1.0e-3));
-        CHECK(max_q - hi == doctest::Approx(omega0 * std::sqrt(I / k)).epsilon(1.0e-2));
+        CHECK(max_q - hi ==
+              doctest::Approx(omega0 * std::sqrt(I / k)).epsilon(1.0e-2).scale(0.0));
 
         // heavily over-damped (c = 3x critical): a damper that could PULL would hold the
         // joint at the boundary on its way out; the clamped stop only pushes, so the

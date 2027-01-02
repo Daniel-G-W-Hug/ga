@@ -2111,3 +2111,7 @@
            ends in circles without a real radius (in float from 1000 on, for points 1
            apart). In C++, Python and Lua. The tests, the Lua and Python examples join
            points with join now, where they used wdg.
+- 2027/01: the tests compare small values relatively. doctest's Approx adds 1 to the
+           magnitude it measures by, so a length, an angle or a threshold far below 1
+           was compared with an absolute tolerance, and some checks could not fail. They
+           are relative now, by .scale(0.0).

@@ -304,8 +304,9 @@ Point acceleration_at(motion_state<D> const& s, Point const& X)
 // the curve's time u. What is needed is the other way, u(s), with its derivatives 1 / g
 // and -g' / g^3. They are taken from the curve itself; u(s) comes from a table, in which
 // each panel holds the quintic through u and both derivatives at its ends. The panels are
-// halved until the quintic gives the distance back to about 1e-12 of the length (in float
-// to its precision), so at() costs one evaluation of the curve and no integration.
+// halved until the quintic gives the distance back to about 1e-12 of the length (4000
+// roundings; in float that is 5e-4 of it), so at() costs one evaluation of the curve and
+// no integration.
 template <int D> class motion_path {
 
     using algebra = detail::motion_algebra<D>;

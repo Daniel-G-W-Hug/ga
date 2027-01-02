@@ -33,7 +33,7 @@ print("gr0(v1*v2) =", float(prod.gr0()), "  dot(v1, v2) =", float(ga_py.ega.dot(
 print("gr2(v1*v2) =", prod.gr2(), "   wdg(v1, v2) =", ga_py.ega.wdg(v1, v2))
 
 
-# PGA: a point and a line, compute incidence
+# PGA: two points and the line through them
 p = ga_py.pga.point2d(1.0, 2.0)
 q = ga_py.pga.point2d(4.0, 6.0)
 line = ga_py.pga.join(p, q)     # line joining two points

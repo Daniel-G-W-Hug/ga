@@ -153,6 +153,16 @@ it on its own rather than chained behind the other suites. For a fast full-suite
 configure a separate `Release` build (`cmake -DCMAKE_BUILD_TYPE=Release ..`), where it
 takes about 28 s (measured 2026-12-26) — at the cost of a longer one-off compile.
 
+**`doctest::Approx` is absolute for small values -- write `.scale(0.0)` for them.** It
+accepts a deviation of `epsilon * (1 + max(|a|, |b|))`, so a value below 1 is compared
+against `epsilon` itself, and a value below `epsilon` equals anything, zero included: a
+contact's threshold of 1e-6 passed the default 1.2e-5 whatever it was. Lengths, angles and
+errors in SI units are such values. `Approx(v).epsilon(e).scale(0.0)` is relative alone;
+for a value that passes through zero give its amplitude, `.scale(amplitude)`, and for an
+expected zero the size of what cancels (with `.scale(0.0)` even two exact zeros compare
+unequal). Likewise a difference tested against a bound, `abs(a - b) < tol`: where both
+values are smaller than `tol`, it cannot fail.
+
 **Selecting a test case whose name contains a comma — escape it as `\,`.** doctest
 tokenises every filter string (`-tc`/`--test-case`, `-tce`, `-ts`, `-tse`, `-sc`, …) on
 commas, so an UNESCAPED comma splits the pattern in two and the filter matches nothing —

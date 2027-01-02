@@ -219,7 +219,7 @@ TEST_SUITE("fd stencil generator")
             CHECK(s.order == 4);
             // leading term of the 5-point central first difference: -h^4/30 f^(5)
             CHECK(s.trunc_err ==
-                  doctest::Approx(-std::pow(h, 4) / 30.0).epsilon(1.0e-10));
+                  doctest::Approx(-std::pow(h, 4) / 30.0).epsilon(1.0e-10).scale(0.0));
         }
     }
 
@@ -1117,7 +1117,7 @@ TEST_SUITE("fd stencil generator")
         double e = 0.0;
         for (std::size_t i = 0; i < x.size(); ++i)
             e = std::max(e, std::abs(fp[i] - std::cos(x[i])));
-        CHECK(e == doctest::Approx(max_err(161, 0, 4)).epsilon(1.0e-9));
+        CHECK(e == doctest::Approx(max_err(161, 0, 4)).epsilon(1.0e-9).scale(0.0));
     }
 
     TEST_CASE("fd_scheme: the order test tells a derivative from a nearly right one")
@@ -1841,7 +1841,7 @@ TEST_SUITE("dense solver: lstsq_solve / nullspace_project")
         size_t rank = 0;
         auto const two = minnorm_solve(G, b, 2, &rank);
         CHECK(rank == 2);
-        CHECK(two[1] == doctest::Approx(1.0e-3).epsilon(1e-3));
+        CHECK(two[1] == doctest::Approx(1.0e-3).epsilon(1e-3).scale(0.0));
         auto const one = minnorm_solve(G, b, 2, &rank, 1.0e-12, 1);
         CHECK(rank == 1);
         CHECK(std::abs(one[0] - 1.0) < 1.0e-9);

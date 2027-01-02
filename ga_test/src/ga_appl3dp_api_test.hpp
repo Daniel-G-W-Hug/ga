@@ -281,7 +281,7 @@ TEST_SUITE("PGA3DP mechanics API")
         // mechanism, not from the light foot that touches the ground
         ground_contact3dp gc(cl, trivec3dp(0.0, 0.0, 1.0, 0.0)); // the ground z = 0
         size_t const c = gc.add({cl.index_of("foot"), O_3dp});
-        CHECK(gc.release_threshold(c) == doctest::Approx(50.252e-6));
+        CHECK(gc.release_threshold(c) == doctest::Approx(50.252e-6).scale(0.0));
     }
 
     TEST_CASE("ground_contact3dp: accessors, defaults, release and the separation test")
@@ -300,11 +300,11 @@ TEST_SUITE("PGA3DP mechanics API")
         CHECK(gc.ground() == floor);
 
         // the documented defaults
-        CHECK(gc.release_acceleration() == doctest::Approx(1.0e-6));
-        CHECK(gc.simultaneity() == doctest::Approx(1.0e-6));
+        CHECK(gc.release_acceleration() == doctest::Approx(1.0e-6).scale(0.0));
+        CHECK(gc.simultaneity() == doctest::Approx(1.0e-6).scale(0.0));
 
         size_t const c = gc.add({cl.index_of("rod"), vec3dp(-0.5, 0.0, 0.0, 1.0)});
-        CHECK(gc.release_threshold(c) == doctest::Approx(2.0e-6)); // of 2 kg
+        CHECK(gc.release_threshold(c) == doctest::Approx(2.0e-6).scale(0.0)); // of 2 kg
         gc.set_release_acceleration(0.1);
         CHECK(gc.release_acceleration() == doctest::Approx(0.1));
         CHECK(gc.release_threshold(c) == doctest::Approx(0.2));
@@ -378,7 +378,8 @@ TEST_SUITE("PGA3DP mechanics API")
         value_t const I = elastic.mass_matrix()[0];
         value_t min_q = 0.0;
         CHECK(bounce(elastic, min_q) == doctest::Approx(omega0).epsilon(1.0e-3));
-        CHECK(lo - min_q == doctest::Approx(omega0 * std::sqrt(I / k)).epsilon(1.0e-2));
+        CHECK(lo - min_q ==
+              doctest::Approx(omega0 * std::sqrt(I / k)).epsilon(1.0e-2).scale(0.0));
 
         auto damped = build(3.0 * 2.0 * std::sqrt(k * I));
         value_t min_qd = 0.0;

@@ -109,8 +109,11 @@ TEST_SUITE("integrators: RK4 vs ABM2 (fixed dt)")
         // less accurate but bounded. Both track the closed form.
         CHECK(err_rk < 1.0e-5);
         CHECK(err_ab < 1.0e-2);
-        // the two solutions agree to <= 1% of the amplitude (the Phase D.2d gate)
-        CHECK(std::abs(xf_rk - xf_ab) < 0.01 * x0);
+        // the two solutions agree to <= 1% of the amplitude that is left at T: the
+        // oscillation has decayed to exp(-5) of x0, so 1% of x0 itself would be more than
+        // either solution and could not fail
+        double const left = x0 * std::exp(-osc.zeta() * osc.wn() * T);
+        CHECK(std::abs(xf_rk - xf_ab) < 0.01 * left);
         fmt::println("");
     }
 
