@@ -247,6 +247,9 @@ def emit(alg, prods):
                     w(f"        xcheck::binary<{ta}<value_t>, {tb}<value_t>>(r, f, {ref}, "
                       f"lift, \"{prod}({ta}, {tb})\");")
                 total += 1
+            if three and prod not in CALL3:
+                sys.exit(f"{alg}: {prod}({', '.join(three[0])}) has three operands; state "
+                         f"its two-operand form in CALL3")
             if three:
                 args = "auto const& a, auto const& b, auto const& c"
                 w(f"        auto const f3 = []({args}) {{ return {CALL3[prod][0]}; }};")

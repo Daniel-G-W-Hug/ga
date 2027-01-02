@@ -2118,7 +2118,9 @@
            check what they print, against closed forms and classical vector algebra.
            Every test header includes what it needs, so that an IDE reads it alone.
            gen_crosscheck_tests.py writes a check for overloads of three operands, join of
-           three points.
+           three points. The pre-commit hook refuses cross-checks that are not current;
+           ga_test/utilities/check_test_sources.py checks on demand that every test header
+           compiles alone.
 - 2027/01: motion_path in float finds the place at a distance to 16 roundings of the
            length, 2e-6 of it, where it was 5e-4; the table has some 2.5 times the
            entries for it. And its times may start anywhere, in double too: a curve whose

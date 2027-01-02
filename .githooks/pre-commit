@@ -1,8 +1,9 @@
 #!/bin/sh
-# pre-commit: refuse a commit whose STAGED C/C++ content is not clang-format clean.
+# pre-commit: refuse a commit whose STAGED C/C++ content is not clang-format clean, or
+# whose generated cross-checks are not current.
 #
-# Why this exists: an editor's format-on-save covers only files a human opens and
-# saves, and any tool-side auto-formatter covers only the paths it is wired to. A
+# Why the format check exists: an editor's format-on-save covers only files a human opens
+# and saves, and any tool-side auto-formatter covers only the paths it is wired to. A
 # mechanical multi-file sweep (sed -i, a script, a rename across the tree) goes
 # through neither, and the drift it leaves is invisible in review -- comment lines
 # one column over the limit, shifted trailing-comment alignment -- until it
@@ -15,6 +16,21 @@
 # Tracked hook -- activated once per clone with:  git config core.hooksPath .githooks
 # Bypass for a deliberate exception:              git commit --no-verify
 
+# --- the generated cross-checks (ga_test/utilities/check_test_sources.py) ----------
+# An overload added without regenerating them is not cross-checked, and a generator that
+# stops on a new overload is noticed only by whoever runs it next. Runs, some 3 seconds,
+# where a products / basics header, a cross-check or the generator is staged.
+sources_checker="$(git rev-parse --show-toplevel)/ga_test/utilities/check_test_sources.py"
+if ! command -v python3 >/dev/null 2>&1 || [ ! -f "$sources_checker" ]; then
+    echo "pre-commit: python3 or check_test_sources.py not found --" \
+         "cross-check check SKIPPED." >&2
+elif ! python3 "$sources_checker" --staged >&2; then
+    echo "pre-commit: REFUSED -- see the cross-checks above. Fix and re-stage." >&2
+    echo "(Deliberate exception: git commit --no-verify)" >&2
+    exit 1
+fi
+
+# --- clang-format ------------------------------------------------------------------
 # Minimum clang-format major. The tree was first formatted with 22; 23 was then
 # measured to produce byte-identical output on all 496 tracked C/C++ files, so the
 # guard accepts 22 OR LATER rather than pinning one major. An older major could

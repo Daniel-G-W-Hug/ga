@@ -223,6 +223,23 @@ ga_bindgen/.venv/bin/python ga_test/utilities/gen_crosscheck_tests.py
 ga_bindgen/.venv/bin/python ga_test/utilities/gen_crosscheck_tests.py --check  # stale?
 ```
 
+**The library's pre-commit hook refuses a commit whose cross-checks are not current**
+(2027-01-02), on the staged content and in some 3 seconds, where a products or basics
+header, a cross-check or the generator is staged
+(`ga_test/utilities/check_test_sources.py --staged`). It also refuses when the generator
+stops, as it does for an overload of three operands that its table `CALL3` does not know.
+
+**Every test header compiles alone; check it on demand.** A header that leaves the
+library, doctest or its `using namespace` lines to the test program still builds, but an
+IDE reads it on its own and marks its names as unknown. No hook checks it: run the script
+from time to time, and after adding a test header.
+
+```bash
+python3 ga_test/utilities/check_test_sources.py            # all headers, some 20 s, and
+                                                           # the cross-checks
+python3 ga_test/utilities/check_test_sources.py ga_test/src/ga_pga3dp_test.hpp   # one
+```
+
 A typed overload that DIFFERS from its full-multivector form on purpose goes in the
 generator's `EXEMPT` set, with the reason, and is pinned by hand instead: `unitize()` of a
 PGA vector divides by the signed weight, of a multivector by the unsigned weight norm.
