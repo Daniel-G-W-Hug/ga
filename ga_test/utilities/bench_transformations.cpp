@@ -2,22 +2,25 @@
 // Licensed under the terms specified in LICENSE.txt file.
 
 /////////////////////////////////////////////////////////////////////////////////////////
-// What moving an object by a versor costs in EGA, PGA and STA (rotate, move2dp, move3dp,
-// transform), against the classical code for the same motion, written out by hand.
+// What moving an object by a versor costs in EGA, PGA, STA and CGA (rotate, move2dp,
+// move3dp, transform), against the classical code for the same motion, written out by
+// hand.
 //
 //   A  one versor for many objects. Classical: the rotation matrix and the translation,
-//   in
-//      STA the Lorentz matrix, prepared once and written into existing memory. The
-//      library: one call per object, and the calls for all of them, into a new
+//      in STA the Lorentz matrix, in CGA the matrix of the conformal map for the object's
+//      coefficients (4 x 4 to 10 x 10), prepared once and written into existing memory.
+//      The library: one call per object, and the calls for all of them, into a new
 //      std::vector and into existing memory
 //
 //   B  a versor of its own for each object. Classical, in its own storage: a unit
 //      quaternion and a translation (in 2D the cosine and the sine of the angle and a
-//      translation, in STA the Lorentz matrix itself, twice the rotor's numbers). By hand
+//      translation, in STA and CGA the matrix itself, twice the rotor's numbers and up to
+//      six times the motor's). By hand
 //      from the versor's numbers: what one would write for a unit dual quaternion -- the
 //      same numbers as the library gets, but a versor that is not a unit one gives a
 //      wrong result, where the library scales by its square --, in STA for the 2 x 2
-//      matrix of SL(2, C), A V A*, without what its Hermitian result makes superfluous.
+//      matrix of SL(2, C), A V A*, without what its Hermitian result makes superfluous;
+//      in CGA for the 2 x 2 matrix of the Moebius map, of complex numbers or quaternions.
 //      The objects are taken in scattered order: over neighbours in memory a compiler
 //      vectorizes the loop, several objects at a time, which says nothing about a call in
 //      a program.
@@ -33,6 +36,7 @@
 //     ./build/ga_test/ga_bench_transformations
 /////////////////////////////////////////////////////////////////////////////////////////
 
+#include "ga/ga_cga.hpp"
 #include "ga/ga_ega.hpp"
 #include "ga/ga_pga.hpp"
 #include "ga/ga_sta.hpp"
@@ -43,6 +47,7 @@
 #include <cstddef>     // std::size_t
 #include <cstdint>     // std::uint64_t
 #include <cstdlib>     // EXIT_FAILURE
+#include <cstring>     // std::memcpy
 #include <functional>  // std::function
 #include <span>        // std::span
 #include <string>      // std::string
@@ -67,6 +72,7 @@
 #endif
 
 using namespace hd::ga;
+namespace cga = hd::ga::cga;
 namespace ega = hd::ga::ega;
 namespace pga = hd::ga::pga;
 namespace sta = hd::ga::sta;
@@ -128,6 +134,25 @@ struct lorentz { // of a vector; a trivector's components transform alike
 struct lorentz_field { // of a bivector, the complex 3 x 3 matrix p + i q
     double p[9], q[9];
 };
+template <int n> struct conformal { // of a CGA object's n coefficients, k[column][row]
+    double k[n][n];
+};
+
+// the coefficients of a CGA object in order, and the object of them
+template <typename X>
+constexpr bool is_round = std::is_same_v<X, vec2dc> || std::is_same_v<X, trivec2dc>;
+template <typename X>
+constexpr bool is_sphere = std::is_same_v<X, vec3dc> || std::is_same_v<X, quadvec3dc>;
+template <typename X>
+constexpr bool is_line = std::is_same_v<X, bivec3dc> || std::is_same_v<X, trivec3dc>;
+template <typename X>
+constexpr bool is_cga =
+    is_round<X> || is_sphere<X> || is_line<X> || std::is_same_v<X, bivec2dc>;
+template <typename X>
+constexpr int n_coeffs = is_round<X>    ? 4
+                         : is_sphere<X> ? 5
+                         : is_line<X>   ? 10
+                                        : 6;
 
 template <typename A> // matrix3d, pose3d
 BENCH_INLINE auto turn(A const& a, double x, double y, double z, double& X, double& Y,
@@ -150,6 +175,52 @@ BENCH_INLINE auto turn(A const& q, double x, double y, double z, double& X, doub
 }
 
 struct classical {
+    // CGA: the product of a matrix and the coefficients
+    template <typename X>
+        requires is_round<X>
+    BENCH_INLINE X operator()(X const& v, conformal<4> const& L) const
+    {
+        auto const& k = L.k;
+        return X(k[0][0] * v.x + k[1][0] * v.y + k[2][0] * v.z + k[3][0] * v.w,
+                 k[0][1] * v.x + k[1][1] * v.y + k[2][1] * v.z + k[3][1] * v.w,
+                 k[0][2] * v.x + k[1][2] * v.y + k[2][2] * v.z + k[3][2] * v.w,
+                 k[0][3] * v.x + k[1][3] * v.y + k[2][3] * v.z + k[3][3] * v.w);
+    }
+    template <typename X>
+        requires is_sphere<X>
+    BENCH_INLINE X operator()(X const& v, conformal<5> const& L) const
+    {
+        auto const& k = L.k;
+        return X(
+            k[0][0] * v.x + k[1][0] * v.y + k[2][0] * v.z + k[3][0] * v.w + k[4][0] * v.u,
+            k[0][1] * v.x + k[1][1] * v.y + k[2][1] * v.z + k[3][1] * v.w + k[4][1] * v.u,
+            k[0][2] * v.x + k[1][2] * v.y + k[2][2] * v.z + k[3][2] * v.w + k[4][2] * v.u,
+            k[0][3] * v.x + k[1][3] * v.y + k[2][3] * v.z + k[3][3] * v.w + k[4][3] * v.u,
+            k[0][4] * v.x + k[1][4] * v.y + k[2][4] * v.z + k[3][4] * v.w +
+                k[4][4] * v.u);
+    }
+    BENCH_INLINE bivec2dc operator()(bivec2dc const& B, conformal<6> const& L) const
+    {
+        auto const& k = L.k;
+        double r[6];
+        for (int i = 0; i < 6; ++i)
+            r[i] = k[0][i] * B.vx + k[1][i] * B.vy + k[2][i] * B.vz + k[3][i] * B.mx +
+                   k[4][i] * B.my + k[5][i] * B.mz;
+        return {r[0], r[1], r[2], r[3], r[4], r[5]};
+    }
+    template <typename X>
+        requires is_line<X>
+    BENCH_INLINE X operator()(X const& B, conformal<10> const& L) const
+    {
+        auto const& k = L.k;
+        double r[10];
+        for (int i = 0; i < 10; ++i)
+            r[i] = k[0][i] * B.vx + k[1][i] * B.vy + k[2][i] * B.vz + k[3][i] * B.mx +
+                   k[4][i] * B.my + k[5][i] * B.mz + k[6][i] * B.px + k[7][i] * B.py +
+                   k[8][i] * B.pz + k[9][i] * B.pw;
+        return X(r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9]);
+    }
+
     BENCH_INLINE vec2d operator()(vec2d const& v, angle2d const& a) const
     {
         return {a.c * v.x - a.s * v.y, a.s * v.x + a.c * v.y};
@@ -251,7 +322,125 @@ BENCH_INLINE z sum(z const& a, double b, z const& c, z const& d) // b real
 }
 
 // by hand from a unit versor's own numbers: no factor for its weight anywhere
+// CGA3DC: a quaternion, and the sums of two products that the map below is made of
+struct quat {
+    double w, x, y, z;
+};
+BENCH_INLINE quat sum(quat const& a, quat const& p, quat const& b, quat const& q)
+{ // a p + b q
+    return {a.w * p.w - a.x * p.x - a.y * p.y - a.z * p.z + b.w * q.w - b.x * q.x -
+                b.y * q.y - b.z * q.z,
+            a.w * p.x + a.x * p.w + a.y * p.z - a.z * p.y + b.w * q.x + b.x * q.w +
+                b.y * q.z - b.z * q.y,
+            a.w * p.y - a.x * p.z + a.y * p.w + a.z * p.x + b.w * q.y - b.x * q.z +
+                b.y * q.w + b.z * q.x,
+            a.w * p.z + a.x * p.y - a.y * p.x + a.z * p.w + b.w * q.z + b.x * q.y -
+                b.y * q.x + b.z * q.w};
+}
+BENCH_INLINE quat sum(quat const& a, double s, quat const& b, vec3d const& v)
+{ // a s + b v, v imaginary
+    return {a.w * s - b.x * v.x - b.y * v.y - b.z * v.z,
+            a.x * s + b.w * v.x + b.y * v.z - b.z * v.y,
+            a.y * s + b.w * v.y + b.z * v.x - b.x * v.z,
+            a.z * s + b.w * v.z + b.x * v.y - b.y * v.x};
+}
+BENCH_INLINE quat sum(quat const& a, vec3d const& v, quat const& b, quat const& q)
+{ // a v + b q, v imaginary
+    return {
+        b.w * q.w - b.x * q.x - b.y * q.y - b.z * q.z - a.x * v.x - a.y * v.y - a.z * v.z,
+        b.w * q.x + b.x * q.w + b.y * q.z - b.z * q.y + a.w * v.x + a.y * v.z - a.z * v.y,
+        b.w * q.y - b.x * q.z + b.y * q.w + b.z * q.x + a.w * v.y + a.z * v.x - a.x * v.z,
+        b.w * q.z + b.x * q.y - b.y * q.x + b.z * q.w + a.w * v.z + a.x * v.y -
+            a.y * v.x};
+}
+BENCH_INLINE double re(quat const& a, quat const& p, quat const& b, quat const& q)
+{ // the real part of a p* + b q*
+    return a.w * p.w + a.x * p.x + a.y * p.y + a.z * p.z + b.w * q.w + b.x * q.x +
+           b.y * q.y + b.z * q.z;
+}
+BENCH_INLINE vec3d im(quat const& a, quat const& p, quat const& b, quat const& q)
+{ // and its imaginary part
+    return {a.x * p.w - a.w * p.x + a.z * p.y - a.y * p.z + b.x * q.w - b.w * q.x +
+                b.z * q.y - b.y * q.z,
+            a.y * p.w - a.w * p.y + a.x * p.z - a.z * p.x + b.y * q.w - b.w * q.y +
+                b.x * q.z - b.z * q.x,
+            a.z * p.w - a.w * p.z + a.y * p.x - a.x * p.y + b.z * q.w - b.w * q.z +
+                b.y * q.x - b.x * q.y};
+}
+
 struct by_hand {
+    // CGA2DC: the motor as the matrix A = (a b; c d) of the Moebius map, h = b / 2
+    template <typename X>
+        requires is_round<X>
+    BENCH_INLINE X operator()(X const& v, mvec2dc_e const& M) const
+    {
+        z const a{M.c7 - M.c3, M.c0 - M.c6}, d{M.c7 + M.c3, M.c0 + M.c6};
+        z const h{-M.c5, M.c4}, b{2.0 * h.r, 2.0 * h.i}, c{-M.c2, -M.c1};
+        bool constexpr point = std::is_same_v<X, vec2dc>;
+        double const s = point ? v.w : v.z, t = point ? v.z : v.w;
+        z const e{point ? v.x : v.y, point ? v.y : -v.x}, f{e.r, -e.i};
+        z const q1 = sum(a, s, h, f), q2 = sum(b, t, a, e);
+        z const q3 = sum(c, 2.0 * s, d, f), q4 = sum(d, t, c, e);
+        double const p = q1.r * a.r + q1.i * a.i + q2.r * h.r + q2.i * h.i;
+        double const q = q3.r * c.r + q3.i * c.i + q4.r * d.r + q4.i * d.i;
+        z const o = sum(q3, {a.r, -a.i}, q4, {b.r, -b.i});
+        if constexpr (point) return X(o.r, -o.i, q, p);
+        else return X(o.i, o.r, p, q);
+    }
+    BENCH_INLINE bivec2dc operator()(bivec2dc const& B, mvec2dc_e const& M) const
+    {
+        z const a{M.c7 - M.c3, M.c0 - M.c6}, d{M.c7 + M.c3, M.c0 + M.c6};
+        z const h{-M.c5, M.c4}, b{2.0 * h.r, 2.0 * h.i}, c{-M.c2, -M.c1};
+        z const f{B.vz, B.mz}, g{B.my, -B.mx}, k{B.vy, B.vx}, g2{2.0 * g.r, 2.0 * g.i};
+        z const q1 = sum(a, f, b, k), q2 = diff(a, g, h, f);
+        z const q3 = sum(c, f, d, k), q4 = diff(c, g2, d, f);
+        z const F = diff(q3, b, q4, a), G = diff(q2, a, q1, h), K = diff(q3, d, q4, c);
+        return {K.i, K.r, F.r, -G.i, G.r, F.i};
+    }
+
+    // CGA3DC: the same with quaternions
+    template <typename X>
+        requires is_sphere<X>
+    BENCH_INLINE X operator()(X const& v, mvec3dc_u const& M) const
+    {
+        quat const a{M.c15 + M.c14, M.c5 + M.c0, M.c6 + M.c1, M.c7 + M.c2};
+        quat const d{M.c15 - M.c14, M.c5 - M.c0, M.c6 - M.c1, M.c7 - M.c2};
+        quat const h{M.c4, M.c8, M.c9, M.c10}, c{M.c3, M.c11, M.c12, M.c13};
+        quat const b{2.0 * h.w, 2.0 * h.x, 2.0 * h.y, 2.0 * h.z};
+        bool constexpr point = std::is_same_v<X, vec3dc>;
+        double const s = point ? v.u : v.w, t = point ? v.w : v.u;
+        vec3d const e = point ? vec3d{v.x, v.y, v.z} : vec3d{-v.x, -v.y, -v.z};
+        vec3d const f{-e.x, -e.y, -e.z};
+        quat const q1 = sum(a, s, h, f), q2 = sum(b, t, a, e);
+        quat const q3 = sum(c, 2.0 * s, d, f), q4 = sum(d, t, c, e);
+        vec3d const o = im(a, q3, b, q4);
+        double const p = re(q1, a, q2, h), q = re(q3, c, q4, d);
+        if constexpr (point) return X(o.x, o.y, o.z, q, p);
+        else return X(-o.x, -o.y, -o.z, p, q);
+    }
+    template <typename X>
+        requires is_line<X>
+    BENCH_INLINE X operator()(X const& B, mvec3dc_u const& M) const
+    {
+        quat const a{M.c15 + M.c14, M.c5 + M.c0, M.c6 + M.c1, M.c7 + M.c2};
+        quat const d{M.c15 - M.c14, M.c5 - M.c0, M.c6 - M.c1, M.c7 - M.c2};
+        quat const h{M.c4, M.c8, M.c9, M.c10}, c{M.c3, M.c11, M.c12, M.c13};
+        quat const b{2.0 * h.w, 2.0 * h.x, 2.0 * h.y, 2.0 * h.z};
+        bool constexpr circle = std::is_same_v<X, trivec3dc>;
+        vec3d const s = circle ? vec3d{B.mx, B.my, B.mz} : vec3d{B.px, B.py, B.pz};
+        vec3d const t = circle ? vec3d{B.px, B.py, B.pz} : vec3d{B.vx, B.vy, B.vz};
+        quat const e =
+            circle ? quat{B.pw, B.vx, B.vy, B.vz} : quat{-B.pw, B.mx, B.my, B.mz};
+        quat const f{-e.w, e.x, e.y, e.z};
+        vec3d const s2{2.0 * s.x, 2.0 * s.y, 2.0 * s.z};
+        quat const q1 = sum(a, s, h, f), q2 = sum(b, t, a, e);
+        quat const q3 = sum(c, s2, d, f), q4 = sum(d, t, c, e);
+        vec3d const p = im(q1, a, q2, h), o = im(q3, a, q4, b), q = im(q3, c, q4, d);
+        double const w = re(q3, a, q4, b);
+        if constexpr (circle) return X(o.x, o.y, o.z, p.x, p.y, p.z, q.x, q.y, q.z, -w);
+        else return X(q.x, q.y, q.z, o.x, o.y, o.z, p.x, p.y, p.z, w);
+    }
+
     BENCH_INLINE vec2d operator()(vec2d const& v, mvec2d_e const& R) const
     {
         double const s2 = R.c1 + R.c1, k = 1.0 - s2 * R.c1, h = s2 * R.c0;
@@ -367,13 +556,25 @@ struct moved {
     {
         return sta::transform(x, R);
     }
+    template <typename X> BENCH_INLINE X operator()(X const& x, mvec2dc_e const& M) const
+    {
+        return cga::transform(x, M);
+    }
+    template <typename X> BENCH_INLINE X operator()(X const& x, mvec3dc_u const& M) const
+    {
+        return cga::transform(x, M);
+    }
 };
+template <typename V>
+constexpr bool is_conformal_motor =
+    std::is_same_v<V, mvec2dc_e> || std::is_same_v<V, mvec3dc_u>;
 template <typename X, typename V>
 std::vector<X> new_vector(std::vector<X> const& x, V const& M)
 {
     if constexpr (std::is_same_v<V, mvec2dp_u>) return pga::move2dp(x, M);
     else if constexpr (std::is_same_v<V, mvec3dp_e>) return pga::move3dp(x, M);
     else if constexpr (std::is_same_v<V, mvec4ds_e>) return sta::transform(x, M);
+    else if constexpr (is_conformal_motor<V>) return cga::transform(x, M);
     else return ega::rotate(x, M);
 }
 
@@ -387,6 +588,8 @@ constexpr bool has_into = requires(std::span<X const> in, V const& M, std::span<
     ega::rotate(in, M, out);
 } || requires(std::span<X const> in, V const& M, std::span<X> out) {
     sta::transform(in, M, out);
+} || requires(std::span<X const> in, V const& M, std::span<X> out) {
+    cga::transform(in, M, out);
 };
 template <typename X, typename V>
 void into(std::vector<X> const& x, V const& M, std::vector<X>& out)
@@ -394,11 +597,13 @@ void into(std::vector<X> const& x, V const& M, std::vector<X>& out)
     if constexpr (std::is_same_v<V, mvec2dp_u>) pga::move2dp(x, M, out);
     else if constexpr (std::is_same_v<V, mvec3dp_e>) pga::move3dp(x, M, out);
     else if constexpr (std::is_same_v<V, mvec4ds_e>) sta::transform(x, M, out);
+    else if constexpr (is_conformal_motor<V>) cga::transform(x, M, out);
     else ega::rotate(x, M, out);
 }
 
 // the sandwich itself, what every form is compared with: the two products, in EGA the
-// geometric product with the reverse, in PGA the regressive one with its own reverse
+// geometric product with the reverse, in PGA and CGA the regressive one with its own
+// reverse
 template <typename X, typename V> auto two_products(X const& x, V const& M)
 {
     if constexpr (std::is_same_v<V, mvec2d_e> || std::is_same_v<V, mvec3d_e>) {
@@ -408,6 +613,10 @@ template <typename X, typename V> auto two_products(X const& x, V const& M)
     else if constexpr (std::is_same_v<V, mvec4ds_e>) {
         using namespace hd::ga::sta;
         return M * x * rev(M);
+    }
+    else if constexpr (is_conformal_motor<V>) {
+        using namespace hd::ga::cga;
+        return rgpr(rgpr(M, x), rrev(M));
     }
     else {
         using namespace hd::ga::pga;
@@ -455,6 +664,37 @@ bivec4ds sandwich(bivec4ds const& x, mvec4ds_e const& R)
 trivec4ds sandwich(trivec4ds const& x, mvec4ds_e const& R)
 {
     return trivec4ds(gr3(two_products(x, R)));
+}
+
+template <typename X, typename V>
+    requires is_cga<X>
+X sandwich(X const& x, V const& M)
+{
+    if constexpr (std::is_same_v<X, vec2dc> || std::is_same_v<X, vec3dc>)
+        return X(gr1(two_products(x, M)));
+    else if constexpr (std::is_same_v<X, bivec2dc> || std::is_same_v<X, bivec3dc>)
+        return X(gr2(two_products(x, M)));
+    else if constexpr (std::is_same_v<X, trivec2dc> || std::is_same_v<X, trivec3dc>)
+        return X(gr3(two_products(x, M)));
+    else return X(gr4(two_products(x, M)));
+}
+
+// the matrix of a motor for the CGA objects X: the images of the basis objects. A value
+// type holds its coefficients and nothing else
+template <typename X, typename V> auto conformal_matrix(V const& M)
+{
+    int constexpr n = n_coeffs<X>;
+    static_assert(sizeof(X) == n * sizeof(double));
+    conformal<n> L{};
+    for (int j = 0; j < n; ++j) {
+        double e[n] = {};
+        e[j] = 1.0;
+        X x{};
+        std::memcpy(static_cast<void*>(&x), e, sizeof(X));
+        X const y = sandwich(x, M);
+        std::memcpy(L.k[j], static_cast<void const*>(&y), sizeof(X));
+    }
+    return L;
 }
 
 /////////////////////////////////////////////////////////////////////////////////////////
@@ -618,6 +858,8 @@ int main()
     std::vector<mvec2dp_u> M2;
     std::vector<mvec3dp_e> M3;
     std::vector<mvec4ds_e> R4;
+    std::vector<mvec2dc_e> C2;
+    std::vector<mvec3dc_u> C3;
     for (size_t k = 0; k < n_obj; ++k) {
         R2.push_back(ega::get_rotor(ega::I_2d, 3.0 * r()));
         double const a = r(), b = r(), c = r(), d = r(), e = r(), f = r();
@@ -625,6 +867,15 @@ int main()
         M2.push_back(pga::rexp(vec2dp{a, b, c}));
         M3.push_back(pga::rexp(bivec3dp{a, b, c, d, e, f}));
         R4.push_back(sta::exp(bivec4ds{0.5 * a, 0.5 * b, 0.5 * c, d, e, f}));
+        // a dilation, a rotation and a translation, one after the other
+        C2.push_back(
+            cga::rgpr(cga::get_translation(a, b),
+                      mvec2dc_e(cga::rgpr(cga::get_rotation(c, d, 3.0 * e),
+                                          cga::get_dilation(a, c, std::exp(0.5 * f))))));
+        C3.push_back(cga::rgpr(
+            cga::get_translation(a, b, c),
+            mvec3dc_u(cga::rgpr(cga::get_rotation(c, d, e, 1.0, a, b, 3.0 * e),
+                                cga::get_dilation(a, c, e, std::exp(0.5 * f))))));
     }
     // the classical data of a versor, read off the images of the basis
     auto const angle = [](mvec2d_e const& R) {
@@ -719,6 +970,29 @@ int main()
         measure<trivec4ds>(
             "STA trivector", own, [&] { return trivec4ds{r(), r(), r(), r()}; }, R4,
             lorentz_matrix, lorentz_matrix);
+
+        auto const conformal = [&]<typename X>(char const* object, X,
+                                               auto const& motors) {
+            auto const m = [](auto const& M) { return conformal_matrix<X>(M); };
+            measure<X>(
+                object, own,
+                [&] {
+                    double e[n_coeffs<X>];
+                    for (double& c : e)
+                        c = r();
+                    X x{};
+                    std::memcpy(static_cast<void*>(&x), e, sizeof(X));
+                    return x;
+                },
+                motors, m, m);
+        };
+        conformal("CGA2DC point", vec2dc{}, C2);
+        conformal("CGA2DC dipole", bivec2dc{}, C2);
+        conformal("CGA2DC circle", trivec2dc{}, C2);
+        conformal("CGA3DC point", vec3dc{}, C3);
+        conformal("CGA3DC dipole", bivec3dc{}, C3);
+        conformal("CGA3DC circle", trivec3dc{}, C3);
+        conformal("CGA3DC sphere", quadvec3dc{}, C3);
     }
     bool const ok = largest_difference < 1.0e-13;
     fmt::print("\nlargest difference from the two products: {:.1e}, {}\n",

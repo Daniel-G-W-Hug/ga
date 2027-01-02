@@ -645,6 +645,17 @@ void emit_cga_cases()
         add("cga_transform_sphere_translate", "cga", "transform", transform(s, T), s, T);
         add("cga_transform_sphere_dilate", "cga", "transform", transform(s, D), s, D);
         add("cga_rgpr_versor_compose", "cga", "rgpr", rgpr(T, R), T, R);
+
+        // transform of every grade by one motor with every kind of part
+        mvec3dc_u C =
+            rgpr(T, mvec3dc_u(rgpr(get_rotation(1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.5),
+                                   get_dilation(0.0, 1.0, 0.0, 2.0))));
+        vec3dc v3{1.0, 2.0, 3.0, 4.0, 5.0};
+        bivec3dc b3{1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0};
+        trivec3dc t3{1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0};
+        add("cga_transform_vec3dc", "cga", "transform", transform(v3, C), v3, C);
+        add("cga_transform_bivec3dc", "cga", "transform", transform(b3, C), b3, C);
+        add("cga_transform_trivec3dc", "cga", "transform", transform(t3, C), t3, C);
         add("cga_rlog_rotation", "cga", "rlog", rlog(R), R);
         add("cga_rexp_rlog_rotation", "cga", "rexp", rexp(rlog(R)), rlog(R));
         add("cga_rsqrt_rotation", "cga", "rsqrt", rsqrt(R), R);
@@ -687,6 +698,11 @@ void emit_cga_cases()
         add("cga_get_translation2dc", "cga", "get_translation", T2, 1.0, 2.0);
         add("cga_get_rotation2dc", "cga", "get_rotation", R2, 0.0, 0.0, 0.6);
         add("cga_transform_circle2dc", "cga", "transform", transform(c1, T2), c1, T2);
+        mvec2dc_e C2 = rgpr(T2, mvec2dc_e(rgpr(R2, get_dilation(1.0, 0.0, 2.0))));
+        vec2dc v2{1.0, 2.0, 3.0, 4.0};
+        bivec2dc b2{1.0, 2.0, 3.0, 4.0, 5.0, 6.0};
+        add("cga_transform_vec2dc", "cga", "transform", transform(v2, C2), v2, C2);
+        add("cga_transform_bivec2dc", "cga", "transform", transform(b2, C2), b2, C2);
         add("cga_rgpr_versor_compose2dc", "cga", "rgpr", rgpr(T2, R2), T2, R2);
         add("cga_rlog_rotation2dc", "cga", "rlog", rlog(R2), R2);
     }

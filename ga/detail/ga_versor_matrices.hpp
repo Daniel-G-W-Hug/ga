@@ -486,26 +486,36 @@ template <typename T> struct lorentz_matrix_bivec4ds {
 
 // f of every object, in a new vector. The vector is constructed from the results: made
 // first and written afterwards, its memory is filled twice, which took a fifth to twice
-// the time again.
+// the time again. Objects of ten numbers (CGA3DC) are the exception: clang computes two
+// of them at a time where the memory exists, which saves more than the filling costs (3.5
+// ns for 5.2), and with GCC the two ways differ by less than a tenth.
 template <typename R, typename X, typename F>
-constexpr std::vector<R> apply_to_all(std::vector<X> const& in, F const& f)
+constexpr std::vector<R> apply_to_all(std::vector<X> const& in, F const& g)
 {
 #if defined(__cpp_lib_containers_ranges) && __cpp_lib_containers_ranges >= 202202L
-    return std::vector<R>(std::from_range, std::views::transform(in, f));
-#else
-    std::vector<R> out(in.size());
-    for (std::size_t i = 0; i < in.size(); ++i)
-        out[i] = f(in[i]);
-    return out;
+    if constexpr (!requires(R const& x) { x.pw; }) { // pw: the last of ten fields
+        return std::vector<R>(std::from_range, std::views::transform(in, g));
+    }
+    else
 #endif
+    {
+        F const f = g;
+        std::vector<R> out(in.size());
+        for (std::size_t i = 0; i < in.size(); ++i)
+            out[i] = f(in[i]);
+        return out;
+    }
 }
 
-// f of every object, written into existing memory, which may be the objects' own. f is a
-// copy, so that no store into out can change it.
+// g of every object, written into existing memory, which may be the objects' own. f is a
+// copy of the function's own, so that no store into out can change it: a parameter does
+// not do, since a matrix is handed over by its address (a CGA3DC dipole: 3.2 ns for 4.4
+// with clang, 3.5 for 7.5 with GCC).
 template <typename X, typename R, typename F>
-constexpr void apply_to_all(std::span<X const> in, F const f, std::span<R> out,
+constexpr void apply_to_all(std::span<X const> in, F const& g, std::span<R> out,
                             char const* name)
 {
+    F const f = g;
     if (out.size() != in.size()) {
         throw std::invalid_argument(std::string(name) +
                                     ": the memory for the results must hold as many "

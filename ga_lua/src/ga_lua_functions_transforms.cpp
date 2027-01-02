@@ -469,7 +469,18 @@ void register_functions_transforms(sol::state& lua)
             sol::resolve<vec3dc(vec3dc const&, mvec3dc_u const&)>(transform),
             sol::resolve<bivec3dc(bivec3dc const&, mvec3dc_u const&)>(transform),
             sol::resolve<trivec3dc(trivec3dc const&, mvec3dc_u const&)>(transform),
-            sol::resolve<quadvec3dc(quadvec3dc const&, mvec3dc_u const&)>(transform)));
+            sol::resolve<quadvec3dc(quadvec3dc const&, mvec3dc_u const&)>(transform),
+            // many objects by one motor
+            [](sol::table const& t, mvec2dc_e const& M) {
+                return apply_to_table(
+                    t, M, [](auto const& x, auto const& V) { return transform(x, V); },
+                    one_of<vec2dc, bivec2dc, trivec2dc>{});
+            },
+            [](sol::table const& t, mvec3dc_u const& M) {
+                return apply_to_table(
+                    t, M, [](auto const& x, auto const& V) { return transform(x, V); },
+                    one_of<vec3dc, bivec3dc, trivec3dc, quadvec3dc>{});
+            }));
     sta.set_function(
         "transform",
         sol::overload(

@@ -6,14 +6,19 @@
 #include "ga_cga2dc_ops_basics.hpp"
 #include "ga_cga2dc_ops_products.hpp"
 
+#include "../detail/ga_moebius_matrices.hpp" // how transform moves one object, and many
+
 #include "../detail/type_t/ga_type2d.hpp" // Vec2d<T>: the Euclidean position and
                                           // direction arguments, and what the
                                           // position / direction accessors return
 
-#include <cmath>     // dipole_points
-#include <complex>   // exp/log/sqrt of regressive versors (central subalgebra = C)
-#include <stdexcept> // dipole_points: the imaginary dipole
-#include <utility>   // std::pair
+#include <cmath>       // dipole_points
+#include <complex>     // exp/log/sqrt of regressive versors (central subalgebra = C)
+#include <span>        // std::span (transform of many objects)
+#include <stdexcept>   // dipole_points: the imaginary dipole
+#include <type_traits> // std::type_identity_t
+#include <utility>     // std::pair
+#include <vector>      // std::vector (transform of many objects)
 
 /////////////////////////////////////////////////////////////////////////////////////////
 // provides cga2dc geometric operations (layer under construction):
@@ -26,7 +31,8 @@
 // - get_translation()       -> motor translating by (dx, dy)
 // - get_rotation()          -> motor rotating by theta about a point
 // - get_dilation()          -> motor scaling by sigma about a point
-// - transform()             -> apply motor: sandwich M (v) u (v) rrev(M)
+// - transform()             -> apply motor: sandwich M (v) u (v) rrev(M), to one
+//                              object or to many at once
 // - invert_on()             -> inversion in a circle or line (flector sandwich)
 //
 // Object construction (grade encodes the object kind: round point = vector,
@@ -245,29 +251,129 @@ inline MVec2dc_E<T> rsqrt(MVec2dc_E<T> const& M)
 // results with unitize() where a weight-one representative is needed.
 ////////////////////////////////////////////////////////////////////////////////
 
+/////////////////////////////////////////////////////////////////////////////////////////
+// apply a conformal motion, a translation, rotation, dilation or transversion or several
+// of them, to an object X by a motor M: M ⟇ X ⟇ rrev(M), up to rounding in every form.
+//
+//     transform(X, M)                    one object
+//     transform(objects, M)              a std::vector of them, in a new std::vector
+//     transform(objects, M, out)         written into existing memory; out may be objects
+//
+// M is a unit motor (from get_translation, get_rotation, get_dilation or rexp); by
+// another one the result is scaled by M ⟇ rrev(M), which an object's position does not
+// feel.
+//
+// One object is moved by the motor as a 2 x 2 matrix of complex numbers, the Moebius map
+// x -> (a x + b) (c x + d)^-1 (detail::moebius_map2dc in ga_moebius_matrices.hpp): 40
+// multiplications for a round point, a circle or a line where the two products take 96,
+// 56 for a dipole where they take 112.
+// One motor for many objects: hand over all of them at once. The motor's matrix for that
+// kind of object is then built once, and 16 multiplications per round point, circle or
+// line, 36 per dipole, are left. Measured by
+// ga_test/utilities/bench_transformations.cpp.
+/////////////////////////////////////////////////////////////////////////////////////////
+
 template <typename T, typename U>
     requires(numeric_type<T> && numeric_type<U>)
-constexpr Vec2dc<std::common_type_t<T, U>> transform(Vec2dc<T> const& v,
-                                                     MVec2dc_E<U> const& M)
+HD_GA_FORCE_INLINE constexpr Vec2dc<std::common_type_t<T, U>>
+transform(Vec2dc<T> const& v, MVec2dc_E<U> const& M)
 {
-    return gr1(rgpr(rgpr(M, v), rrev(M)));
+    // computes M ⟇ v ⟇ rrev(M), i.e. gr1(rgpr(rgpr(M, v), rrev(M)))
+    return detail::moebius_map2dc<std::common_type_t<T, U>>(M)(v);
 }
 
 template <typename T, typename U>
     requires(numeric_type<T> && numeric_type<U>)
-constexpr BiVec2dc<std::common_type_t<T, U>> transform(BiVec2dc<T> const& B,
-                                                       MVec2dc_E<U> const& M)
+HD_GA_FORCE_INLINE constexpr BiVec2dc<std::common_type_t<T, U>>
+transform(BiVec2dc<T> const& B, MVec2dc_E<U> const& M)
 {
-    return gr2(rgpr(rgpr(M, B), rrev(M)));
+    // computes M ⟇ B ⟇ rrev(M), i.e. gr2(rgpr(rgpr(M, B), rrev(M)))
+    return detail::moebius_map2dc<std::common_type_t<T, U>>(M)(B);
 }
 
 template <typename T, typename U>
     requires(numeric_type<T> && numeric_type<U>)
-constexpr TriVec2dc<std::common_type_t<T, U>> transform(TriVec2dc<T> const& t,
-                                                        MVec2dc_E<U> const& M)
+HD_GA_FORCE_INLINE constexpr TriVec2dc<std::common_type_t<T, U>>
+transform(TriVec2dc<T> const& t, MVec2dc_E<U> const& M)
 {
-    return gr3(rgpr(rgpr(M, t), rrev(M)));
+    // computes M ⟇ t ⟇ rrev(M), i.e. gr3(rgpr(rgpr(M, t), rrev(M)))
+    return detail::moebius_map2dc<std::common_type_t<T, U>>(M)(t);
 }
+
+template <typename T, typename U>
+    requires(numeric_type<T> && numeric_type<U>)
+constexpr std::vector<Vec2dc<std::common_type_t<T, U>>>
+transform(std::vector<Vec2dc<T>> const& vs, MVec2dc_E<U> const& M)
+{
+    // computes M ⟇ v ⟇ rrev(M) for every v: it is linear in v, so one matrix, M's, serves
+    // all
+    using ctype = std::common_type_t<T, U>;
+    return detail::apply_to_all<Vec2dc<ctype>>(
+        vs, detail::conformal_matrix2dc<ctype, Vec2dc<ctype>>(M));
+}
+
+template <typename T>
+    requires(numeric_type<T>)
+constexpr void transform(std::span<Vec2dc<std::type_identity_t<T>> const> vs,
+                         MVec2dc_E<T> const& M,
+                         std::span<Vec2dc<std::type_identity_t<T>>> out)
+{
+    // computes M ⟇ v ⟇ rrev(M) for every v: it is linear in v, so one matrix, M's, serves
+    // all
+    detail::apply_to_all(vs, detail::conformal_matrix2dc<T, Vec2dc<T>>(M), out,
+                         "transform");
+}
+
+template <typename T, typename U>
+    requires(numeric_type<T> && numeric_type<U>)
+constexpr std::vector<BiVec2dc<std::common_type_t<T, U>>>
+transform(std::vector<BiVec2dc<T>> const& Bs, MVec2dc_E<U> const& M)
+{
+    // computes M ⟇ B ⟇ rrev(M) for every B: it is linear in B, so one matrix, M's, serves
+    // all
+    using ctype = std::common_type_t<T, U>;
+    return detail::apply_to_all<BiVec2dc<ctype>>(
+        Bs, detail::conformal_matrix_bivec2dc<ctype>(M));
+}
+
+template <typename T>
+    requires(numeric_type<T>)
+constexpr void transform(std::span<BiVec2dc<std::type_identity_t<T>> const> Bs,
+                         MVec2dc_E<T> const& M,
+                         std::span<BiVec2dc<std::type_identity_t<T>>> out)
+{
+    // computes M ⟇ B ⟇ rrev(M) for every B: it is linear in B, so one matrix, M's, serves
+    // all
+    detail::apply_to_all(Bs, detail::conformal_matrix_bivec2dc<T>(M), out, "transform");
+}
+
+template <typename T, typename U>
+    requires(numeric_type<T> && numeric_type<U>)
+constexpr std::vector<TriVec2dc<std::common_type_t<T, U>>>
+transform(std::vector<TriVec2dc<T>> const& ts, MVec2dc_E<U> const& M)
+{
+    // computes M ⟇ t ⟇ rrev(M) for every t: it is linear in t, so one matrix, M's, serves
+    // all
+    using ctype = std::common_type_t<T, U>;
+    return detail::apply_to_all<TriVec2dc<ctype>>(
+        ts, detail::conformal_matrix2dc<ctype, TriVec2dc<ctype>>(M));
+}
+
+template <typename T>
+    requires(numeric_type<T>)
+constexpr void transform(std::span<TriVec2dc<std::type_identity_t<T>> const> ts,
+                         MVec2dc_E<T> const& M,
+                         std::span<TriVec2dc<std::type_identity_t<T>>> out)
+{
+    // computes M ⟇ t ⟇ rrev(M) for every t: it is linear in t, so one matrix, M's, serves
+    // all
+    detail::apply_to_all(ts, detail::conformal_matrix2dc<T, TriVec2dc<T>>(M), out,
+                         "transform");
+}
+
+/////////////////////////////////////////////////////////////////////////////////////////
+// invert an object in a circle or a line
+/////////////////////////////////////////////////////////////////////////////////////////
 
 template <typename T, typename U>
     requires(numeric_type<T> && numeric_type<U>)

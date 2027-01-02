@@ -23,6 +23,7 @@ set(HEADERS
     detail/ga_friction_solve.hpp
     detail/ga_impact.hpp
     detail/ga_matrix_view.hpp
+    detail/ga_moebius_matrices.hpp
     detail/ga_quadrature.hpp
     detail/ga_segment_distance.hpp
     detail/ga_solver.hpp

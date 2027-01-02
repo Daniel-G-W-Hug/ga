@@ -1259,6 +1259,15 @@ void register_functions_cga(nb::module_& m)
           [](bivec2dc const& a0, mvec2dc_e const& a1) { return transform(a0, a1); });
     m.def("transform",
           [](trivec2dc const& a0, mvec2dc_e const& a1) { return transform(a0, a1); });
+    m.def("transform", [](std::vector<vec2dc> const& a0, mvec2dc_e const& a1) {
+        return transform(a0, a1);
+    });
+    m.def("transform", [](std::vector<bivec2dc> const& a0, mvec2dc_e const& a1) {
+        return transform(a0, a1);
+    });
+    m.def("transform", [](std::vector<trivec2dc> const& a0, mvec2dc_e const& a1) {
+        return transform(a0, a1);
+    });
     m.def("transform",
           [](vec3dc const& a0, mvec3dc_u const& a1) { return transform(a0, a1); });
     m.def("transform",
@@ -1267,6 +1276,18 @@ void register_functions_cga(nb::module_& m)
           [](trivec3dc const& a0, mvec3dc_u const& a1) { return transform(a0, a1); });
     m.def("transform",
           [](quadvec3dc const& a0, mvec3dc_u const& a1) { return transform(a0, a1); });
+    m.def("transform", [](std::vector<vec3dc> const& a0, mvec3dc_u const& a1) {
+        return transform(a0, a1);
+    });
+    m.def("transform", [](std::vector<bivec3dc> const& a0, mvec3dc_u const& a1) {
+        return transform(a0, a1);
+    });
+    m.def("transform", [](std::vector<trivec3dc> const& a0, mvec3dc_u const& a1) {
+        return transform(a0, a1);
+    });
+    m.def("transform", [](std::vector<quadvec3dc> const& a0, mvec3dc_u const& a1) {
+        return transform(a0, a1);
+    });
     m.def("twdg1", [](pscalar2dc const& a0, vec2dc const& a1) { return twdg1(a0, a1); });
     m.def("twdg1", [](vec2dc const& a0, pscalar2dc const& a1) { return twdg1(a0, a1); });
     m.def("twdg1", [](trivec2dc const& a0, vec2dc const& a1) { return twdg1(a0, a1); });

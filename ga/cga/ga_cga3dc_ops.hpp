@@ -6,15 +6,20 @@
 #include "ga_cga3dc_ops_basics.hpp"
 #include "ga_cga3dc_ops_products.hpp"
 
+#include "../detail/ga_moebius_matrices.hpp" // how transform moves one object, and many
+
 #include "../detail/type_t/ga_type3d.hpp" // Vec3d<T>: the Euclidean position and
                                           // direction arguments, and what the
                                           // position / direction accessors return
 
-#include <cmath>     // dipole_points
-#include <complex>   // exp/log/sqrt of regressive versors (central subalgebra = C)
-#include <limits>    // get_translation zero-direction guard
-#include <stdexcept> // dipole_points: the imaginary dipole
-#include <utility>   // std::pair
+#include <cmath>       // dipole_points
+#include <complex>     // exp/log/sqrt of regressive versors (central subalgebra = C)
+#include <limits>      // get_translation zero-direction guard
+#include <span>        // std::span (transform of many objects)
+#include <stdexcept>   // dipole_points: the imaginary dipole
+#include <type_traits> // std::type_identity_t
+#include <utility>     // std::pair
+#include <vector>      // std::vector (transform of many objects)
 
 ////////////////////////////////////////////////////////////////////////////////
 // provides cga3dc geometric operations (layer under construction):
@@ -28,7 +33,8 @@
 // - get_dilation()          -> motor scaling by sigma about a point
 // - get_transversion()      -> special conformal transformation motor
 // - get_loxodromic()        -> two-fixed-point motor from a dipole
-// - transform()             -> apply motor: sandwich M (v) u (v) rrev(M)
+// - transform()             -> apply motor: sandwich M (v) u (v) rrev(M), to one
+//                              object or to many at once
 // - invert_on()             -> inversion in a sphere or plane (flector
 //                              sandwich)
 //
@@ -269,37 +275,163 @@ inline MVec3dc_U<T> rsqrt(MVec3dc_U<T> const& M)
 // weight-one representative is needed.
 ////////////////////////////////////////////////////////////////////////////////
 
+/////////////////////////////////////////////////////////////////////////////////////////
+// apply a conformal motion, a translation, rotation, dilation or transversion or several
+// of them, to an object X by a motor M: M ⟇ X ⟇ rrev(M), up to rounding in every form.
+//
+//     transform(X, M)                    one object
+//     transform(objects, M)              a std::vector of them, in a new std::vector
+//     transform(objects, M, out)         written into existing memory; out may be objects
+//
+// M is a unit motor (from get_translation, get_rotation, get_dilation, get_transversion
+// or rexp); by another one the result is scaled by M ⟇ rrev(M), which an object's
+// position does not feel.
+//
+// One object is moved by the motor as a 2 x 2 matrix of quaternions, the Moebius map
+// x -> (a x + b) (c x + d)^-1 (detail::moebius_map3dc in ga_moebius_matrices.hpp): 104
+// multiplications for a round point, a sphere or a plane where the two products take 336,
+// 192 for a dipole, a circle or a line where they take 416.
+// One motor for many objects: hand over all of them at once. The motor's matrix for that
+// kind of object is then built once, and 25 multiplications per round point, sphere or
+// plane, 100 per dipole, circle or line, are left. Measured by
+// ga_test/utilities/bench_transformations.cpp.
+/////////////////////////////////////////////////////////////////////////////////////////
+
 template <typename T, typename U>
     requires(numeric_type<T> && numeric_type<U>)
-constexpr Vec3dc<std::common_type_t<T, U>> transform(Vec3dc<T> const& v,
-                                                     MVec3dc_U<U> const& M)
+HD_GA_FORCE_INLINE constexpr Vec3dc<std::common_type_t<T, U>>
+transform(Vec3dc<T> const& v, MVec3dc_U<U> const& M)
 {
-    return gr1(rgpr(rgpr(M, v), rrev(M)));
+    // computes M ⟇ v ⟇ rrev(M), i.e. gr1(rgpr(rgpr(M, v), rrev(M)))
+    return detail::moebius_map3dc<std::common_type_t<T, U>>(M)(v);
 }
 
 template <typename T, typename U>
     requires(numeric_type<T> && numeric_type<U>)
-constexpr BiVec3dc<std::common_type_t<T, U>> transform(BiVec3dc<T> const& B,
-                                                       MVec3dc_U<U> const& M)
+HD_GA_FORCE_INLINE constexpr BiVec3dc<std::common_type_t<T, U>>
+transform(BiVec3dc<T> const& B, MVec3dc_U<U> const& M)
 {
-    return gr2(rgpr(rgpr(M, B), rrev(M)));
+    // computes M ⟇ B ⟇ rrev(M), i.e. gr2(rgpr(rgpr(M, B), rrev(M)))
+    return detail::moebius_map3dc<std::common_type_t<T, U>>(M)(B);
 }
 
 template <typename T, typename U>
     requires(numeric_type<T> && numeric_type<U>)
-constexpr TriVec3dc<std::common_type_t<T, U>> transform(TriVec3dc<T> const& t,
-                                                        MVec3dc_U<U> const& M)
+HD_GA_FORCE_INLINE constexpr TriVec3dc<std::common_type_t<T, U>>
+transform(TriVec3dc<T> const& t, MVec3dc_U<U> const& M)
 {
-    return gr3(rgpr(rgpr(M, t), rrev(M)));
+    // computes M ⟇ t ⟇ rrev(M), i.e. gr3(rgpr(rgpr(M, t), rrev(M)))
+    return detail::moebius_map3dc<std::common_type_t<T, U>>(M)(t);
 }
 
 template <typename T, typename U>
     requires(numeric_type<T> && numeric_type<U>)
-constexpr QuadVec3dc<std::common_type_t<T, U>> transform(QuadVec3dc<T> const& Q,
-                                                         MVec3dc_U<U> const& M)
+HD_GA_FORCE_INLINE constexpr QuadVec3dc<std::common_type_t<T, U>>
+transform(QuadVec3dc<T> const& Q, MVec3dc_U<U> const& M)
 {
-    return gr4(rgpr(rgpr(M, Q), rrev(M)));
+    // computes M ⟇ Q ⟇ rrev(M), i.e. gr4(rgpr(rgpr(M, Q), rrev(M)))
+    return detail::moebius_map3dc<std::common_type_t<T, U>>(M)(Q);
 }
+
+template <typename T, typename U>
+    requires(numeric_type<T> && numeric_type<U>)
+constexpr std::vector<Vec3dc<std::common_type_t<T, U>>>
+transform(std::vector<Vec3dc<T>> const& vs, MVec3dc_U<U> const& M)
+{
+    // computes M ⟇ v ⟇ rrev(M) for every v: it is linear in v, so one matrix, M's, serves
+    // all
+    using ctype = std::common_type_t<T, U>;
+    return detail::apply_to_all<Vec3dc<ctype>>(
+        vs, detail::conformal_matrix3dc<ctype, Vec3dc<ctype>>(M));
+}
+
+template <typename T>
+    requires(numeric_type<T>)
+constexpr void transform(std::span<Vec3dc<std::type_identity_t<T>> const> vs,
+                         MVec3dc_U<T> const& M,
+                         std::span<Vec3dc<std::type_identity_t<T>>> out)
+{
+    // computes M ⟇ v ⟇ rrev(M) for every v: it is linear in v, so one matrix, M's, serves
+    // all
+    detail::apply_to_all(vs, detail::conformal_matrix3dc<T, Vec3dc<T>>(M), out,
+                         "transform");
+}
+
+template <typename T, typename U>
+    requires(numeric_type<T> && numeric_type<U>)
+constexpr std::vector<BiVec3dc<std::common_type_t<T, U>>>
+transform(std::vector<BiVec3dc<T>> const& Bs, MVec3dc_U<U> const& M)
+{
+    // computes M ⟇ B ⟇ rrev(M) for every B: it is linear in B, so one matrix, M's, serves
+    // all
+    using ctype = std::common_type_t<T, U>;
+    return detail::apply_to_all<BiVec3dc<ctype>>(
+        Bs, detail::conformal_matrix_lines3dc<ctype, BiVec3dc<ctype>>(M));
+}
+
+template <typename T>
+    requires(numeric_type<T>)
+constexpr void transform(std::span<BiVec3dc<std::type_identity_t<T>> const> Bs,
+                         MVec3dc_U<T> const& M,
+                         std::span<BiVec3dc<std::type_identity_t<T>>> out)
+{
+    // computes M ⟇ B ⟇ rrev(M) for every B: it is linear in B, so one matrix, M's, serves
+    // all
+    detail::apply_to_all(Bs, detail::conformal_matrix_lines3dc<T, BiVec3dc<T>>(M), out,
+                         "transform");
+}
+
+template <typename T, typename U>
+    requires(numeric_type<T> && numeric_type<U>)
+constexpr std::vector<TriVec3dc<std::common_type_t<T, U>>>
+transform(std::vector<TriVec3dc<T>> const& ts, MVec3dc_U<U> const& M)
+{
+    // computes M ⟇ t ⟇ rrev(M) for every t: it is linear in t, so one matrix, M's, serves
+    // all
+    using ctype = std::common_type_t<T, U>;
+    return detail::apply_to_all<TriVec3dc<ctype>>(
+        ts, detail::conformal_matrix_lines3dc<ctype, TriVec3dc<ctype>>(M));
+}
+
+template <typename T>
+    requires(numeric_type<T>)
+constexpr void transform(std::span<TriVec3dc<std::type_identity_t<T>> const> ts,
+                         MVec3dc_U<T> const& M,
+                         std::span<TriVec3dc<std::type_identity_t<T>>> out)
+{
+    // computes M ⟇ t ⟇ rrev(M) for every t: it is linear in t, so one matrix, M's, serves
+    // all
+    detail::apply_to_all(ts, detail::conformal_matrix_lines3dc<T, TriVec3dc<T>>(M), out,
+                         "transform");
+}
+
+template <typename T, typename U>
+    requires(numeric_type<T> && numeric_type<U>)
+constexpr std::vector<QuadVec3dc<std::common_type_t<T, U>>>
+transform(std::vector<QuadVec3dc<T>> const& Qs, MVec3dc_U<U> const& M)
+{
+    // computes M ⟇ Q ⟇ rrev(M) for every Q: it is linear in Q, so one matrix, M's, serves
+    // all
+    using ctype = std::common_type_t<T, U>;
+    return detail::apply_to_all<QuadVec3dc<ctype>>(
+        Qs, detail::conformal_matrix3dc<ctype, QuadVec3dc<ctype>>(M));
+}
+
+template <typename T>
+    requires(numeric_type<T>)
+constexpr void transform(std::span<QuadVec3dc<std::type_identity_t<T>> const> Qs,
+                         MVec3dc_U<T> const& M,
+                         std::span<QuadVec3dc<std::type_identity_t<T>>> out)
+{
+    // computes M ⟇ Q ⟇ rrev(M) for every Q: it is linear in Q, so one matrix, M's, serves
+    // all
+    detail::apply_to_all(Qs, detail::conformal_matrix3dc<T, QuadVec3dc<T>>(M), out,
+                         "transform");
+}
+
+/////////////////////////////////////////////////////////////////////////////////////////
+// invert an object in a sphere or a plane
+/////////////////////////////////////////////////////////////////////////////////////////
 
 template <typename T, typename U>
     requires(numeric_type<T> && numeric_type<U>)

@@ -3,10 +3,14 @@
 
 #include "ga_test_arith_check.hpp"
 #include "ga_test_op_count.hpp"
+#include "ga_test_sandwich_forms.hpp"
 #include "ga_test_transwedge.hpp"
 
 #include <cmath>
+#include <complex>
 #include <limits>
+#include <stdexcept>
+#include <vector>
 
 /////////////////////////////////////////////////////////////////////////////////////////
 // CGA contracts: the arithmetic of every value type, the multivector constructors from
@@ -972,21 +976,288 @@ TEST_SUITE("CGA contracts")
                              OP_COUNT_PRODUCT(rtwdg1(a, b))) >= 6);
     }
 
-    TEST_CASE("cga2dc / cga3dc: what a transformation evaluates")
+    TEST_CASE("cga2dc / cga3dc: every form of a transformation is the sandwich, exactly")
     {
-        using op_count::count, op_count::general, op_count::ops;
+        // for any numbers in the motor, no versors, and in the object
+        sandwich_forms::draws d;
+        auto const r = [&] { return d.integer(); };
+        auto const one = [](auto const& x, auto const& M) { return transform(x, M); };
+        auto const list = one;
+        auto const into = [](auto in, auto const& M, auto out) { transform(in, M, out); };
+        auto const check = [&](auto motor, auto object, auto grade) {
+            auto const two = [&](auto const& x, auto const& M) {
+                return grade(rgpr(rgpr(M, x), rrev(M)));
+            };
+            CHECK(sandwich_forms::exact(motor, object, two, one, list, into).none());
+        };
+        auto const g1 = [](auto const& X) { return gr1(X); };
+        auto const g2 = [](auto const& X) { return gr2(X); };
+        auto const g3 = [](auto const& X) { return gr3(X); };
+        auto const g4 = [](auto const& X) { return gr4(X); };
 
-        // the two products of the sandwich, multiplied out
+        auto const motor2 = [&] {
+            return mvec2dc_e(r(), r(), r(), r(), r(), r(), r(), r());
+        };
+        check(motor2, [&] { return vec2dc(r(), r(), r(), r()); }, g1);
+        check(motor2, [&] { return bivec2dc(r(), r(), r(), r(), r(), r()); }, g2);
+        check(motor2, [&] { return trivec2dc(r(), r(), r(), r()); }, g3);
+
+        auto const motor3 = [&] {
+            return mvec3dc_u(r(), r(), r(), r(), r(), r(), r(), r(), r(), r(), r(), r(),
+                             r(), r(), r(), r());
+        };
+        check(motor3, [&] { return vec3dc(r(), r(), r(), r(), r()); }, g1);
+        check(
+            motor3,
+            [&] { return bivec3dc(r(), r(), r(), r(), r(), r(), r(), r(), r(), r()); },
+            g2);
+        check(
+            motor3,
+            [&] { return trivec3dc(r(), r(), r(), r(), r(), r(), r(), r(), r(), r()); },
+            g3);
+        check(motor3, [&] { return quadvec3dc(r(), r(), r(), r(), r()); }, g4);
+    }
+
+    TEST_CASE("cga2dc / cga3dc: a motor is the matrix of a Moebius map")
+    {
+        // the product of two motors is the product of their matrices, for any numbers,
+        // and a point x goes to (a x + b) (c x + d)^-1
+        sandwich_forms::draws d;
+        auto const r = [&] { return d.integer(); };
+        auto const u = [&] { return value_t(d.real()); };
+
+        using complex = std::complex<value_t>;
+        struct matrix2 {
+            complex a, b, c, d;
+            explicit matrix2(mvec2dc_e const& M)
+            {
+                hd::ga::detail::moebius_map2dc<value_t> const A(M);
+                a = {A.ar, A.ai};
+                b = {A.br, A.bi};
+                c = {A.cr, A.ci};
+                d = {A.dr, A.di};
+            }
+        };
+        for (int k = 0; k < 50; ++k) {
+            mvec2dc_e const M1(r(), r(), r(), r(), r(), r(), r(), r());
+            mvec2dc_e const M2(r(), r(), r(), r(), r(), r(), r(), r());
+            matrix2 const A(M1), B(M2), C(rgpr(M1, M2));
+            CHECK(C.a == A.a * B.a + A.b * B.c);
+            CHECK(C.b == A.a * B.b + A.b * B.d);
+            CHECK(C.c == A.c * B.a + A.d * B.c);
+            CHECK(C.d == A.c * B.b + A.d * B.d);
+        }
+        mvec2dc_e const M(rgpr(
+            get_translation(value_t(0.7), value_t(-0.4)),
+            mvec2dc_e(rgpr(get_rotation(value_t(0.3), value_t(1.1), value_t(0.8)),
+                           get_dilation(value_t(-0.5), value_t(0.2), value_t(1.7))))));
+        matrix2 const A(M);
+        for (int k = 0; k < 20; ++k) {
+            complex const z(u(), u());
+            vec2d const p =
+                position(transform(round_point2dc(z.real(), z.imag(), value_t(0.0)), M));
+            complex const w = (A.a * z + A.b) / (A.c * z + A.d);
+            CHECK(std::abs(complex(p.x, p.y) - w) < per_precision(1.0e-14, 2.0e-6));
+        }
+
+        // in space with quaternions
+        using quat = hd::ga::detail::quaternion<value_t>;
+        auto const mul = [](quat const& p, quat const& q) {
+            return quat{p.w * q.w - p.x * q.x - p.y * q.y - p.z * q.z,
+                        p.w * q.x + p.x * q.w + p.y * q.z - p.z * q.y,
+                        p.w * q.y - p.x * q.z + p.y * q.w + p.z * q.x,
+                        p.w * q.z + p.x * q.y - p.y * q.x + p.z * q.w};
+        };
+        auto const add = [](quat const& p, quat const& q) {
+            return quat{p.w + q.w, p.x + q.x, p.y + q.y, p.z + q.z};
+        };
+        auto const off = [](quat const& p, quat const& q) {
+            return std::max({std::abs(p.w - q.w), std::abs(p.x - q.x),
+                             std::abs(p.y - q.y), std::abs(p.z - q.z)});
+        };
+        using map3 = hd::ga::detail::moebius_map3dc<value_t>;
+        auto const draw = [&] {
+            return mvec3dc_u(r(), r(), r(), r(), r(), r(), r(), r(), r(), r(), r(), r(),
+                             r(), r(), r(), r());
+        };
+        for (int k = 0; k < 50; ++k) {
+            mvec3dc_u const M1 = draw(), M2 = draw();
+            map3 const P(M1), Q(M2), R(mvec3dc_u(rgpr(M1, M2)));
+            CHECK(off(R.a, add(mul(P.a, Q.a), mul(P.b, Q.c))) == value_t(0.0));
+            CHECK(off(R.b, add(mul(P.a, Q.b), mul(P.b, Q.d))) == value_t(0.0));
+            CHECK(off(R.c, add(mul(P.c, Q.a), mul(P.d, Q.c))) == value_t(0.0));
+            CHECK(off(R.d, add(mul(P.c, Q.b), mul(P.d, Q.d))) == value_t(0.0));
+        }
+        mvec3dc_u const N(
+            rgpr(get_transversion(value_t(0.1), value_t(-0.2), value_t(0.15)),
+                 mvec3dc_u(rgpr(
+                     get_translation(value_t(0.7), value_t(-0.4), value_t(0.2)),
+                     get_rotation(value_t(0.3), value_t(1.1), value_t(0.0), value_t(0.2),
+                                  value_t(-1.0), value_t(0.5), value_t(0.8))))));
+        map3 const B(N);
+        for (int k = 0; k < 20; ++k) {
+            quat const x{value_t(0.0), u(), u(), u()};
+            vec3d const p =
+                position(transform(round_point3dc(x.x, x.y, x.z, value_t(0.0)), N));
+            // y (c x + d) = a x + b
+            quat const y{value_t(0.0), p.x, p.y, p.z};
+            CHECK(off(mul(y, add(mul(B.c, x), B.d)), add(mul(B.a, x), B.b)) <
+                  per_precision(1.0e-14, 4.0e-6));
+        }
+    }
+
+    TEST_CASE("cga2dc / cga3dc: what the forms of a transformation lose to rounding")
+    {
+        // a rotation, a translation and a dilation one after the other, in units of
+        // float's epsilon, root mean square: two products / one object / a list of them
+        sandwich_forms::draws d;
+        auto const r = [&] { return d.real(); };
+        auto const f = [&] { return float(r()); };
+        auto const one = [](auto const& x, auto const& M) { return transform(x, M); };
+        auto const report = [](char const* object, sandwich_forms::losses const& l) {
+            INFO(object << ": rms " << l.two.rms() << " " << l.one.rms() << " "
+                        << l.list.rms() << ", largest " << l.two.worst << " "
+                        << l.one.worst << " " << l.list.worst);
+            CHECK(l.one.rms() < 1.4 * l.two.rms());
+            CHECK(l.list.rms() < 2.5 * l.two.rms());
+        };
+        auto const motor2 = [&] {
+            return MVec2dc_E<float>(MVec2dc_E<double>(
+                rgpr(MVec2dc_E<double>(rgpr(get_translation(r(), r()),
+                                            get_rotation(r(), r(), 3.0 * r()))),
+                     get_dilation(r(), r(), std::exp(r())))));
+        };
+        report("2D round point",
+               sandwich_forms::rounding<MVec2dc_E<double>, Vec2dc<double>>(
+                   motor2, [&] { return Vec2dc<float>(f(), f(), f(), f()); },
+                   [](auto const& x, auto const& M) {
+                       return gr1(rgpr(rgpr(M, x), rrev(M)));
+                   },
+                   one, one));
+        report("2D dipole",
+               sandwich_forms::rounding<MVec2dc_E<double>, BiVec2dc<double>>(
+                   motor2, [&] { return BiVec2dc<float>(f(), f(), f(), f(), f(), f()); },
+                   [](auto const& x, auto const& M) {
+                       return gr2(rgpr(rgpr(M, x), rrev(M)));
+                   },
+                   one, one));
+        auto const motor3 = [&] {
+            return MVec3dc_U<float>(MVec3dc_U<double>(
+                rgpr(MVec3dc_U<double>(
+                         rgpr(get_translation(r(), r(), r()),
+                              get_rotation(r(), r(), r(), 1.0, r(), r(), 3.0 * r()))),
+                     get_dilation(r(), r(), r(), std::exp(r())))));
+        };
+        report("3D round point",
+               sandwich_forms::rounding<MVec3dc_U<double>, Vec3dc<double>>(
+                   motor3, [&] { return Vec3dc<float>(f(), f(), f(), f(), f()); },
+                   [](auto const& x, auto const& M) {
+                       return gr1(rgpr(rgpr(M, x), rrev(M)));
+                   },
+                   one, one));
+        report("3D circle",
+               sandwich_forms::rounding<MVec3dc_U<double>, TriVec3dc<double>>(
+                   motor3,
+                   [&] {
+                       return TriVec3dc<float>(f(), f(), f(), f(), f(), f(), f(), f(),
+                                               f(), f());
+                   },
+                   [](auto const& x, auto const& M) {
+                       return gr3(rgpr(rgpr(M, x), rrev(M)));
+                   },
+                   one, one));
+
+        // under a large dilation the two products leave the image's weight as a small
+        // difference; the motor's matrix has e^(zeta/2) and e^(-zeta/2) in it. The error
+        // of a point's position, relative to its distance, in float's epsilon
+        double const eps_f = double(std::numeric_limits<float>::epsilon());
+        double of_two = 0.0, of_one = 0.0;
+        int const n = 400;
+        for (int i = 0; i < n; ++i) {
+            MVec3dc_U<float> const M(get_dilation(r(), r(), r(), 100.0));
+            MVec3dc_U<double> const Md(M);
+            double const x = r(), y = r(), z = r();
+            Vec3dc<float> const P{float(x), float(y), float(z), 1.0f,
+                                  float(0.5 * (x * x + y * y + z * z))};
+            Vec3d<double> const want = position(
+                Vec3dc<double>(gr1(rgpr(rgpr(Md, Vec3dc<double>(P)), rrev(Md)))));
+            auto const error_sq = [&](Vec3dc<float> const& Q) {
+                Vec3d<double> const off = position(Vec3dc<double>(Q)) - want;
+                using hd::ga::detail::coeff_sq;
+                return double(coeff_sq(off)) / double(coeff_sq(want)) / (eps_f * eps_f);
+            };
+            of_two += error_sq(Vec3dc<float>(gr1(rgpr(rgpr(M, P), rrev(M)))));
+            of_one += error_sq(transform(P, M));
+        }
+        INFO("dilation by 100: rms " << std::sqrt(of_two / n) << " "
+                                     << std::sqrt(of_one / n));
+        CHECK(std::sqrt(of_one / n) < 2.0);
+        CHECK(std::sqrt(of_one / n) < 0.1 * std::sqrt(of_two / n));
+    }
+
+    TEST_CASE("cga2dc / cga3dc: many objects transformed into existing memory")
+    {
+        mvec3dc_u const M =
+            get_rotation(value_t(0.5), value_t(0.0), value_t(0.0), value_t(0.0),
+                         value_t(0.0), value_t(1.0), value_t(0.6));
+        std::vector<vec3dc> const p{
+            round_point3dc(value_t(1.0), value_t(2.0), value_t(3.0), value_t(0.0)),
+            round_point3dc(value_t(-1.0), value_t(0.5), value_t(0.0), value_t(0.0))};
+        std::vector<vec3dc> out(2);
+        transform(p, M, out);
+        for (size_t k = 0; k < p.size(); ++k)
+            CHECK(is_close(out[k], transform(p[k], M)));
+
+        // nothing to transform is no error, memory of another size is
+        std::vector<vec3dc> none;
+        CHECK_NOTHROW(transform(none, M, none));
+        CHECK_THROWS_WITH_AS(transform(p, M, none),
+                             doctest::Contains("transform: the memory for the results"),
+                             std::invalid_argument);
+        mvec2dc_e const M2 = get_translation(value_t(1.0), value_t(2.0));
+        std::vector<trivec2dc> const c{
+            circle2dc(value_t(0.0), value_t(0.0), value_t(1.0))};
+        std::vector<trivec2dc> few;
+        CHECK_THROWS_WITH_AS(transform(c, M2, few),
+                             doctest::Contains("transform: the memory for the results"),
+                             std::invalid_argument);
+    }
+
+    TEST_CASE("cga2dc / cga3dc: what a transformation evaluates, for one and for many")
+    {
+        using op_count::batch_ops, op_count::count, op_count::count_batch;
+        using op_count::general, op_count::of, op_count::ops;
+
+        // one object: the motor as a 2 x 2 matrix of complex numbers or quaternions; a
+        // list of them: by the motor's matrix for that kind of object, built once
+        auto const many = [](auto const& x, auto const& M) {
+            return count_batch([&](std::size_t n) {
+                return transform(std::vector<std::remove_cvref_t<decltype(x)>>(n, x), M);
+            });
+        };
         auto const M2 = general<mvec2dc_e>();
-        CHECK(count([&] { return transform(general<vec2dc>(), M2); }) == ops{96, 80});
-        CHECK(count([&] { return transform(general<bivec2dc>(), M2); }) == ops{112, 96});
-        CHECK(count([&] { return transform(general<trivec2dc>(), M2); }) == ops{96, 80});
+        CHECK(count([&] { return transform(general<vec2dc>(), M2); }) == ops{40, 35});
+        CHECK(count([&] { return transform(general<bivec2dc>(), M2); }) == ops{56, 50});
+        CHECK(count([&] { return transform(general<trivec2dc>(), M2); }) == ops{40, 35});
+        CHECK(many(general<vec2dc>(), M2).once == ops{32, 28});
+        CHECK(many(general<vec2dc>(), M2).each == ops{16, 12});
+        CHECK(many(general<bivec2dc>(), M2).once == ops{36, 28});
+        CHECK(many(general<bivec2dc>(), M2).each == ops{36, 30});
+        CHECK(many(general<trivec2dc>(), M2).once == ops{32, 28});
+        CHECK(many(general<trivec2dc>(), M2).each == ops{16, 12});
 
         auto const M = general<mvec3dc_u>();
-        CHECK(count([&] { return transform(general<vec3dc>(), M); }) == ops{336, 304});
-        CHECK(count([&] { return transform(general<bivec3dc>(), M); }) == ops{416, 384});
-        CHECK(count([&] { return transform(general<trivec3dc>(), M); }) == ops{416, 384});
-        CHECK(count([&] { return transform(general<quadvec3dc>(), M); }) ==
-              ops{336, 304});
+        CHECK(count([&] { return transform(general<vec3dc>(), M); }) == ops{104, 96});
+        CHECK(count([&] { return transform(general<bivec3dc>(), M); }) == ops{192, 181});
+        CHECK(count([&] { return transform(general<trivec3dc>(), M); }) == ops{192, 181});
+        CHECK(count([&] { return transform(general<quadvec3dc>(), M); }) == ops{104, 96});
+        CHECK(many(general<vec3dc>(), M).once == ops{96, 169});
+        CHECK(many(general<vec3dc>(), M).each == ops{25, 20});
+        CHECK(many(general<bivec3dc>(), M).once == ops{160, 512});
+        CHECK(many(general<bivec3dc>(), M).each == ops{100, 90});
+        CHECK(many(general<trivec3dc>(), M).once == ops{160, 512});
+        CHECK(many(general<trivec3dc>(), M).each == ops{100, 90});
+        CHECK(many(general<quadvec3dc>(), M).once == ops{96, 169});
+        CHECK(many(general<quadvec3dc>(), M).each == ops{25, 20});
     }
 }

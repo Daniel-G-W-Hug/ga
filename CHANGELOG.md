@@ -2069,3 +2069,17 @@
            gone; for one object and for a std::vector call transform. The results are the
            same up to rounding. The bench ga_sta_bench_transform is gone too, its arms are
            in ga_bench_transformations.
+- 2027/01: faster conformal transformations. transform of cga2dc and cga3dc evaluates the
+           motor as what it is for the points, a Moebius map x -> (a x + b) (c x + d)^-1,
+           with complex numbers in the plane and quaternions in space: the sandwich is A S
+           A* for the 2 x 2 matrices of the motor and of the object. In space a round
+           point or a sphere takes 104 multiplications in place of 336 and a dipole, a
+           circle or a line 192 in place of 416: 3.4 to 3.7 and 2.0 to 2.6 times faster,
+           in the plane 1.3 to 1.5 times (without fused multiply-add 2.0 to 3.3 and 1.5 to
+           2.3), and as fast as the same written by hand. NEW: many objects by one motor,
+           transform(objects, M) for a std::vector and transform(objects, M, out) into
+           existing memory, the objects' own included, in C++, Python and Lua (a table): 3
+           to 25 times faster than a loop of single calls was. The results are the same up
+           to rounding, and a large dilation loses fewer digits. New:
+           ga/detail/ga_moebius_matrices.hpp. In every algebra the loop over many objects
+           now keeps a copy of the matrix of its own.
