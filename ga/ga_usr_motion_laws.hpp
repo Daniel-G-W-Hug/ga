@@ -304,9 +304,9 @@ Point acceleration_at(motion_state<D> const& s, Point const& X)
 // the curve's time u. What is needed is the other way, u(s), with its derivatives 1 / g
 // and -g' / g^3. They are taken from the curve itself; u(s) comes from a table, in which
 // each panel holds the quintic through u and both derivatives at its ends. The panels are
-// halved until the quintic gives the distance back to about 1e-12 of the length (4000
-// roundings; in float that is 5e-4 of it), so at() costs one evaluation of the curve and
-// no integration.
+// halved until the quintic gives the distance back to about 1e-12 of the length, in float
+// to 16 roundings, 2e-6 of it (or to what the curve's own rounding leaves, if that is
+// more), so at() costs one evaluation of the curve and no integration.
 template <int D> class motion_path {
 
     using algebra = detail::motion_algebra<D>;
@@ -417,10 +417,13 @@ template <int D> class motion_path {
         return half * sum;
     }
 
-    // u at the distance s between two knots
+    // u at the distance s between two knots. Where the point nearly stops, a panel can be
+    // shorter than the distance is known: its ends may have the same s, and its time is
+    // kept between theirs.
     static value_t quintic(knot const& a, knot const& b, value_t s)
     {
         value_t const L = b.s - a.s;
+        if (!(L > 0.0)) return b.u;
         value_t const x = (s - a.s) / L, y = value_t(1.0) - x;
         value_t const x3 = x * x * x, y3 = y * y * y;
         // the quintic Hermite basis, for the left end and, mirrored, for the right one
@@ -430,8 +433,24 @@ template <int D> class motion_path {
         value_t const value_b = x3 * (1 + 3 * y + 6 * y * y);
         value_t const slope_b = -x3 * y * (1 + 3 * y);
         value_t const bend_b = value_t(0.5) * x3 * y * y;
-        return value_a * a.u + value_b * b.u + L * (slope_a * a.u_s + slope_b * b.u_s) +
-               L * L * (bend_a * a.u_ss + bend_b * b.u_ss);
+        value_t const u = value_a * a.u + value_b * b.u +
+                          L * (slope_a * a.u_s + slope_b * b.u_s) +
+                          L * L * (bend_a * a.u_ss + bend_b * b.u_ss);
+        return std::clamp(u, a.u, b.u);
+    }
+
+    // What the rounding of the curve makes of a distance near the time u, over a time
+    // `span`: u itself is rounded, which counts where the times are far from zero, and
+    // the point's velocity is a sum whose parts can cancel, the turning times the point's
+    // distance from the body's origin and the velocity there.
+    value_t rounding_near(value_t u, value_t span) const
+    {
+        motion_state<D> const s = curve_.at(u);
+        value_t const parts =
+            value_t(pga::weight_nrm(s.twist)) * value_t(pga::bulk_nrm(point_)) +
+            value_t(pga::bulk_nrm(s.twist));
+        return std::numeric_limits<value_t>::epsilon() *
+               (std::abs(u) * speed(s)[0] + span * parts);
     }
 
     // the panels from the last knot to the time `to`, by halves until they are good
@@ -440,12 +459,18 @@ template <int D> class motion_path {
         knot const from = knots_.back();
         value_t const L = length(from.u, to);
         knot const next = knot_at(from.s + L, to);
-        value_t const tol = value_t(4.0e3) * std::numeric_limits<value_t>::epsilon();
+        // no halving gets below the curve's own rounding
+        value_t const tol = std::max(
+            whole * std::max(value_t(4.0e3 * std::numeric_limits<double>::epsilon()),
+                             value_t(16.0) * std::numeric_limits<value_t>::epsilon()),
+            value_t(4.0) * std::max(rounding_near(from.u, to - from.u),
+                                    rounding_near(to, to - from.u)));
         bool good = true;
         for (value_t const x : {value_t(0.25), value_t(0.5), value_t(0.75)}) {
+            if (L <= tol) break; // no error in it can be larger
             value_t const u = quintic(from, next, from.s + x * L);
             good = good && u > from.u && u < to &&
-                   std::abs(length(from.u, u) - x * L) <= tol * whole;
+                   std::abs(length(from.u, u) - x * L) <= tol;
         }
         if (good) {
             knots_.push_back(next);

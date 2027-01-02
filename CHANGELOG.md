@@ -2115,3 +2115,10 @@
            magnitude it measures by, so a length, an angle or a threshold far below 1
            was compared with an absolute tolerance, and some checks could not fail. They
            are relative now, by .scale(0.0).
+- 2027/01: motion_path in float finds the place at a distance to 16 roundings of the
+           length, 2e-6 of it, where it was 5e-4; the table has some 2.5 times the
+           entries for it. And its times may start anywhere, in double too: a curve whose
+           times were far from zero, 1e5 s and a few seconds long, was refused with "the
+           point all but stops", since the table asked for more than a time's rounding
+           leaves. In double nothing changes for times that are not 1000 times as far
+           from zero as the curve is long.

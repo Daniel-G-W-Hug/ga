@@ -291,15 +291,49 @@ TEST_SUITE("PGA motion laws")
                 CHECK(off < scaled_tol(1e-13));
                 // the way from s to s + d is d long, to the chord's second order: at most
                 // 2.0e-3 of d here, where the way bends most, and a quarter of it with
-                // half of d. In float the table of times is good to 5e-4 of the length,
-                // and a thousandth of it comes out up to 6 % off
-                value_t const chord_tol = per_precision(3e-3, 0.1);
+                // half of d. In float the table of times adds its 2e-6 of the length, of
+                // which d is a thousandth
+                value_t const chord_tol = per_precision(3e-3, 6e-3);
                 for (int k = 0; k < 50; ++k) {
                     value_t const s = p.length() * value_t(k) / 50, d = p.length() / 1000;
                     value_t const chord =
                         space::length(at_time(p.time_at(s + d)) - at_time(p.time_at(s)));
                     CHECK(chord == doctest::Approx(d).epsilon(chord_tol).scale(0.0));
                 }
+                // time_at(s): the distance travelled until then is s, to 1e-12 of the
+                // length, in float to some 16 roundings of it. The distance by Gauss's
+                // rule over 128 parts of every segment: where the point nearly stops, its
+                // speed turns sharply, and 32 parts give it to 3e-11 only
+                auto const& gauss = hd::ga::detail::gauss_legendre12();
+                // (the parts in double: a time's rounding would be a share of a part)
+                auto const travelled = [&](value_t until) {
+                    double sum = 0;
+                    for (std::size_t k = 0; k + 1 < j.times.size(); ++k) {
+                        double const t = double(j.times[k]);
+                        double const part = (double(j.times[k + 1]) - t) / 128;
+                        for (int i = 0; i < 128; ++i) {
+                            double const a = t + i * part;
+                            double const half =
+                                (std::min(a + part, double(until)) - a) / 2;
+                            if (!(half > 0)) return sum;
+                            for (std::size_t q = 0; q < gauss.x.size(); ++q) {
+                                value_t const at =
+                                    value_t(a + half * (double(gauss.x[q]) + 1));
+                                sum += half * double(gauss.w[q]) *
+                                       double(space::length(
+                                           velocity_at(p.curve().at(at), X)));
+                            }
+                        }
+                    }
+                    return sum;
+                };
+                double missed = 0;
+                for (int k = 0; k <= 20; ++k) {
+                    value_t const s = p.length() * value_t(k) / 20;
+                    missed =
+                        std::max(missed, std::abs(travelled(p.time_at(s)) - double(s)));
+                }
+                CHECK(missed < double(per_precision(2e-12, 4e-6) * p.length()));
                 CHECK(p.time_at(0) == j.times.front());
                 CHECK(p.time_at(p.length()) == j.times.back());
 
@@ -322,6 +356,102 @@ TEST_SUITE("PGA motion laws")
                 }
             }
         });
+    }
+
+    TEST_CASE("motion_path: times far from zero")
+    {
+        // A curve that starts late, in seconds since some date say, is the same way. Its
+        // times are known to a rounding of theirs, epsilon * t0, and so is the place the
+        // point has reached at a distance; the table asks for no more than that.
+        in_both([]<int D>() {
+            using space = motion_space<D>;
+            CAPTURE(D);
+            draw u(27);
+            auto const X = space::point();
+            for (int run = 0; run < 20; ++run) {
+                journey<D> const j(u, 5, 90.0);
+                auto const from = [&](value_t t0) {
+                    auto times = j.times;
+                    for (value_t& t : times)
+                        t = t0 + std::round(16 * t) / 16; // exact at every t0 below
+                    return motion_path<D>(
+                        typename space::curve(times, j.poses, curve_ends::free), X);
+                };
+                auto const p = from(0);
+                // a day and a half, and 68 years, in seconds; in float a minute and an
+                // hour
+                for (value_t const t0 : {per_precision(131072.0, 64.0),
+                                         per_precision(2147483648.0, 4096.0)}) {
+                    CAPTURE(t0);
+                    auto const q = from(t0);
+                    value_t const known = std::numeric_limits<value_t>::epsilon() * t0;
+                    CHECK(std::abs(q.length() - p.length()) <
+                          16 * known + per_precision(1e-11, 1e-5));
+                    value_t apart_most = 0;
+                    for (int k = 0; k <= 50; ++k) {
+                        value_t const part = value_t(k) / 50;
+                        auto const at = [&](motion_path<D> const& way) {
+                            return unitize(
+                                space::moved(X, way.at(part * way.length()).pose));
+                        };
+                        apart_most = std::max(apart_most, space::length(at(q) - at(p)));
+                    }
+                    CHECK(apart_most < 32 * known + per_precision(1e-11, 1e-5));
+                }
+            }
+        });
+    }
+
+    TEST_CASE("motion_path: a point that nearly stops on a long way")
+    {
+        // The body turns about a place close to the point for a moment, so the point, 100
+        // from the body's origin, all but stops, and the table's panels there become
+        // shorter than a rounding of the whole length in float. Poses found by a search
+        // (2D: x, y and angle in 1/1024)
+        struct way {
+            std::vector<value_t> times;
+            std::vector<std::array<int, 3>> poses;
+        };
+        std::vector<way> const ways{{{0, 0.625, 1.625, 2.75, 3.375, 4.5},
+                                     {{{627, -58, -872}},
+                                      {{-660, -570, 551}},
+                                      {{-187, 598, 989}},
+                                      {{121, -859, 206}},
+                                      {{-447, 611, 754}},
+                                      {{254, -270, 613}}}},
+                                    {{0, 0.875, 1.875, 2.875, 3.875, 4.625},
+                                     {{{716, -768, -810}},
+                                      {{-854, -832, -450}},
+                                      {{-450, -550, -115}},
+                                      {{254, -366, -993}},
+                                      {{-450, -235, 210}},
+                                      {{-682, 596, -211}}}},
+                                    {{0, 1.375, 2.375, 3.375, 4.875, 6.375},
+                                     {{{-863, 956, -117}},
+                                      {{320, 779, 141}},
+                                      {{-117, 1024, 860}},
+                                      {{-267, 31, 241}},
+                                      {{-415, 846, 22}},
+                                      {{-540, 992, -225}}}}};
+        for (auto const& w : ways) {
+            std::vector<mvec2dp_u> poses;
+            for (auto const& q : w.poses)
+                poses.push_back(motor_from_pose2dp(
+                    pose2dp{vec2dp(value_t(q[0]) / 1024, value_t(q[1]) / 1024, 1),
+                            value_t(q[2]) / 1024}));
+            motion_path2dp const p(motion_curve2dp(w.times, poses, curve_ends::free),
+                                   vec2dp(100, 0, 1));
+            CAPTURE(p.length());
+            value_t last = w.times.front();
+            bool forward = true;
+            for (int k = 0; k <= 2000; ++k) {
+                value_t const t = p.time_at(p.length() * value_t(k) / 2000);
+                forward = forward && t >= last; // false for a NaN
+                last = t;
+            }
+            CHECK(forward);
+            CHECK(last == w.times.back());
+        }
     }
 
     TEST_CASE("motion_path: a circle, and laps without a stop")
