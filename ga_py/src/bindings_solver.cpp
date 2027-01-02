@@ -13,12 +13,11 @@
 //   goes in decides what comes out: lists for lists, arrays for arrays (a matrix
 //   two-dimensional). Vectors may be lists or arrays in both forms.
 //
-// - Several C++ functions leave the sizes to the caller: lu_solve, matrix_rank,
-//   nullspace_basis, kkt_solve, ... read n * n entries of whatever they are given. A list
-//   that is too short would be read past its end, so every size is checked here
-//   (ValueError). For that reason the generator leaves lu_solve, lstsq_solve,
-//   matrix_rank, nullspace_project and generalized_sym_eigen to this file as well
-//   (SKIP_FREE_FN_NAMES in emit_nanobind.py); tridiag_solve checks its sizes itself.
+// - A wrong size is a ValueError here, with the argument's name; in C++ it is a
+//   Solver_error (every function checks its sizes since 2027-01-02). lu_solve,
+//   lstsq_solve, matrix_rank, nullspace_project and generalized_sym_eigen stand in this
+//   file for it and for their NumPy forms (SKIP_FREE_FN_NAMES in emit_nanobind.py);
+//   tridiag_solve is generated.
 //
 // The array form of each function is registered BEFORE its list form: overloads are tried
 // in that order, and an older NumPy converts an array of one entry to a number (2.5

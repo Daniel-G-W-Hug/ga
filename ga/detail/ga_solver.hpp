@@ -14,8 +14,9 @@
 // domain-agnostic: no GA and no physics knowledge anywhere in this file.
 //
 // Every entry point throws Solver_error rather than returning a silently wrong
-// answer. Trailing `*_out` pointers default to nullptr and are computed only when
-// asked -- see "Optional out-parameters" in the project guide.
+// answer, and compares the sizes it is told with those of the vectors it is given: an
+// entry too few would be read past the end. Trailing `*_out` pointers default to nullptr
+// and are computed only when asked -- see "Optional out-parameters" in the project guide.
 //
 // INDEX -- pick by the SHAPE of the problem, not by the size of the matrix.
 //
@@ -156,8 +157,9 @@
 namespace hd::ga {
 
 /////////////////////////////////////////////////////////////////////////////////////////
-// Solver_error: thrown on a malformed input (mismatched sizes), and by lu_decomp for a
-// matrix with an all-zero ROW. Nothing else about singularity raises it: see lu_decomp.
+// Solver_error: thrown on a malformed input (mismatched sizes, an empty matrix for
+// lu_decomp), and by lu_decomp for a matrix with an all-zero ROW. Nothing else about
+// singularity raises it: see lu_decomp.
 //
 // Caught locally in det() (a zero row -> returns 0). Callers that must refuse a
 // numerically singular matrix test it themselves, RELATIVELY -- get_inertia_inverse
@@ -197,6 +199,7 @@ inline void lu_decomp(std::mdspan<double, std::dextents<size_t, 2>> a,
         throw Solver_error("hd::ga::lu_decomp: matrix is non-square or "
                            "permutation-vector size incompatible.");
     }
+    if (a.extent(0) == 0) throw Solver_error("hd::ga::lu_decomp: empty matrix.");
 
     constexpr double TINY = 1.e-20;
     int const ubound = static_cast<int>(a.extent(0)) - 1;
@@ -319,6 +322,9 @@ inline void lu_backsubs(std::mdspan<double const, std::dextents<size_t, 2>> a,
 template <typename T>
 std::vector<T> lu_solve(std::vector<T> const& A_in, std::vector<T> const& b_in, size_t n)
 {
+    if (A_in.size() != n * n || b_in.size() != n) {
+        throw Solver_error("hd::ga::lu_solve: A must have n * n entries and b n.");
+    }
     std::vector<double> a(n * n), b(n);
     for (size_t i = 0; i < n * n; ++i)
         a[i] = static_cast<double>(A_in[i]);
@@ -652,6 +658,9 @@ template <typename T>
 size_t matrix_rank(std::vector<T> const& A, size_t rows, size_t ncols,
                    double rtol = 1.0e-12)
 {
+    if (A.size() != rows * ncols) {
+        throw Solver_error("hd::ga::matrix_rank: A must have rows * ncols entries.");
+    }
     if (rows == 0 || ncols == 0) return 0;
     std::vector<double> a(rows * ncols);
     for (size_t i = 0; i < rows * ncols; ++i)
@@ -852,6 +861,9 @@ std::vector<T> nullspace_basis(std::vector<T> const& A, size_t rows, size_t ncol
                                size_t* rank_out = nullptr, double rtol = 1.0e-12,
                                size_t max_rank = detail::any_rank)
 {
+    if (A.size() != rows * ncols) {
+        throw Solver_error("hd::ga::nullspace_basis: A must have rows * ncols entries.");
+    }
     std::vector<double> a(rows * ncols);
     for (size_t i = 0; i < rows * ncols; ++i)
         a[i] = static_cast<double>(A[i]);
@@ -908,6 +920,9 @@ std::vector<T> lstsq_solve(std::vector<T> const& A, std::vector<T> const& b, siz
                            double damping = 0.0)
 {
     size_t const m = b.size();
+    if (A.size() != m * ncols) {
+        throw Solver_error("hd::ga::lstsq_solve: A must have b.size() * ncols entries.");
+    }
     if (damping <= 0.0) return minnorm_solve(A, b, ncols);
 
     // add lambda^2 = damping * trace(G)/n to the diagonal of an n x n Gram matrix
@@ -1835,6 +1850,10 @@ std::vector<T> nullspace_project(std::vector<T> const& A, std::vector<T> const& 
     if (v.size() != ncols) {
         throw Solver_error("hd::ga::nullspace_project: v must have ncols entries.");
     }
+    if (A.size() != rows * ncols) {
+        throw Solver_error(
+            "hd::ga::nullspace_project: A must have rows * ncols entries.");
+    }
     std::vector<T> Av(rows, T(0)); // the task component of v
     for (size_t i = 0; i < rows; ++i) {
         T s = T(0);
@@ -1953,6 +1972,10 @@ template <typename T> struct kkt_factor {
     std::vector<T> solve(std::vector<T> const& f, std::vector<T> const& g,
                          std::vector<T>* lambda_out = nullptr) const
     {
+        if (f.size() != n || g.size() != m) {
+            throw Solver_error("hd::ga::kkt_factor::solve: f must have n entries and g "
+                               "m.");
+        }
         size_t const rk = keep.size(), Nk = n + rk;
         std::vector<double> b(Nk, 0.0);
         for (size_t i = 0; i < n; ++i)
@@ -2003,6 +2026,10 @@ kkt_factor<T> kkt_factorize(std::vector<T> const& M, std::vector<T> const& G, si
                             size_t m, bool multipliers = true,
                             size_t rank = detail::any_rank)
 {
+    if (M.size() != n * n || G.size() != m * n) {
+        throw Solver_error("hd::ga::kkt_factorize: M must have n * n entries and G "
+                           "m * n.");
+    }
     kkt_factor<T> F;
     F.n = n;
     F.m = m;
@@ -2100,8 +2127,10 @@ T det(std::mdspan<T, Extents, LayoutPolicy, AccessorPolicy> A)
 {
     size_t const n = A.extent(0);
 
-    if (n != A.extent(1)) {
-        throw std::invalid_argument("hd::ga::det: matrix must be square.");
+    // an empty matrix is refused here: below, lu_decomp's refusal would be taken for that
+    // of a zero row
+    if (n == 0 || n != A.extent(1)) {
+        throw std::invalid_argument("hd::ga::det: matrix must be square and not empty.");
     }
 
     std::vector<double> data(n * n);

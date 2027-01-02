@@ -67,6 +67,91 @@ TEST_SUITE("numerics: preconditions")
         CHECK_THROWS_WITH_AS(
             (void)qp_ls_solve(A6, b2, 3, none, none, none, none, lo3, hi3, x2),
             doctest::Contains("must have ncols entries"), Solver_error);
+
+        // the functions that are told the sizes beside the vectors: an entry too few
+        // would be read past the end, one too many says that the sizes are not meant
+        // for this matrix
+        std::vector<double> const I2{1.0, 0.0, 0.0, 1.0}, g1{1.0};
+        std::vector<double> const G12{1.0, 1.0}; // one constraint row of two
+        for (size_t const entries : {3, 5}) {
+            std::vector<double> const A(entries, 1.0); // for a 2 x 2 matrix
+            CHECK_THROWS_WITH_AS((void)lu_solve(A, b2, 2),
+                                 doctest::Contains("lu_solve: A must have n * n"),
+                                 Solver_error);
+            CHECK_THROWS_WITH_AS((void)matrix_rank(A, 2, 2),
+                                 doctest::Contains("matrix_rank: A must have rows"),
+                                 Solver_error);
+            CHECK_THROWS_WITH_AS((void)nullspace_basis(A, 2, 2),
+                                 doctest::Contains("nullspace_basis: A must have rows"),
+                                 Solver_error);
+            CHECK_THROWS_WITH_AS((void)nullspace_project(A, b2, 2, 2),
+                                 doctest::Contains("nullspace_project: A must have rows"),
+                                 Solver_error);
+            for (double const damping : {0.0, 0.1})
+                CHECK_THROWS_WITH_AS((void)lstsq_solve(A, b2, 2, damping),
+                                     doctest::Contains("lstsq_solve: A must have b.size"),
+                                     Solver_error);
+            CHECK_THROWS_WITH_AS((void)kkt_solve(A, G12, b2, g1, 2, 1),
+                                 doctest::Contains("M must have n * n entries and G"),
+                                 Solver_error);
+        }
+        for (size_t const entries : {1, 3}) {
+            std::vector<double> const v(entries, 1.0); // for a vector of two
+            CHECK_THROWS_WITH_AS((void)lu_solve(I2, v, 2),
+                                 doctest::Contains("lu_solve: A must have n * n"),
+                                 Solver_error);
+            CHECK_THROWS_WITH_AS((void)nullspace_project(I2, v, 2, 2),
+                                 doctest::Contains("v must have ncols"), Solver_error);
+            CHECK_THROWS_WITH_AS((void)kkt_solve(I2, v, b2, g1, 2, 1),
+                                 doctest::Contains("M must have n * n entries and G"),
+                                 Solver_error);
+            CHECK_THROWS_WITH_AS((void)kkt_solve(I2, G12, v, g1, 2, 1),
+                                 doctest::Contains("f must have n entries and g"),
+                                 Solver_error);
+        }
+        for (auto const& g : {none, b2}) // for one constraint
+            CHECK_THROWS_WITH_AS((void)kkt_solve(I2, G12, b2, g, 2, 1),
+                                 doctest::Contains("f must have n entries and g"),
+                                 Solver_error);
+
+        // with the right sizes each of them answers, without rows or constraints too
+        CHECK(lu_solve(I2, b2, 2) == b2);
+        CHECK(matrix_rank(I2, 2, 2) == 2);
+        CHECK(matrix_rank(none, 0, 2) == 0);
+        CHECK(nullspace_basis(none, 0, 2).size() == 4);
+        CHECK(kkt_solve(I2, none, b2, none, 2, 0) == b2);
+    }
+
+    TEST_CASE("dense solver: an empty matrix is refused by LU and the determinant")
+    {
+        // lu_decomp read its last pivot, at [-1, -1], until 2027-01-02
+        std::vector<double> none;
+        std::vector<double> const b2{1.0, 2.0};
+        std::mdspan<double, std::dextents<size_t, 2>> const m(none.data(), 0, 0);
+        std::vector<int> no_rows;
+        std::mdspan<int, std::dextents<size_t, 1>> const perm(no_rows.data(), 0);
+        CHECK_THROWS_WITH_AS(lu_decomp(m, perm), doctest::Contains("empty matrix"),
+                             Solver_error);
+        CHECK_THROWS_WITH_AS((void)lu_solve(none, none, 0),
+                             doctest::Contains("empty matrix"), Solver_error);
+        // not the 0 that det returns for a zero row
+        CHECK_THROWS_WITH_AS((void)det(m), doctest::Contains("not empty"),
+                             std::invalid_argument);
+        // the damped route solves by LU: no unknown, no equation
+        CHECK_THROWS_WITH_AS((void)lstsq_solve(none, b2, 0, 0.1),
+                             doctest::Contains("empty matrix"), Solver_error);
+        CHECK_THROWS_WITH_AS((void)lstsq_solve(none, none, 2, 0.1),
+                             doctest::Contains("empty matrix"), Solver_error);
+        CHECK_THROWS_WITH_AS((void)nullspace_project(none, b2, 0, 2, 0.1),
+                             doctest::Contains("empty matrix"), Solver_error);
+
+        // the smallest matrix is solved
+        CHECK(lu_solve(std::vector<double>{2.0}, std::vector<double>{6.0}, 1)[0] == 3.0);
+        // the routes without LU have an answer, which a mechanism without constraints
+        // needs: every rate is free, and the constraint forces are none
+        CHECK(lstsq_solve(none, none, 2) == std::vector<double>{0.0, 0.0});
+        CHECK(nullspace_project(none, b2, 0, 2) == b2);
+        CHECK(kkt_solve(none, none, none, none, 0, 0).empty());
     }
 
     TEST_CASE("dense solver: a zero row is singular, and LU says so")

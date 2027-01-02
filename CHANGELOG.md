@@ -2140,3 +2140,12 @@
 - 2027/01: corrected: the Python wrapper is off unless asked for with
            -D_GA_BUILD_PYTHON=ON, as the documents say. The option was on, so that a fresh
            clone without nanobind could not be configured.
+- 2027/01: corrected: the dense solvers refuse sizes that do not fit. lu_solve,
+           matrix_rank, nullspace_basis, nullspace_project, lstsq_solve with damping,
+           kkt_factorize and kkt_solve read past the end of a vector that was shorter than
+           the sizes given with it, where minnorm_solve, bvls_solve and qp_ls_solve always
+           refused it. Now all throw a Solver_error with the function's name, for a vector
+           that is too long as well. And an empty matrix is refused by lu_decomp, lu_solve
+           and det (std::invalid_argument) and by the damped lstsq_solve and
+           nullspace_project, where it was a crash. Every other call gives the same
+           result, bit for bit.
