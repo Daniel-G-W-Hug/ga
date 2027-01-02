@@ -1399,15 +1399,18 @@ common_weights(std::array<axis_rows, D> const& rows)
 }
 
 // the components of T that an axis A differentiates: those whose blade spans it
-// (WithAxis) or does not
-template <typename T, std::size_t A, bool WithAxis>
-inline constexpr auto picked_components = [] {
+// (WithAxis) or does not. A function, not a lambda called on the spot: cppcheck's parser
+// stopped at that one, and with it in every file that includes this header
+template <typename T, std::size_t A, bool WithAxis> consteval auto pick_components()
+{
     using B = grid_blades<T>;
     std::array<bool, B::axes.size()> p{};
     for (std::size_t c = 0; c < B::axes.size(); ++c)
         p[c] = (((B::axes[c] >> A) & 1u) != 0u) == WithAxis;
     return p;
-}();
+}
+template <typename T, std::size_t A, bool WithAxis>
+inline constexpr auto picked_components = pick_components<T, A, WithAxis>();
 
 // one sample's contribution to the derivatives of the picked components
 template <typename T, std::size_t A, bool WithAxis, std::size_t NC, std::size_t... C>

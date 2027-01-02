@@ -2134,3 +2134,9 @@
            ga_test/utilities/check_include_order.py checks it and, with --fix, restores
            it. No other line changed. ga_bench_transformations compiles again: since the
            conformal transformations it stopped at a function nothing used.
+- 2027/01: ga_usr_grid.hpp can be read by cppcheck. Its parser stopped at a lambda that
+           initialized a variable template, and with it in every program that includes
+           ga_ega.hpp; a function takes the lambda's place, no program changes.
+- 2027/01: corrected: the Python wrapper is off unless asked for with
+           -D_GA_BUILD_PYTHON=ON, as the documents say. The option was on, so that a fresh
+           clone without nanobind could not be configured.

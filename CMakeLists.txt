@@ -119,10 +119,10 @@ cmake_dependent_option(_GA_USE_READLINE
     "Enable readline support for interactive ga_lua shell" ON
     "_GA_USE_LUA" OFF)
 
-# Optional Python wrapper (nanobind module + cross-check exporter).
-# requires Python 3.10+ and nanobind installed in the
-# Python environment that CMake's find_package(Python) discovers.
-option(_GA_BUILD_PYTHON "Build the ga_py Python wrapper and its test-data exporter" ON)
+# Optional Python wrapper (nanobind module + cross-check exporter), off unless asked for:
+# it requires Python 3.10+ and nanobind installed in the Python environment that CMake's
+# find_package(Python) discovers, and a fresh clone has neither.
+option(_GA_BUILD_PYTHON "Build the ga_py Python wrapper and its test-data exporter" OFF)
 
 # Include and setup dependencies
 include(dependencies)

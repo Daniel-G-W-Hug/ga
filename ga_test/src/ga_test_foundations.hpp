@@ -336,6 +336,7 @@ template <typename A> void check_metric()
     // of G, not a copy; it is a constant expression
     constexpr auto vec_g = A::vec_g();
     static_assert(vec_g.extent(0) == A::n && vec_g.extent(1) == A::n);
+    auto at_run_time = A::vec_g(); // the same view where the call is no constant
     std::size_t wrong_vec_g = 0;
     std::size_t copied = 0;
     for (std::size_t i = 0; i < A::n; ++i) {
@@ -344,6 +345,7 @@ template <typename A> void check_metric()
                 ++wrong_vec_g;
             }
             if (&vec_g[i, j] != &A::G()[i + 1, j + 1]) ++copied;
+            if (&at_run_time[i, j] != &vec_g[i, j]) ++copied;
         }
     }
     CHECK(wrong_vec_g == 0);

@@ -449,6 +449,7 @@ TEST_SUITE("PGA motion laws")
             motion_path2dp const p(motion_curve2dp(w.times, poses, curve_ends::free),
                                    vec2dp(100, 0, 1));
             CAPTURE(p.length());
+            CHECK(p.point() == vec2dp(100, 0, 1));
             value_t last = w.times.front();
             bool forward = true;
             for (int k = 0; k <= 2000; ++k) {
@@ -476,6 +477,11 @@ TEST_SUITE("PGA motion laws")
             motion_path<D> const p(
                 typename space::curve(times, poses, curve_ends::closed));
             CHECK(p.length() == doctest::Approx(2 * 2 * pi)); // it is the circle
+            // measured by the body's origin unless told otherwise, and by a point of
+            // weight one whatever weight it is given with
+            CHECK(p.point() == body_origin<D>());
+            CHECK(motion_path<D>(p.curve(), value_t(2) * body_origin<D>()).point() ==
+                  p.point());
 
             value_t const speed = 1.5;
             auto const law = time_law::at_speed(3 * p.length(), speed, 0.4);
