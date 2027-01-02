@@ -9,7 +9,12 @@
 //
 //     ga_bindgen/.venv/bin/python ga_test/utilities/gen_crosscheck_tests.py
 
+#include "ga/ga_cga.hpp"
+
 #include "ga_test_crosscheck.hpp"
+
+using namespace hd::ga;
+using namespace hd::ga::cga;
 
 TEST_SUITE("cga2dc: typed overloads vs the full multivector")
 {

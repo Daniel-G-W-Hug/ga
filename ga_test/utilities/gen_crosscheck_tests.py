@@ -70,6 +70,8 @@ CALL = {
 SAME_REF = {"wdg", "rwdg", "dot", "rdot", "cmt", "rcmt", "operator*", "rgpr",
             "operator<<", "operator>>"}
 ALIAS_REF = {"join": "wdg(a, b)", "meet": "rwdg(a, b)"}
+# overloads of three operands at once: the call, and the same by the full products of two
+CALL3 = {"join": ("join(a, b, c)", "wdg(wdg(a, b), c)")}
 LABEL = {"operator*": "operator* (gpr)", "operator<<": "operator<< (left contraction)",
          "operator>>": "operator>> (right contraction)"}
 # typed unary overloads that DIFFER from the full-multivector form on purpose, with why.
@@ -157,7 +159,13 @@ def emit(alg, prods):
     w("//")
     w("//     ga_bindgen/.venv/bin/python ga_test/utilities/gen_crosscheck_tests.py")
     w("")
+    family = alg[:3]
+    w(f'#include "ga/ga_{family}.hpp"')
+    w("")
     w('#include "ga_test_crosscheck.hpp"')
+    w("")
+    w("using namespace hd::ga;")
+    w(f"using namespace hd::ga::{family};")
     w("")
     uses = {t for sigs in prods.values() for s in sigs for t in s if len(s) <= 2}
     if "Plane3d" in uses:
@@ -205,10 +213,14 @@ def emit(alg, prods):
                   f"{one}, 1.0e6 * xcheck::tol, \"{prod}({t})\");")
                 total += 1
         else:
-            w(f"        auto const f = [](auto const& a, auto const& b) {{ return {CALL[prod]}; }};")
+            # three operands at once after those of two
+            three = [s for s in sigs if len(s) == 3]
+            sigs = [s for s in sigs if len(s) == 2]
+            if sigs:
+                w(f"        auto const f = [](auto const& a, auto const& b) {{ return {CALL[prod]}; }};")
             if prod in SAME_REF:
                 ref = "f"
-            elif prod in ALIAS_REF:
+            elif prod in ALIAS_REF and sigs:
                 w(f"        auto const ref = [](auto const& a, auto const& b) {{ return {ALIAS_REF[prod]}; }};")
                 ref = "ref"
             for s in sigs:
@@ -234,6 +246,15 @@ def emit(alg, prods):
                 else:
                     w(f"        xcheck::binary<{ta}<value_t>, {tb}<value_t>>(r, f, {ref}, "
                       f"lift, \"{prod}({ta}, {tb})\");")
+                total += 1
+            if three:
+                args = "auto const& a, auto const& b, auto const& c"
+                w(f"        auto const f3 = []({args}) {{ return {CALL3[prod][0]}; }};")
+                w(f"        auto const ref3 = []({args}) {{ return {CALL3[prod][1]}; }};")
+            for s in three:
+                types = ", ".join(f"{t}<value_t>" for t in s)
+                w(f"        xcheck::ternary<{types}>(r, f3, ref3, lift, "
+                  f"\"{prod}({', '.join(s)})\");")
                 total += 1
         w("    }")
 

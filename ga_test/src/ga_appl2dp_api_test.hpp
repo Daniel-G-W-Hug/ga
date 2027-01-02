@@ -7,11 +7,18 @@
 // its index twin, an exact answer, or its documented default
 /////////////////////////////////////////////////////////////////////////////////////////
 
+#include "doctest/doctest.h"
+
 #include <algorithm>
 #include <clocale>
 #include <cmath>
 #include <functional>
 #include <vector>
+
+#include "ga/ga_pga.hpp"
+
+using namespace hd::ga;      // use ga types, constants, etc.
+using namespace hd::ga::pga; // use specific operations of PGA (Projective GA)
 
 TEST_SUITE("PGA2DP mechanics API")
 {

@@ -9,7 +9,12 @@
 //
 //     ga_bindgen/.venv/bin/python ga_test/utilities/gen_crosscheck_tests.py
 
+#include "ga/ga_pga.hpp"
+
 #include "ga_test_crosscheck.hpp"
+
+using namespace hd::ga;
+using namespace hd::ga::pga;
 
 // a plane is built from its trivector, not from four loose coefficients
 template <> inline Plane3d<value_t> xcheck::make<Plane3d<value_t>>(xcheck::rng& r)
@@ -170,7 +175,7 @@ TEST_SUITE("pga3dp: typed overloads vs the full multivector")
                                                            "wdg(Point3d, Point3d)");
     }
 
-    TEST_CASE("pga3dp: join -- 8 overloads")
+    TEST_CASE("pga3dp: join -- 10 overloads")
     {
         xcheck::rng r(1890320308u);
         lift_pga3dp const lift;
@@ -192,6 +197,16 @@ TEST_SUITE("pga3dp: typed overloads vs the full multivector")
                                                            "join(Point3d, Point3d)");
         xcheck::binary<Vec3dp<value_t>, Vec3dp<value_t>>(r, f, ref, lift,
                                                          "join(Vec3dp, Vec3dp)");
+        auto const f3 = [](auto const& a, auto const& b, auto const& c) {
+            return join(a, b, c);
+        };
+        auto const ref3 = [](auto const& a, auto const& b, auto const& c) {
+            return wdg(wdg(a, b), c);
+        };
+        xcheck::ternary<Vec3dp<value_t>, Vec3dp<value_t>, Vec3dp<value_t>>(
+            r, f3, ref3, lift, "join(Vec3dp, Vec3dp, Vec3dp)");
+        xcheck::ternary<Point3d<value_t>, Point3d<value_t>, Point3d<value_t>>(
+            r, f3, ref3, lift, "join(Point3d, Point3d, Point3d)");
     }
 
     TEST_CASE("pga3dp: rwdg -- 64 overloads")

@@ -1,3 +1,5 @@
+#pragma once
+
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
@@ -29,6 +31,7 @@ using hd::ga::value_t;
 using hd::ga::vec3d;
 using hd::ga::vec3dp;
 using hd::ga::pga::Inertia3dp;
+using hd::ga::pga::is_close;
 
 struct mesh {
     std::vector<vec3d> v;

@@ -1,6 +1,13 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
+#include "doctest/doctest.h"
+
+#include "ga/ga_pga.hpp"
+
+using namespace hd::ga;      // use ga types, constants, etc.
+using namespace hd::ga::pga; // use specific operations of PGA (Projective GA)
+
 /////////////////////////////////////////////////////////////////////////////////////////
 // pga2dp mechanics and geodesics: the inputs each entry point refuses, with the message
 // pinned so that an unrelated error cannot pass for the guard under test

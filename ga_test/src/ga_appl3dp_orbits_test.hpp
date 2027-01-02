@@ -23,6 +23,7 @@ namespace orbit_cases {
 
 using hd::ga::earth_gm;
 using hd::ga::kepler_elements;
+using hd::ga::mvec3d_e;
 using hd::ga::orbit_state;
 using hd::ga::value_t;
 using hd::ga::vec3d;

@@ -9,7 +9,12 @@
 //
 //     ga_bindgen/.venv/bin/python ga_test/utilities/gen_crosscheck_tests.py
 
+#include "ga/ga_sta.hpp"
+
 #include "ga_test_crosscheck.hpp"
+
+using namespace hd::ga;
+using namespace hd::ga::sta;
 
 TEST_SUITE("sta4ds: typed overloads vs the full multivector")
 {

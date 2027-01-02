@@ -8,8 +8,16 @@
 // cannot pass for the one under test.
 /////////////////////////////////////////////////////////////////////////////////////////
 
+#include "doctest/doctest.h"
+
 #include <array>
 #include <mdspan>
+
+#include "ga/detail/ga_solver.hpp"
+#include "ga/detail/ga_stencil.hpp"
+#include "ga/ga_usr_fd.hpp"
+
+using namespace hd::ga;
 
 TEST_SUITE("numerics: preconditions")
 {

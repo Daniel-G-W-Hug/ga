@@ -10,6 +10,7 @@
 #include <cstdio>    // std::printf
 #include <vector>    // std::vector
 
+#include "ga/ga_ega.hpp"                 // nabla, laplacian
 #include "ga/ga_pga.hpp"                 // ga_usr_magnetostatics.hpp
 #include "ga/ga_usr_electrodynamics.hpp" // speed_of_light
 
@@ -25,6 +26,8 @@
 namespace ms3d {
 
 using namespace hd::ga;
+using namespace hd::ga::ega; // the fields are Euclidean
+using namespace hd::ga::pga; // the wrenches projective
 
 inline vec3d cross3(vec3d const& a, vec3d const& b)
 {

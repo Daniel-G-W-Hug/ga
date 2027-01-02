@@ -9,7 +9,12 @@
 //
 //     ga_bindgen/.venv/bin/python ga_test/utilities/gen_crosscheck_tests.py
 
+#include "ga/ga_cga.hpp"
+
 #include "ga_test_crosscheck.hpp"
+
+using namespace hd::ga;
+using namespace hd::ga::cga;
 
 TEST_SUITE("cga3dc: typed overloads vs the full multivector")
 {
@@ -188,6 +193,20 @@ TEST_SUITE("cga3dc: typed overloads vs the full multivector")
                                                             "wdg(Scalar3dc, Vec3dc)");
         xcheck::binary<Scalar3dc<value_t>, Scalar3dc<value_t>>(
             r, f, f, lift, "wdg(Scalar3dc, Scalar3dc)");
+    }
+
+    TEST_CASE("cga3dc: join -- 1 overloads")
+    {
+        xcheck::rng r(3271372107u);
+        lift_cga3dc const lift;
+        auto const f3 = [](auto const& a, auto const& b, auto const& c) {
+            return join(a, b, c);
+        };
+        auto const ref3 = [](auto const& a, auto const& b, auto const& c) {
+            return wdg(wdg(a, b), c);
+        };
+        xcheck::ternary<Vec3dc<value_t>, Vec3dc<value_t>, Vec3dc<value_t>>(
+            r, f3, ref3, lift, "join(Vec3dc, Vec3dc, Vec3dc)");
     }
 
     TEST_CASE("cga3dc: rwdg -- 81 overloads")

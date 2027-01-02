@@ -112,6 +112,21 @@ void binary(rng& r, F f, Ref ref, Lift lift, char const* sig)
     }
 }
 
+// the same for three operands at once
+template <typename A, typename B, typename C, typename F, typename Ref, typename Lift>
+void ternary(rng& r, F f, Ref ref, Lift lift, char const* sig)
+{
+    for (int k = 0; k < draws; ++k) {
+        A const a = make<A>(r);
+        B const b = make<B>(r);
+        C const c = make<C>(r);
+        auto const typed = lift(f(a, b, c));
+        auto const full = lift(ref(lift(a), lift(b), lift(c)));
+        INFO(std::string(sig));
+        CHECK(agree(typed, full, tol));
+    }
+}
+
 // u (x) inverse(u) == one == inverse(u) (x) u for the product (x) the inverse belongs to
 template <typename A, typename Inv, typename Prd, typename Lift, typename One>
 void inverse(rng& r, Inv inverse_of, Prd prd, Lift lift, One one, value_t rel_tol,

@@ -1,7 +1,14 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
+#include "doctest/doctest.h"
+
+#include "ga/ga_pga.hpp"
+
 #include "ga_test_fmt_check.hpp"
+
+using namespace hd::ga;      // use ga types, constants, etc.
+using namespace hd::ga::pga; // use specific operations of PGA (Projective GA)
 
 /////////////////////////////////////////////////////////////////////////////////////////
 // PGA formatters: every value type and every named geometric object through fmt

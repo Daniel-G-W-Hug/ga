@@ -10,6 +10,7 @@
 #include <cstddef>   // size_t
 #include <vector>    // std::vector
 
+#include "ga/ga_ega.hpp" // nabla, laplacian
 #include "ga/ga_pga.hpp" // ga_usr_magnetostatics.hpp
 
 /////////////////////////////////////////////////////////////////////////////////////////
@@ -22,6 +23,8 @@
 namespace ms2d {
 
 using namespace hd::ga;
+using namespace hd::ga::ega; // the fields are Euclidean
+using namespace hd::ga::pga; // the wrenches projective
 
 // the classical field of a z-directed line current I at p: B = mu0 I/(2 pi rho) phi_hat
 inline vec2d b_classical(vec2d const& r, vec2d const& p, double I)

@@ -6,9 +6,13 @@
 // accessors, and the arguments they refuse
 /////////////////////////////////////////////////////////////////////////////////////////
 
+#include "doctest/doctest.h"
+
 #include <array>
 #include <stdexcept>
 #include <vector>
+
+#include "ga/ga_ega.hpp" // with ga/ga_usr_utilities.hpp
 
 TEST_SUITE("utilities: preconditions")
 {
