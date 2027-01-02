@@ -45,19 +45,6 @@ void register_functions_transforms(sol::state& lua)
         "r_expand",
         sol::overload(sol::resolve<bivec3d(vec3d const&, bivec3d const&)>(r_expand)));
 
-    ega.set_function(
-        "rotate_opt",
-        sol::overload(
-            sol::resolve<vec2d(vec2d const&, mvec2d_e const&)>(rotate_opt),
-            sol::resolve<std::vector<vec2d>(std::vector<vec2d> const&, mvec2d_e const&)>(
-                rotate_opt),
-            sol::resolve<vec3d(vec3d const&, mvec3d_e const&)>(rotate_opt),
-            sol::resolve<std::vector<vec3d>(std::vector<vec3d> const&, mvec3d_e const&)>(
-                rotate_opt),
-            sol::resolve<bivec3d(bivec3d const&, mvec3d_e const&)>(rotate_opt),
-            sol::resolve<std::vector<bivec3d>(std::vector<bivec3d> const&,
-                                              mvec3d_e const&)>(rotate_opt)));
-
     ega.set_function("log", sol::overload(sol::resolve<pscalar2d(mvec2d_e const&)>(log),
                                           sol::resolve<bivec3d(mvec3d_e const&)>(log)));
     sta.set_function("log", sol::overload(
@@ -351,19 +338,6 @@ void register_functions_transforms(sol::state& lua)
                                  sol::resolve<mvec3dc_e(mvec3dc_e const&)>(rinv),
                                  sol::resolve<mvec3dc_u(mvec3dc_u const&)>(rinv),
                                  sol::resolve<mvec3dc(mvec3dc const&)>(rinv)));
-
-    pga.set_function(
-        "move2dp_opt",
-        sol::overload(
-            sol::resolve<vec2dp(vec2dp const&, mvec2dp_u const&)>(move2dp_opt),
-            sol::resolve<bivec2dp(bivec2dp const&, mvec2dp_u const&)>(move2dp_opt)));
-
-    pga.set_function(
-        "move3dp_opt",
-        sol::overload(
-            sol::resolve<vec3dp(vec3dp const&, mvec3dp_e const&)>(move3dp_opt),
-            sol::resolve<bivec3dp(bivec3dp const&, mvec3dp_e const&)>(move3dp_opt),
-            sol::resolve<trivec3dp(trivec3dp const&, mvec3dp_e const&)>(move3dp_opt)));
 
     pga.set_function(
         "invert_on",

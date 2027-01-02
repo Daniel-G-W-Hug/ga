@@ -84,6 +84,21 @@ else()
     target_compile_options(${BENCH_LINMAPS} PRIVATE -O3)
 endif()
 
+# moving an object by a versor in EGA and PGA, against the classical code written by hand
+set(BENCH_TRAFO ga_bench_transformations)
+add_executable(${BENCH_TRAFO} bench_transformations.cpp)
+target_link_libraries(${BENCH_TRAFO} PRIVATE ga)
+link_fmt_to_target(${BENCH_TRAFO})
+set_target_properties(${BENCH_TRAFO} PROPERTIES
+    EXCLUDE_FROM_ALL TRUE
+    RUNTIME_OUTPUT_DIRECTORY "${_BENCH_OUTPUT_DIR}")
+target_compile_definitions(${BENCH_TRAFO} PRIVATE NDEBUG)
+if(MSVC)
+    target_compile_options(${BENCH_TRAFO} PRIVATE /O2)
+else()
+    target_compile_options(${BENCH_TRAFO} PRIVATE -O3)
+endif()
+
 # the mass properties of a closed triangle mesh against Eberly's classical formula
 set(BENCH_MESHMP ga_bench_mesh_mass_properties)
 add_executable(${BENCH_MESHMP} bench_mesh_mass_properties.cpp)

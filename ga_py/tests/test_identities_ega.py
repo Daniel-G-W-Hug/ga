@@ -246,8 +246,12 @@ def test_rotation_preserves_nrm_sq(phi, v):
 
 @_settings
 @given(_angle_st, vec3d_st())
-def test_rotate_matches_rotate_opt(phi, v):
-    """rotate() and rotate_opt() must agree (both are bound; user might pick either)."""
+def test_rotate_of_a_list_is_rotate_of_each(phi, v):
+    """rotate() takes a list too, which it rotates by the rotor's matrix."""
     R = ega.get_rotor(ega.e12_3d, phi)
-    a, b = ega.rotate(v, R), ega.rotate_opt(v, R)
-    assert ega.nrm_sq(a - b) < EPS_LOOSE * max(ega.nrm_sq(a), 1.0)
+    vectors = [v, ega.e1_3d, 2.0 * v]
+    rotated = ega.rotate(vectors, R)
+    assert len(rotated) == len(vectors)
+    for x, b in zip(vectors, rotated):
+        a = ega.rotate(x, R)
+        assert ega.nrm_sq(a - b) < EPS_LOOSE * max(ega.nrm_sq(a), 1.0)

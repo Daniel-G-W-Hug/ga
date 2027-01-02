@@ -170,7 +170,7 @@ A line-based substring test does not find that, and appends a **second, identica
 `sol::resolve` — which compiles, since `sol::overload` accepts duplicates, so nothing
 downstream complains. Measured on the tree as it stood: 7 such duplicates across four
 families, all in the longest signatures (the `std::vector` batch overloads of
-`transform_opt`/`rotate_opt`, the 7-argument `circle3dc`/`dipole3dc`). Fixed 2026-09-01;
+`transform_opt` and EGA's `rotate`, the 7-argument `circle3dc`/`dipole3dc`). Fixed 2026-09-01;
 if the tool ever grows another comparison against the file's text, normalise it the
 same way.
 
@@ -187,12 +187,12 @@ fall.
 
 - **Phase 1 — EGA2D / EGA3D — DONE** (100%: types 12/12, functions 37/37, constants
   43/43). Bound the 9 missing functions (`gs_orthogonal`/`gs_orthonormal`,
-  `l_expand`/`r_expand`, `rotate_opt`, `log`, `sqrt`, `twdg1`, `rtwdg1`) and the 6
+  `l_expand`/`r_expand`, `rotate_opt` (retired 2027-01), `log`, `sqrt`, `twdg1`, `rtwdg1`) and the 6
   `one_*` constants. Most of the larger geometric set (`project_onto`, `reflect_on`,
   `rotate`, `angle`, `is_congruent`, …) was already bound.
 - **Phase 2 — PGA2DP / PGA3DP — DONE** (effectively complete: types 38/40, functions
   83/91, constants 80/80; the rest are intentional skips). Split into: **2a** the
-  concrete C++ functions (`rinv`, `move*_opt`, `invert_on`) + all PGA constants; the
+  concrete C++ functions (`rinv`, `move*_opt` (retired 2027-01), `invert_on`) + all PGA constants; the
   Lua-prelude **forwarders** (`register_forwarders`: the 24 contraction / expansion /
   projection / `dist` templates, mirroring ga_py's Python one-liners over bound
   primitives) + `gr()`; **2b-i** the convenience **types** (`point/vector/line/plane`,

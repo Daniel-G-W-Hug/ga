@@ -3,11 +3,12 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include "../detail/ga_matrix_view.hpp" // detail::matrix_rows (matrices as views)
-#include "../detail/ga_solver.hpp"      // detail::sym_eigen (fit_rotor)
-#include "../ga_usr_consts.hpp"         // named basis-blade constants
-#include "ga_ega3d_ops_basics.hpp"      // ega3d ops basics
-#include "ga_ega3d_ops_products.hpp"    // ega3d ops products
+#include "../detail/ga_matrix_view.hpp"     // detail::matrix_rows (matrices as views)
+#include "../detail/ga_solver.hpp"          // detail::sym_eigen (fit_rotor)
+#include "../detail/ga_versor_matrices.hpp" // the versors' matrices, HD_GA_FORCE_INLINE
+#include "../ga_usr_consts.hpp"             // named basis-blade constants
+#include "ga_ega3d_ops_basics.hpp"          // ega3d ops basics
+#include "ga_ega3d_ops_products.hpp"        // ega3d ops products
 
 #include <array>       // std::array (reciprocal_frame, the Euler angles)
 #include <complex>     // std::complex (the centre span{1, I_3d} of ega3d)
@@ -42,7 +43,7 @@
 // - rotation_matrix()               -> the rotation matrix of a rotor
 // - fit_rotor()                     -> the rotor best mapping directions onto others
 // - polar_decomposition()           -> a linear map as a stretch, then a turn: A = R S
-// - rotate(), rotate_opt()          -> rotate object with rotor (sandwich + optimized)
+// - rotate()                        -> rotate one object with a rotor, or many at once
 // - ortho_proj3d()                  -> orthogonal projection onto a blade of higher grade
 // - project_onto(), reject_from()   -> projection and rejection
 // - reflect_on(), reflect_on_vec()  -> reflections
@@ -636,208 +637,115 @@ inline std::array<T, 3> euler_zyx(MVec3d_E<T> const& R)
     return {yaw, pitch, roll};
 }
 
+/////////////////////////////////////////////////////////////////////////////////////////
+// rotate a vector or a bivector X by a rotor R: R ⟑ X ⟑ rev(R), up to rounding in every
+// form. The rotor may have any weight; the result is scaled by its square.
+//
+//     rotate(X, R)                       one object
+//     rotate(objects, R)                 a std::vector of them, in a new std::vector
+//     rotate(objects, R, out)            written into existing memory; out may be objects
+//
+// One rotor for many objects: hand over all of them at once. The rotation matrix is then
+// built once, and 9 multiplications per object are left of the 24 for one. For objects
+// that do not lie together build a LinearMap3d(R) once and apply() it to each
+// (ga_usr_linear_maps.hpp). Measured by ga_test/utilities/bench_transformations.cpp.
+/////////////////////////////////////////////////////////////////////////////////////////
+
+// The two products written out, without the part of the second that cancels. With
+// (c, x, y, z) = (c0, -c1, -c2, -c3) the rotor's numbers, for a vector and for a
+// bivector, whose components turn alike:
+//
+//     u = c X + (x, y, z) x X,   e = (x, y, z) . X        the first product, R ⟑ X
+//     c u + (x, y, z) x u + e (x, y, z)                   the second, with rev(R)
+//
 template <typename T, typename U>
     requires(numeric_type<T> && numeric_type<U>)
-constexpr Vec3d<std::common_type_t<T, U>> rotate(Vec3d<T> const& v,
-                                                 MVec3d_E<U> const& rotor)
+HD_GA_FORCE_INLINE constexpr Vec3d<std::common_type_t<T, U>> rotate(Vec3d<T> const& v,
+                                                                    MVec3d_E<U> const& R)
 {
-    // rotate one vector
+    // computes R ⟑ v ⟑ rev(R), i.e. gr1(R * v * rev(R))
     using ctype = std::common_type_t<T, U>;
-
-    // MVec3d_E<ctype> rr = rev(rotor);
-    // MVec3d_U<ctype> tmp = rotor * v;
-    // MVec3d_U<ctype> res = tmp * rr;
-
-    // trivector part of res is 0 due to symmetric product  rotor * v * rev(rotor)
-    //
-    // optimization potential for sandwich product by replacing the second product
-    // with a specific operation that skips the calculation of the pseudoscalar part
-    // which will be zero anyway
-    // (typically done automatically with a good optimizer in -O3)
-    return Vec3d<ctype>(gr1(rotor * v * rev(rotor)));
+    ctype const c = R.c0, x = -R.c1, y = -R.c2, z = -R.c3;
+    ctype const ux = c * v.x + y * v.z - z * v.y;
+    ctype const uy = c * v.y + z * v.x - x * v.z;
+    ctype const uz = c * v.z + x * v.y - y * v.x;
+    ctype const e = x * v.x + y * v.y + z * v.z;
+    return Vec3d<ctype>(c * ux + y * uz - z * uy + e * x,
+                        c * uy + z * ux - x * uz + e * y,
+                        c * uz + x * uy - y * ux + e * z);
 }
 
 template <typename T, typename U>
     requires(numeric_type<T> && numeric_type<U>)
-constexpr Vec3d<std::common_type_t<T, U>> rotate_opt(Vec3d<T> const& v,
-                                                     MVec3d_E<U> const& R)
+HD_GA_FORCE_INLINE constexpr BiVec3d<std::common_type_t<T, U>>
+rotate(BiVec3d<T> const& B, MVec3d_E<U> const& R)
 {
-    // rotate one vector with rotor R (optimized)
+    // computes R ⟑ B ⟑ rev(R), i.e. gr2(R * B * rev(R))
     using ctype = std::common_type_t<T, U>;
-
-    // coefficients calculated with ga_prdxpr (ega3d sandwich product)
-    ctype const h0 = R.c0 * R.c0;
-    ctype const h1 = R.c1 * R.c1;
-    ctype const h2 = R.c2 * R.c2;
-    ctype const h3 = R.c3 * R.c3;
-    ctype const h4 = R.c0 * R.c3;
-    ctype const h5 = R.c1 * R.c2;
-    ctype const h6 = R.c0 * R.c2;
-    ctype const h7 = R.c1 * R.c3;
-    ctype const h8 = R.c0 * R.c1;
-    ctype const h9 = R.c2 * R.c3;
-
-    ctype const k11 = h0 + h1 - h2 - h3;
-    ctype const k12 = 2.0 * (h4 + h5);
-    ctype const k13 = 2.0 * (-h6 + h7);
-    ctype const k21 = 2.0 * (-h4 + h5);
-    ctype const k22 = h0 - h1 + h2 - h3;
-    ctype const k23 = 2.0 * (h8 + h9);
-    ctype const k31 = 2.0 * (h6 + h7);
-    ctype const k32 = 2.0 * (-h8 + h9);
-    ctype const k33 = h0 - h1 - h2 + h3;
-
-    return Vec3d<ctype>(k11 * v.x + k12 * v.y + k13 * v.z,
-                        k21 * v.x + k22 * v.y + k23 * v.z,
-                        k31 * v.x + k32 * v.y + k33 * v.z);
+    ctype const c = R.c0, x = -R.c1, y = -R.c2, z = -R.c3;
+    ctype const ux = c * B.x + y * B.z - z * B.y;
+    ctype const uy = c * B.y + z * B.x - x * B.z;
+    ctype const uz = c * B.z + x * B.y - y * B.x;
+    ctype const e = x * B.x + y * B.y + z * B.z;
+    return BiVec3d<ctype>(c * ux + y * uz - z * uy + e * x,
+                          c * uy + z * ux - x * uz + e * y,
+                          c * uz + x * uy - y * ux + e * z);
 }
 
 template <typename T, typename U>
     requires(numeric_type<T> && numeric_type<U>)
 constexpr std::vector<Vec3d<std::common_type_t<T, U>>>
-rotate_opt(std::vector<Vec3d<T>> const& vec, MVec3d_E<U> const& R)
+rotate(std::vector<Vec3d<T>> const& vs, MVec3d_E<U> const& R)
 {
-    // rotate one vector with rotor R (optimized)
+    // computes R ⟑ v ⟑ rev(R) for every v: it is linear in v, so one matrix, R's, serves
+    // all
     using ctype = std::common_type_t<T, U>;
-
-    // coefficients calculated with ga_prdxpr (ega3d sandwich product)
-    ctype const h0 = R.c0 * R.c0;
-    ctype const h1 = R.c1 * R.c1;
-    ctype const h2 = R.c2 * R.c2;
-    ctype const h3 = R.c3 * R.c3;
-    ctype const h4 = R.c0 * R.c3;
-    ctype const h5 = R.c1 * R.c2;
-    ctype const h6 = R.c0 * R.c2;
-    ctype const h7 = R.c1 * R.c3;
-    ctype const h8 = R.c0 * R.c1;
-    ctype const h9 = R.c2 * R.c3;
-
-    ctype const k11 = h0 + h1 - h2 - h3;
-    ctype const k12 = 2.0 * (h4 + h5);
-    ctype const k13 = 2.0 * (-h6 + h7);
-    ctype const k21 = 2.0 * (-h4 + h5);
-    ctype const k22 = h0 - h1 + h2 - h3;
-    ctype const k23 = 2.0 * (h8 + h9);
-    ctype const k31 = 2.0 * (h6 + h7);
-    ctype const k32 = 2.0 * (-h8 + h9);
-    ctype const k33 = h0 - h1 - h2 + h3;
-
-    std::vector<Vec3d<ctype>> result(vec.size());
-
-    for (size_t i = 0; i < vec.size(); ++i) {
-        auto const& v = vec[i];
-        result[i] = Vec3d<ctype>(k11 * v.x + k12 * v.y + k13 * v.z,
-                                 k21 * v.x + k22 * v.y + k23 * v.z,
-                                 k31 * v.x + k32 * v.y + k33 * v.z);
-    }
-    return result;
+    return detail::apply_to_all<Vec3d<ctype>>(vs, detail::turn_matrix3d<ctype>(R));
 }
 
-
-template <typename T, typename U>
-    requires(numeric_type<T> && numeric_type<U>)
-constexpr BiVec3d<std::common_type_t<T, U>> rotate(BiVec3d<T> const& B,
-                                                   MVec3d_E<U> const& rotor)
+template <typename T>
+    requires(numeric_type<T>)
+constexpr void rotate(std::span<Vec3d<std::type_identity_t<T>> const> vs,
+                      MVec3d_E<T> const& R, std::span<Vec3d<std::type_identity_t<T>>> out)
 {
-    using ctype = std::common_type_t<T, U>;
-
-    // scalar part of res is 0 due to symmetric product  rotor * v * rev(rotor)
-    //
-    // optimization potential for sandwich product by replacing the second product
-    // with a specific operation that skips the calculation of the scalar part
-    // which will be zero anyway
-
-    return BiVec3d<ctype>(gr2(rotor * B * rev(rotor)));
-}
-
-template <typename T, typename U>
-    requires(numeric_type<T> && numeric_type<U>)
-constexpr BiVec3d<std::common_type_t<T, U>> rotate_opt(BiVec3d<T> const& B,
-                                                       MVec3d_E<U> const& R)
-{
-    // rotate one bivector B with rotor R (optimized)
-    using ctype = std::common_type_t<T, U>;
-
-    // coefficients calculated with ga_prdxpr (ega3d sandwich product)
-    // coefficients kij are identical to coefficients used for vector transformation
-    ctype const h0 = R.c0 * R.c0;
-    ctype const h1 = R.c1 * R.c1;
-    ctype const h2 = R.c2 * R.c2;
-    ctype const h3 = R.c3 * R.c3;
-    ctype const h4 = R.c0 * R.c3;
-    ctype const h5 = R.c1 * R.c2;
-    ctype const h6 = R.c0 * R.c2;
-    ctype const h7 = R.c1 * R.c3;
-    ctype const h8 = R.c0 * R.c1;
-    ctype const h9 = R.c2 * R.c3;
-
-    ctype const k11 = h0 + h1 - h2 - h3;
-    ctype const k12 = 2.0 * (h4 + h5);
-    ctype const k13 = 2.0 * (-h6 + h7);
-    ctype const k21 = 2.0 * (-h4 + h5);
-    ctype const k22 = h0 - h1 + h2 - h3;
-    ctype const k23 = 2.0 * (h8 + h9);
-    ctype const k31 = 2.0 * (h6 + h7);
-    ctype const k32 = 2.0 * (-h8 + h9);
-    ctype const k33 = h0 - h1 - h2 + h3;
-
-    return BiVec3d<ctype>(k11 * B.x + k12 * B.y + k13 * B.z,
-                          k21 * B.x + k22 * B.y + k23 * B.z,
-                          k31 * B.x + k32 * B.y + k33 * B.z);
+    // computes R ⟑ v ⟑ rev(R) for every v: it is linear in v, so one matrix, R's, serves
+    // all
+    detail::apply_to_all(vs, detail::turn_matrix3d<T>(R), out, "rotate");
 }
 
 template <typename T, typename U>
     requires(numeric_type<T> && numeric_type<U>)
 constexpr std::vector<BiVec3d<std::common_type_t<T, U>>>
-rotate_opt(std::vector<BiVec3d<T>> const& bvec, MVec3d_E<U> const& R)
+rotate(std::vector<BiVec3d<T>> const& Bs, MVec3d_E<U> const& R)
 {
-    // rotate many bivectors bivec(B) with rotor R (optimized)
+    // computes R ⟑ B ⟑ rev(R) for every B: it is linear in B, so one matrix, R's, serves
+    // all
     using ctype = std::common_type_t<T, U>;
-
-    // coefficients calculated with ga_prdxpr (ega3d sandwich product)
-    // coefficients kij are identical to coefficients used for vector transformation
-    ctype const h0 = R.c0 * R.c0;
-    ctype const h1 = R.c1 * R.c1;
-    ctype const h2 = R.c2 * R.c2;
-    ctype const h3 = R.c3 * R.c3;
-    ctype const h4 = R.c0 * R.c3;
-    ctype const h5 = R.c1 * R.c2;
-    ctype const h6 = R.c0 * R.c2;
-    ctype const h7 = R.c1 * R.c3;
-    ctype const h8 = R.c0 * R.c1;
-    ctype const h9 = R.c2 * R.c3;
-
-    ctype const k11 = h0 + h1 - h2 - h3;
-    ctype const k12 = 2.0 * (h4 + h5);
-    ctype const k13 = 2.0 * (-h6 + h7);
-    ctype const k21 = 2.0 * (-h4 + h5);
-    ctype const k22 = h0 - h1 + h2 - h3;
-    ctype const k23 = 2.0 * (h8 + h9);
-    ctype const k31 = 2.0 * (h6 + h7);
-    ctype const k32 = 2.0 * (-h8 + h9);
-    ctype const k33 = h0 - h1 - h2 + h3;
-
-    std::vector<BiVec3d<ctype>> result(bvec.size());
-
-    for (size_t i = 0; i < bvec.size(); ++i) {
-        auto const& B = bvec[i];
-        result[i] = BiVec3d<ctype>(k11 * B.x + k12 * B.y + k13 * B.z,
-                                   k21 * B.x + k22 * B.y + k23 * B.z,
-                                   k31 * B.x + k32 * B.y + k33 * B.z);
-    }
-    return result;
+    return detail::apply_to_all<BiVec3d<ctype>>(Bs, detail::turn_matrix3d<ctype>(R));
 }
 
+template <typename T>
+    requires(numeric_type<T>)
+constexpr void rotate(std::span<BiVec3d<std::type_identity_t<T>> const> Bs,
+                      MVec3d_E<T> const& R,
+                      std::span<BiVec3d<std::type_identity_t<T>>> out)
+{
+    // computes R ⟑ B ⟑ rev(R) for every B: it is linear in B, so one matrix, R's, serves
+    // all
+    detail::apply_to_all(Bs, detail::turn_matrix3d<T>(R), out, "rotate");
+}
 
 template <typename T, typename U>
     requires(numeric_type<T> && numeric_type<U>)
 constexpr MVec3d<std::common_type_t<T, U>> rotate(MVec3d<T> const& M,
-                                                  MVec3d_E<U> const& rotor)
+                                                  MVec3d_E<U> const& R)
 {
-    // rotate one multivector M with rotor R
-    // (only rotates the vector and bivector components of the 3d multivector)
+    // computes R ⟑ M ⟑ rev(R), i.e. R * M * rev(R), grade by grade: the scalar and the
+    // pseudoscalar part are scaled by |R|^2 only
     using ctype = std::common_type_t<T, U>;
-    return MVec3d<ctype>(rotor * M * rev(rotor));
+    ctype const n = R.c0 * R.c0 + R.c1 * R.c1 + R.c2 * R.c2 + R.c3 * R.c3;
+    return MVec3d<ctype>(Scalar3d<ctype>(n * M.c0), rotate(gr1(M), R), rotate(gr2(M), R),
+                         PScalar3d<ctype>(n * M.c7));
 }
 
 

@@ -768,10 +768,6 @@ TEST_SUITE("EGA 3D Tests")
             //              i, angle, rad2deg(angle), c_val, angle(e1_3d, c_val));
             CHECK(c_val == rotate(e1_3d, get_rotor(e12_3d, angle)));
 
-            // check rotate optimization
-            CHECK(rotate(e1_3d, get_rotor(e12_3d, angle)) ==
-                  rotate_opt(e1_3d, get_rotor(e12_3d, angle)));
-
             // rotation of a ega3d multivector is to rotate the vector and bivector parts
             // exclusively
             auto mv_rev = mvec3d{scalar3d{4.0}, e1_3d, e23_3d, pscalar3d{-2.0}};
@@ -791,7 +787,7 @@ TEST_SUITE("EGA 3D Tests")
             vec_rot.emplace_back(rotate(e1_3d, get_rotor(e12_3d, phi)));
         }
 
-        vec_rot_calc = rotate_opt(vec_ref, get_rotor(e12_3d, phi));
+        vec_rot_calc = rotate(vec_ref, get_rotor(e12_3d, phi));
         for (size_t i = 0; i < 100; ++i) {
             CHECK(vec_rot_calc[i] == vec_rot[i]);
         }
@@ -2161,13 +2157,13 @@ TEST_SUITE("EGA 3D Tests")
         CHECK(std::abs(nrm(rotate(c, R)) - nrm(c)) < eps * nrm(c));
         auto const rot_c = rotate(c, R);
         auto const rot_c_m = gr1(c_rot_m);
-        auto const rot_c_opt = rotate_opt(c, R);
+        auto const rot_c_list = rotate(std::vector{c}, R)[0]; // (by the matrix of R)
         CHECK(std::abs(rot_c_m.x - rot_c.x) < eps * nrm(rot_c));
         CHECK(std::abs(rot_c_m.y - rot_c.y) < eps * nrm(rot_c));
         CHECK(std::abs(rot_c_m.z - rot_c.z) < eps * nrm(rot_c));
-        CHECK(std::abs(rot_c_opt.x - rot_c.x) < eps * nrm(rot_c));
-        CHECK(std::abs(rot_c_opt.y - rot_c.y) < eps * nrm(rot_c));
-        CHECK(std::abs(rot_c_opt.z - rot_c.z) < eps * nrm(rot_c));
+        CHECK(std::abs(rot_c_list.x - rot_c.x) < eps * nrm(rot_c));
+        CHECK(std::abs(rot_c_list.y - rot_c.y) < eps * nrm(rot_c));
+        CHECK(std::abs(rot_c_list.z - rot_c.z) < eps * nrm(rot_c));
         // using I_3d approach:
         auto const rot_x_I =
             rotate(vec3d{1.0, 0.0, 0.0}, get_rotor(e3_3d * I_3d, pi / 4));
@@ -2196,10 +2192,10 @@ TEST_SUITE("EGA 3D Tests")
         CHECK(std::abs(rot_Bv.x - ref_Bv.x) < eps * nrm(ref_Bv));
         CHECK(std::abs(rot_Bv.y - ref_Bv.y) < eps * nrm(ref_Bv));
         CHECK(std::abs(rot_Bv.z - ref_Bv.z) < eps * nrm(ref_Bv));
-        auto const rot_Bv_opt = rotate_opt(Bv, get_rotor(e31_3d, pi / 3));
-        CHECK(std::abs(rot_Bv_opt.x - rot_Bv.x) < eps * nrm(rot_Bv));
-        CHECK(std::abs(rot_Bv_opt.y - rot_Bv.y) < eps * nrm(rot_Bv));
-        CHECK(std::abs(rot_Bv_opt.z - rot_Bv.z) < eps * nrm(rot_Bv));
+        auto const rot_Bv_list = rotate(std::vector{Bv}, get_rotor(e31_3d, pi / 3))[0];
+        CHECK(std::abs(rot_Bv_list.x - rot_Bv.x) < eps * nrm(rot_Bv));
+        CHECK(std::abs(rot_Bv_list.y - rot_Bv.y) < eps * nrm(rot_Bv));
+        CHECK(std::abs(rot_Bv_list.z - rot_Bv.z) < eps * nrm(rot_Bv));
 
         // just to silence unused variable warnings
         CHECK(my_exp == exp(-B * angle_uv));

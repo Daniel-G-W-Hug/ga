@@ -4,6 +4,7 @@
 // Licensed under the terms specified in LICENSE.txt file.
 
 #include "../detail/ga_segment_distance.hpp"
+#include "../detail/ga_versor_matrices.hpp" // the versors' matrices, HD_GA_FORCE_INLINE
 #include "../ga_usr_consts.hpp"
 #include "ga_pga2dp_ops_basics.hpp"
 #include "ga_pga2dp_ops_products.hpp"
@@ -31,7 +32,7 @@
 //
 // - get_motor()                         -> provide a motor from (point, phi), or (delta),
 // - get_motor_from_lines()              -> provide a motor (from two line reflections)
-// - move2dp(), move2dp_opt()            -> move object with motor
+// - move2dp()                            -> move one object with a motor, or many at once
 //
 // - project_onto(), reject_from()       -> simple projection and rejection
 // - expand()                            -> expansion: new line through point
@@ -380,43 +381,117 @@ constexpr MVec2dp_U<std::common_type_t<T, U>> get_motor_from_lines(BiVec2dp<T> c
     return M; // based on the regressive geometric product
 }
 
+/////////////////////////////////////////////////////////////////////////////////////////
+// move a point or a line X by a motor M: M ⟇ X ⟇ rrev(M), up to rounding in every form.
+// The motor should be unitized; a result is scaled by the square of its weight.
+//
+//     move2dp(X, M)                      one object
+//     move2dp(objects, M)                a std::vector of them, in a new std::vector
+//     move2dp(objects, M, out)           written into existing memory; out may be objects
+//
+// One motor for many objects: hand over all of them at once. The matrix of M is then
+// built once, and 7 multiplications per object are left of the 13 or 14 for one. For
+// objects that do not lie together build a LinearMap2dp(M) once and apply() it to each
+// (ga_usr_linear_maps.hpp). Measured by ga_test/utilities/bench_transformations.cpp.
+//
+// WHERE THE TRANSLATION GOES. The weight of the motor (c2, c3) turns, its bulk
+// (c0, c1) is what the translation adds, or a center that is not the origin. Two bulks
+// give nothing together, since the metric is degenerate, and the two products with one
+// bulk are the same, each the other's reverse. So the sandwich is, in the grade of X,
+//
+//     M ⟇ X ⟇ rrev(M) = (weight(M) + 2 bulk(M)) ⟇ X ⟇ rrev(weight(M)):
+//
+// one product takes the whole translation and the other only turns. It is an identity in
+// the motor's numbers, with two thirds of the multiplications of the two products.
+/////////////////////////////////////////////////////////////////////////////////////////
+
 template <typename T, typename U>
     requires(numeric_type<T> && numeric_type<U>)
-constexpr Vec2dp<std::common_type_t<T, U>> move2dp(Vec2dp<T> const& v,
-                                                   MVec2dp_U<U> const& M)
+HD_GA_FORCE_INLINE constexpr Vec2dp<std::common_type_t<T, U>>
+move2dp(Vec2dp<T> const& p, MVec2dp_U<U> const& M)
 {
+    // computes M ⟇ p ⟇ rrev(M), i.e. gr1(rgpr(rgpr(M, p), rrev(M)))
     // pre: motor M must be unitized to avoid surprises
-
-    // moves v (a vector representing a projective point) according to the motor M
     using ctype = std::common_type_t<T, U>;
-    return Vec2dp<ctype>(gr1(rgpr(rgpr(M, v), rrev(M))));
+    ctype const c = M.c3, a = M.c2, w2 = p.z + p.z;
+    ctype const ux = c * p.x - a * p.y + w2 * M.c1;
+    ctype const uy = c * p.y + a * p.x - w2 * M.c0;
+    return Vec2dp<ctype>(c * ux - a * uy, c * uy + a * ux, (c * c + a * a) * p.z);
 }
 
+// (a line takes the translation in the second product, where it enters the moment alone)
 template <typename T, typename U>
     requires(numeric_type<T> && numeric_type<U>)
-constexpr BiVec2dp<std::common_type_t<T, U>> move2dp(BiVec2dp<T> const& B,
-                                                     MVec2dp_U<U> const& M)
+HD_GA_FORCE_INLINE constexpr BiVec2dp<std::common_type_t<T, U>>
+move2dp(BiVec2dp<T> const& l, MVec2dp_U<U> const& M)
 {
-    // motor M must be unitized to avoid surprises
-
-    // moves B (a bivector representing a line) according to the motor M
+    // computes M ⟇ l ⟇ rrev(M), i.e. gr2(rgpr(rgpr(M, l), rrev(M)))
+    // pre: motor M must be unitized to avoid surprises
     using ctype = std::common_type_t<T, U>;
-    return BiVec2dp<ctype>(gr2(rgpr(rgpr(M, B), rrev(M))));
+    ctype const c = M.c3, a = M.c2;
+    ctype const ux = c * l.x - a * l.y;
+    ctype const uy = c * l.y + a * l.x;
+    return BiVec2dp<ctype>(c * ux - a * uy, c * uy + a * ux,
+                           (c * c + a * a) * l.z + ctype(2.0) * (M.c0 * ux + M.c1 * uy));
 }
 
-// rotate a motor (required for robotics applications using kinematic chains)
 template <typename T, typename U>
     requires(numeric_type<T> && numeric_type<U>)
-constexpr MVec2dp_U<std::common_type_t<T, U>> move2dp(MVec2dp_U<T> const& M_orig,
+constexpr std::vector<Vec2dp<std::common_type_t<T, U>>>
+move2dp(std::vector<Vec2dp<T>> const& ps, MVec2dp_U<U> const& M)
+{
+    // computes M ⟇ p ⟇ rrev(M) for every p: it is linear in p, so one matrix, M's, serves
+    // all pre: motor M must be unitized to avoid surprises
+    using ctype = std::common_type_t<T, U>;
+    return detail::apply_to_all<Vec2dp<ctype>>(ps, detail::point_matrix2dp<ctype>(M));
+}
+
+template <typename T>
+    requires(numeric_type<T>)
+constexpr void move2dp(std::span<Vec2dp<std::type_identity_t<T>> const> ps,
+                       MVec2dp_U<T> const& M,
+                       std::span<Vec2dp<std::type_identity_t<T>>> out)
+{
+    // computes M ⟇ p ⟇ rrev(M) for every p: it is linear in p, so one matrix, M's, serves
+    // all pre: motor M must be unitized to avoid surprises
+    detail::apply_to_all(ps, detail::point_matrix2dp<T>(M), out, "move2dp");
+}
+
+template <typename T, typename U>
+    requires(numeric_type<T> && numeric_type<U>)
+constexpr std::vector<BiVec2dp<std::common_type_t<T, U>>>
+move2dp(std::vector<BiVec2dp<T>> const& ls, MVec2dp_U<U> const& M)
+{
+    // computes M ⟇ l ⟇ rrev(M) for every l: it is linear in l, so one matrix, M's, serves
+    // all pre: motor M must be unitized to avoid surprises
+    using ctype = std::common_type_t<T, U>;
+    return detail::apply_to_all<BiVec2dp<ctype>>(ls, detail::line_matrix2dp<ctype>(M));
+}
+
+template <typename T>
+    requires(numeric_type<T>)
+constexpr void move2dp(std::span<BiVec2dp<std::type_identity_t<T>> const> ls,
+                       MVec2dp_U<T> const& M,
+                       std::span<BiVec2dp<std::type_identity_t<T>>> out)
+{
+    // computes M ⟇ l ⟇ rrev(M) for every l: it is linear in l, so one matrix, M's, serves
+    // all pre: motor M must be unitized to avoid surprises
+    detail::apply_to_all(ls, detail::line_matrix2dp<T>(M), out, "move2dp");
+}
+
+// move a motor, e.g. a joint's motion in a kinematic chain: M0's center moves with M
+template <typename T, typename U>
+    requires(numeric_type<T> && numeric_type<U>)
+constexpr MVec2dp_U<std::common_type_t<T, U>> move2dp(MVec2dp_U<T> const& M0,
                                                       MVec2dp_U<U> const& M)
 {
     // pre: motor M must be unitized to avoid surprises
 
-    // moves M_orig (a motor) according to the motor M
-    // e.g. kinematic chains in robotics application with coupled joints
-    // effectively "rotating the rotation direction"
+    // computes M ⟇ M0 ⟇ rrev(M), i.e. rgpr(rgpr(M, M0), rrev(M)), grade by grade: the
+    // pseudoscalar part is scaled by the square of M's weight only
     using ctype = std::common_type_t<T, U>;
-    return MVec2dp_U<ctype>(rgpr(rgpr(M, M_orig), rrev(M)));
+    ctype const n = M.c2 * M.c2 + M.c3 * M.c3;
+    return MVec2dp_U<ctype>(move2dp(gr1(M0), M), PScalar2dp<ctype>(n * M0.c3));
 }
 
 template <typename T, typename U>
@@ -426,136 +501,12 @@ constexpr MVec2dp<std::common_type_t<T, U>> move2dp(MVec2dp<T> const& MV,
 {
     // pre: motor M must be unitized to avoid surprises
 
-    // rotate one multivector MV with motor M
-    // (only rotates the vector and bivector components of the 2dp multivector)
+    // computes M ⟇ MV ⟇ rrev(M), i.e. rgpr(rgpr(M, MV), rrev(M)), grade by grade: the
+    // scalar and the pseudoscalar part are scaled by the square of M's weight only
     using ctype = std::common_type_t<T, U>;
-    return MVec2dp<ctype>(rgpr(rgpr(M, MV), rrev(M)));
-}
-
-template <typename T, typename U>
-    requires(numeric_type<T> && numeric_type<U>)
-constexpr Vec2dp<std::common_type_t<T, U>> move2dp_opt(Vec2dp<T> const& v,
-                                                       MVec2dp_U<U> const& M)
-{
-    // pre: motor M must be unitized to avoid surprises
-
-    // move one vector v with motor M (optimized)
-    using ctype = std::common_type_t<T, U>;
-
-    // coefficients calculated with ga_prdxpr (pga2dp regressive sandwich product)
-    ctype const h0 = M.c2 * M.c2;
-    ctype const h1 = M.c3 * M.c3;
-    ctype const h2 = 2.0 * M.c2 * M.c3;
-
-    ctype const k11 = -h0 + h1;
-    ctype const k12 = -h2;
-    ctype const k13 = 2.0 * (M.c0 * M.c2 + M.c1 * M.c3);
-
-    ctype const k21 = h2;
-    ctype const k22 = k11;
-    ctype const k23 = 2.0 * (-M.c0 * M.c3 + M.c1 * M.c2);
-
-    ctype const k33 = h0 + h1;
-
-    return Vec2dp<ctype>(k11 * v.x + k12 * v.y + k13 * v.z,
-                         k21 * v.x + k22 * v.y + k23 * v.z, k33 * v.z);
-}
-
-template <typename T, typename U>
-    requires(numeric_type<T> && numeric_type<U>)
-constexpr std::vector<Vec2dp<std::common_type_t<T, U>>>
-move2dp(std::vector<Vec2dp<T>> const& vec, MVec2dp_U<U> const& M)
-{
-    // pre: motor M must be unitized to avoid surprises
-
-    // move many vectors vec(v) with motor M (optimized)
-    using ctype = std::common_type_t<T, U>;
-
-    // coefficients calculated with ga_prdxpr (pga2dp regressive sandwich product)
-    ctype const h0 = M.c2 * M.c2;
-    ctype const h1 = M.c3 * M.c3;
-    ctype const h2 = 2.0 * M.c2 * M.c3;
-
-    ctype const k11 = -h0 + h1;
-    ctype const k12 = -h2;
-    ctype const k13 = 2.0 * (M.c0 * M.c2 + M.c1 * M.c3);
-
-    ctype const k21 = h2;
-    ctype const k22 = k11;
-    ctype const k23 = 2.0 * (-M.c0 * M.c3 + M.c1 * M.c2);
-
-    ctype const k33 = h0 + h1;
-
-    std::vector<Vec2dp<ctype>> result(vec.size());
-
-    for (size_t i = 0; i < vec.size(); ++i) {
-        auto const& v = vec[i];
-        result[i] = Vec2dp<ctype>(k11 * v.x + k12 * v.y + k13 * v.z,
-                                  k21 * v.x + k22 * v.y + k23 * v.z, k33 * v.z);
-    }
-    return result;
-}
-
-template <typename T, typename U>
-    requires(numeric_type<T> && numeric_type<U>)
-constexpr BiVec2dp<std::common_type_t<T, U>> move2dp_opt(BiVec2dp<T> const& B,
-                                                         MVec2dp_U<U> const& M)
-{
-    // pre: motor M must be unitized to avoid surprises
-
-    // move one bivector B with motor M (optimized)
-    using ctype = std::common_type_t<T, U>;
-
-    // coefficients calculated with ga_prdxpr (pga2dp regressive sandwich product)
-    ctype const h0 = M.c2 * M.c2;
-    ctype const h1 = M.c3 * M.c3;
-    ctype const h2 = 2.0 * M.c2 * M.c3;
-
-    ctype const k11 = -h0 + h1;
-    ctype const k12 = -h2;
-    ctype const k21 = h2;
-    ctype const k22 = k11;
-
-    ctype const k31 = 2.0 * (M.c0 * M.c3 + M.c1 * M.c2);
-    ctype const k32 = 2.0 * (-M.c0 * M.c2 + M.c1 * M.c3);
-    ctype const k33 = h0 + h1;
-
-    return BiVec2dp<ctype>(k11 * B.x + k12 * B.y, k21 * B.x + k22 * B.y,
-                           k31 * B.x + k32 * B.y + k33 * B.z);
-}
-
-template <typename T, typename U>
-    requires(numeric_type<T> && numeric_type<U>)
-constexpr std::vector<BiVec2dp<std::common_type_t<T, U>>>
-move2dp(std::vector<BiVec2dp<T>> const& bvec, MVec2dp_U<U> const& M)
-{
-    // pre: motor M must be unitized to avoid surprises
-
-    // move many bivectors bvec(B) with motor M (optimized)
-    using ctype = std::common_type_t<T, U>;
-
-    // coefficients calculated with ga_prdxpr (pga2dp regressive sandwich product)
-    ctype const h0 = M.c2 * M.c2;
-    ctype const h1 = M.c3 * M.c3;
-    ctype const h2 = 2.0 * M.c2 * M.c3;
-
-    ctype const k11 = -h0 + h1;
-    ctype const k12 = -h2;
-    ctype const k21 = h2;
-    ctype const k22 = k11;
-
-    ctype const k31 = 2.0 * (M.c0 * M.c3 + M.c1 * M.c2);
-    ctype const k32 = 2.0 * (-M.c0 * M.c2 + M.c1 * M.c3);
-    ctype const k33 = h0 + h1;
-
-    std::vector<BiVec2dp<ctype>> result(bvec.size());
-
-    for (size_t i = 0; i < bvec.size(); ++i) {
-        auto const& B = bvec[i];
-        result[i] = BiVec2dp<ctype>(k11 * B.x + k12 * B.y, k21 * B.x + k22 * B.y,
-                                    k31 * B.x + k32 * B.y + k33 * B.z);
-    }
-    return result;
+    ctype const n = M.c2 * M.c2 + M.c3 * M.c3;
+    return MVec2dp<ctype>(Scalar2dp<ctype>(n * MV.c0), move2dp(gr1(MV), M),
+                          move2dp(gr2(MV), M), PScalar2dp<ctype>(n * MV.c7));
 }
 
 

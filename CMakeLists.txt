@@ -74,6 +74,9 @@ if(MSVC)
   # the only option that keeps /WX in force for every other warning. Drop this again
   # once fmt no longer trips it.
   add_compile_options(/wd4702)
+  # C4714: a function marked __forceinline was not inlined. The optimizer says so once per
+  # call; it is a missed optimization and no defect, and must not stop a build.
+  add_compile_options(/wd4714)
 else()
   # -Wshadow catches the same family MSVC's /W4 reports as C4456-4459 (local/parameter/
   # member/global shadowing). -Werror makes every warning fatal, matching the /WX the

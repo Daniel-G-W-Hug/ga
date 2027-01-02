@@ -1035,10 +1035,6 @@ TEST_SUITE("PGA 3DP Tests")
                 // CHECK(b == move3dp(b, get_motor(e43_3dp, phi)));
                 // CHECK(t == move3dp(t, get_motor(e43_3dp, phi)));
 
-                // check rotate optimization (use points on the projective plan)
-                CHECK(move3dp(e1_3dp + O_3dp, get_motor(e43_3dp, phi)) ==
-                      move3dp_opt(e1_3dp + O_3dp, get_motor(e43_3dp, phi)));
-
                 // rotation of a ega3dp multivector is to rotate the vector and
                 // trivector parts; rotation plane bivector,scalar and pscalar should be
                 // unchanged
@@ -2914,87 +2910,8 @@ TEST_SUITE("PGA 3DP Tests")
         //         auto R = get_motor_from_planes(pl1, pl2);
         //         CHECK(R == unitize(rgpr(pl2, pl1)));
 
-        //         // checking time required
-        //         constexpr size_t steps = 10'000'000;
-        //         vec3dp pm_sum_orig{};
-        //         auto start = std::chrono::system_clock::now();
-        //         for (size_t i = 0; i < steps; ++i) {
-        //             auto pm_orig = move3dp(p, R);
-        //             pm_sum_orig += pm_orig; // just to avoid replacement with opt
+        //         // (what moving costs: ga_test/utilities/bench_transformations.cpp)
         //         }
-        //         auto end = std::chrono::system_clock::now();
-        //         auto elapsed =
-        //             std::chrono::duration_cast<std::chrono::milliseconds>(end - start);
-        //         fmt::println("");
-        //         fmt::println("The measurement orig for point took {}", elapsed);
-        //         fmt::println("pm_sum_orig = {}", unitize(pm_sum_orig * (1.0 / steps)));
-
-        //         vec3dp pm_sum{};
-        //         start = std::chrono::system_clock::now();
-        //         for (size_t i = 0; i < steps; ++i) {
-        //             auto pm = move3dp_opt(p, R);
-        //             pm_sum += pm; // just to avoid full replacement with opt
-        //         }
-        //         end = std::chrono::system_clock::now();
-        //         elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(end -
-        //         start); fmt::println("The measurement opt for point took {}", elapsed);
-        //         fmt::println("pm_sum = {}", unitize(pm_sum * (1.0 / steps)));
-        //         fmt::println("");
-
-        //         bivec3dp lm_sum_orig{};
-        //         start = std::chrono::system_clock::now();
-        //         for (size_t i = 0; i < steps; ++i) {
-        //             auto lm_orig = move3dp(l, R);
-        //             lm_sum_orig += lm_orig; // just to avoid replacement with opt
-        //         }
-        //         end = std::chrono::system_clock::now();
-        //         elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(end -
-        //         start); fmt::println("The measurement orig for line took {}", elapsed);
-        //         fmt::println("lm_sum_orig = {}", lm_sum_orig * (1.0 / steps));
-
-        //         bivec3dp lm_sum{};
-        //         start = std::chrono::system_clock::now();
-        //         for (size_t i = 0; i < steps; ++i) {
-        //             auto lm = move3dp(l, R);
-        //             lm_sum += lm; // just to avoid replacement with opt
-        //         }
-        //         end = std::chrono::system_clock::now();
-        //         elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(end -
-        //         start); fmt::println("The measurement opt for line took {}", elapsed);
-        //         fmt::println("lm_sum = {}", lm_sum * (1.0 / steps));
-        //         fmt::println("");
-
-        //         trivec3dp tm_sum_orig{};
-        //         start = std::chrono::system_clock::now();
-        //         for (size_t i = 0; i < steps; ++i) {
-        //             auto tm_orig = move3dp(pl, R);
-        //             tm_sum_orig += tm_orig; // just to avoid replacement with opt
-        //         }
-        //         end = std::chrono::system_clock::now();
-        //         elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(end -
-        //         start); fmt::println("The measurement orig for line took {}", elapsed);
-        //         fmt::println("tm_sum_orig = {}", tm_sum_orig * (1.0 / steps));
-
-        //         trivec3dp tm_sum{};
-        //         start = std::chrono::system_clock::now();
-        //         for (size_t i = 0; i < steps; ++i) {
-        //             auto tm = move3dp(pl, R);
-        //             tm_sum += tm; // just to avoid replacement with opt
-        //         }
-        //         end = std::chrono::system_clock::now();
-        //         elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(end -
-        //         start); fmt::println("The measurement opt for line took {}", elapsed);
-        //         fmt::println("tm_sum = {}", tm_sum * (1.0 / steps));
-        //         fmt::println("");
-
-        //         CHECK(pm_sum_orig * (1.0 / steps) == pm_sum * (1.0 / steps));
-        //         CHECK(lm_sum_orig * (1.0 / steps) == lm_sum * (1.0 / steps));
-        //         CHECK(tm_sum_orig * (1.0 / steps) == tm_sum * (1.0 / steps));
-
-        //         // summary: manual optimization brings benefit in debug-mode.
-        //         //          In release-mode with -O3 optimization there is no speed
-        //         delta
-        //         //          => manual optimization does NOT bring benefit        }
         //     }
 
 

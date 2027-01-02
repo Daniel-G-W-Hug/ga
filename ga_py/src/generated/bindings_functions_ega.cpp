@@ -446,25 +446,19 @@ void register_functions_ega(nb::module_& m)
     m.def("rev", [](mvec3d_u const& a0) { return rev(a0); });
     m.def("rev", [](mvec3d const& a0) { return rev(a0); });
     m.def("rotate", [](vec2d const& a0, mvec2d_e const& a1) { return rotate(a0, a1); });
+    m.def("rotate", [](std::vector<vec2d> const& a0, mvec2d_e const& a1) {
+        return rotate(a0, a1);
+    });
     m.def("rotate", [](mvec2d const& a0, mvec2d_e const& a1) { return rotate(a0, a1); });
     m.def("rotate", [](vec3d const& a0, mvec3d_e const& a1) { return rotate(a0, a1); });
     m.def("rotate", [](bivec3d const& a0, mvec3d_e const& a1) { return rotate(a0, a1); });
+    m.def("rotate", [](std::vector<vec3d> const& a0, mvec3d_e const& a1) {
+        return rotate(a0, a1);
+    });
+    m.def("rotate", [](std::vector<bivec3d> const& a0, mvec3d_e const& a1) {
+        return rotate(a0, a1);
+    });
     m.def("rotate", [](mvec3d const& a0, mvec3d_e const& a1) { return rotate(a0, a1); });
-    m.def("rotate_opt",
-          [](vec2d const& a0, mvec2d_e const& a1) { return rotate_opt(a0, a1); });
-    m.def("rotate_opt", [](std::vector<vec2d> const& a0, mvec2d_e const& a1) {
-        return rotate_opt(a0, a1);
-    });
-    m.def("rotate_opt",
-          [](vec3d const& a0, mvec3d_e const& a1) { return rotate_opt(a0, a1); });
-    m.def("rotate_opt", [](std::vector<vec3d> const& a0, mvec3d_e const& a1) {
-        return rotate_opt(a0, a1);
-    });
-    m.def("rotate_opt",
-          [](bivec3d const& a0, mvec3d_e const& a1) { return rotate_opt(a0, a1); });
-    m.def("rotate_opt", [](std::vector<bivec3d> const& a0, mvec3d_e const& a1) {
-        return rotate_opt(a0, a1);
-    });
     m.def("rotation_matrix", [](mvec2d_e const& a0) { return rotation_matrix(a0); });
     m.def("rotation_matrix", [](mvec3d_e const& a0) { return rotation_matrix(a0); });
     m.def("rotor_from_euler_zyx", [](double a0, double a1, double a2) {

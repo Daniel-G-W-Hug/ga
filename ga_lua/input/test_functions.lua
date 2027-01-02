@@ -102,4 +102,31 @@ assert(not pcall(function()
     "a degenerate 3d frame must raise")
 print("  degenerate frames raise a lua error (the C++ throw crosses sol)")
 
-print("\nOK - moment_about, sta bivector split, reciprocal_frame")
+-- one versor, many objects: a table in, a table out, equal to the single calls
+print("\n== rotate / move2dp / move3dp of a table of objects")
+local function check_many(name, f, objects, versor)
+    local moved = f(objects, versor)
+    assert(#moved == #objects, name .. ": one result per object")
+    for i, x in ipairs(objects) do
+        -- to rounding: the table is moved by the versor's matrix
+        assert(moved[i] == f(x, versor), name .. ": object " .. i)
+    end
+    print("  " .. name .. ": " .. #moved .. " objects")
+end
+local R2, R3 = ega.get_rotor(pscalar2d.new(1), 0.7), ega.get_rotor(bivec3d.new(0, 1, 1), 0.7)
+check_many("ega2d vectors", ega.rotate, {vec2d.new(1, 0), vec2d.new(2, -3)}, R2)
+check_many("ega3d vectors", ega.rotate, {vec3d.new(1, 0, 0), vec3d.new(0, 2, 1)}, R3)
+check_many("ega3d bivectors", ega.rotate, {bivec3d.new(1, 2, 3)}, R3)
+local M2 = pga.get_motor(vec2dp.new(1, 2, 1), 0.7)
+local M3 = pga.get_motor(bivec3dp.new(0, 0, 1, 2, -1, 0), 0.7)
+check_many("pga2dp points", pga.move2dp, {vec2dp.new(1, 0, 1), vec2dp.new(0, 3, 1)}, M2)
+check_many("pga2dp lines", pga.move2dp, {bivec2dp.new(1, 2, 3)}, M2)
+check_many("pga3dp points", pga.move3dp, {vec3dp.new(1, 2, 3, 1), vec3dp.new(0, 0, 0, 1)}, M3)
+check_many("pga3dp lines", pga.move3dp, {bivec3dp.new(1, 2, 3, 4, 5, 6)}, M3)
+check_many("pga3dp planes", pga.move3dp, {trivec3dp.new(0, 0, 1, -3)}, M3)
+assert(#ega.rotate({}, R3) == 0, "no objects, no results")
+print("  (expect one '[sol2] An exception occurred: a table of objects of one type' line)")
+assert(not pcall(function() return ega.rotate({vec3d.new(1, 0, 0), bivec3d.new(1, 2, 3)}, R3) end),
+       "a table of mixed types must raise")
+
+print("\nOK - moment_about, sta bivector split, reciprocal_frame, tables of objects")

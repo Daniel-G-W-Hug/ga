@@ -4,6 +4,7 @@
 #include "ga_test_arith_check.hpp"
 #include "ga_test_matrix_views.hpp"
 #include "ga_test_op_count.hpp"
+#include "ga_test_sandwich_forms.hpp"
 #include "ga_test_transwedge.hpp"
 
 #include <algorithm>
@@ -109,11 +110,104 @@ TEST_SUITE("EGA contracts")
         static_assert(!std::is_convertible_v<Scalar3d<float>, PScalar3d<double>>);
     }
 
-    TEST_CASE("ega3d: rotate_opt on a batch of bivectors is rotate, element-wise")
+    TEST_CASE("ega2d / ega3d: every form of a rotation is the sandwich, exactly")
+    {
+        sandwich_forms::draws d;
+        auto const r = [&] { return d.integer(); };
+        auto const one = [](auto const& x, auto const& R) { return rotate(x, R); };
+        auto const list = one;
+        auto const into = [](auto in, auto const& R, auto out) { rotate(in, R, out); };
+
+        auto const rotor2 = [&] { return mvec2d_e(scalar2d(r()), pscalar2d(r())); };
+        auto const rotor3 = [&] {
+            return mvec3d_e(scalar3d(r()), bivec3d(r(), r(), r()));
+        };
+        CHECK(sandwich_forms::exact(
+                  rotor2, [&] { return vec2d(r(), r()); },
+                  [](vec2d const& v, mvec2d_e const& R) { return R * v * rev(R); }, one,
+                  list, into)
+                  .none());
+        CHECK(sandwich_forms::exact(
+                  rotor3, [&] { return vec3d(r(), r(), r()); },
+                  [](vec3d const& v, mvec3d_e const& R) { return gr1(R * v * rev(R)); },
+                  one, list, into)
+                  .none());
+        CHECK(sandwich_forms::exact(
+                  rotor3, [&] { return bivec3d(r(), r(), r()); },
+                  [](bivec3d const& B, mvec3d_e const& R) { return gr2(R * B * rev(R)); },
+                  one, list, into)
+                  .none());
+
+        // a full multivector turns grade by grade
+        std::size_t off = 0;
+        for (int k = 0; k < 200; ++k) {
+            mvec2d_e const R2 = rotor2();
+            mvec2d const M2(r(), r(), r(), r());
+            off +=
+                !sandwich_forms::same_numbers(rotate(M2, R2), mvec2d(R2 * M2 * rev(R2)));
+            mvec3d_e const R3 = rotor3();
+            mvec3d const M3(r(), r(), r(), r(), r(), r(), r(), r());
+            off +=
+                !sandwich_forms::same_numbers(rotate(M3, R3), mvec3d(R3 * M3 * rev(R3)));
+        }
+        CHECK(off == 0);
+    }
+
+    TEST_CASE("ega3d: what the forms of a rotation lose to rounding")
+    {
+        // the two products in float are off by 0.43 of float's epsilon (root mean
+        // square), one vector rotated by the same and a list of them by 0.46; without
+        // fused multiply-add all three by 0.5
+        sandwich_forms::draws d;
+        auto const r = [&] { return d.real(); };
+        auto const l = sandwich_forms::rounding<MVec3d_E<double>, Vec3d<double>>(
+            [&] { return MVec3d_E<float>(exp(BiVec3d<double>(r(), r(), r()))); },
+            [&] { return Vec3d<float>(Vec3d<double>(r(), r(), r())); },
+            [](auto const& v, auto const& R) { return gr1(R * v * rev(R)); },
+            [](auto const& v, auto const& R) { return rotate(v, R); },
+            [](auto const& vs, auto const& R) { return rotate(vs, R); });
+        INFO("rms " << l.two.rms() << " " << l.one.rms() << " " << l.list.rms()
+                    << ", largest " << l.two.worst << " " << l.one.worst << " "
+                    << l.list.worst);
+        CHECK(l.one.rms() < 1.2 * l.two.rms());
+        CHECK(l.list.rms() < 1.2 * l.two.rms());
+        CHECK(l.one.worst < 4.0);
+        CHECK(l.list.worst < 4.0);
+    }
+
+    TEST_CASE("ega2d / ega3d: many vectors rotated into existing memory")
+    {
+        mvec3d_e const R = get_rotor(e12_3d, deg2rad(40.0));
+        std::vector<vec3d> const v{e1_3d, e2_3d, vec3d(1.0, -2.0, 0.5)};
+
+        // from and into a std::vector, an array, a part of one
+        std::vector<vec3d> out(3);
+        rotate(v, R, out);
+        std::array<vec3d, 5> part{};
+        rotate(v, R, std::span(part).subspan(1, 3));
+        for (size_t k = 0; k < v.size(); ++k) {
+            CHECK(out[k] == rotate(v[k], R));
+            CHECK(part[k + 1] == out[k]);
+        }
+        CHECK(part[0] == vec3d{});
+        CHECK(part[4] == vec3d{});
+
+        // nothing to rotate is no error, memory of another size is
+        std::vector<vec3d> none;
+        CHECK_NOTHROW(rotate(none, R, none));
+        CHECK_THROWS_WITH_AS(rotate(v, R, none),
+                             doctest::Contains("rotate: the memory for the results"),
+                             std::invalid_argument);
+        mvec2d_e const R2 = get_rotor(I_2d, deg2rad(40.0));
+        std::vector<vec2d> two(2);
+        CHECK_THROWS_AS(rotate(std::vector<vec2d>(3), R2, two), std::invalid_argument);
+    }
+
+    TEST_CASE("ega3d: rotate on a list of bivectors is rotate, element-wise")
     {
         auto const R = get_rotor(e12_3d, deg2rad(40.0));
         std::vector<bivec3d> const B{e23_3d, e31_3d, e12_3d, bivec3d(1.0, -2.0, 0.5)};
-        auto const rotated = rotate_opt(B, R);
+        auto const rotated = rotate(B, R);
         REQUIRE(rotated.size() == B.size());
         for (size_t i = 0; i < B.size(); ++i)
             CHECK(rotated[i] == rotate(B[i], R));
@@ -1988,35 +2082,33 @@ TEST_SUITE("EGA contracts")
         using op_count::batch_ops, op_count::count, op_count::count_batch;
         using op_count::general, op_count::of, op_count::ops;
 
-        // rotate multiplies the two products of the sandwich out; rotate_opt collects the
-        // rotor's products into the rotation matrix, which a list of vectors shares
+        // one object: the two products of the sandwich without the part that cancels; a
+        // list of them: the rotor's products collected into the rotation matrix, once
         auto const R2 = general<mvec2d_e>();
         auto const v2 = general<vec2d>();
         CHECK(count([&] { return rotate(v2, R2); }) == ops{8, 4});
-        CHECK(count([&] { return rotate_opt(v2, R2); }) == ops{8, 3});
         batch_ops const vecs2 = count_batch([&](std::size_t n) {
-            return rotate_opt(std::vector<of<vec2d>>(n, general<vec2d>()), R2);
+            return rotate(std::vector<of<vec2d>>(n, general<vec2d>()), R2);
         });
-        CHECK(vecs2.once == ops{4, 1});
+        CHECK(vecs2.once == ops{3, 2});
         CHECK(vecs2.each == ops{4, 2});
 
         auto const R = general<mvec3d_e>();
         auto const v = general<vec3d>();
         auto const B = general<bivec3d>();
         CHECK(count([&] { return R * v; }) == ops{12, 8});
-        CHECK(count([&] { return rotate(v, R); }) == ops{28, 20});
-        CHECK(count([&] { return rotate_opt(v, R); }) == ops{25, 21});
-        CHECK(count([&] { return rotate(B, R); }) == ops{28, 20});
-        CHECK(count([&] { return rotate_opt(B, R); }) == ops{25, 21});
+        CHECK(count([&] { return R * v * rev(R); }) == ops{28, 20});
+        CHECK(count([&] { return rotate(v, R); }) == ops{24, 17});
+        CHECK(count([&] { return rotate(B, R); }) == ops{24, 17});
         batch_ops const vecs = count_batch([&](std::size_t n) {
-            return rotate_opt(std::vector<of<vec3d>>(n, general<vec3d>()), R);
+            return rotate(std::vector<of<vec3d>>(n, general<vec3d>()), R);
         });
-        CHECK(vecs.once == ops{16, 15});
+        CHECK(vecs.once == ops{10, 17});
         CHECK(vecs.each == ops{9, 6});
         batch_ops const bivecs = count_batch([&](std::size_t n) {
-            return rotate_opt(std::vector<of<bivec3d>>(n, general<bivec3d>()), R);
+            return rotate(std::vector<of<bivec3d>>(n, general<bivec3d>()), R);
         });
-        CHECK(bivecs.once == ops{16, 15});
+        CHECK(bivecs.once == ops{10, 17});
         CHECK(bivecs.each == ops{9, 6});
     }
 }

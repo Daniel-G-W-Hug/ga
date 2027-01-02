@@ -3,10 +3,11 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
-#include "../detail/ga_matrix_view.hpp" // detail::matrix_rows (matrices as views)
-#include "../ga_usr_consts.hpp"         // named basis-blade constants
-#include "ga_ega2d_ops_basics.hpp"      // ega2d ops basics
-#include "ga_ega2d_ops_products.hpp"    // ega2d ops products
+#include "../detail/ga_matrix_view.hpp"     // detail::matrix_rows (matrices as views)
+#include "../detail/ga_versor_matrices.hpp" // the versors' matrices, HD_GA_FORCE_INLINE
+#include "../ga_usr_consts.hpp"             // named basis-blade constants
+#include "ga_ega2d_ops_basics.hpp"          // ega2d ops basics
+#include "ga_ega2d_ops_products.hpp"        // ega2d ops products
 
 #include <array>       // std::array (reciprocal_frame, the rotation matrices)
 #include <mdspan>      // std::mdspan (matrices as views)
@@ -28,7 +29,7 @@
 //                                      or a std::mdspan, detail/ga_matrix_view.hpp)
 // - rotation_matrix()               -> the rotation matrix of a rotor
 // - polar_decomposition()           -> a linear map as a stretch, then a turn: A = R S
-// - rotate(), rotate_opt()          -> rotate object with rotor (sandwich + optimized)
+// - rotate()                        -> rotate one vector with a rotor, or many at once
 // - project_onto(), reject_from()   -> projection and rejection
 // - reflect_on(), reflect_on_vec()  -> reflections
 // - gs_orthogonal()                 -> Gram-Schmidt-orthogonalization
@@ -318,69 +319,64 @@ constexpr MVec2d_E<std::common_type_t<T, U>> get_rotor([[maybe_unused]] PScalar2
                            PScalar2d<ctype>(std::sin(half_angle)));
 }
 
-template <typename T, typename U>
-    requires(numeric_type<T> && numeric_type<U>)
-constexpr Vec2d<std::common_type_t<T, U>> rotate(Vec2d<T> const& v,
-                                                 MVec2d_E<U> const& rotor)
-{
-    // rotate one vector
-    using ctype = std::common_type_t<T, U>;
-    return Vec2d<ctype>(rotor * v * rev(rotor));
-}
+/////////////////////////////////////////////////////////////////////////////////////////
+// rotate a vector v by a rotor R: R ⟑ v ⟑ rev(R), up to rounding in every form. The rotor
+// may have any weight; the result is scaled by its square.
+//
+//     rotate(v, R)                       one vector
+//     rotate(vectors, R)                 a std::vector of them, in a new std::vector
+//     rotate(vectors, R, out)            written into existing memory; out may be vectors
+//
+// One rotor for many vectors: hand over all of them at once. The rotation matrix (k h; -h
+// k), k = c0^2 - c1^2 and h = 2 c0 c1, is then built once, and 4 multiplications per
+// vector are left of the 8 for one.
+/////////////////////////////////////////////////////////////////////////////////////////
 
 template <typename T, typename U>
     requires(numeric_type<T> && numeric_type<U>)
-constexpr Vec2d<std::common_type_t<T, U>> rotate_opt(Vec2d<T> const& v,
-                                                     MVec2d_E<U> const& R)
+HD_GA_FORCE_INLINE constexpr Vec2d<std::common_type_t<T, U>> rotate(Vec2d<T> const& v,
+                                                                    MVec2d_E<U> const& R)
 {
-    // rotate one vector v with rotor R (optimized)
+    // computes R ⟑ v ⟑ rev(R), i.e. R * v * rev(R):
+    // u = R ⟑ v, then u ⟑ rev(R), in the order of the library's products
     using ctype = std::common_type_t<T, U>;
-
-    // coefficients calculated with ga_prdxpr (ega2d sandwich product)
-    ctype const h0 = R.c0 * R.c0 - R.c1 * R.c1;
-    ctype const h1 = 2.0 * R.c0 * R.c1;
-    ctype const k11 = h0;
-    ctype const k12 = h1;
-    ctype const k21 = -h1;
-    ctype const k22 = h0;
-    return Vec2d<ctype>(k11 * v.x + k12 * v.y, k21 * v.x + k22 * v.y);
+    ctype const ux = R.c0 * v.x + R.c1 * v.y;
+    ctype const uy = R.c0 * v.y - R.c1 * v.x;
+    return Vec2d<ctype>(ux * R.c0 + uy * R.c1, -ux * R.c1 + uy * R.c0);
 }
 
 template <typename T, typename U>
     requires(numeric_type<T> && numeric_type<U>)
 constexpr std::vector<Vec2d<std::common_type_t<T, U>>>
-rotate_opt(std::vector<Vec2d<T>> const& vec, MVec2d_E<U> const& R)
+rotate(std::vector<Vec2d<T>> const& vs, MVec2d_E<U> const& R)
 {
-    // rotate many vectors vec(v) with rotor R (optimized)
+    // computes R ⟑ v ⟑ rev(R) for every v: it is linear in v, so one matrix, R's, serves
+    // all
     using ctype = std::common_type_t<T, U>;
-    // coefficients of transformed sandwich product calculated with ga_prdxpr
-    // (ega2d sandwich product)
-    ctype const h0 = R.c0 * R.c0 - R.c1 * R.c1;
-    ctype const h1 = 2.0 * R.c0 * R.c1;
+    return detail::apply_to_all<Vec2d<ctype>>(vs, detail::turn_matrix2d<ctype>(R));
+}
 
-    ctype const k11 = h0;
-    ctype const k12 = h1;
-    ctype const k21 = -h1;
-    ctype const k22 = h0;
-
-    std::vector<Vec2d<ctype>> result(vec.size());
-
-    for (size_t i = 0; i < vec.size(); ++i) {
-        auto const& v = vec[i];
-        result[i] = Vec2d<ctype>(k11 * v.x + k12 * v.y, k21 * v.x + k22 * v.y);
-    }
-    return result;
+template <typename T>
+    requires(numeric_type<T>)
+constexpr void rotate(std::span<Vec2d<std::type_identity_t<T>> const> vs,
+                      MVec2d_E<T> const& R, std::span<Vec2d<std::type_identity_t<T>>> out)
+{
+    // computes R ⟑ v ⟑ rev(R) for every v: it is linear in v, so one matrix, R's, serves
+    // all
+    detail::apply_to_all(vs, detail::turn_matrix2d<T>(R), out, "rotate");
 }
 
 template <typename T, typename U>
     requires(numeric_type<T> && numeric_type<U>)
 constexpr MVec2d<std::common_type_t<T, U>> rotate(MVec2d<T> const& M,
-                                                  MVec2d_E<U> const& rotor)
+                                                  MVec2d_E<U> const& R)
 {
-    // rotate one multivector M with rotor R
-    // (only rotates the vector component of the 2d multivector)
+    // computes R ⟑ M ⟑ rev(R), i.e. R * M * rev(R), grade by grade: the scalar and the
+    // pseudoscalar part are scaled by |R|^2 only
     using ctype = std::common_type_t<T, U>;
-    return MVec2d<ctype>(rotor * M * rev(rotor));
+    ctype const n = R.c0 * R.c0 + R.c1 * R.c1;
+    return MVec2d<ctype>(Scalar2d<ctype>(n * M.c0), rotate(gr1(M), R),
+                         PScalar2d<ctype>(n * M.c3));
 }
 
 

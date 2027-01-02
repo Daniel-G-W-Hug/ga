@@ -749,30 +749,22 @@ void register_functions_pga(nb::module_& m)
           [](vec2dp const& a0, mvec2dp_u const& a1) { return move2dp(a0, a1); });
     m.def("move2dp",
           [](bivec2dp const& a0, mvec2dp_u const& a1) { return move2dp(a0, a1); });
-    m.def("move2dp",
-          [](mvec2dp_u const& a0, mvec2dp_u const& a1) { return move2dp(a0, a1); });
-    m.def("move2dp",
-          [](mvec2dp const& a0, mvec2dp_u const& a1) { return move2dp(a0, a1); });
     m.def("move2dp", [](std::vector<vec2dp> const& a0, mvec2dp_u const& a1) {
         return move2dp(a0, a1);
     });
     m.def("move2dp", [](std::vector<bivec2dp> const& a0, mvec2dp_u const& a1) {
         return move2dp(a0, a1);
     });
-    m.def("move2dp_opt",
-          [](vec2dp const& a0, mvec2dp_u const& a1) { return move2dp_opt(a0, a1); });
-    m.def("move2dp_opt",
-          [](bivec2dp const& a0, mvec2dp_u const& a1) { return move2dp_opt(a0, a1); });
+    m.def("move2dp",
+          [](mvec2dp_u const& a0, mvec2dp_u const& a1) { return move2dp(a0, a1); });
+    m.def("move2dp",
+          [](mvec2dp const& a0, mvec2dp_u const& a1) { return move2dp(a0, a1); });
     m.def("move3dp",
           [](vec3dp const& a0, mvec3dp_e const& a1) { return move3dp(a0, a1); });
     m.def("move3dp",
           [](bivec3dp const& a0, mvec3dp_e const& a1) { return move3dp(a0, a1); });
     m.def("move3dp",
           [](trivec3dp const& a0, mvec3dp_e const& a1) { return move3dp(a0, a1); });
-    m.def("move3dp",
-          [](mvec3dp_e const& a0, mvec3dp_e const& a1) { return move3dp(a0, a1); });
-    m.def("move3dp",
-          [](mvec3dp const& a0, mvec3dp_e const& a1) { return move3dp(a0, a1); });
     m.def("move3dp", [](std::vector<vec3dp> const& a0, mvec3dp_e const& a1) {
         return move3dp(a0, a1);
     });
@@ -782,12 +774,10 @@ void register_functions_pga(nb::module_& m)
     m.def("move3dp", [](std::vector<trivec3dp> const& a0, mvec3dp_e const& a1) {
         return move3dp(a0, a1);
     });
-    m.def("move3dp_opt",
-          [](vec3dp const& a0, mvec3dp_e const& a1) { return move3dp_opt(a0, a1); });
-    m.def("move3dp_opt",
-          [](bivec3dp const& a0, mvec3dp_e const& a1) { return move3dp_opt(a0, a1); });
-    m.def("move3dp_opt",
-          [](trivec3dp const& a0, mvec3dp_e const& a1) { return move3dp_opt(a0, a1); });
+    m.def("move3dp",
+          [](mvec3dp_e const& a0, mvec3dp_e const& a1) { return move3dp(a0, a1); });
+    m.def("move3dp",
+          [](mvec3dp const& a0, mvec3dp_e const& a1) { return move3dp(a0, a1); });
     m.def("move_inertia",
           [](inertia3dp const& a0, mvec3dp_e const& a1) { return move_inertia(a0, a1); });
     m.def("normal_from_line", [](bivec2dp const& a0) { return normal_from_line(a0); });

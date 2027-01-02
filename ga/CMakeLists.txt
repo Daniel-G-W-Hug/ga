@@ -27,6 +27,7 @@ set(HEADERS
     detail/ga_segment_distance.hpp
     detail/ga_solver.hpp
     detail/ga_stencil.hpp
+    detail/ga_versor_matrices.hpp
     #
     detail/type_t/ga_scalar_t.hpp
     detail/type_t/ga_vec2_t.hpp

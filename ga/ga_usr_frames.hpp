@@ -145,7 +145,7 @@ inline MVec3dp_E<T> fit_motor(std::vector<Vec3dp<T>> const& p,
 //     T = [ R  t ]      column k < 3: the image of the direction e_k (w = 0),
 //         [ 0  1 ]      column 3:     the image of the origin,
 //
-// with the entries of the sandwich written out (as in move3dp_opt) for M unitized, so T X
+// with the entries of the sandwich written out for M unitized, so T X
 // is move3dp(X, M) for a point of any weight and for a direction; the bottom row is
 // (0, 0, 0, 1) exactly. Moving the four by sandwiches took 2.8 times as long. M and any
 // non-zero multiple of it, -M included, give the same matrix (motors double-cover the

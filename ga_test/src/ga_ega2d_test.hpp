@@ -625,10 +625,6 @@ TEST_SUITE("EGA 2D Tests")
             //              i, phi, rad2deg(phi), c, angle(e1_2d, c));
             CHECK(c == rotate(e1_2d, get_rotor(I_2d, phi)));
 
-            // check rotate optimization
-            CHECK(rotate(e1_2d, get_rotor(I_2d, phi)) ==
-                  rotate_opt(e1_2d, get_rotor(I_2d, phi)));
-
             // rotation of a ega2d multivector is to rotate the vector part exclusively
             auto mv_rev = mvec2d{scalar2d{4.0}, e1_2d, pscalar2d{-2.0}};
             auto mv_rot = mvec2d{scalar2d{4.0}, c, pscalar2d{-2.0}};
@@ -648,7 +644,7 @@ TEST_SUITE("EGA 2D Tests")
             vec_rot.emplace_back(rotate(e1_2d, get_rotor(I_2d, phi)));
         }
 
-        vec_rot_calc = rotate_opt(vec_ref, get_rotor(I_2d, phi));
+        vec_rot_calc = rotate(vec_ref, get_rotor(I_2d, phi));
         for (size_t i = 0; i < 100; ++i) {
             CHECK(vec_rot_calc[i] == vec_rot[i]);
         }

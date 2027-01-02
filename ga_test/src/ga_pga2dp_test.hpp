@@ -862,10 +862,6 @@ TEST_SUITE("PGA 2DP Tests")
                 //              i, phi, rad2deg(phi), c, angle(e1_2dp, c), b);
                 CHECK(c == move2dp(e1_2dp + O_2dp, get_motor(O_2dp, phi)));
 
-                // check rotate optimization (use points on the projective plan)
-                CHECK(move2dp(e1_2dp + O_2dp, get_motor(O_2dp, phi)) ==
-                      move2dp_opt(e1_2dp + O_2dp, get_motor(O_2dp, phi)));
-
                 // rotation of a ega2dp multivector is to rotate the vector part
                 // exclusively
                 // the bivector part should remain unchanged for rotations in the e12
@@ -2332,79 +2328,7 @@ TEST_SUITE("PGA 2DP Tests")
         //     auto R = get_motor_from_lines(l1, l2);
         //     CHECK(R == rgpr(l2, l1));
 
-        //     // checking time required
-        //     constexpr size_t steps = 10'000'000;
-        //     vec2dp pm_sum_orig{};
-        //     auto start = std::chrono::system_clock::now();
-        //     for (size_t i = 0; i < steps; ++i) {
-        //         auto pm_orig = move2dp(p, R);
-        //         pm_sum_orig += pm_orig; // just to avoid replacement with opt
-        //     }
-        //     auto end = std::chrono::system_clock::now();
-        //     auto elapsed =
-        //         std::chrono::duration_cast<std::chrono::milliseconds>(end - start);
-        //     fmt::println("");
-        //     fmt::println("The measurement orig for point took {}", elapsed);
-        //     fmt::println("pm_sum_orig = {}", unitize(pm_sum_orig * (1.0 / steps)));
-
-        //     vec2dp pm_sum{};
-        //     start = std::chrono::system_clock::now();
-        //     for (size_t i = 0; i < steps; ++i) {
-        //         auto pm = move2dp_opt(p, R);
-        //         pm_sum += pm; // just to avoid full replacement with opt
-        //     }
-        //     end = std::chrono::system_clock::now();
-        //     elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(end -
-        //     start); fmt::println("The measurement opt for point took {}", elapsed);
-        //     fmt::println("pm_sum = {}", unitize(pm_sum * (1.0 / steps)));
-        //     fmt::println("");
-
-        //     vec2dp pm_vsum{};
-        //     std::vector<vec2dp> pm_vecsum(steps);
-        //     for (auto& e : pm_vecsum) {
-        //         e = p;
-        //     }
-        //     start = std::chrono::system_clock::now();
-        //     auto pm_vec = move2dp(pm_vecsum, R);
-        //     for (size_t i = 0; i < steps; ++i) {
-        //         pm_vsum += pm_vec[i]; // just to avoid full replacement with opt
-        //     }
-        //     end = std::chrono::system_clock::now();
-        //     elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(end -
-        //     start); fmt::println("The measurement opt for vec of points took {}",
-        //     elapsed); fmt::println("pm_vsum = {}", unitize(pm_vsum * (1.0 / steps)));
-        //     fmt::println("");
-
-        //     bivec2dp lm_sum_orig{};
-        //     start = std::chrono::system_clock::now();
-        //     for (size_t i = 0; i < steps; ++i) {
-        //         auto lm_orig = move2dp(l, R);
-        //         lm_sum_orig += lm_orig; // just to avoid full replacement with opt
-        //     }
-        //     end = std::chrono::system_clock::now();
-        //     elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(end -
-        //     start); fmt::println("The measurement orig for line took {}", elapsed);
-        //     fmt::println("lm_sum_orig = {}", lm_sum_orig * (1.0 / steps));
-
-        //     bivec2dp lm_sum{};
-        //     start = std::chrono::system_clock::now();
-        //     for (size_t i = 0; i < steps; ++i) {
-        //         auto lm = move2dp_opt(l, R);
-        //         lm_sum += lm; // just to avoid full replacement with opt
-        //     }
-        //     end = std::chrono::system_clock::now();
-        //     elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(end -
-        //     start); fmt::println("The measurement opt for line took {}", elapsed);
-        //     fmt::println("lm_sum = {}", lm_sum * (1.0 / steps));
-        //     fmt::println("");
-
-        //     CHECK(pm_sum_orig * (1.0 / steps) == pm_sum * (1.0 / steps));
-        //     CHECK(lm_sum_orig * (1.0 / steps) == lm_sum * (1.0 / steps));
-
-        //     // summary: manual optimization brings benefit in debug-mode.
-        //     //          In release-mode with -O3 optimization there is no speed delta
-        //     //          => manual optimization does NOT bring benefit
-        //     //          => use unoptimized function calls directly (rely on compiler)
+        //     // (what moving costs: ga_test/utilities/bench_transformations.cpp)
         // }
 
         {

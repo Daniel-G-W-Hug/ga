@@ -5,6 +5,36 @@
 // angles, rotors and motors, duals and complements, congruence
 
 #include "ga_lua.hpp"
+#include <stdexcept>
+#include <vector>
+
+namespace {
+
+// Many objects by one versor: a Lua table of objects of one type, 1, 2, ..., becomes the
+// std::vector that the C++ call takes, and its result a table again. The first entry says
+// which of the types X... the table holds.
+template <typename... X> struct one_of {};
+
+template <typename V, typename Fn, typename X, typename... Rest>
+sol::object apply_to_table(sol::table const& t, V const& versor, Fn fn,
+                           one_of<X, Rest...>)
+{
+    bool const first_is_x = t.size() == 0 || t.get<sol::object>(1).is<X>();
+    if constexpr (sizeof...(Rest) > 0) {
+        if (!first_is_x) return apply_to_table(t, versor, fn, one_of<Rest...>{});
+    }
+    std::vector<X> objects;
+    objects.reserve(t.size());
+    for (size_t i = 1; i <= t.size(); ++i) {
+        sol::object const o = t.get<sol::object>(i);
+        if (!o.is<X>())
+            throw std::invalid_argument("a table of objects of one type is needed");
+        objects.push_back(o.as<X>());
+    }
+    return sol::make_object(t.lua_state(), sol::as_table(fn(objects, versor)));
+}
+
+} // namespace
 
 void register_functions_geometry(sol::state& lua)
 {
@@ -488,11 +518,23 @@ void register_functions_geometry(sol::state& lua)
 
     ega.set_function(
         "rotate",
-        sol::overload(sol::resolve<vec2d(vec2d const&, mvec2d_e const&)>(rotate),
-                      sol::resolve<mvec2d(mvec2d const&, mvec2d_e const&)>(rotate),
-                      sol::resolve<vec3d(vec3d const&, mvec3d_e const&)>(rotate),
-                      sol::resolve<bivec3d(bivec3d const&, mvec3d_e const&)>(rotate),
-                      sol::resolve<mvec3d(mvec3d const&, mvec3d_e const&)>(rotate)));
+        sol::overload(
+            sol::resolve<vec2d(vec2d const&, mvec2d_e const&)>(rotate),
+            sol::resolve<mvec2d(mvec2d const&, mvec2d_e const&)>(rotate),
+            sol::resolve<vec3d(vec3d const&, mvec3d_e const&)>(rotate),
+            sol::resolve<bivec3d(bivec3d const&, mvec3d_e const&)>(rotate),
+            sol::resolve<mvec3d(mvec3d const&, mvec3d_e const&)>(rotate),
+            // many objects by one rotor
+            [](sol::table const& t, mvec2d_e const& R) {
+                return apply_to_table(
+                    t, R, [](auto const& x, auto const& V) { return rotate(x, V); },
+                    one_of<vec2d>{});
+            },
+            [](sol::table const& t, mvec3d_e const& R) {
+                return apply_to_table(
+                    t, R, [](auto const& x, auto const& V) { return rotate(x, V); },
+                    one_of<vec3d, bivec3d>{});
+            }));
 
     // PGA motor functions (analogue to EGA get_rotor)
     pga.set_function(
@@ -525,7 +567,13 @@ void register_functions_geometry(sol::state& lua)
             sol::resolve<bivec2dp(bivec2dp const&, mvec2dp_u const&)>(move2dp),
             // pga
             sol::resolve<mvec2dp_u(mvec2dp_u const&, mvec2dp_u const&)>(move2dp),
-            sol::resolve<mvec2dp(mvec2dp const&, mvec2dp_u const&)>(move2dp)));
+            sol::resolve<mvec2dp(mvec2dp const&, mvec2dp_u const&)>(move2dp),
+            // many objects by one motor
+            [](sol::table const& t, mvec2dp_u const& M) {
+                return apply_to_table(
+                    t, M, [](auto const& x, auto const& V) { return move2dp(x, V); },
+                    one_of<vec2dp, bivec2dp>{});
+            }));
 
     pga.set_function(
         "move3dp",
@@ -535,7 +583,13 @@ void register_functions_geometry(sol::state& lua)
             sol::resolve<trivec3dp(trivec3dp const&, mvec3dp_e const&)>(move3dp),
             // pga
             sol::resolve<mvec3dp_e(mvec3dp_e const&, mvec3dp_e const&)>(move3dp),
-            sol::resolve<mvec3dp(mvec3dp const&, mvec3dp_e const&)>(move3dp)));
+            sol::resolve<mvec3dp(mvec3dp const&, mvec3dp_e const&)>(move3dp),
+            // many objects by one motor
+            [](sol::table const& t, mvec3dp_e const& M) {
+                return apply_to_table(
+                    t, M, [](auto const& x, auto const& V) { return move3dp(x, V); },
+                    one_of<vec3dp, bivec3dp, trivec3dp>{});
+            }));
 
     ////////////////////////////////////////////////////////////////////////////////
     // dualization operations

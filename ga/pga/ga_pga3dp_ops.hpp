@@ -4,6 +4,7 @@
 // Licensed under the terms specified in LICENSE.txt file.
 
 #include "../detail/ga_segment_distance.hpp"
+#include "../detail/ga_versor_matrices.hpp" // the versors' matrices, HD_GA_FORCE_INLINE
 #include "../ga_usr_consts.hpp"
 #include "ga_pga3dp_ops_basics.hpp"
 #include "ga_pga3dp_ops_products.hpp"
@@ -33,7 +34,7 @@
 // - get_motor_from_planes()              -> provide a motor (from two plane reflections)
 // - get_motor_from_lines()               -> provide a motor (from two lines moved
 //                                                            into each other)
-// - move3dp(), move3dp_opt()             -> move object with motor
+// - move3dp()                            -> move one object with a motor, or many at once
 //
 // - project_onto(), reject_from()        -> simple projection and rejection
 // - expand()                             -> expansion: new line/plane through point/line
@@ -653,55 +654,189 @@ constexpr MVec3dp_E<std::common_type_t<T, U>> get_motor_from_lines(BiVec3dp<T> c
     return M; // based on the regressive geometric product
 }
 
+/////////////////////////////////////////////////////////////////////////////////////////
+// move a point, a line or a plane X by a motor M: M ⟇ X ⟇ rrev(M), up to rounding in
+// every form. The motor should be unitized; a result is scaled by the square of its
+// weight.
+//
+//     move3dp(X, M)                      one object
+//     move3dp(objects, M)                a std::vector of them, in a new std::vector
+//     move3dp(objects, M, out)           written into existing memory; out may be objects
+//
+// One motor for many objects: hand over all of them at once. The matrix of M is then
+// built once, and 13 multiplications per point or plane are left of the 33 or 34 for one,
+// 27 per line of 60. For objects that do not lie together build a LinearMap3dp(M) once
+// and apply() it to each (ga_usr_linear_maps.hpp). Measured by
+// ga_test/utilities/bench_transformations.cpp.
+//
+// WHERE THE TRANSLATION GOES. The weight of the motor (c1, c2, c3, c7) turns, its bulk
+// (c0, c4, c5, c6) is what the translation adds, or an axis that misses the origin. Two
+// bulks give nothing together, since the metric is degenerate, and the two products with
+// one bulk are the same, each the other's reverse. So the sandwich is, in the grade of X,
+//
+//     M ⟇ X ⟇ rrev(M) = (weight(M) + 2 bulk(M)) ⟇ X ⟇ rrev(weight(M)):
+//
+// one product takes the whole translation and the other only turns. It is an identity in
+// the motor's numbers, with half (a point, a plane) to three quarters (a line) of the
+// multiplications of the two products.
+/////////////////////////////////////////////////////////////////////////////////////////
+
 template <typename T, typename U>
     requires(numeric_type<T> && numeric_type<U>)
-constexpr Vec3dp<std::common_type_t<T, U>> move3dp(Vec3dp<T> const& v,
-                                                   MVec3dp_E<U> const& M)
+HD_GA_FORCE_INLINE constexpr Vec3dp<std::common_type_t<T, U>>
+move3dp(Vec3dp<T> const& p, MVec3dp_E<U> const& M)
 {
+    // computes M ⟇ p ⟇ rrev(M), i.e. gr1(rgpr(rgpr(M, p), rrev(M)))
     // pre: motor M must be unitized to avoid surprises
-
-    // moves v (a vector representing a projective point) according to the motor M
     using ctype = std::common_type_t<T, U>;
-    return Vec3dp<ctype>(gr1(rgpr(rgpr(M, v), rrev(M))));
+    ctype const c = M.c7, x = M.c1, y = M.c2, z = M.c3, w2 = p.w + p.w;
+    ctype const ux = c * p.x + y * p.z - z * p.y + w2 * M.c4;
+    ctype const uy = c * p.y + z * p.x - x * p.z + w2 * M.c5;
+    ctype const uz = c * p.z + x * p.y - y * p.x + w2 * M.c6;
+    ctype const e = x * p.x + y * p.y + z * p.z - w2 * M.c0;
+    return Vec3dp<ctype>(
+        c * ux + y * uz - z * uy + e * x, c * uy + z * ux - x * uz + e * y,
+        c * uz + x * uy - y * ux + e * z, (c * c + x * x + y * y + z * z) * p.w);
+}
+
+// A line: a = (weight(M) + 2 bulk(M)) ⟇ l, then a ⟇ rrev(weight(M)). Every sum has the
+// order of terms of the library's products, and the reversed motor is an object: written
+// in the order of the point above, GCC 16 evaluates the same arithmetic up to 1.6 times
+// slower.
+template <typename T, typename U>
+    requires(numeric_type<T> && numeric_type<U>)
+HD_GA_FORCE_INLINE constexpr BiVec3dp<std::common_type_t<T, U>>
+move3dp(BiVec3dp<T> const& l, MVec3dp_E<U> const& M)
+{
+    // computes M ⟇ l ⟇ rrev(M), i.e. gr2(rgpr(rgpr(M, l), rrev(M)))
+    // pre: motor M must be unitized to avoid surprises
+    using ctype = std::common_type_t<T, U>;
+    ctype const s0 = M.c0 + M.c0, s4 = M.c4 + M.c4, s5 = M.c5 + M.c5, s6 = M.c6 + M.c6;
+    ctype const a0 =
+        -M.c1 * l.mx - M.c2 * l.my - M.c3 * l.mz - s4 * l.vx - s5 * l.vy - s6 * l.vz;
+    ctype const a1 = M.c2 * l.vz - M.c3 * l.vy + M.c7 * l.vx;
+    ctype const a2 = -M.c1 * l.vz + M.c3 * l.vx + M.c7 * l.vy;
+    ctype const a3 = M.c1 * l.vy - M.c2 * l.vx + M.c7 * l.vz;
+    ctype const a4 =
+        s0 * l.vx + M.c2 * l.mz - M.c3 * l.my + s5 * l.vz - s6 * l.vy + M.c7 * l.mx;
+    ctype const a5 =
+        s0 * l.vy - M.c1 * l.mz + M.c3 * l.mx - s4 * l.vz + s6 * l.vx + M.c7 * l.my;
+    ctype const a6 =
+        s0 * l.vz + M.c1 * l.my - M.c2 * l.mx + s4 * l.vy - s5 * l.vx + M.c7 * l.mz;
+    ctype const a7 = -M.c1 * l.vx - M.c2 * l.vy - M.c3 * l.vz;
+
+    MVec3dp_E<ctype> const b = rrev(M);
+    return BiVec3dp<ctype>(a1 * b.c7 + a2 * b.c3 - a3 * b.c2 + a7 * b.c1,
+                           -a1 * b.c3 + a2 * b.c7 + a3 * b.c1 + a7 * b.c2,
+                           a1 * b.c2 - a2 * b.c1 + a3 * b.c7 + a7 * b.c3,
+                           a4 * b.c7 + a5 * b.c3 - a6 * b.c2 + a0 * b.c1,
+                           -a4 * b.c3 + a5 * b.c7 + a6 * b.c1 + a0 * b.c2,
+                           a4 * b.c2 - a5 * b.c1 + a6 * b.c7 + a0 * b.c3);
+}
+
+// (a plane takes the translation in the second product, where it enters the offset alone)
+template <typename T, typename U>
+    requires(numeric_type<T> && numeric_type<U>)
+HD_GA_FORCE_INLINE constexpr TriVec3dp<std::common_type_t<T, U>>
+move3dp(TriVec3dp<T> const& t, MVec3dp_E<U> const& M)
+{
+    // computes M ⟇ t ⟇ rrev(M), i.e. gr3(rgpr(rgpr(M, t), rrev(M)))
+    // pre: motor M must be unitized to avoid surprises
+    using ctype = std::common_type_t<T, U>;
+    ctype const c = M.c7, x = M.c1, y = M.c2, z = M.c3;
+    ctype const ux = c * t.x + y * t.z - z * t.y;
+    ctype const uy = c * t.y + z * t.x - x * t.z;
+    ctype const uz = c * t.z + x * t.y - y * t.x;
+    ctype const e = x * t.x + y * t.y + z * t.z;
+    return TriVec3dp<ctype>(
+        c * ux + y * uz - z * uy + e * x, c * uy + z * ux - x * uz + e * y,
+        c * uz + x * uy - y * ux + e * z,
+        (c * c + x * x + y * y + z * z) * t.w +
+            ctype(2.0) * (M.c0 * e - M.c4 * ux - M.c5 * uy - M.c6 * uz));
 }
 
 template <typename T, typename U>
     requires(numeric_type<T> && numeric_type<U>)
-constexpr BiVec3dp<std::common_type_t<T, U>> move3dp(BiVec3dp<T> const& B,
-                                                     MVec3dp_E<U> const& M)
+constexpr std::vector<Vec3dp<std::common_type_t<T, U>>>
+move3dp(std::vector<Vec3dp<T>> const& ps, MVec3dp_E<U> const& M)
 {
-    // pre: motor M must be unitized to avoid surprises
-
-    // moves B (a bivector representing a line) according to the motor R
+    // computes M ⟇ p ⟇ rrev(M) for every p: it is linear in p, so one matrix, M's, serves
+    // all pre: motor M must be unitized to avoid surprises
     using ctype = std::common_type_t<T, U>;
-    return BiVec3dp<ctype>(gr2(rgpr(rgpr(M, B), rrev(M))));
+    return detail::apply_to_all<Vec3dp<ctype>>(ps, detail::point_matrix3dp<ctype>(M));
+}
+
+template <typename T>
+    requires(numeric_type<T>)
+constexpr void move3dp(std::span<Vec3dp<std::type_identity_t<T>> const> ps,
+                       MVec3dp_E<T> const& M,
+                       std::span<Vec3dp<std::type_identity_t<T>>> out)
+{
+    // computes M ⟇ p ⟇ rrev(M) for every p: it is linear in p, so one matrix, M's, serves
+    // all pre: motor M must be unitized to avoid surprises
+    detail::apply_to_all(ps, detail::point_matrix3dp<T>(M), out, "move3dp");
 }
 
 template <typename T, typename U>
     requires(numeric_type<T> && numeric_type<U>)
-constexpr TriVec3dp<std::common_type_t<T, U>> move3dp(TriVec3dp<T> const& t,
+constexpr std::vector<BiVec3dp<std::common_type_t<T, U>>>
+move3dp(std::vector<BiVec3dp<T>> const& ls, MVec3dp_E<U> const& M)
+{
+    // computes M ⟇ l ⟇ rrev(M) for every l: it is linear in l, so one matrix, M's, serves
+    // all pre: motor M must be unitized to avoid surprises
+    using ctype = std::common_type_t<T, U>;
+    return detail::apply_to_all<BiVec3dp<ctype>>(ls, detail::line_matrix3dp<ctype>(M));
+}
+
+template <typename T>
+    requires(numeric_type<T>)
+constexpr void move3dp(std::span<BiVec3dp<std::type_identity_t<T>> const> ls,
+                       MVec3dp_E<T> const& M,
+                       std::span<BiVec3dp<std::type_identity_t<T>>> out)
+{
+    // computes M ⟇ l ⟇ rrev(M) for every l: it is linear in l, so one matrix, M's, serves
+    // all pre: motor M must be unitized to avoid surprises
+    detail::apply_to_all(ls, detail::line_matrix3dp<T>(M), out, "move3dp");
+}
+
+template <typename T, typename U>
+    requires(numeric_type<T> && numeric_type<U>)
+constexpr std::vector<TriVec3dp<std::common_type_t<T, U>>>
+move3dp(std::vector<TriVec3dp<T>> const& ts, MVec3dp_E<U> const& M)
+{
+    // computes M ⟇ t ⟇ rrev(M) for every t: it is linear in t, so one matrix, M's, serves
+    // all pre: motor M must be unitized to avoid surprises
+    using ctype = std::common_type_t<T, U>;
+    return detail::apply_to_all<TriVec3dp<ctype>>(ts, detail::plane_matrix3dp<ctype>(M));
+}
+
+template <typename T>
+    requires(numeric_type<T>)
+constexpr void move3dp(std::span<TriVec3dp<std::type_identity_t<T>> const> ts,
+                       MVec3dp_E<T> const& M,
+                       std::span<TriVec3dp<std::type_identity_t<T>>> out)
+{
+    // computes M ⟇ t ⟇ rrev(M) for every t: it is linear in t, so one matrix, M's, serves
+    // all pre: motor M must be unitized to avoid surprises
+    detail::apply_to_all(ts, detail::plane_matrix3dp<T>(M), out, "move3dp");
+}
+
+// move a motor, e.g. a joint's motion in a kinematic chain: M0's axis moves with M
+template <typename T, typename U>
+    requires(numeric_type<T> && numeric_type<U>)
+constexpr MVec3dp_E<std::common_type_t<T, U>> move3dp(MVec3dp_E<T> const& M0,
                                                       MVec3dp_E<U> const& M)
 {
-    // motor M must be unitized to avoid surprises
-
-    // moves t (a trivector representing a plane) according to the motor R
-    using ctype = std::common_type_t<T, U>;
-    return TriVec3dp<ctype>(gr3(rgpr(rgpr(M, t), rrev(M))));
-}
-
-// rotate a motor (required for robotics applications using kinematic chains)
-template <typename T, typename U>
-    requires(numeric_type<T> && numeric_type<U>)
-constexpr MVec3dp_E<std::common_type_t<T, U>> move3dp(MVec3dp_E<T> const& M_orig,
-                                                      MVec3dp_E<U> const& M)
-{
     // pre: motor M must be unitized to avoid surprises
 
-    // moves M_orig (a motor) according to the motor M
-    // e.g. kinematic chains in robotics application with coupled joints
-    // effectively "rotating the rotation direction"
+    // computes M ⟇ M0 ⟇ rrev(M), i.e. rgpr(rgpr(M, M0), rrev(M)), grade by grade. The
+    // scalar is scaled by n, and M ⟇ I ⟇ rrev(M) = n I + d, with n = 1 and d = 0 for a
+    // unit motor
     using ctype = std::common_type_t<T, U>;
-    return MVec3dp_E<ctype>(rgpr(rgpr(M, M_orig), rrev(M)));
+    ctype const n = M.c7 * M.c7 + M.c1 * M.c1 + M.c2 * M.c2 + M.c3 * M.c3;
+    ctype const d = ctype(2.0) * (M.c0 * M.c7 + M.c1 * M.c4 + M.c2 * M.c5 + M.c3 * M.c6);
+    return MVec3dp_E<ctype>(Scalar3dp<ctype>(n * M0.c0 + d * M0.c7), move3dp(gr2(M0), M),
+                            PScalar3dp<ctype>(n * M0.c7));
 }
 
 template <typename T, typename U>
@@ -711,332 +846,14 @@ constexpr MVec3dp<std::common_type_t<T, U>> move3dp(MVec3dp<T> const& MV,
 {
     // pre: motor M must be unitized to avoid surprises
 
-    // rotate one multivector M with motor M
+    // computes M ⟇ MV ⟇ rrev(M), i.e. rgpr(rgpr(M, MV), rrev(M)), grade by grade, the
+    // scalar and the pseudoscalar part as for a motor
     using ctype = std::common_type_t<T, U>;
-    return MVec3dp<ctype>(rgpr(rgpr(M, MV), rrev(M)));
-}
-
-template <typename T, typename U>
-    requires(numeric_type<T> && numeric_type<U>)
-constexpr Vec3dp<std::common_type_t<T, U>> move3dp_opt(Vec3dp<T> const& v,
-                                                       MVec3dp_E<U> const& M)
-{
-    // pre: motor M must be unitized to avoid surprises
-
-    // moves v (a vector representing a projective point) according to the motor R
-    // optimized by avoiding non-required calculations vs. original version
-    using ctype = std::common_type_t<T, U>;
-
-    // coefficients calculated with ga_prdxpr (pga3dp regressive sandwich product)
-    ctype const h0 = M.c1 * M.c1;
-    ctype const h1 = M.c2 * M.c2;
-    ctype const h2 = M.c3 * M.c3;
-    ctype const h3 = M.c7 * M.c7;
-    ctype const h4 = M.c1 * M.c2;
-    ctype const h5 = M.c3 * M.c7;
-    ctype const h6 = M.c1 * M.c3;
-    ctype const h7 = M.c2 * M.c7;
-    ctype const h8 = M.c1 * M.c7;
-    ctype const h9 = M.c2 * M.c3;
-
-    ctype const k11 = h0 - h1 - h2 + h3;
-    ctype const k12 = 2.0 * (h4 - h5);
-    ctype const k13 = 2.0 * (h6 + h7);
-    ctype const k14 = 2.0 * (-M.c0 * M.c1 + M.c2 * M.c6 - M.c3 * M.c5 + M.c4 * M.c7);
-    ctype const k21 = 2.0 * (h4 + h5);
-    ctype const k22 = -h0 + h1 - h2 + h3;
-    ctype const k23 = 2.0 * (-h8 + h9);
-    ctype const k24 = 2.0 * (-M.c0 * M.c2 - M.c1 * M.c6 + M.c3 * M.c4 + M.c5 * M.c7);
-    ctype const k31 = 2.0 * (h6 - h7);
-    ctype const k32 = 2.0 * (h8 + h9);
-    ctype const k33 = -h0 - h1 + h2 + h3;
-    ctype const k34 = 2.0 * (-M.c0 * M.c3 + M.c1 * M.c5 - M.c2 * M.c4 + M.c6 * M.c7);
-    ctype const k44 = h0 + h1 + h2 + h3;
-
-    return Vec3dp<ctype>(k11 * v.x + k12 * v.y + k13 * v.z + k14 * v.w,
-                         k21 * v.x + k22 * v.y + k23 * v.z + k24 * v.w,
-                         k31 * v.x + k32 * v.y + k33 * v.z + k34 * v.w, k44 * v.w);
-}
-
-template <typename T, typename U>
-    requires(numeric_type<T> && numeric_type<U>)
-constexpr std::vector<Vec3dp<std::common_type_t<T, U>>>
-move3dp(std::vector<Vec3dp<T>> const& vec, MVec3dp_E<U> const& M)
-{
-    // pre: motor M must be unitized to avoid surprises
-
-    // moves v (a vector representing a projective point) according to the motor R
-    // optimized by avoiding non-required calculations vs. original version
-    using ctype = std::common_type_t<T, U>;
-
-    // coefficients calculated with ga_prdxpr (pga3dp regressive sandwich product)
-    ctype const h0 = M.c1 * M.c1;
-    ctype const h1 = M.c2 * M.c2;
-    ctype const h2 = M.c3 * M.c3;
-    ctype const h3 = M.c7 * M.c7;
-    ctype const h4 = M.c1 * M.c2;
-    ctype const h5 = M.c3 * M.c7;
-    ctype const h6 = M.c1 * M.c3;
-    ctype const h7 = M.c2 * M.c7;
-    ctype const h8 = M.c1 * M.c7;
-    ctype const h9 = M.c2 * M.c3;
-
-    ctype const k11 = h0 - h1 - h2 + h3;
-    ctype const k12 = 2.0 * (h4 - h5);
-    ctype const k13 = 2.0 * (h6 + h7);
-    ctype const k14 = 2.0 * (-M.c0 * M.c1 + M.c2 * M.c6 - M.c3 * M.c5 + M.c4 * M.c7);
-    ctype const k21 = 2.0 * (h4 + h5);
-    ctype const k22 = -h0 + h1 - h2 + h3;
-    ctype const k23 = 2.0 * (-h8 + h9);
-    ctype const k24 = 2.0 * (-M.c0 * M.c2 - M.c1 * M.c6 + M.c3 * M.c4 + M.c5 * M.c7);
-    ctype const k31 = 2.0 * (h6 - h7);
-    ctype const k32 = 2.0 * (h8 + h9);
-    ctype const k33 = -h0 - h1 + h2 + h3;
-    ctype const k34 = 2.0 * (-M.c0 * M.c3 + M.c1 * M.c5 - M.c2 * M.c4 + M.c6 * M.c7);
-    ctype const k44 = h0 + h1 + h2 + h3;
-
-    std::vector<Vec3dp<ctype>> result(vec.size());
-
-    for (size_t i = 0; i < vec.size(); ++i) {
-        auto const& v = vec[i];
-        result[i] =
-            Vec3dp<ctype>(k11 * v.x + k12 * v.y + k13 * v.z + k14 * v.w,
-                          k21 * v.x + k22 * v.y + k23 * v.z + k24 * v.w,
-                          k31 * v.x + k32 * v.y + k33 * v.z + k34 * v.w, k44 * v.w);
-    }
-    return result;
-}
-
-template <typename T, typename U>
-    requires(numeric_type<T> && numeric_type<U>)
-constexpr BiVec3dp<std::common_type_t<T, U>> move3dp_opt(BiVec3dp<T> const& B,
-                                                         MVec3dp_E<U> const& M)
-{
-    // pre: motor M must be unitized to avoid surprises
-
-    // moves B a bivector representing a line according to the motor R
-    // optimized by avoiding non-required calculations vs. original version
-    using ctype = std::common_type_t<T, U>;
-
-    // coefficients calculated with ga_prdxpr (pga3dp regressive sandwich product)
-    ctype const h0 = M.c1 * M.c1;
-    ctype const h1 = M.c2 * M.c2;
-    ctype const h2 = M.c3 * M.c3;
-    ctype const h3 = M.c7 * M.c7;
-    ctype const h4 = M.c1 * M.c2;
-    ctype const h5 = M.c3 * M.c7;
-    ctype const h6 = M.c1 * M.c3;
-    ctype const h7 = M.c2 * M.c7;
-    ctype const h8 = M.c1 * M.c7;
-    ctype const h9 = M.c2 * M.c3;
-    ctype const h10 = M.c0 * M.c7;
-    ctype const h11 = M.c1 * M.c4;
-    ctype const h12 = M.c2 * M.c5;
-    ctype const h13 = M.c3 * M.c6;
-    ctype const h14 = M.c0 * M.c3;
-    ctype const h15 = M.c1 * M.c5;
-    ctype const h16 = M.c2 * M.c4;
-    ctype const h17 = M.c6 * M.c7;
-    ctype const h18 = M.c0 * M.c2;
-    ctype const h19 = M.c1 * M.c6;
-    ctype const h20 = M.c3 * M.c4;
-    ctype const h21 = M.c5 * M.c7;
-    ctype const h22 = M.c0 * M.c1;
-    ctype const h23 = M.c2 * M.c6;
-    ctype const h24 = M.c3 * M.c5;
-    ctype const h25 = M.c4 * M.c7;
-
-    ctype const k11 = h0 - h1 - h2 + h3;
-    ctype const k12 = 2.0 * (h4 - h5);
-    ctype const k13 = 2.0 * (h6 + h7);
-    ctype const k21 = 2.0 * (h4 + h5);
-    ctype const k22 = -h0 + h1 - h2 + h3;
-    ctype const k23 = 2.0 * (-h8 + h9);
-    ctype const k31 = 2.0 * (h6 - h7);
-    ctype const k32 = 2.0 * (h8 + h9);
-    ctype const k33 = -h0 - h1 + h2 + h3;
-
-    ctype const k41 = 2.0 * (h10 + h11 - h12 - h13);
-    ctype const k42 = 2.0 * (-h14 + h15 + h16 - h17);
-    ctype const k43 = 2.0 * (h18 + h19 + h20 + h21);
-    ctype const k51 = 2.0 * (h14 + h15 + h16 + h17);
-    ctype const k52 = 2.0 * (h10 - h11 + h12 - h13);
-    ctype const k53 = 2.0 * (-h22 + h23 + h24 - h25);
-    ctype const k61 = 2.0 * (-h18 + h19 + h20 - h21);
-    ctype const k62 = 2.0 * (h22 + h23 + h24 + h25);
-    ctype const k63 = 2.0 * (h10 - h11 - h12 + h13);
-
-    return BiVec3dp<ctype>(
-        k11 * B.vx + k12 * B.vy + k13 * B.vz, k21 * B.vx + k22 * B.vy + k23 * B.vz,
-        k31 * B.vx + k32 * B.vy + k33 * B.vz,
-        k41 * B.vx + k42 * B.vy + k43 * B.vz + k11 * B.mx + k12 * B.my + k13 * B.mz,
-        k51 * B.vx + k52 * B.vy + k53 * B.vz + k21 * B.mx + k22 * B.my + k23 * B.mz,
-        k61 * B.vx + k62 * B.vy + k63 * B.vz + k31 * B.mx + k32 * B.my + k33 * B.mz);
-}
-
-template <typename T, typename U>
-    requires(numeric_type<T> && numeric_type<U>)
-constexpr std::vector<BiVec3dp<std::common_type_t<T, U>>>
-move3dp(std::vector<BiVec3dp<T>> const& bvec, MVec3dp_E<U> const& M)
-{
-    // pre: motor M must be unitized to avoid surprises
-
-    // moves B a bivector representing a line according to the motor R
-    // optimized by avoiding non-required calculations vs. original version
-    using ctype = std::common_type_t<T, U>;
-
-    // coefficients calculated with ga_prdxpr (pga3dp regressive sandwich product)
-    ctype const h0 = M.c1 * M.c1;
-    ctype const h1 = M.c2 * M.c2;
-    ctype const h2 = M.c3 * M.c3;
-    ctype const h3 = M.c7 * M.c7;
-    ctype const h4 = M.c1 * M.c2;
-    ctype const h5 = M.c3 * M.c7;
-    ctype const h6 = M.c1 * M.c3;
-    ctype const h7 = M.c2 * M.c7;
-    ctype const h8 = M.c1 * M.c7;
-    ctype const h9 = M.c2 * M.c3;
-    ctype const h10 = M.c0 * M.c7;
-    ctype const h11 = M.c1 * M.c4;
-    ctype const h12 = M.c2 * M.c5;
-    ctype const h13 = M.c3 * M.c6;
-    ctype const h14 = M.c0 * M.c3;
-    ctype const h15 = M.c1 * M.c5;
-    ctype const h16 = M.c2 * M.c4;
-    ctype const h17 = M.c6 * M.c7;
-    ctype const h18 = M.c0 * M.c2;
-    ctype const h19 = M.c1 * M.c6;
-    ctype const h20 = M.c3 * M.c4;
-    ctype const h21 = M.c5 * M.c7;
-    ctype const h22 = M.c0 * M.c1;
-    ctype const h23 = M.c2 * M.c6;
-    ctype const h24 = M.c3 * M.c5;
-    ctype const h25 = M.c4 * M.c7;
-
-    ctype const k11 = h0 - h1 - h2 + h3;
-    ctype const k12 = 2.0 * (h4 - h5);
-    ctype const k13 = 2.0 * (h6 + h7);
-    ctype const k21 = 2.0 * (h4 + h5);
-    ctype const k22 = -h0 + h1 - h2 + h3;
-    ctype const k23 = 2.0 * (-h8 + h9);
-    ctype const k31 = 2.0 * (h6 - h7);
-    ctype const k32 = 2.0 * (h8 + h9);
-    ctype const k33 = -h0 - h1 + h2 + h3;
-
-    ctype const k41 = 2.0 * (h10 + h11 - h12 - h13);
-    ctype const k42 = 2.0 * (-h14 + h15 + h16 - h17);
-    ctype const k43 = 2.0 * (h18 + h19 + h20 + h21);
-    ctype const k51 = 2.0 * (h14 + h15 + h16 + h17);
-    ctype const k52 = 2.0 * (h10 - h11 + h12 - h13);
-    ctype const k53 = 2.0 * (-h22 + h23 + h24 - h25);
-    ctype const k61 = 2.0 * (-h18 + h19 + h20 - h21);
-    ctype const k62 = 2.0 * (h22 + h23 + h24 + h25);
-    ctype const k63 = 2.0 * (h10 - h11 - h12 + h13);
-
-    std::vector<BiVec3dp<ctype>> result(bvec.size());
-
-    for (size_t i = 0; i < bvec.size(); ++i) {
-        auto const& B = bvec[i];
-        result[i] = BiVec3dp<ctype>(
-            k11 * B.vx + k12 * B.vy + k13 * B.vz, k21 * B.vx + k22 * B.vy + k23 * B.vz,
-            k31 * B.vx + k32 * B.vy + k33 * B.vz,
-            k41 * B.vx + k42 * B.vy + k43 * B.vz + k11 * B.mx + k12 * B.my + k13 * B.mz,
-            k51 * B.vx + k52 * B.vy + k53 * B.vz + k21 * B.mx + k22 * B.my + k23 * B.mz,
-            k61 * B.vx + k62 * B.vy + k63 * B.vz + k31 * B.mx + k32 * B.my + k33 * B.mz);
-    }
-    return result;
-}
-
-
-template <typename T, typename U>
-    requires(numeric_type<T> && numeric_type<U>)
-constexpr TriVec3dp<std::common_type_t<T, U>> move3dp_opt(TriVec3dp<T> const& t,
-                                                          MVec3dp_E<U> const& M)
-{
-    // pre: motor M must be unitized to avoid surprises
-
-    // moves t (a trivector representing a plane) according to the motor R
-    // optimized by avoiding non-required calculations vs. original version
-    using ctype = std::common_type_t<T, U>;
-
-    // coefficients calculated with ga_prdxpr (pga3dp regressive sandwich product)
-    ctype const h0 = M.c1 * M.c1;
-    ctype const h1 = M.c2 * M.c2;
-    ctype const h2 = M.c3 * M.c3;
-    ctype const h3 = M.c7 * M.c7;
-    ctype const h4 = M.c1 * M.c2;
-    ctype const h5 = M.c3 * M.c7;
-    ctype const h6 = M.c1 * M.c3;
-    ctype const h7 = M.c2 * M.c7;
-    ctype const h8 = M.c1 * M.c7;
-    ctype const h9 = M.c2 * M.c3;
-
-    ctype const k11 = h0 - h1 - h2 + h3;
-    ctype const k12 = 2.0 * (h4 - h5);
-    ctype const k13 = 2.0 * (h6 + h7);
-    ctype const k21 = 2.0 * (h4 + h5);
-    ctype const k22 = -h0 + h1 - h2 + h3;
-    ctype const k23 = 2.0 * (-h8 + h9);
-    ctype const k31 = 2.0 * (h6 - h7);
-    ctype const k32 = 2.0 * (h8 + h9);
-    ctype const k33 = -h0 - h1 + h2 + h3;
-    ctype const k41 = 2.0 * (M.c0 * M.c1 + M.c2 * M.c6 - M.c3 * M.c5 - M.c4 * M.c7);
-    ctype const k42 = 2.0 * (M.c0 * M.c2 - M.c1 * M.c6 + M.c3 * M.c4 - M.c5 * M.c7);
-    ctype const k43 = 2.0 * (M.c0 * M.c3 + M.c1 * M.c5 - M.c2 * M.c4 - M.c6 * M.c7);
-    ctype const k44 = h0 + h1 + h2 + h3;
-
-    return TriVec3dp<ctype>(
-        k11 * t.x + k12 * t.y + k13 * t.z, k21 * t.x + k22 * t.y + k23 * t.z,
-        k31 * t.x + k32 * t.y + k33 * t.z, k41 * t.x + k42 * t.y + k43 * t.z + k44 * t.w);
-}
-
-template <typename T, typename U>
-    requires(numeric_type<T> && numeric_type<U>)
-constexpr std::vector<TriVec3dp<std::common_type_t<T, U>>>
-move3dp(std::vector<TriVec3dp<T>> const& tvec, MVec3dp_E<U> const& M)
-{
-    // pre: motor M must be unitized to avoid surprises
-
-    // moves v (a vector representing a projective point) according to the motor R
-    // optimized by avoiding non-required calculations vs. original version
-    using ctype = std::common_type_t<T, U>;
-
-    // coefficients calculated with ga_prdxpr (pga3dp regressive sandwich product)
-    ctype const h0 = M.c1 * M.c1;
-    ctype const h1 = M.c2 * M.c2;
-    ctype const h2 = M.c3 * M.c3;
-    ctype const h3 = M.c7 * M.c7;
-    ctype const h4 = M.c1 * M.c2;
-    ctype const h5 = M.c3 * M.c7;
-    ctype const h6 = M.c1 * M.c3;
-    ctype const h7 = M.c2 * M.c7;
-    ctype const h8 = M.c1 * M.c7;
-    ctype const h9 = M.c2 * M.c3;
-
-    ctype const k11 = h0 - h1 - h2 + h3;
-    ctype const k12 = 2.0 * (h4 - h5);
-    ctype const k13 = 2.0 * (h6 + h7);
-    ctype const k21 = 2.0 * (h4 + h5);
-    ctype const k22 = -h0 + h1 - h2 + h3;
-    ctype const k23 = 2.0 * (-h8 + h9);
-    ctype const k31 = 2.0 * (h6 - h7);
-    ctype const k32 = 2.0 * (h8 + h9);
-    ctype const k33 = -h0 - h1 + h2 + h3;
-    ctype const k41 = 2.0 * (M.c0 * M.c1 + M.c2 * M.c6 - M.c3 * M.c5 - M.c4 * M.c7);
-    ctype const k42 = 2.0 * (M.c0 * M.c2 - M.c1 * M.c6 + M.c3 * M.c4 - M.c5 * M.c7);
-    ctype const k43 = 2.0 * (M.c0 * M.c3 + M.c1 * M.c5 - M.c2 * M.c4 - M.c6 * M.c7);
-    ctype const k44 = h0 + h1 + h2 + h3;
-
-    std::vector<TriVec3dp<ctype>> result(tvec.size());
-
-    for (size_t i = 0; i < tvec.size(); ++i) {
-        auto const& t = tvec[i];
-        result[i] = TriVec3dp<ctype>(k11 * t.x + k12 * t.y + k13 * t.z,
-                                     k21 * t.x + k22 * t.y + k23 * t.z,
-                                     k31 * t.x + k32 * t.y + k33 * t.z,
-                                     k41 * t.x + k42 * t.y + k43 * t.z + k44 * t.w);
-    }
-    return result;
+    ctype const n = M.c7 * M.c7 + M.c1 * M.c1 + M.c2 * M.c2 + M.c3 * M.c3;
+    ctype const d = ctype(2.0) * (M.c0 * M.c7 + M.c1 * M.c4 + M.c2 * M.c5 + M.c3 * M.c6);
+    return MVec3dp<ctype>(Scalar3dp<ctype>(n * MV.c0 + d * MV.c15), move3dp(gr1(MV), M),
+                          move3dp(gr2(MV), M), move3dp(gr3(MV), M),
+                          PScalar3dp<ctype>(n * MV.c15));
 }
 
 

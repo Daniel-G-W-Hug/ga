@@ -2035,3 +2035,23 @@
            write_pvd. A field is an array of the values at the nodes, or a pair (array,
            type) where the array cannot say what it holds. See ga_py/README.md, section
            4.8.
+- 2027/01: BEHAVIOR: rotate_opt, move2dp_opt and move3dp_opt are gone. One object: call
+           rotate, move2dp or move3dp. Many objects by one versor: hand over all of them,
+           as rotate(vectors, R) -- in EGA rotate_opt(vectors, R) until now --,
+           move2dp(points, M), move3dp(lines, M); in C++, Python and Lua. Objects that do
+           not lie together: a linear_map3dp(M) built once (linear_map2dp, linear_map3d),
+           and apply(f, X). A form that builds the versor's matrix for one object pays only
+           in a loop, and only where the compiler can prove that writing the results leaves
+           the versor unchanged; elsewhere it was the slowest of all.
+- 2027/01: faster motions in EGA and PGA. rotate, move2dp and move3dp are written out
+           without what cancels in their two products, and in PGA with the whole
+           translation in one of them: a point of pga3dp takes 33 multiplications in place
+           of 68. One object of PGA by a motor of its own moves 1.1 to 1.6 times faster (2
+           to 3 times without fused multiply-add, with clang), one vector or bivector of
+           EGA as fast as before or a tenth faster. The results are the same up to
+           rounding, except for rotate of a vec2d, which did not change by a bit. The calls
+           for a std::vector construct their result directly and are 1.1 to 2 times faster,
+           and NEW ones write into existing memory, the objects' own included:
+           rotate(vectors, R, out), move3dp(points, M, out). Motors and full multivectors
+           move grade by grade, up to twice as fast. New bench ga_bench_transformations;
+           new tests compare every form with the two products exactly, on integers.

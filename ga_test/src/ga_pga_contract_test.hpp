@@ -5,6 +5,7 @@
 #include "ga_test_equivariance.hpp"
 #include "ga_test_matrix_views.hpp"
 #include "ga_test_op_count.hpp"
+#include "ga_test_sandwich_forms.hpp"
 #include "ga_test_transwedge.hpp"
 
 #include <algorithm>
@@ -516,7 +517,205 @@ TEST_SUITE("PGA contracts")
         }
     }
 
-    TEST_CASE("pga2dp / pga3dp: move*_opt and the batch overloads agree with move*")
+    TEST_CASE("pga2dp / pga3dp: every form of a motion is the sandwich, exactly")
+    {
+        // for any even (in 2D odd) element, no motor: the numbers of a motor satisfy one
+        // equation more, which a form could use and then fail for a motor that rounding
+        // has moved off it
+        sandwich_forms::draws d;
+        auto const r = [&] { return d.integer(); };
+        auto const sandwich = [](auto const& x, auto const& M) {
+            return rgpr(rgpr(M, x), rrev(M));
+        };
+        auto const into = [](auto in, auto const& M, auto out) {
+            if constexpr (requires { move2dp(in, M, out); }) move2dp(in, M, out);
+            else move3dp(in, M, out);
+        };
+        auto const one = [](auto const& x, auto const& M) {
+            if constexpr (requires { move2dp(x, M); }) return move2dp(x, M);
+            else return move3dp(x, M);
+        };
+        auto const list = one;
+
+        auto const motor2 = [&] {
+            return mvec2dp_u(vec2dp(r(), r(), r()), pscalar2dp(r()));
+        };
+        auto const motor3 = [&] {
+            return mvec3dp_e(scalar3dp(r()), bivec3dp(r(), r(), r(), r(), r(), r()),
+                             pscalar3dp(r()));
+        };
+        CHECK(sandwich_forms::exact(
+                  motor2, [&] { return vec2dp(r(), r(), r()); },
+                  [&](auto const& x, auto const& M) { return gr1(sandwich(x, M)); }, one,
+                  list, into)
+                  .none());
+        CHECK(sandwich_forms::exact(
+                  motor2, [&] { return bivec2dp(r(), r(), r()); },
+                  [&](auto const& x, auto const& M) { return gr2(sandwich(x, M)); }, one,
+                  list, into)
+                  .none());
+        CHECK(sandwich_forms::exact(
+                  motor3, [&] { return vec3dp(r(), r(), r(), r()); },
+                  [&](auto const& x, auto const& M) { return gr1(sandwich(x, M)); }, one,
+                  list, into)
+                  .none());
+        CHECK(sandwich_forms::exact(
+                  motor3, [&] { return bivec3dp(r(), r(), r(), r(), r(), r()); },
+                  [&](auto const& x, auto const& M) { return gr2(sandwich(x, M)); }, one,
+                  list, into)
+                  .none());
+        CHECK(sandwich_forms::exact(
+                  motor3, [&] { return trivec3dp(r(), r(), r(), r()); },
+                  [&](auto const& x, auto const& M) { return gr3(sandwich(x, M)); }, one,
+                  list, into)
+                  .none());
+
+        // a motor and a full multivector move grade by grade
+        std::size_t off = 0;
+        for (int k = 0; k < 200; ++k) {
+            mvec2dp_u const M2 = motor2(), N2 = motor2();
+            mvec2dp const X2(r(), r(), r(), r(), r(), r(), r(), r());
+            off += !sandwich_forms::same_numbers(move2dp(N2, M2),
+                                                 mvec2dp_u(sandwich(N2, M2)));
+            off +=
+                !sandwich_forms::same_numbers(move2dp(X2, M2), mvec2dp(sandwich(X2, M2)));
+            mvec3dp_e const M3 = motor3(), N3 = motor3();
+            mvec3dp const X3(scalar3dp(r()), vec3dp(r(), r(), r(), r()),
+                             bivec3dp(r(), r(), r(), r(), r(), r()),
+                             trivec3dp(r(), r(), r(), r()), pscalar3dp(r()));
+            off += !sandwich_forms::same_numbers(move3dp(N3, M3),
+                                                 mvec3dp_e(sandwich(N3, M3)));
+            off +=
+                !sandwich_forms::same_numbers(move3dp(X3, M3), mvec3dp(sandwich(X3, M3)));
+        }
+        CHECK(off == 0);
+    }
+
+    TEST_CASE("pga2dp / pga3dp: one product of a motion can take the whole translation")
+    {
+        // split the motor into its weight, which turns, and its bulk, which the
+        // translation adds. Two bulks give nothing together, and the two products with
+        // one bulk are the same, each the other's reverse. So in the grade of X, for any
+        // numbers in M, the first product or the second takes the bulk, doubled:
+        //
+        //     M ⟇ X ⟇ rrev(M) = (weight(M) + 2 bulk(M)) ⟇ X ⟇ rrev(weight(M))
+        //                     = weight(M) ⟇ X ⟇ rrev(weight(M) + 2 bulk(M))
+        //
+        sandwich_forms::draws d;
+        auto const r = [&] { return d.integer(); };
+        auto const product = [](auto const& A, auto const& x, auto const& B) {
+            return rgpr(rgpr(A, x), rrev(B));
+        };
+        std::size_t off = 0, bulks = 0, single = 0;
+        auto const compare = [&](auto const& M, auto const& x, auto grade) {
+            auto const turn = weight(M);
+            auto const shift = bulk(M);
+            auto const both = turn + value_t(2.0) * shift;
+            auto const want = grade(product(M, x, M));
+            using X = std::remove_cvref_t<decltype(want)>;
+            using sandwich_forms::same_numbers;
+            off += !same_numbers(X(grade(product(both, x, turn))), want);
+            off += !same_numbers(X(grade(product(turn, x, both))), want);
+            // the falsifiers: the bulk not doubled; and two bulks do vanish
+            single += !same_numbers(X(grade(product(M, x, turn))), want);
+            bulks += !same_numbers(X(grade(product(shift, x, shift))), X{});
+        };
+        auto const g1 = [](auto const& m) { return gr1(m); };
+        auto const g2 = [](auto const& m) { return gr2(m); };
+        auto const g3 = [](auto const& m) { return gr3(m); };
+        for (int k = 0; k < 200; ++k) {
+            mvec2dp_u const M2(vec2dp(r(), r(), r()), pscalar2dp(r()));
+            compare(M2, vec2dp(r(), r(), r()), g1);
+            compare(M2, bivec2dp(r(), r(), r()), g2);
+            mvec3dp_e const M3(scalar3dp(r()), bivec3dp(r(), r(), r(), r(), r(), r()),
+                               pscalar3dp(r()));
+            compare(M3, vec3dp(r(), r(), r(), r()), g1);
+            compare(M3, bivec3dp(r(), r(), r(), r(), r(), r()), g2);
+            compare(M3, trivec3dp(r(), r(), r(), r()), g3);
+        }
+        CHECK(off == 0);
+        CHECK(bulks == 0);
+        CHECK(single > 900);
+    }
+
+    TEST_CASE("pga2dp / pga3dp: what the forms of a motion lose to rounding")
+    {
+        // in units of float's epsilon, root mean square, translations of the order of
+        // one: two products / one object / a list of them
+        sandwich_forms::draws d;
+        auto const r = [&] { return d.real(); };
+        auto const sandwich = [](auto const& x, auto const& M) {
+            return rgpr(rgpr(M, x), rrev(M));
+        };
+        auto const report = [](char const* object, sandwich_forms::losses const& l) {
+            INFO(object << ": rms " << l.two.rms() << " " << l.one.rms() << " "
+                        << l.list.rms() << ", largest " << l.two.worst << " "
+                        << l.one.worst << " " << l.list.worst);
+            CHECK(l.one.rms() < 1.2 * l.two.rms());
+            CHECK(l.list.rms() < 1.2 * l.two.rms());
+            CHECK(l.one.worst < 8.0);
+            CHECK(l.list.worst < 8.0);
+        };
+        auto const motor2 = [&] {
+            return MVec2dp_U<float>(rexp(Vec2dp<double>(r(), r(), r())));
+        };
+        auto const motor3 = [&] {
+            return MVec3dp_E<float>(rexp(BiVec3dp<double>(r(), r(), r(), r(), r(), r())));
+        };
+        auto const f = [&] { return float(r()); };
+        auto const g1 = [&](auto const& x, auto const& M) { return gr1(sandwich(x, M)); };
+        auto const g2 = [&](auto const& x, auto const& M) { return gr2(sandwich(x, M)); };
+        auto const g3 = [&](auto const& x, auto const& M) { return gr3(sandwich(x, M)); };
+        auto const one2 = [](auto const& x, auto const& M) { return move2dp(x, M); };
+        auto const one3 = [](auto const& x, auto const& M) { return move3dp(x, M); };
+
+        report("2D point", sandwich_forms::rounding<MVec2dp_U<double>, Vec2dp<double>>(
+                               motor2, [&] { return Vec2dp<float>(f(), f(), 1.0f); }, g1,
+                               one2, one2));
+        report("2D line", sandwich_forms::rounding<MVec2dp_U<double>, BiVec2dp<double>>(
+                              motor2, [&] { return BiVec2dp<float>(f(), f(), f()); }, g2,
+                              one2, one2));
+        report("3D point", sandwich_forms::rounding<MVec3dp_E<double>, Vec3dp<double>>(
+                               motor3, [&] { return Vec3dp<float>(f(), f(), f(), 1.0f); },
+                               g1, one3, one3));
+        report("3D line",
+               sandwich_forms::rounding<MVec3dp_E<double>, BiVec3dp<double>>(
+                   motor3, [&] { return BiVec3dp<float>(f(), f(), f(), f(), f(), f()); },
+                   g2, one3, one3));
+        report("3D plane",
+               sandwich_forms::rounding<MVec3dp_E<double>, TriVec3dp<double>>(
+                   motor3, [&] { return TriVec3dp<float>(f(), f(), f(), f()); }, g3, one3,
+                   one3));
+    }
+
+    TEST_CASE("pga2dp / pga3dp: many objects moved into existing memory")
+    {
+        mvec3dp_e const M = rexp(bivec3dp(0.3, -0.2, 0.5, 1.0, 0.4, -0.7));
+        std::vector<vec3dp> const p{O_3dp, vec3dp(1.0, 2.0, 3.0, 1.0), x_dir_3dp};
+        std::vector<vec3dp> out(3);
+        move3dp(p, M, out);
+        std::array<bivec3dp, 2> lines{x_axis_3dp, bivec3dp(1, 2, 3, 4, 5, 6)};
+        std::array<bivec3dp, 2> const before = lines;
+        move3dp(lines, M, lines); // in place
+        for (size_t k = 0; k < p.size(); ++k)
+            CHECK(out[k] == move3dp(p[k], M));
+        for (size_t k = 0; k < lines.size(); ++k)
+            CHECK(lines[k] == move3dp(before[k], M));
+
+        // nothing to move is no error, memory of another size is
+        std::vector<vec3dp> none;
+        CHECK_NOTHROW(move3dp(none, M, none));
+        CHECK_THROWS_WITH_AS(move3dp(p, M, none),
+                             doctest::Contains("move3dp: the memory for the results"),
+                             std::invalid_argument);
+        std::vector<vec2dp> two(2);
+        CHECK_THROWS_WITH_AS(
+            move2dp(std::vector<vec2dp>(3), rexp(vec2dp(0.1, 0.2, 0.3)), two),
+            doctest::Contains("move2dp: the memory for the results"),
+            std::invalid_argument);
+    }
+
+    TEST_CASE("pga2dp / pga3dp: a list of objects moves as each of them")
     {
         auto const M2 = rgpr(get_motor(vec2dp(1.0, 0.5, 1.0), deg2rad(40.0)),
                              get_motor(vector2d(vec2d(0.3, 0.7))));
@@ -525,7 +724,6 @@ TEST_SUITE("PGA contracts")
         auto const moved2 = move2dp(B2, M2);
         REQUIRE(moved2.size() == B2.size());
         for (size_t i = 0; i < B2.size(); ++i) {
-            CHECK(move2dp_opt(B2[i], M2) == move2dp(B2[i], M2));
             CHECK(moved2[i] == move2dp(B2[i], M2));
         }
 
@@ -541,11 +739,9 @@ TEST_SUITE("PGA contracts")
         REQUIRE(movedB.size() == B3.size());
         REQUIRE(movedT.size() == T3.size());
         for (size_t i = 0; i < B3.size(); ++i) {
-            CHECK(move3dp_opt(B3[i], M3) == move3dp(B3[i], M3));
             CHECK(movedB[i] == move3dp(B3[i], M3));
         }
         for (size_t i = 0; i < T3.size(); ++i) {
-            CHECK(move3dp_opt(T3[i], M3) == move3dp(T3[i], M3));
             CHECK(movedT[i] == move3dp(T3[i], M3));
         }
 
@@ -3189,52 +3385,48 @@ TEST_SUITE("PGA contracts")
         using op_count::batch_ops, op_count::count, op_count::count_batch;
         using op_count::general, op_count::of, op_count::ops;
 
-        // move*dp multiplies the two products of the sandwich out; move*dp_opt collects
-        // the motor's products into a matrix, which a list of objects shares
+        // one object: the sandwich with the whole translation in one of its two products
+        // and without what cancels; a list of them: the motor's products collected into a
+        // matrix, once
         auto const M2 = general<mvec2dp_u>();
         auto const P2 = general<vec2dp>();
         auto const l2 = general<bivec2dp>();
-        CHECK(count([&] { return move2dp(P2, M2); }) == ops{20, 12});
-        CHECK(count([&] { return move2dp_opt(P2, M2); }) == ops{17, 8});
-        CHECK(count([&] { return move2dp(l2, M2); }) == ops{22, 14});
-        CHECK(count([&] { return move2dp_opt(l2, M2); }) == ops{17, 8});
+        CHECK(count([&] { return move2dp(P2, M2); }) == ops{13, 8});
+        CHECK(count([&] { return move2dp(l2, M2); }) == ops{14, 7});
         CHECK(count([&] { return rgpr(M2, M2); }) == ops{12, 8});
         batch_ops const points2 = count_batch([&](std::size_t n) {
             return move2dp(std::vector<of<vec2dp>>(n, general<vec2dp>()), M2);
         });
-        CHECK(points2.once == ops{10, 4});
+        CHECK(points2.once == ops{7, 6});
         CHECK(points2.each == ops{7, 4});
         batch_ops const lines2 = count_batch([&](std::size_t n) {
             return move2dp(std::vector<of<bivec2dp>>(n, general<bivec2dp>()), M2);
         });
-        CHECK(lines2.once == ops{10, 4});
+        CHECK(lines2.once == ops{7, 6});
         CHECK(lines2.each == ops{7, 4});
 
         auto const M = general<mvec3dp_e>();
         auto const P = general<vec3dp>();
         auto const l = general<bivec3dp>();
         auto const t = general<trivec3dp>();
-        CHECK(count([&] { return move3dp(P, M); }) == ops{68, 52});
-        CHECK(count([&] { return move3dp_opt(P, M); }) == ops{44, 36});
-        CHECK(count([&] { return move3dp(l, M); }) == ops{84, 68});
-        CHECK(count([&] { return move3dp_opt(l, M); }) == ops{68, 63});
-        CHECK(count([&] { return move3dp(t, M); }) == ops{76, 60});
-        CHECK(count([&] { return move3dp_opt(t, M); }) == ops{44, 36});
+        CHECK(count([&] { return move3dp(P, M); }) == ops{33, 25});
+        CHECK(count([&] { return move3dp(l, M); }) == ops{60, 50});
+        CHECK(count([&] { return move3dp(t, M); }) == ops{34, 24});
         CHECK(count([&] { return rgpr(M, M); }) == ops{48, 40});
         batch_ops const points = count_batch([&](std::size_t n) {
             return move3dp(std::vector<of<vec3dp>>(n, general<vec3dp>()), M);
         });
-        CHECK(points.once == ops{31, 27});
+        CHECK(points.once == ops{22, 30});
         CHECK(points.each == ops{13, 9});
         batch_ops const lines = count_batch([&](std::size_t n) {
             return move3dp(std::vector<of<bivec3dp>>(n, general<bivec3dp>()), M);
         });
-        CHECK(lines.once == ops{41, 42});
+        CHECK(lines.once == ops{26, 43});
         CHECK(lines.each == ops{27, 21});
         batch_ops const planes = count_batch([&](std::size_t n) {
             return move3dp(std::vector<of<trivec3dp>>(n, general<trivec3dp>()), M);
         });
-        CHECK(planes.once == ops{31, 27});
+        CHECK(planes.once == ops{22, 30});
         CHECK(planes.each == ops{13, 9});
     }
 }
