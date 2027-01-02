@@ -23,6 +23,7 @@
 #include "fmt/ranges.h"  // support printing of (nested) containers & tuples
 
 // include functions to be tested
+#include "ga/ga_ega.hpp" // the EGA3D grid fields of the field-on-a-grid case
 #include "ga/ga_sta.hpp"
 
 #include "ga_test_de_morgan.hpp"         // wedge and regressive wedge by complements
@@ -30,6 +31,7 @@
 #include "ga_test_dual_products.hpp"     // the duals as products with I and with 1
 #include "ga_test_foundations.hpp"       // the defining properties of the operations
 #include "ga_test_polynomial_fields.hpp" // fields the differences reproduce
+#include "ga_test_tolerance.hpp"         // scaled_tol, per_precision, value_t_is_double
 
 using namespace hd::ga;      // use ga types, constants, etc.
 using namespace hd::ga::sta; // use specific operations of STA (Space-Time Algebra)
@@ -3158,13 +3160,16 @@ TEST_SUITE("STA 3D Tests")
         }
         // from the metric, for this frame and for one in general position; the boosted
         // basis is orthogonal, so b^i = b_i / (b_i . b_i) there: -b_k and +b_4
+        auto const metric = [](auto const& u, auto const& v) {
+            return value_t(dot(u, v));
+        };
         foundations::reciprocal_by_metric(std::array{b[0], b[1], b[2], b[3]}, rb,
-                                          scaled_tol(1.0e-14));
+                                          scaled_tol(1.0e-14), metric);
         vec4ds const c[4] = {vec4ds{1.0, 0.2, -0.3, 0.4}, vec4ds{0.1, 0.9, 0.5, -0.2},
                              vec4ds{-0.4, 0.3, 1.1, 0.6}, vec4ds{0.3, -0.5, 0.2, 1.3}};
         foundations::reciprocal_by_metric(std::array{c[0], c[1], c[2], c[3]},
                                           reciprocal_frame(c[0], c[1], c[2], c[3]),
-                                          scaled_tol(1.0e-12));
+                                          scaled_tol(1.0e-12), metric);
         vec4ds const o[4] = {b[0], transform(g2_4ds, R), b[2], b[3]};
         auto ro = reciprocal_frame(o[0], o[1], o[2], o[3]);
         for (int i = 0; i < 4; ++i) {

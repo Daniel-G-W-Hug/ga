@@ -3,10 +3,12 @@
 
 #include "doctest/doctest.h"
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstddef>
 #include <iostream>
+#include <random>
 #include <string_view>
 #include <tuple>
 #include <variant>
@@ -25,6 +27,7 @@
 #include "ga_test_dual_products.hpp"     // the duals as products with I and with 1
 #include "ga_test_foundations.hpp"       // the defining properties of the operations
 #include "ga_test_polynomial_fields.hpp" // fields the differences reproduce
+#include "ga_test_tolerance.hpp"         // scaled_tol, per_precision, value_t_is_double
 
 using namespace hd::ga;      // use ga types, constants, etc.
 using namespace hd::ga::ega; // use specific operations of EGA (Euclidean GA)
@@ -2314,6 +2317,27 @@ TEST_SUITE("EGA 2D Tests")
         for (size_t k = 0; k < k_basis_str.size(); ++k) {
             fmt::println("k_basis_str[{}] = {}", k, k_basis_str.at(k));
         }
+
+        // the library's multivector has its coefficients in this order: the i-th one
+        // alone is the element named i-th, and of the grade whose list holds that name
+        std::vector<mvec2d> const element{mvec2d(scalar2d(1.0)), mvec2d(e1_2d),
+                                          mvec2d(e2_2d), mvec2d(e12_2d)};
+        REQUIRE(mv2d_basis_str.size() == element.size());
+        for (size_t i = 0; i < element.size(); ++i) {
+            CAPTURE(mv2d_basis_str[i]);
+            auto const c = [i](size_t n) { return value_t(n == i ? 1.0 : 0.0); };
+            mvec2d const M(c(0), c(1), c(2), c(3));
+            CHECK(M == element[i]);
+            std::vector<value_t> const of_grade{value_t(nrm_sq(gr0(M))),
+                                                value_t(nrm_sq(gr1(M))),
+                                                value_t(nrm_sq(gr2(M)))};
+            REQUIRE(k_basis_str.size() == of_grade.size());
+            for (size_t k = 0; k < of_grade.size(); ++k) {
+                bool const named = std::find(k_basis_str[k].begin(), k_basis_str[k].end(),
+                                             mv2d_basis_str[i]) != k_basis_str[k].end();
+                CHECK(of_grade[k] == (named ? 1.0 : 0.0));
+            }
+        }
         // fmt::println("");
     }
 
@@ -2512,6 +2536,17 @@ TEST_SUITE("EGA 2D Tests")
         fmt::println("h = inv(u) * (u^v) = {}, nrm(inv(u) * (u^v)) = {}", inv(u) * uv,
                      nrm(inv(u) * uv));
         fmt::println("");
+
+        // d is the part of u perpendicular to v, h the part of v perpendicular to u: the
+        // heights of the parallelogram, its area (here 13) over the base
+        auto const d = uv * inv(v), h = inv(u) * uv;
+        CHECK(is_close(d, u - value_t(11.0 / 29.0) * v)); // u . v = 11, |v|^2 = 29
+        CHECK(is_close(h, v - value_t(11.0 / 10.0) * u)); // |u|^2 = 10
+        CHECK(is_close(d, reject_from(u, v)));
+        CHECK(is_close(h, reject_from(v, u)));
+        CHECK(to_val(uv) == doctest::Approx(13.0));
+        CHECK(nrm(d) == doctest::Approx(13.0 / std::sqrt(29.0)));
+        CHECK(nrm(h) == doctest::Approx(13.0 / std::sqrt(10.0)));
     }
 
     TEST_CASE("utilities: test user utilities test")
@@ -5504,7 +5539,9 @@ TEST_SUITE("EGA 2D Tests")
         CHECK(is_close(ro[1], e2_2d));
         // from the metric of the skewed frame, and b^i = b_i / (b_i . b_i) = inv(b_i) for
         // an orthogonal one
-        foundations::reciprocal_by_metric(std::array{a1, a2}, r, scaled_tol(1.0e-14));
+        foundations::reciprocal_by_metric(
+            std::array{a1, a2}, r, scaled_tol(1.0e-14),
+            [](auto const& u, auto const& v) { return value_t(dot(u, v)); });
         vec2d const b1{1.5, 2.0}, b2{-0.8, 0.6};
         auto rb = reciprocal_frame(b1, b2);
         CHECK(is_close(rb[0], b1 / value_t(dot(b1, b1))));

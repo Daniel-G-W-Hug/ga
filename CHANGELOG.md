@@ -2114,7 +2114,10 @@
 - 2027/01: the tests compare small values relatively. doctest's Approx adds 1 to the
            magnitude it measures by, so a length, an angle or a threshold far below 1
            was compared with an absolute tolerance, and some checks could not fail. They
-           are relative now, by .scale(0.0).
+           are relative now, by .scale(0.0). And the 20 test cases that only printed
+           check what they print, against closed forms and classical vector algebra. The
+           test headers that use ga_test_tolerance.hpp include it, and what else they
+           need, so that an IDE reads them alone.
 - 2027/01: motion_path in float finds the place at a distance to 16 roundings of the
            length, 2e-6 of it, where it was 5e-4; the table has some 2.5 times the
            entries for it. And its times may start anywhere, in double too: a curve whose

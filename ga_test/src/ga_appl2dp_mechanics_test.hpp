@@ -718,6 +718,10 @@ TEST_SUITE("PGA2DP: physics tests implementation")
                 }
             }
 
+            // position and velocity of point n
+            vec3d pos_of(size_t n) const { return u_mem[n * 2]; }
+            vec3d vel_of(size_t n) const { return u_mem[n * 2 + 1]; }
+
           private:
 
             // number of independent points to solve system for
@@ -739,8 +743,19 @@ TEST_SUITE("PGA2DP: physics tests implementation")
         // time range
         auto t_rng = discrete_range(0.0, 2.0, 20);
 
+        // Both points are thrown alike, x(t) = x0 + v0 t + g t^2 / 2. RK4 is exact for a
+        // polynomial of this degree: what is left is rounding.
+        auto const check_at = [&](double t) {
+            for (size_t n = 0; n < num_points; ++n) {
+                double const y0 = (n == 0) ? 1.0 : -1.0;
+                CHECK(is_close(sim.pos_of(n), vec3d{t, y0 - 0.5 * 9.81 * t * t, 0}));
+                CHECK(is_close(sim.vel_of(n), vec3d{1, -9.81 * t, 0}));
+            }
+        };
+
         sim.set_initial_values();
         sim.print_sim(t_rng.min());
+        check_at(t_rng.min());
 
         for (size_t n = 1; n <= t_rng.steps(); n++) {
 
@@ -750,6 +765,7 @@ TEST_SUITE("PGA2DP: physics tests implementation")
 
             // print sim status at t+dt
             sim.print_sim(t);
+            check_at(t);
         }
 
         fmt::println("");
@@ -919,6 +935,13 @@ TEST_SUITE("PGA2DP: physics tests implementation")
                 }
             }
 
+            // position and velocity of point n
+            vec2dp pos_of(size_t n) const
+            {
+                return move2dp(pts[n], rexp(0.5 * u_mem[0]));
+            }
+            vec2dp vel_of(size_t n) const { return rcmt(u_mem[1], pos_of(n)); }
+
           private:
 
             // number of independent points to solve system for
@@ -975,8 +998,19 @@ TEST_SUITE("PGA2DP: physics tests implementation")
         // time range (from, to, number of steps)
         auto t_rng = discrete_range(0.0, 2.0, 20);
 
+        // The same throw as the points' of the case before, here of one rigid body:
+        // x(t) = x0 + v0 t + g t^2 / 2, to rounding.
+        auto const check_at = [&](double t) {
+            for (size_t n = 0; n < num_points; ++n) {
+                CHECK(is_close(sim.pos_of(n),
+                               vec2dp{t, pos_b[n].y - 0.5 * 9.81 * t * t, 1}));
+                CHECK(is_close(sim.vel_of(n), vec2dp{1, -9.81 * t, 0}));
+            }
+        };
+
         sim.set_initial_values();
         sim.print_sim(t_rng.min());
+        check_at(t_rng.min());
 
         for (size_t n = 1; n <= t_rng.steps(); n++) {
 
@@ -986,6 +1020,7 @@ TEST_SUITE("PGA2DP: physics tests implementation")
 
             // print sim status at t+dt
             sim.print_sim(t);
+            check_at(t);
         }
 
         fmt::println("");
@@ -1134,6 +1169,10 @@ TEST_SUITE("PGA2DP: physics tests implementation")
                 }
             }
 
+            // position and velocity of point n
+            vec3d pos_of(size_t n) const { return u_mem[n * 2]; }
+            vec3d vel_of(size_t n) const { return u_mem[n * 2 + 1]; }
+
           private:
 
             // number of independent points to solve system for
@@ -1155,8 +1194,18 @@ TEST_SUITE("PGA2DP: physics tests implementation")
         // time range (1 full revolution)
         auto t_rng = discrete_range(0.0, 6.2832, 60);
 
+        // The points go round the unit circle clockwise, at the speed one: the largest
+        // distance from (sin t, cos t) and its velocity
+        auto const off_circle = [](sim_ode_rigid_ega3d const& s, double t) {
+            auto const x = vec3d{std::sin(t), std::cos(t), 0};
+            auto const v = vec3d{std::cos(t), -std::sin(t), 0};
+            return std::max({double(nrm(s.pos_of(0) - x)), double(nrm(s.pos_of(1) + x)),
+                             double(nrm(s.vel_of(0) - v)), double(nrm(s.vel_of(1) + v))});
+        };
+
         sim.set_initial_values();
         sim.print_sim(t_rng.min());
+        double off = off_circle(sim, t_rng.min());
 
         for (size_t n = 1; n <= t_rng.steps(); n++) {
 
@@ -1166,7 +1215,25 @@ TEST_SUITE("PGA2DP: physics tests implementation")
 
             // print sim status at t+dt
             sim.print_sim(t);
+            off = std::max(off, off_circle(sim, t));
         }
+
+        // the same with half the step: RK4's error falls by 2^4
+        sim_ode_rigid_ega3d fine(num_points);
+        auto const f_rng = discrete_range(t_rng.min(), t_rng.max(), 2 * t_rng.steps());
+        fine.set_initial_values();
+        double off_fine = 0.0;
+        for (size_t n = 1; n <= f_rng.steps(); n++) {
+            fine.calc_rkstep(f_rng.delta());
+            off_fine =
+                std::max(off_fine, off_circle(fine, f_rng.min() + n * f_rng.delta()));
+        }
+        fmt::println(
+            "largest deviation from the circle: {:.2e}, with half the step {:.2e}", off,
+            off_fine);
+        CHECK(off < 1.0e-4);
+        CHECK(off / off_fine > 14.0);
+        CHECK(off / off_fine < 18.0);
 
         fmt::println("");
     }
@@ -1339,6 +1406,13 @@ TEST_SUITE("PGA2DP: physics tests implementation")
                 }
             }
 
+            // position and velocity of point n
+            vec2dp pos_of(size_t n) const
+            {
+                return move2dp(pts[n], rexp(0.5 * u_mem[0]));
+            }
+            vec2dp vel_of(size_t n) const { return rcmt(u_mem[1], pos_of(n)); }
+
           private:
 
             // number of independent points to solve system for
@@ -1390,8 +1464,20 @@ TEST_SUITE("PGA2DP: physics tests implementation")
         // time range (1 full revolution)
         auto t_rng = discrete_range(0.0, 6.2832, 60);
 
+        // The points go round the unit circle clockwise at the speed one. The velocity
+        // transformation is constant, so the motor is exact and what is left is rounding
+        // (the case before, which integrates the points themselves, has RK4's error).
+        auto const check_at = [&](double t) {
+            auto const c = std::cos(t), s = std::sin(t);
+            CHECK(is_close(sim.pos_of(0), vec2dp{s, c, 1}));
+            CHECK(is_close(sim.pos_of(1), vec2dp{-s, -c, 1}));
+            CHECK(is_close(sim.vel_of(0), vec2dp{c, -s, 0}));
+            CHECK(is_close(sim.vel_of(1), vec2dp{-c, s, 0}));
+        };
+
         sim.set_initial_values();
         sim.print_sim(t_rng.min());
+        check_at(t_rng.min());
 
         for (size_t n = 1; n <= t_rng.steps(); n++) {
 
@@ -1401,6 +1487,7 @@ TEST_SUITE("PGA2DP: physics tests implementation")
 
             // print sim status at t+dt
             sim.print_sim(t);
+            check_at(t);
         }
 
         fmt::println("");
@@ -1445,6 +1532,14 @@ TEST_SUITE("PGA2DP: physics tests implementation")
                      P_w.y, Q_w_check.x, Q_w_check.y);
     };
 
+    // The point P turned by phi about the point C (both unitized), by the classical
+    // formula: the reference for the kinematic cases
+    auto turned = [](vec2dp const& P, vec2dp const& C, double phi) {
+        double const x = P.x - C.x, y = P.y - C.y;
+        return vec2dp{C.x + std::cos(phi) * x - std::sin(phi) * y,
+                      C.y + std::sin(phi) * x + std::cos(phi) * y, 1.0};
+    };
+
     TEST_CASE("pga2dp: kinematics - pure translation")
     {
         fmt::println("pga2dp: kinematics - pure translation");
@@ -1478,6 +1573,9 @@ TEST_SUITE("PGA2DP: physics tests implementation")
                 // Q_w_check: body origin in world (should equal P_w here)
                 vec2dp const Q_w = move2dp(P_b, M);
                 print_kine_step(t, M0, B_b, B_w, M, P_b, P_w, Q_b, Q_w);
+                CHECK(is_close(P_w, vec2dp{t, 0.0, 1.0}));
+                CHECK(is_close(Omega_w, Omega_b));
+                CHECK(is_close(B_w, B_b));
 
                 if (i < N) {
                     B_b = B_b + Omega_b * dt;
@@ -1502,6 +1600,9 @@ TEST_SUITE("PGA2DP: physics tests implementation")
                 vec2dp const P_w = move2dp(P_b, M);
                 vec2dp const Q_w = P_w; // body origin in world
                 print_kine_step(t, M0, B_b, B_w, M, P_b, P_w, Q_b, Q_w);
+                CHECK(is_close(P_w, vec2dp{cm0.x + t, cm0.y, 1.0}));
+                CHECK(is_close(Omega_w, Omega_b));
+                CHECK(is_close(B_w, B_b));
 
                 if (i < N) {
                     B_b = B_b + Omega_b * dt;
@@ -1537,13 +1638,13 @@ TEST_SUITE("PGA2DP: physics tests implementation")
         double const dt = T / 8.0;
         int const N = 8;
 
-        fmt::println("  --- Case A: M0 = identity (Q_b is at world origin) ---");
+        fmt::println("  --- Case A: M0 = identity (Q_b is at world (1,0)) ---");
         {
             mvec2dp_u const M0 = rexp(0.5 * vec2dp{});
             vec2dp B_b{};
             vec2dp B_w{};
             // pivot world position (should stay fixed)
-            [[maybe_unused]] vec2dp const Q_world_expected = move2dp(Q_b, M0);
+            vec2dp const Q_world_expected = move2dp(Q_b, M0);
 
             for (int i = 0; i <= N; ++i) {
                 double const t = i * dt;
@@ -1552,6 +1653,9 @@ TEST_SUITE("PGA2DP: physics tests implementation")
                 vec2dp const P_w = move2dp(P_b, M);
                 vec2dp const Q_w_chk = move2dp(Q_b, M); // pivot must stay fixed
                 print_kine_step(t, M0, B_b, B_w, M, P_b, P_w, Q_b, Q_w_chk);
+                CHECK(is_close(Q_w_chk, Q_world_expected));
+                CHECK(is_close(P_w, turned(P_b, Q_b, omega * t)));
+                CHECK(is_close(B_w, B_b)); // one reference pose, one generator
 
                 if (i < N) {
                     B_b = B_b + Omega_b * dt;
@@ -1578,6 +1682,13 @@ TEST_SUITE("PGA2DP: physics tests implementation")
                 vec2dp const P_w = move2dp(P_b, M);
                 vec2dp const Q_w_chk = move2dp(Q_b, M); // pivot must stay at (2,1)
                 print_kine_step(t, M0, B_b, B_w, M, P_b, P_w, Q_b, Q_w_chk);
+                CHECK(is_close(Q_w_chk, Q_world));
+                CHECK(is_close(P_w, turned(move2dp(P_b, M0), Q_world, omega * t)));
+                // the world frame's generator is the turn about the pivot there, and it
+                // gives the same motor from the other side: M = rexp(B_w / 2) ⟇ M0
+                CHECK(is_close(B_w, omega * t * Q_world));
+                CHECK(is_close(rgpr(rexp(0.5 * B_w), M0), M));
+                CHECK(B_w.z == doctest::Approx(B_b.z).epsilon(1e-14));
 
                 if (i < N) {
                     B_b = B_b + Omega_b * dt;
@@ -1606,6 +1717,9 @@ TEST_SUITE("PGA2DP: physics tests implementation")
         // combined: rotation about Q_b + translation in +x
         // translation encoding: (-vy, vx, 0) = (0, 0.5, 0) for vx=0.5, vy=0
         vec2dp const Omega_b = omega * Q_b + vec2dp{0.0, 0.5, 0.0};
+        // the sum is a turn again, about the point that stands still: Omega_b / omega
+        vec2dp const C_b{1.0, 1.0, 1.0};
+        CHECK(is_close(Omega_b, omega * C_b));
 
         double const T = 4.0;
         double const dt = T / 8.0;
@@ -1624,6 +1738,13 @@ TEST_SUITE("PGA2DP: physics tests implementation")
                 vec2dp const P_w = move2dp(P_b, M);
                 vec2dp const Q_w_chk = move2dp(Q_b, M);
                 print_kine_step(t, M0, B_b, B_w, M, P_b, P_w, Q_b, Q_w_chk);
+                CHECK(is_close(P_w, turned(P_b, C_b, omega * t)));
+                CHECK(is_close(Q_w_chk, turned(Q_b, C_b, omega * t)));
+                CHECK(is_close(B_w, B_b));
+                // the pivot moves on at the speed of the translation, to +x at first
+                vec2dp const v_Q = rcmt(Omega_w, Q_w_chk);
+                CHECK(to_val(bulk_nrm(v_Q)) == doctest::Approx(0.5).epsilon(1e-14));
+                if (i == 0) CHECK(is_close(v_Q, vec2dp{0.5, 0.0, 0.0}));
 
                 if (i < N) {
                     B_b = B_b + Omega_b * dt;
@@ -1632,21 +1753,30 @@ TEST_SUITE("PGA2DP: physics tests implementation")
             }
         }
 
-        fmt::println("  --- Case B: M0 = translation to (3,2), initial rotation "
-                     "phi0=pi/4 in B_b ---");
+        fmt::println("  --- Case B: M0 = translation to (3,2) after a turn by phi0=pi/4 "
+                     "about Q_b ---");
         {
-            // M0 encodes the REST position (phi=0) of the body in world frame.
-            // The initial rotation phi0 is encoded in B_b(0) = phi0 * Q_b.
-            // By the conjugation identity: M0_tra ⟇ rexp(½ phi0 Q_b)
-            //   == (rotation by phi0 about Q_world) ⟇ M0_tra
-            // so this correctly places the plate at the phi0-rotated rest position.
+            // The body starts turned by phi0 about its pivot and shifted to cm0. Both
+            // belong into the start pose, as a product of motors:
+            //
+            //     M0 = rexp(½ B_tra) ⟇ rexp(½ phi0 Q_b)
+            //
+            // phi0 Q_b must not go into B_b, as the start value of the sum: it is a turn
+            // about Q_b and Omega_b one about C_b, the two do not commute, and
+            // rexp(½ (phi0 Q_b + Omega_b t)) is another motion (see the end of this case)
             vec2dp const cm0{3.0, 2.0, 1.0}; // rest cm world position (phi=0)
-            mvec2dp_u const M0 =
-                rexp(0.5 * vec2dp{-cm0.y, cm0.x, 0.0}); // pure translation
-
+            mvec2dp_u const M_tra = rexp(0.5 * vec2dp{-cm0.y, cm0.x, 0.0});
             double const phi0 = pi / 4.0;
-            vec2dp B_b = phi0 * Q_b; // initial B_b: phi0 rotation about body-frame Q_b
-            vec2dp B_w = phi0 * Q_b; // B_w starts equal to B_b (same reference pose)
+            mvec2dp_u const M0 = rgpr(M_tra, rexp(0.5 * phi0 * Q_b));
+            vec2dp B_b{};
+            vec2dp B_w{};
+
+            // where the pivot and the point that stands still are in the world
+            vec2dp const Q_w0{cm0.x + Q_b.x, cm0.y + Q_b.y, 1.0};
+            vec2dp const C_w =
+                turned(vec2dp{cm0.x + C_b.x, cm0.y + C_b.y, 1.0}, Q_w0, phi0);
+            vec2dp const P_w0 =
+                turned(vec2dp{cm0.x + P_b.x, cm0.y + P_b.y, 1.0}, Q_w0, phi0);
 
             for (int i = 0; i <= N; ++i) {
                 double const t = i * dt;
@@ -1655,17 +1785,35 @@ TEST_SUITE("PGA2DP: physics tests implementation")
                 vec2dp const P_w = move2dp(P_b, M);
                 vec2dp const Q_w_chk = move2dp(Q_b, M);
                 print_kine_step(t, M0, B_b, B_w, M, P_b, P_w, Q_b, Q_w_chk);
+                CHECK(is_close(P_w, turned(P_w0, C_w, omega * t)));
+                CHECK(is_close(Q_w_chk, turned(Q_w0, C_w, omega * t)));
+                CHECK(is_close(Omega_w, omega * C_w)); // constant, like Omega_b
+                CHECK(is_close(rgpr(rexp(0.5 * B_w), M0), M));
 
                 if (i < N) {
                     B_b = B_b + Omega_b * dt;
                     B_w = B_w + Omega_w * dt;
                 }
             }
+            CHECK_FALSE(is_close(B_w, B_b)); // two reference poses, two generators
+
+            // the turn by phi0 added to the generator instead: at the same place at t=0,
+            // somewhere else at the end
+            auto const added = [&](double t) {
+                return move2dp(P_b, rgpr(M_tra, rexp(0.5 * (phi0 * Q_b + Omega_b * t))));
+            };
+            double const missed =
+                to_val(bulk_nrm(added(T) - turned(P_w0, C_w, omega * T)));
+            fmt::println("  phi0 added to the generator: P_w off by {:.3f} at t={:.0f}",
+                         missed, T);
+            CHECK(is_close(added(0.0), P_w0));
+            CHECK(missed > 0.1);
         }
         fmt::println(
-            "  Note: Omega_b is constant; Omega_w varies (body frame rotates in world).");
-        fmt::println(
-            "        B_w and B_b accumulate differently because Omega_w(t) != Omega_b.");
+            "  Note: Omega_b is constant, and so is Omega_w: the body turns about "
+            "a point that");
+        fmt::println("        stands still in both frames. B_w != B_b, since M0 != "
+                     "identity.");
         fmt::println("");
     }
 

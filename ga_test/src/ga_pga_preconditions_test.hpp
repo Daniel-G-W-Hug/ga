@@ -1,6 +1,14 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
+#include "doctest/doctest.h"
+
+#include "ga/ga_pga.hpp"
+#include "ga_test_tolerance.hpp" // scaled_tol
+
+using namespace hd::ga;      // use ga types, constants, etc.
+using namespace hd::ga::pga; // use specific operations of PGA (Projective GA)
+
 /////////////////////////////////////////////////////////////////////////////////////////
 // PGA operations that need a finite object: a motor about a fixed point or a fixed line,
 // or from two mirrors or lines, is refused for an IDEAL one, which has no position

@@ -8,6 +8,8 @@
 // sandwich that is kept: ga_ega_contract_test.hpp).
 /////////////////////////////////////////////////////////////////////////////////////////
 
+#include "doctest/doctest.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -15,6 +17,12 @@
 
 #include "ga/detail/ga_solver.hpp" // detail::sym_eigen
 #include "ga_test_crosscheck.hpp"  // xcheck::rng
+#include "ga_test_tolerance.hpp"   // scaled_tol, value_t_is_double
+
+#include "ga/ga_ega.hpp"
+
+using namespace hd::ga;      // use ga types, constants, etc.
+using namespace hd::ga::ega; // use specific operations of EGA (Euclidean GA)
 
 namespace ega_motion {
 

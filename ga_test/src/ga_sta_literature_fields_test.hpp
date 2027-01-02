@@ -1,6 +1,8 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
+#include "doctest/doctest.h"
+
 #include <array>   // std::array
 #include <cmath>   // std::sqrt, std::cosh, std::sinh, std::log, std::atan2, std::hypot
 #include <mdspan>  // std::mdspan (rk4_step on a spinor)
@@ -8,6 +10,12 @@
 #include <vector>  // std::vector
 
 #include "ga/ga_usr_magnetostatics.hpp" // traction(): the magnetic Maxwell stress
+
+#include "ga/ga_sta.hpp"
+#include "ga_test_tolerance.hpp" // value_t_is_double
+
+using namespace hd::ga;      // use ga types, constants, etc.
+using namespace hd::ga::sta; // use specific operations of STA (Space-Time Algebra)
 
 /////////////////////////////////////////////////////////////////////////////////////////
 // closed-form fields and spin motions from the spacetime-algebra literature

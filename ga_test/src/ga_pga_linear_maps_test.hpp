@@ -10,10 +10,18 @@
 // (3-1.21a), with complements in the place of products with I^-1)
 /////////////////////////////////////////////////////////////////////////////////////////
 
+#include "doctest/doctest.h"
+
 #include <algorithm> // std::max
 #include <array>
 #include <cmath>
 #include <cstdint>
+
+#include "ga/ga_pga.hpp"
+#include "ga_test_tolerance.hpp" // scaled_tol
+
+using namespace hd::ga;      // use ga types, constants, etc.
+using namespace hd::ga::pga; // use specific operations of PGA (Projective GA)
 
 namespace linear_maps {
 

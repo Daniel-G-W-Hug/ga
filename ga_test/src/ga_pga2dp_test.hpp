@@ -27,6 +27,7 @@
 #include "ga_test_dual_identities.hpp" // the duals, the wedge and the dot products
 #include "ga_test_dual_products.hpp"   // the duals as products with I and with 1
 #include "ga_test_foundations.hpp"     // the defining properties of the operations
+#include "ga_test_tolerance.hpp"       // scaled_tol, per_precision, value_t_is_double
 
 using namespace hd::ga;      // use ga types, constants, etc.
 using namespace hd::ga::pga; // use specific operations of PGA (Projective GA)
@@ -689,6 +690,13 @@ TEST_SUITE("PGA 2DP Tests")
             fmt::println("i ={:3}, phi_x ={: 8.3f}, phi_y ={: 8.3f}, phi_xc ={: 8.3f},"
                          " B = {: 6.3f}, att(B) = {: 6.3f}",
                          i, rad2deg(phi_x), rad2deg(phi_y), rad2deg(phi_xc), b, att(b));
+
+            // the angle between the directions, 0 to pi: beyond pi it is measured from
+            // the other side; the line's distance from the origin does not count
+            double const between = (i <= 12) ? phi_x : 2.0 * pi - phi_x;
+            CHECK(phi_xc == doctest::Approx(between).epsilon(per_precision(1e-14, 1e-6)));
+            CHECK(angle(x_axis, bivec2dp(cos(phi_x), sin(phi_x), -4.0)) == phi_xc);
+            CHECK(is_close(att(b), vec2dp(cos(phi_x), sin(phi_x), 0.0)));
         }
 
         fmt::println("");
@@ -4029,6 +4037,18 @@ TEST_SUITE("PGA 2DP Tests")
         fmt::println("rgpr(l1,I_2dp)  = {}", rgpr(l1, I_2dp));
         fmt::println("");
 
+        // M, the two reflections, turns about the lines' common point by twice the angle
+        // between them; R, its root, by that angle (clockwise here) and takes l1 to l2
+        CHECK(is_close(rgpr(R, R), M));
+        CHECK(is_close(rgpr(R, rrev(R)), mvec2dp_u(I_2dp)));
+        CHECK(is_close(P_fix, vec2dp{0.5, -0.5, 1}));
+        CHECK(is_close(move2dp(P_fix, R), P_fix));
+        CHECK(is_same_motion(R, get_motor(P_fix, -phi)));
+        CHECK(is_same_motion(M, get_motor(P_fix, -2 * phi)));
+        CHECK(is_close(move2dp(l1, R), l2));
+        CHECK_FALSE(is_close(move2dp(l1, M), l2));
+        CHECK(is_close(move2dp(move2dp(P0, R), R), move2dp(P0, M)));
+
         // case b) translation as defined by parallel lines
         fmt::println("\nG<2,0,1>: case b) translation:\n");
 
@@ -4068,6 +4088,14 @@ TEST_SUITE("PGA 2DP Tests")
         fmt::println("gpr(l1,I_2dp)   = {}", l1 * I_2dp);
         fmt::println("rgpr(l1,I_2dp)  = {}", rgpr(l1, I_2dp));
         fmt::println("");
+
+        // M shifts by twice the distance of the lines, R by the distance: l1 to l2
+        CHECK(is_close(rgpr(R, R), M));
+        CHECK(is_same_motion(R, get_motor(vec2dp{2, 0, 0})));
+        CHECK(is_same_motion(M, get_motor(vec2dp{4, 0, 0})));
+        CHECK(is_close(move2dp(l1, R), l2));
+        CHECK_FALSE(is_close(move2dp(l1, M), l2));
+        CHECK(is_close(move2dp(P0, R), vec2dp{2, 7, 1}));
     }
 
     TEST_CASE("G<2,0,1>: rlog(motor) function")

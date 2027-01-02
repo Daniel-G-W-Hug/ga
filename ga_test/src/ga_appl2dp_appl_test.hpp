@@ -68,16 +68,26 @@ TEST_SUITE("PGA2DP: application tests")
             // now create axis_fl from turning point and position of left front wheel
             auto axis_fl = unitize(join(turn_ctr, p_fl));
 
+            // steering angle of the left front wheel, positive to the left as phi_fr
+            double const phi_fl = angle(axis_r, axis_fl) - (phi_fr <= 0.0 ? pi : 0.0);
+
             fmt::print("n = {:>3}", n);
-            if (phi_fr <= 0.0) {
-                fmt::print(", phi_fl = {:>-5.1f}°",
-                           rad2deg(angle(axis_r, axis_fl)) - 180);
-            }
-            else {
-                fmt::print(", phi_fl = {:>-5.1f}°", rad2deg(angle(axis_r, axis_fl)));
-            }
+            fmt::print(", phi_fl = {:>-5.1f}°", rad2deg(phi_fl));
             fmt::print(", phi_fr = {:>-5.1f}°", rad2deg(phi_fr));
             fmt::println(", turn_ctr = {:>-8.3f}", turn_ctr);
+
+            if (n == 0) { // straight on: the axes are parallel, their point at infinity
+                CHECK(std::abs(turn_ctr.z) < eps);
+                CHECK(std::abs(turn_ctr.y) < eps);
+                CHECK(std::abs(phi_fl) < eps);
+                continue;
+            }
+            // from the right triangles of a drawing: the center on the rear axis, and
+            // Ackermann's condition, cot(phi_fr) - cot(phi_fl) = track / wheelbase
+            CHECK(is_close(turn_ctr,
+                           vec2dp{0.5 * track - wheelbase / std::tan(phi_fr), 0, 1}));
+            CHECK(1.0 / std::tan(phi_fr) - 1.0 / std::tan(phi_fl) ==
+                  doctest::Approx(track / wheelbase).epsilon(1e-12));
         }
         fmt::println("");
     }
@@ -122,28 +132,41 @@ TEST_SUITE("PGA2DP: application tests")
             auto axis_rl = unitize(join(turn_ctr, p_rl));
             auto axis_rr = unitize(join(turn_ctr, p_rr));
 
+            // steering angles, positive to the left
+            double const half_turn = phi_fr <= 0.0 ? pi : 0.0;
+            double const phi_fl = angle(axis_r, axis_fl) - half_turn;
+            double const phi_rl = half_turn - angle(axis_r, axis_rl);
+            double const phi_rr = half_turn - angle(axis_r, axis_rr);
+
             fmt::print("n = {:>3}", n);
-            if (phi_fr <= 0.0) {
-                fmt::print(", phi_fl = {:>-5.1f}°",
-                           rad2deg(angle(axis_r, axis_fl)) - 180);
-            }
-            else {
-                fmt::print(", phi_fl = {:>-5.1f}°", rad2deg(angle(axis_r, axis_fl)));
-            }
+            fmt::print(", phi_fl = {:>-5.1f}°", rad2deg(phi_fl));
             fmt::print(", phi_fr = {:>-5.1f}°", rad2deg(phi_fr));
             fmt::println(", turn_ctr = {:>-8.3f}", turn_ctr);
 
-            if (phi_fr <= 0.0) {
-                fmt::print("         phi_rl = {:>-5.1f}°",
-                           -rad2deg(angle(axis_r, axis_rl)) + 180);
-                fmt::println(", phi_rr = {:>-5.1f}°",
-                             -rad2deg(angle(axis_r, axis_rr)) + 180);
+            fmt::print("         phi_rl = {:>-5.1f}°", rad2deg(phi_rl));
+            fmt::println(", phi_rr = {:>-5.1f}°", rad2deg(phi_rr));
+
+            if (n == 0) { // straight on: the axes are parallel, their point at infinity
+                CHECK(std::abs(turn_ctr.z) < eps);
+                CHECK(std::abs(phi_fl) < eps);
+                CHECK(std::abs(phi_rl) < eps);
+                CHECK(std::abs(phi_rr) < eps);
+                continue;
             }
-            else {
-                fmt::print("         phi_rl = {:>-5.1f}°",
-                           -rad2deg(angle(axis_r, axis_rl)));
-                fmt::println(", phi_rr = {:>-5.1f}°", -rad2deg(angle(axis_r, axis_rr)));
-            }
+            // from the right triangles of a drawing: the center on the virtual rear axis,
+            // and every wheel's axis pointing at it
+            double const xc = 0.5 * track - 0.8 * wheelbase / std::tan(phi_fr);
+            double const yc = 0.2 * wheelbase;
+            CHECK(is_close(turn_ctr, vec2dp{xc, yc, 1}));
+            CHECK(std::tan(phi_fl) ==
+                  doctest::Approx((p_fl.y - yc) / (p_fl.x - xc)).epsilon(1e-12));
+            CHECK(std::tan(phi_rl) ==
+                  doctest::Approx((p_rl.y - yc) / (p_rl.x - xc)).epsilon(1e-12));
+            CHECK(std::tan(phi_rr) ==
+                  doctest::Approx((p_rr.y - yc) / (p_rr.x - xc)).epsilon(1e-12));
+            // the rear wheels turn against the front ones
+            CHECK(phi_rl * phi_fr < 0.0);
+            CHECK(phi_rr * phi_fr < 0.0);
         }
         fmt::println("");
     }

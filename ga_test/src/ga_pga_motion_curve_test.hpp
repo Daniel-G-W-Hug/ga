@@ -1,5 +1,9 @@
+#pragma once
+
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
+
+#include "doctest/doctest.h"
 
 #include "ga/ga_usr_motion_curves.hpp"
 #include "ga/ga_usr_motion_laws.hpp"
@@ -11,6 +15,9 @@
 #include <random>
 #include <stdexcept>
 #include <vector>
+
+#include "ga/ga_pga.hpp"
+#include "ga_test_tolerance.hpp" // scaled_tol, value_t_is_double
 
 /////////////////////////////////////////////////////////////////////////////////////////
 // motion_curve2dp / motion_curve3dp (ga/ga_usr_motion_curves.hpp): the smooth motion

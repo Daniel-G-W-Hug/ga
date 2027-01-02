@@ -1,9 +1,14 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
+#include "doctest/doctest.h"
+
+#include "ga/ga_cga.hpp"
+
 #include "ga_test_arith_check.hpp"
 #include "ga_test_op_count.hpp"
 #include "ga_test_sandwich_forms.hpp"
+#include "ga_test_tolerance.hpp" // scaled_tol, per_precision, value_t_is_double
 #include "ga_test_transwedge.hpp"
 
 #include <cmath>
@@ -11,6 +16,9 @@
 #include <limits>
 #include <stdexcept>
 #include <vector>
+
+using namespace hd::ga;      // use ga types, constants, etc.
+using namespace hd::ga::cga; // use specific operations of CGA (Conformal Algebra)
 
 /////////////////////////////////////////////////////////////////////////////////////////
 // CGA contracts: the arithmetic of every value type, the multivector constructors from

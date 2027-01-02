@@ -9,6 +9,8 @@
 // rate series, the read-off functions).
 /////////////////////////////////////////////////////////////////////////////////////////
 
+#include "doctest/doctest.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -16,6 +18,12 @@
 #include <vector>
 
 #include "ga_pga_linear_maps_test.hpp" // linear_maps::draws, rel, cn
+
+#include "ga/ga_pga.hpp"
+#include "ga_test_tolerance.hpp" // scaled_tol, per_precision, value_t_is_double
+
+using namespace hd::ga;      // use ga types, constants, etc.
+using namespace hd::ga::pga; // use specific operations of PGA (Projective GA)
 
 namespace pga_motion {
 

@@ -1,13 +1,21 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
+#include "doctest/doctest.h"
+
+#include "ga/ga_sta.hpp"
+
 #include "ga_test_arith_check.hpp"
 #include "ga_test_op_count.hpp"
 #include "ga_test_sandwich_forms.hpp"
+#include "ga_test_tolerance.hpp" // scaled_tol, per_precision, value_t_is_double
 #include "ga_test_transwedge.hpp"
 
 #include <cstddef>
 #include <vector>
+
+using namespace hd::ga;      // use ga types, constants, etc.
+using namespace hd::ga::sta; // use specific operations of STA (Space-Time Algebra)
 
 /////////////////////////////////////////////////////////////////////////////////////////
 // STA contracts: the arithmetic of every value type, and the operations of

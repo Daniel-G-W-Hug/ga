@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cstddef>
 #include <iostream>
+#include <random>
 #include <string_view>
 #include <tuple>
 #include <vector>
@@ -24,6 +25,7 @@
 #include "ga_test_dual_products.hpp"     // the duals as products with I and with 1
 #include "ga_test_foundations.hpp"       // the defining properties of the operations
 #include "ga_test_polynomial_fields.hpp" // fields the differences reproduce
+#include "ga_test_tolerance.hpp"         // scaled_tol, per_precision, value_t_is_double
 
 using namespace hd::ga;      // use ga types, constants, etc.
 using namespace hd::ga::ega; // use specific operations of EGA (Euclidean GA)
@@ -7989,7 +7991,9 @@ TEST_SUITE("EGA 3D Tests")
             }
         }
         // from the metric of the frame
-        foundations::reciprocal_by_metric(std::array{a1, a2, a3}, r, scaled_tol(1.0e-14));
+        foundations::reciprocal_by_metric(
+            std::array{a1, a2, a3}, r, scaled_tol(1.0e-14),
+            [](auto const& u, auto const& v) { return value_t(dot(u, v)); });
         // orthonormal: the reciprocal frame is the frame itself
         auto ro = reciprocal_frame(e1_3d, e2_3d, e3_3d);
         CHECK(is_close(ro[0], e1_3d));

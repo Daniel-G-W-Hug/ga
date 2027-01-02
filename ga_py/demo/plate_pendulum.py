@@ -1,7 +1,7 @@
 """PGA2DP demo: rigid 2D plate pendulum pinned at its top-right corner.
 
 Python port of the test case at
-``ga_test/src/ga_appl2dp_mechanics_test.hpp:1490-1768``::
+``ga_test/src/ga_appl2dp_mechanics_test.hpp``::
 
     TEST_CASE("pga2dp: combined motion (rigid 1-body system)")
 

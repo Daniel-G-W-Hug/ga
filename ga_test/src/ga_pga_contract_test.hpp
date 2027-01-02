@@ -1,11 +1,17 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
+#include "doctest/doctest.h"
+
+#include "ga/ga_pga.hpp"
+
 #include "ga_test_arith_check.hpp"
+#include "ga_test_crosscheck.hpp" // xcheck::rng, rnd
 #include "ga_test_equivariance.hpp"
 #include "ga_test_matrix_views.hpp"
 #include "ga_test_op_count.hpp"
 #include "ga_test_sandwich_forms.hpp"
+#include "ga_test_tolerance.hpp" // scaled_tol, per_precision, value_t_is_double
 #include "ga_test_transwedge.hpp"
 
 #include <algorithm>
@@ -14,6 +20,9 @@
 #include <cmath>
 #include <type_traits>
 #include <vector>
+
+using namespace hd::ga;      // use ga types, constants, etc.
+using namespace hd::ga::pga; // use specific operations of PGA (Projective GA)
 
 /////////////////////////////////////////////////////////////////////////////////////////
 // PGA contracts: the arithmetic of every value type (dual numbers included), the scalar

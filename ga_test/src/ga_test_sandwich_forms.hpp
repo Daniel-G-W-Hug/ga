@@ -27,6 +27,9 @@
 #include <span>      // std::span
 #include <vector>    // std::vector
 
+#include "ga/detail/type_t/ga_scalar_t.hpp" // detail::coeff_sq
+#include "ga/ga_value_t.hpp"                // value_t
+
 namespace sandwich_forms {
 
 using hd::ga::value_t;

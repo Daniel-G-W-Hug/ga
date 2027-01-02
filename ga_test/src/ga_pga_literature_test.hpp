@@ -10,10 +10,18 @@
 // largest over the configurations, with / without fused multiply-add contraction.
 /////////////////////////////////////////////////////////////////////////////////////////
 
+#include "doctest/doctest.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
+
+#include "ga/ga_pga.hpp"
+#include "ga_test_tolerance.hpp" // value_t_is_double
+
+using namespace hd::ga;      // use ga types, constants, etc.
+using namespace hd::ga::pga; // use specific operations of PGA (Projective GA)
 
 namespace pga_literature {
 

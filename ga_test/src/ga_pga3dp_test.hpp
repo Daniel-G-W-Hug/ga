@@ -27,6 +27,7 @@
 #include "ga_test_dual_identities.hpp" // the duals, the wedge and the dot products
 #include "ga_test_dual_products.hpp"   // the duals as products with I and with 1
 #include "ga_test_foundations.hpp"     // the defining properties of the operations
+#include "ga_test_tolerance.hpp"       // scaled_tol, value_t_is_double
 
 using namespace hd::ga;      // use ga types, constants, etc.
 using namespace hd::ga::pga; // use specific operations of PGA (Projective GA)
@@ -4403,6 +4404,16 @@ TEST_SUITE("PGA 3DP Tests")
         fmt::println("v_para = (B >> v) * inv(B) = {}", gr1((B >> v) * inv(B)));
         fmt::println("v_perp = (v ^ B) * inv(B) = {}", gr1(wdg(v, B) * inv(B)));
         fmt::println("");
+
+        // the parts in the plane e31 and along its normal e2, which make up v
+        auto const v_para = gr1((B >> v) * inv(B));
+        auto const v_perp = gr1(wdg(v, B) * inv(B));
+        CHECK(v_para == vec3dp{1, 0, 1, 0});
+        CHECK(v_perp == vec3dp{0, 1, 0, 0});
+        CHECK(v_para + v_perp == v);
+        CHECK(wdg(v_para, B) == trivec3dp{}); // in the plane
+        CHECK((B >> v_perp) == vec3dp{});     // perpendicular to it
+        CHECK(B * inv(B) == mvec3dp_e(scalar3dp(1.0)));
     }
 
     ////////////////////////////////////////////////////////////////////////////////
@@ -5694,6 +5705,27 @@ TEST_SUITE("PGA 3DP Tests")
         fmt::println("v2 ⟇ v2 = {}, v2 ⟇ rinv(v2) = {}", rgpr(v2, v2),
                      rgpr(v2, v2 / (-v2.w * v2.w)));
         fmt::println("");
+
+        // inv() sees the bulk alone, here 2^2 + 1^2 + 2^2 = 9 three times, rinv() the
+        // weight alone: a direction has no rinv()
+        auto const one = mvec3dp_e(scalar3dp(1.0));
+        auto const reg_one = mvec3dp_e(pscalar3dp(1.0)); // the one of rgpr()
+        for (auto const& v : {v0, v1, v2}) {
+            CAPTURE(v.w);
+            CHECK(dot(v, v) == scalar3dp(9.0));
+            CHECK(rdot(v, v) == pscalar3dp(v.w * v.w));
+            CHECK(is_close(inv(v), v / value_t(9.0)));
+            CHECK(v * v == mvec3dp_e(scalar3dp(9.0)));
+            CHECK(is_close(v * inv(v), one));
+            CHECK(rgpr(v, v) == mvec3dp_e(pscalar3dp(-v.w * v.w)));
+        }
+        for (auto const& v : {v1, v2}) {
+            CAPTURE(v.w);
+            CHECK(is_close(rinv(v), v / (-v.w * v.w)));
+            CHECK(is_close(rgpr(v, rinv(v)), reg_one));
+            CHECK(is_close(rgpr(rinv(v), v), reg_one));
+        }
+        CHECK_THROWS_AS((void)rinv(v0), std::runtime_error);
     }
 
     TEST_CASE("MVec3dp: kinematics & dynamics dual lines (join, meet)")

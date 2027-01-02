@@ -31,7 +31,8 @@
 #include <cstddef> // std::size_t
 #include <cstdint> // std::uint64_t
 
-#include "ga/ga_value_t.hpp" // value_t
+#include "ga/detail/type_t/ga_scalar_t.hpp" // detail::coeff_sq
+#include "ga/ga_value_t.hpp"                // value_t
 
 namespace polynomial_fields {
 

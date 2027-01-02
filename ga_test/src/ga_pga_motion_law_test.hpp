@@ -1,6 +1,8 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
+#include "doctest/doctest.h"
+
 #include "ga/ga_usr_motion_laws.hpp"
 
 #include <algorithm>
@@ -9,11 +11,16 @@
 #include <stdexcept>
 #include <vector>
 
+#include "ga/ga_pga.hpp"
+#include "ga_pga_motion_curve_test.hpp" // motion_space, apart, size, draw, journey
+#include "ga_test_tolerance.hpp"        // scaled_tol, per_precision, value_t_is_double
+
+using namespace hd::ga;      // use ga types, constants, etc.
+using namespace hd::ga::pga; // use specific operations of PGA (Projective GA)
+
 /////////////////////////////////////////////////////////////////////////////////////////
 // Motions built from parts with their own laws of time, and a curve by the distance
 // travelled (ga/ga_usr_motion_laws.hpp), in the plane and in space by the same functions.
-// Included after ga_pga_motion_curve_test.hpp, whose motion_space, apart, size, draw and
-// journey it uses.
 /////////////////////////////////////////////////////////////////////////////////////////
 
 namespace motion_curves {

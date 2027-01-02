@@ -9,6 +9,8 @@
 // numbers of the figure
 /////////////////////////////////////////////////////////////////////////////////////////
 
+#include "doctest/doctest.h"
+
 #include "ga/ga_pga.hpp" // the rigid motors that are lifted
 
 #include <array>
@@ -16,6 +18,12 @@
 #include <string>
 #include <utility>
 #include <vector>
+
+#include "ga/ga_cga.hpp"
+#include "ga_test_tolerance.hpp" // scaled_tol, per_precision
+
+using namespace hd::ga;      // use ga types, constants, etc.
+using namespace hd::ga::cga; // use specific operations of CGA (Conformal Algebra)
 
 namespace cga_motion {
 

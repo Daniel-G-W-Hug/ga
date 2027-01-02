@@ -8,8 +8,16 @@
 // the numbers of the figure
 /////////////////////////////////////////////////////////////////////////////////////////
 
+#include "doctest/doctest.h"
+
 #include <cmath>
 #include <utility>
+
+#include "ga/ga_sta.hpp"
+#include "ga_test_tolerance.hpp" // scaled_tol
+
+using namespace hd::ga;      // use ga types, constants, etc.
+using namespace hd::ga::sta; // use specific operations of STA (Space-Time Algebra)
 
 namespace sta_motion {
 

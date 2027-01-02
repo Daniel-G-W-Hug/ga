@@ -19,6 +19,7 @@
 #include "ga_test_dual_identities.hpp" // the duals, the wedge and the dot products
 #include "ga_test_dual_products.hpp"   // the duals as products with I and with 1
 #include "ga_test_foundations.hpp"     // the defining properties of the operations
+#include "ga_test_tolerance.hpp"       // scaled_tol
 
 using namespace hd::ga;      // use ga types, constants, etc.
 using namespace hd::ga::cga; // use specific operations of CGA (Conformal Algebra)

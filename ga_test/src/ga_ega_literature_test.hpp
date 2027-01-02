@@ -15,10 +15,18 @@
 // multiply-add contraction.
 /////////////////////////////////////////////////////////////////////////////////////////
 
+#include "doctest/doctest.h"
+
 #include <array>
 #include <cmath>
 #include <cstdint>
 #include <vector>
+
+#include "ga/ga_ega.hpp"
+#include "ga_test_tolerance.hpp" // value_t_is_double
+
+using namespace hd::ga;      // use ga types, constants, etc.
+using namespace hd::ga::ega; // use specific operations of EGA (Euclidean GA)
 
 namespace ega_literature {
 

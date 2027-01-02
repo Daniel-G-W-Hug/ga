@@ -1,6 +1,15 @@
 // Copyright 2024-2027, Daniel Hug. All rights reserved.
 // Licensed under the terms specified in LICENSE.txt file.
 
+#include "doctest/doctest.h"
+
+#include "ga/ga_ega.hpp"
+#include "ga_test_crosscheck.hpp" // xcheck::rng, rnd
+#include "ga_test_tolerance.hpp"  // value_t_is_double
+
+using namespace hd::ga;      // use ga types, constants, etc.
+using namespace hd::ga::ega; // use specific operations of EGA (Euclidean GA)
+
 /////////////////////////////////////////////////////////////////////////////////////////
 // the literature's Euclidean notation as library calls: the rows of ga_docu.pdf,
 // appendix "Translating the literature", that no other test pins

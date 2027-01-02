@@ -44,7 +44,8 @@
 
 #include "doctest/doctest.h"
 
-#include "ga/detail/ga_solver.hpp" // lu_solve
+#include "ga/detail/ga_solver.hpp"          // lu_solve
+#include "ga/detail/type_t/ga_scalar_t.hpp" // detail::coeff_sq
 
 #include "ga_test_transwedge.hpp" // the basis blades as full multivectors
 
@@ -844,15 +845,16 @@ void check_projection(S const& source, T const& target)
 //     b^i = sum_j g^ij b_j,    g^ij = b^i . b^j
 //
 // b is a basis that is NOT orthonormal, r what reciprocal_frame() returned for it. The
-// inverse is solved for here, column by column, without a product of the algebra.
-template <typename V, std::size_t N>
+// inverse is solved for here, column by column, without a product of the algebra;
+// metric(u, v) is the algebra's dot product of two vectors.
+template <typename V, std::size_t N, typename Metric>
 void reciprocal_by_metric(std::array<V, N> const& b, std::array<V, N> const& r,
-                          double tol)
+                          double tol, Metric metric)
 {
     std::vector<value_t> g(N * N);
     for (std::size_t i = 0; i < N; ++i)
         for (std::size_t j = 0; j < N; ++j)
-            g[i * N + j] = value_t(dot(b[i], b[j]));
+            g[i * N + j] = metric(b[i], b[j]);
     std::vector<value_t> inverse(N * N);
     for (std::size_t j = 0; j < N; ++j) {
         std::vector<value_t> unit(N, value_t(0.0));
@@ -870,7 +872,7 @@ void reciprocal_by_metric(std::array<V, N> const& b, std::array<V, N> const& r,
         for (std::size_t j = 0; j < N; ++j) {
             raised = raised + inverse[i * N + j] * b[j];
             not_inverted = not_inverted + g[i * N + j] * b[j];
-            entries = std::max(entries, std::abs(double(value_t(dot(r[i], r[j]))) -
+            entries = std::max(entries, std::abs(double(metric(r[i], r[j])) -
                                                  double(inverse[i * N + j])));
         }
         by_inverse = std::max(by_inverse, size_of(raised - r[i]));

@@ -1001,7 +1001,8 @@ The inertia types support `+=` / `-=` accumulation, element access via `I[row, c
 A worked example combining motors, the inertia surface, and `rk4_step` for a 2D plate
 pendulum pinned at its top-right corner is in
 [`ga_py/demo/plate_pendulum.py`](demo/plate_pendulum.py) — it ports the C++ doctest case
-at `ga_test/src/ga_appl2dp_mechanics_test.hpp:1490` line-for-line and reproduces the same
+"pga2dp: combined motion (rigid 1-body system)" in
+`ga_test/src/ga_appl2dp_mechanics_test.hpp` line-for-line and reproduces the same
 trajectory (energy drift < 1 µJ over 60 RK4 steps).
 
 The bindings are hand-written in

@@ -288,13 +288,18 @@ TEST_SUITE("PGA3DP: comparison tests")
         fmt::println("");
         fmt::println("manual description:");
 
+        // the reference for both algebras below
+        auto const pm_at = [&](double t) {
+            return vec3d{std::cos(omega * t), 0, -std::sin(omega * t)};
+        };
+        auto const vm_at = [&](double t) { // d(pm)/dt
+            return vec3d{-omega * std::sin(omega * t), 0, -omega * std::cos(omega * t)};
+        };
+
         for (size_t nt = 0; nt <= tsteps; nt++) {
             auto const t = t0 + nt * dt;
-            auto const pm = vec3d{std::cos(omega * t), 0, -std::sin(omega * t)};
-            // vm = d(pm)/dt
-            auto const vm =
-                vec3d{-omega * std::sin(omega * t), 0, -omega * std::cos(omega * t)};
-            fmt::println("t = {:>-5.2f},  pm = {:>-7.4f},  vm = {:>-7.4f}", t, pm, vm);
+            fmt::println("t = {:>-5.2f},  pm = {:>-7.4f},  vm = {:>-7.4f}", t, pm_at(t),
+                         vm_at(t));
         }
 
         fmt::println("");
@@ -310,6 +315,8 @@ TEST_SUITE("PGA3DP: comparison tests")
             auto const Me_rot = get_rotor(Be_rot, omega * t); // time dependent rot. angle
             auto pe = rotate(p0e, Me_rot);
             auto ve = cmt(pe, Be_rot * omega);
+            CHECK(is_close(pe, pm_at(t)));
+            CHECK(is_close(ve, vm_at(t)));
             fmt::println("t = {:>-5.2f},  pe = {:>-7.4f},  "
                          "ve = {:>-7.4f}",
                          t, pe, ve);
@@ -331,6 +338,8 @@ TEST_SUITE("PGA3DP: comparison tests")
             auto const P = move3dp(P0, M_rot);
             // auto const v = -rcmt(P, B_rot * omega);
             auto const v = rcmt(B_rot * omega, P); // get rid of minus sign
+            CHECK(is_close(P, vec3dp(pm_at(t), 1.0)));
+            CHECK(is_close(v, vec3dp(vm_at(t), 0.0)));
             fmt::println("t = {:>-5.2f},  P = {:>-7.4f},  "
                          "v = {:>-7.4f}",
                          t, P, v);
@@ -376,14 +385,19 @@ TEST_SUITE("PGA3DP: comparison tests")
 
         auto const v0e = vec3d{1., 1., 0.} / std::sqrt(2.);
 
+        // the reference for both algebras below
+        auto const pm_at = [&](double t) {
+            return vec3d{std::cos(omega * t), 0, -std::sin(omega * t)} + v0e * t;
+        };
+        auto const vm_at = [&](double t) { // d(pm)/dt
+            return vec3d{-omega * std::sin(omega * t), 0, -omega * std::cos(omega * t)} +
+                   v0e;
+        };
+
         for (size_t nt = 0; nt <= tsteps; nt++) {
             auto const t = t0 + nt * dt;
-            auto const pm = vec3d{std::cos(omega * t), 0, -std::sin(omega * t)} + v0e * t;
-            // vm = d(pm)/dt
-            auto const vm =
-                vec3d{-omega * std::sin(omega * t), 0, -omega * std::cos(omega * t)} +
-                v0e;
-            fmt::println("t = {:>-5.2f},  pm = {:>-7.4f},  vm = {:>-7.4f}", t, pm, vm);
+            fmt::println("t = {:>-5.2f},  pm = {:>-7.4f},  vm = {:>-7.4f}", t, pm_at(t),
+                         vm_at(t));
         }
 
         fmt::println("");
@@ -405,6 +419,8 @@ TEST_SUITE("PGA3DP: comparison tests")
             // compute in world system
             pe += v0e * t; // add displacement of system
             ve += v0e;     // add velocity of system
+            CHECK(is_close(pe, pm_at(t)));
+            CHECK(is_close(ve, vm_at(t)));
             fmt::println("t = {:>-5.2f},  pe = {:>-7.4f},  "
                          "ve = {:>-7.4f}",
                          t, pe, ve);
@@ -431,6 +447,8 @@ TEST_SUITE("PGA3DP: comparison tests")
             auto const M_tra = get_motor(v0 * t);
             P = move3dp(P, M_tra);
             v += v0;
+            CHECK(is_close(P, vec3dp(pm_at(t), 1.0)));
+            CHECK(is_close(v, vec3dp(vm_at(t), 0.0)));
 
             fmt::println("t = {:>-5.2f},  P = {:>-7.4f},  "
                          "v = {:>-7.4f}",
@@ -621,6 +639,20 @@ TEST_SUITE("PGA3DP: comparison tests")
         fmt::println("bulk(wdg(X - R2,att(P)) = angular momentum vs. R2 = {}",
                      bulk(wdg(X - R2, att(P))));
 
+        CHECK(att(P) == m * Xv);                                // p = m v
+        CHECK(bulk(P) == bivec3dp(0, 0, 0, 0, 0, 2.5 * 2 * 2)); // l = m r v, r = 2
+        CHECK(wdg(P, P) == pscalar3dp{0.0});                    // a line
+        CHECK(bulk(wdg(X - R1, att(P))) == bivec3dp(0, 0, 0, 0, 0, 2.5 * 1 * 2)); // r = 1
+        CHECK(bulk(wdg(X - R2, att(P))) == bivec3dp(0, 0, 0, 0, 0, -2.5 * 1 * 2)); // -1
+        // and with any reference point, from the momentum line alone: the moment about R
+        // is the one about the origin less R ^ p, the vector form's l - R x p
+        for (auto const& R : {R1, R2, vec3dp{-1, 4, 2, 1}}) {
+            auto const about_R = bulk(P) - bulk(wdg(R, att(P)));
+            CHECK(is_close(about_R, bulk(wdg(X - R, att(P)))));
+            auto const r = vec3d(X.x - R.x, X.y - R.y, X.z - R.z);
+            CHECK(is_close(to_bivec3d(about_R), dual(cross(r, m * to_vec3d(Xv)))));
+        }
+
         fmt::println("");
     }
 
@@ -718,6 +750,26 @@ TEST_SUITE("PGA3DP: comparison tests")
         fmt::println("PGA:  a_cor = {}", 2.0 * rcmt(omega_B_pga, v_b_v_pga));
         fmt::println("PGA:  a_rel = {}", a_b_v_pga);
 
+        // by hand: v = (v_b, omega r), a = (a_b - omega^2 r, alpha r + 2 omega v_b)
+        CHECK(is_close(v_duck_va, vec3d{0.2, 0.4, 0.0}));
+        CHECK(is_close(a_duck_va, vec3d{0.1 - 0.16, 0.1 + 0.16, 0.0}));
+        // the three descriptions agree, in the sums ...
+        CHECK(is_close(v_duck_ega, v_duck_va));
+        CHECK(is_close(a_duck_ega, a_duck_va));
+        CHECK(is_close(v_duck_pga, vec3dp(v_duck_va, 0.0)));
+        CHECK(is_close(a_duck_pga, vec3dp(a_duck_va, 0.0)));
+        // ... and term by term: tangential, normal, Coriolis
+        auto const a_t = cross(alpha_v, r_b_v);
+        auto const a_n = cross(omega_v, cross(omega_v, r_b_v));
+        auto const a_cor = 2.0 * cross(omega_v, v_b_v);
+        CHECK(is_close(cmt(r_b_v, alpha_B), a_t));
+        CHECK(is_close(cmt(cmt(r_b_v, omega_B), omega_B), a_n));
+        CHECK(is_close(2.0 * cmt(v_b_v, omega_B), a_cor));
+        CHECK(is_close(rcmt(alpha_B_pga, r_b_v_pga), vec3dp(a_t, 0.0)));
+        CHECK(
+            is_close(rcmt(omega_B_pga, rcmt(omega_B_pga, r_b_v_pga)), vec3dp(a_n, 0.0)));
+        CHECK(is_close(2.0 * rcmt(omega_B_pga, v_b_v_pga), vec3dp(a_cor, 0.0)));
+
         fmt::println("");
     }
 
@@ -759,6 +811,24 @@ TEST_SUITE("PGA3DP: comparison tests")
         fmt::println("PGA: a_cp = rcmt(Omega3dp,rcmt(Omega3dp, R3dp)) = {}",
                      rcmt(Omega3dp, rcmt(Omega3dp, R3dp)));
         fmt::println("PGA: a_co = 2*rcmt(Omega3dp, v3dp) = {}", 2 * rcmt(Omega3dp, v3dp));
+
+        // by hand: omega = 2 pi about e3, r = 2 e1, v_rel = -2 e1
+        auto const v = vec3d{0, 4 * pi, 0};
+        auto const a_cp = vec3d{-8 * pi * pi, 0, 0};
+        auto const a_co = vec3d{0, -8 * pi, 0};
+        CHECK(is_close(cross(omega3d, r3d), v));
+        CHECK(is_close(cross(omega3d, cross(omega3d, r3d)), a_cp));
+        CHECK(is_close(2 * cross(omega3d, v3d), a_co));
+        // the contraction and the commutator give the same
+        CHECK(is_close(Omega3d >> r3d, v));
+        CHECK(is_close(cmt(r3d, Omega3d), v));
+        CHECK(is_close(Omega3d >> (Omega3d >> r3d), a_cp));
+        CHECK(is_close(cmt(cmt(r3d, Omega3d), Omega3d), a_cp));
+        CHECK(is_close(2 * (Omega3d >> v3d), a_co));
+        CHECK(is_close(2 * cmt(v3d, Omega3d), a_co));
+        CHECK(is_close(rcmt(Omega3dp, R3dp), vec3dp(v, 0.0)));
+        CHECK(is_close(rcmt(Omega3dp, rcmt(Omega3dp, R3dp)), vec3dp(a_cp, 0.0)));
+        CHECK(is_close(2 * rcmt(Omega3dp, v3dp), vec3dp(a_co, 0.0)));
 
         fmt::println("");
     }
