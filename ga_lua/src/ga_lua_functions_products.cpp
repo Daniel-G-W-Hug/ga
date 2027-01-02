@@ -517,22 +517,31 @@ void register_functions_products(sol::state& lua)
     // join as convenience alias for wdg()
     ega.set_function(
         "join",
-        sol::overload(sol::resolve<line2d(point2d const&, point2d const&)>(join),
-                      sol::resolve<plane3d(line3d const&, point3d const&)>(join),
-                      sol::resolve<plane3d(point3d const&, line3d const&)>(join),
-                      sol::resolve<line3d(point3d const&, point3d const&)>(join)));
-    pga.set_function("join",
-                     sol::overload(
-                         // join as convenience alias for pga2dp
-                         sol::resolve<pscalar2dp(bivec2dp const&, vec2dp const&)>(join),
-                         sol::resolve<pscalar2dp(vec2dp const&, bivec2dp const&)>(join),
-                         sol::resolve<bivec2dp(vec2dp const&, vec2dp const&)>(join),
-                         // join as convenience alias for pga3dp
-                         sol::resolve<pscalar3dp(trivec3dp const&, vec3dp const&)>(join),
-                         sol::resolve<pscalar3dp(vec3dp const&, trivec3dp const&)>(join),
-                         sol::resolve<trivec3dp(bivec3dp const&, vec3dp const&)>(join),
-                         sol::resolve<trivec3dp(vec3dp const&, bivec3dp const&)>(join),
-                         sol::resolve<bivec3dp(vec3dp const&, vec3dp const&)>(join)));
+        sol::overload(
+            sol::resolve<line2d(point2d const&, point2d const&)>(join),
+            sol::resolve<plane3d(line3d const&, point3d const&)>(join),
+            sol::resolve<plane3d(point3d const&, line3d const&)>(join),
+            sol::resolve<line3d(point3d const&, point3d const&)>(join),
+            sol::resolve<plane3d(point3d const&, point3d const&, point3d const&)>(join)));
+    pga.set_function(
+        "join",
+        sol::overload(
+            // join as convenience alias for pga2dp
+            sol::resolve<pscalar2dp(bivec2dp const&, vec2dp const&)>(join),
+            sol::resolve<pscalar2dp(vec2dp const&, bivec2dp const&)>(join),
+            sol::resolve<bivec2dp(vec2dp const&, vec2dp const&)>(join),
+            // join as convenience alias for pga3dp
+            sol::resolve<pscalar3dp(trivec3dp const&, vec3dp const&)>(join),
+            sol::resolve<pscalar3dp(vec3dp const&, trivec3dp const&)>(join),
+            sol::resolve<trivec3dp(bivec3dp const&, vec3dp const&)>(join),
+            sol::resolve<trivec3dp(vec3dp const&, bivec3dp const&)>(join),
+            sol::resolve<bivec3dp(vec3dp const&, vec3dp const&)>(join),
+            sol::resolve<trivec3dp(vec3dp const&, vec3dp const&, vec3dp const&)>(join)));
+    // the circle through three round points
+    cga.set_function(
+        "join",
+        sol::overload(
+            sol::resolve<trivec3dc(vec3dc const&, vec3dc const&, vec3dc const&)>(join)));
 
     ////////////////////////////////////////////////////////////////////////////////
     // regressive wedge product (= outer product for complements) (rwdg)

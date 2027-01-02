@@ -646,6 +646,12 @@ void register_functions_pga(nb::module_& m)
     m.def("join", [](point3d const& a0, line3d const& a1) { return join(a0, a1); });
     m.def("join", [](point3d const& a0, point3d const& a1) { return join(a0, a1); });
     m.def("join", [](vec3dp const& a0, vec3dp const& a1) { return join(a0, a1); });
+    m.def("join", [](vec3dp const& a0, vec3dp const& a1, vec3dp const& a2) {
+        return join(a0, a1, a2);
+    });
+    m.def("join", [](point3d const& a0, point3d const& a1, point3d const& a2) {
+        return join(a0, a1, a2);
+    });
     m.def("l_bulk_dual", [](scalar3dp const& a0) { return l_bulk_dual(a0); });
     m.def("l_bulk_dual", [](vec3dp const& a0) { return l_bulk_dual(a0); });
     m.def("l_bulk_dual", [](bivec3dp const& a0) { return l_bulk_dual(a0); });

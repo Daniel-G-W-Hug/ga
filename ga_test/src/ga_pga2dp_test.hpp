@@ -914,7 +914,7 @@ TEST_SUITE("PGA 2DP Tests")
 
         CHECK(Pt == O_2dp + 2.0 * p);
 
-        auto ln = unitize(wdg(O_2dp, P));
+        auto ln = unitize(join(O_2dp, P));
 
         fmt::println("ln                = {: 5.3f}", ln);
         fmt::println("rgpr(ln,ln)       = {: 5.3f}", rgpr(ln, ln));
@@ -2084,8 +2084,8 @@ TEST_SUITE("PGA 2DP Tests")
             auto p = vec2dp{1, -0.5, 1};
             // auto p = vec2dp{2, -1, 2};
 
-            auto l1 = wdg(p0, p1);
-            auto l2 = wdg(p0, p2);
+            auto l1 = join(p0, p1);
+            auto l2 = join(p0, p2);
 
             // reflect p on l1 -> pr and reflect pr on l2 -> prr
             auto pr = -gr1(rgpr(rgpr(l1, p), l1));
@@ -2134,9 +2134,9 @@ TEST_SUITE("PGA 2DP Tests")
             auto p2 = vec2dp{1, 1, 1};
             auto p = vec2dp{1, -0.5, 1};
 
-            auto l = wdg(p0, p);
-            auto l1 = unitize(wdg(p0, p1));
-            auto l2 = unitize(wdg(p0, p2));
+            auto l = join(p0, p);
+            auto l1 = unitize(join(p0, p1));
+            auto l2 = unitize(join(p0, p2));
 
             // reflect l on l1 -> lr and reflect lr on l2 -> lrr
             auto lr = -gr2(rgpr(rgpr(l1, l), l1));
@@ -2183,8 +2183,8 @@ TEST_SUITE("PGA 2DP Tests")
             auto p2 = vec2dp{1, 1, 1} + delta;
             auto p = vec2dp{1, -0.5, 1} + delta;
 
-            auto l1 = wdg(p0, p1);
-            auto l2 = wdg(p0, p2);
+            auto l1 = join(p0, p1);
+            auto l2 = join(p0, p2);
 
             // reflect p on l1 -> pr and reflect pr on l2 -> prr
             auto pr = -gr1(rgpr(rgpr(l1, p), l1));
@@ -2227,9 +2227,9 @@ TEST_SUITE("PGA 2DP Tests")
             auto p2 = vec2dp{1, 1, 1} + delta;
             auto p = vec2dp{1, -0.5, 1} + delta;
 
-            auto l = wdg(p0, p);
-            auto l1 = unitize(wdg(p0, p1));
-            auto l2 = unitize(wdg(p0, p2));
+            auto l = join(p0, p);
+            auto l1 = unitize(join(p0, p1));
+            auto l2 = unitize(join(p0, p2));
 
             // reflect l on l1 -> lr and reflect lr on l2 -> lrr
             auto lr = -gr2(rgpr(rgpr(l1, l), l1));
@@ -2276,9 +2276,9 @@ TEST_SUITE("PGA 2DP Tests")
             auto p2 = vec2dp{1, 1, 1} + delta;
             auto p = vec2dp{1, -0.5, 1} + delta;
 
-            auto l = wdg(p0, p);
-            auto l1 = unitize(wdg(p0, p1));
-            auto l2 = unitize(wdg(p0, p2));
+            auto l = join(p0, p);
+            auto l1 = unitize(join(p0, p1));
+            auto l2 = unitize(join(p0, p2));
 
             auto R = get_motor_from_lines(l1, l2);
             CHECK(R == rgpr(l2, l1));
@@ -2321,9 +2321,9 @@ TEST_SUITE("PGA 2DP Tests")
         //     auto p2 = vec2dp{1, 1, 1} + delta;
         //     auto p = vec2dp{1, -0.5, 1} + delta;
 
-        //     auto l = wdg(p0, p);
-        //     auto l1 = unitize(wdg(p0, p1));
-        //     auto l2 = unitize(wdg(p0, p2));
+        //     auto l = join(p0, p);
+        //     auto l1 = unitize(join(p0, p1));
+        //     auto l2 = unitize(join(p0, p2));
 
         //     auto R = get_motor_from_lines(l1, l2);
         //     CHECK(R == rgpr(l2, l1));
@@ -2347,10 +2347,10 @@ TEST_SUITE("PGA 2DP Tests")
             auto p = vec2dp{1, -0.5, 1} + delta; // initial point
             auto pt = vec2dp{0.5, 1, 1} + delta; // target point after applying motor
 
-            auto l1 = unitize(wdg(p0, p1)); // horizontal line
-            auto l2 = unitize(wdg(p0, p2)); // line with 45° elevation
-            // auto l1 = wdg(p0, p1); // horizontal line
-            // auto l2 = wdg(p0, p2); // line with 45° elevation
+            auto l1 = unitize(join(p0, p1)); // horizontal line
+            auto l2 = unitize(join(p0, p2)); // line with 45° elevation
+            // auto l1 = join(p0, p1); // horizontal line
+            // auto l2 = join(p0, p2); // line with 45° elevation
 
             auto pis = unitize(rwdg(l1, l2)); // intersection point of lines
 
@@ -2523,7 +2523,7 @@ TEST_SUITE("PGA 2DP Tests")
         auto p = Point2dp<double>(6.0, 4.5, 3.0);
         auto p1 = Point2d<double>(1.0, 2.0);
         auto p2 = Point2d<double>(2.0, 3.0);
-        auto l1 = wdg(p1, p2);
+        auto l1 = join(p1, p2);
 
         // a Point2d is-a Vec2dp, thus all operations defined for Vec2dp should work
         // directly for Point2dp
@@ -2567,7 +2567,7 @@ TEST_SUITE("PGA 2DP Tests")
 
         auto l1 = bivec2dp{2.0, 1.0, 1.0};
         auto l2 = bivec2dp{-2.0, 1.0, 3.0};
-        auto l3 = wdg(p1, p3);
+        auto l3 = join(p1, p3);
 
         // bulk and weight
         CHECK(bulk(p1) == vec2dp{p1.x, p1.y, 0.0});
@@ -2624,11 +2624,11 @@ TEST_SUITE("PGA 2DP Tests")
 
         auto P1 = vec2dp{1, 1, 1};
         auto P2 = vec2dp{3, 2, 1};
-        auto l12 = wdg(P1, P2);
+        auto l12 = join(P1, P2);
 
         fmt::println("   P1           = {}", P1);
         fmt::println("   P2           = {}", P2);
-        fmt::println("   wdg(P1,P2)   = {}", l12);
+        fmt::println("   join(P1,P2)  = {}", l12);
         fmt::println("   att(l12)     = {}", att(l12));
         fmt::println("   sup(l12) = {}", sup(l12));
     }
@@ -2641,9 +2641,9 @@ TEST_SUITE("PGA 2DP Tests")
         auto p2 = vec2dp{1.0, -1.0, 1.0};
         auto p3 = vec2dp{1.0, 1.0, 1.0};
 
-        auto l1 = wdg(p1, p2);
-        auto l2 = wdg(p2, p3);
-        auto l3 = wdg(p1, p3);
+        auto l1 = join(p1, p2);
+        auto l2 = join(p2, p3);
+        auto l3 = join(p1, p3);
 
 
         auto dp1p2 = dist2dp(p1, p2);
@@ -3129,8 +3129,8 @@ TEST_SUITE("PGA 2DP Tests")
         CHECK(pt12 == pt12p);
 
         // constructing lines from points and from points and directions
-        auto lp = wdg(vec2dp{2, 2, 1}, vec2dp{3, 2, 1}); // line from two points
-        auto ld = wdg(vec2dp{2, 2, 1}, vec2dp{1, 0, 0}); // line from a point and a
+        auto lp = join(vec2dp{2, 2, 1}, vec2dp{3, 2, 1}); // line from two points
+        auto ld = join(vec2dp{2, 2, 1}, vec2dp{1, 0, 0}); // line from a point and a
 
         // fmt::println("");
         // fmt::println("lp      = {}, ld      = {}", lp, ld);
@@ -3986,8 +3986,8 @@ TEST_SUITE("PGA 2DP Tests")
         // case a) rotation as defined by consequtive mirroring across intersecting lines
         fmt::println("\nG<2,0,1>: case a) rotation:\n");
 
-        auto l1 = unitize(wdg(vec2dp{1, 1, 1}, vec2dp{2, 4, 1}));
-        auto l2 = unitize(wdg(vec2dp{2, 1, 1}, vec2dp{4, 3, 1}));
+        auto l1 = unitize(join(vec2dp{1, 1, 1}, vec2dp{2, 4, 1}));
+        auto l2 = unitize(join(vec2dp{2, 1, 1}, vec2dp{4, 3, 1}));
 
         auto M = get_motor_from_lines(l1, l2);
 
@@ -4032,8 +4032,8 @@ TEST_SUITE("PGA 2DP Tests")
         // case b) translation as defined by parallel lines
         fmt::println("\nG<2,0,1>: case b) translation:\n");
 
-        l1 = unitize(wdg(vec2dp{1, 0, 1}, vec2dp{1, 1, 1}));
-        l2 = unitize(wdg(vec2dp{3, 0, 1}, vec2dp{3, 1, 1}));
+        l1 = unitize(join(vec2dp{1, 0, 1}, vec2dp{1, 1, 1}));
+        l2 = unitize(join(vec2dp{3, 0, 1}, vec2dp{3, 1, 1}));
 
         M = get_motor_from_lines(l1, l2);
 
@@ -4364,10 +4364,10 @@ TEST_SUITE("PGA 2DP Tests")
         // projection onto it by 9, silently, and the rejection mixes two scalings. The
         // checks fail the moment the division is removed again.
 
-        auto const P = vec2dp{2.0, 1.0, 1.0};                      // a point
-        auto const L = wdg(point2d{0.3, -0.7}, point2d{1.5, 0.9}); // a line
-        auto const L3 = 3.0 * L;                                   // the SAME line
-        auto const Q = vec2dp{-0.4, 1.2, 1.0};                     // a second point
+        auto const P = vec2dp{2.0, 1.0, 1.0};                       // a point
+        auto const L = join(point2d{0.3, -0.7}, point2d{1.5, 0.9}); // a line
+        auto const L3 = 3.0 * L;                                    // the SAME line
+        auto const Q = vec2dp{-0.4, 1.2, 1.0};                      // a second point
 
         CHECK(weight_nrm_sq(L) != 1.0); // not unitized -- that is the whole point
 

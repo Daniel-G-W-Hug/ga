@@ -233,7 +233,7 @@ struct Plane3d : public TriVec3dp<T> {
     // join functions must be accessible at template instantiation time
     Plane3d(Line3d<T> const& l, Point3d<T> const& p) : TriVec3dp<T>(join(l, p)) {};
     Plane3d(Point3d<T> const& p1, Point3d<T> const& p2, Point3d<T> const& p3) :
-        TriVec3dp<T>(join(join(p1, p2), p3)) {};
+        TriVec3dp<T>(join(p1, p2, p3)) {};
 };
 
 } // namespace hd::ga::pga

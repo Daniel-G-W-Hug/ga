@@ -841,7 +841,7 @@ TEST_SUITE("PGA 3DP Tests")
         fmt::println("");
 
         // project a line on a plane
-        auto l = unitize(wdg(vec3dp{1, 1, 1, 1}, vec3dp{1, -2, 3, 1}));
+        auto l = unitize(join(vec3dp{1, 1, 1, 1}, vec3dp{1, -2, 3, 1}));
 
         // plane
         trivec3dp t{e431_3dp};
@@ -871,10 +871,10 @@ TEST_SUITE("PGA 3DP Tests")
         p2 = vec3dp{3, 2, 0, 1};
         auto p1r = vec3dp{1, -1, 0, 1};
         auto p2r = vec3dp{3, -2, 0, 1};
-        auto l12 = wdg(p1, p2);
-        auto l12r = wdg(p1r, p2r);
-        auto lu12 = unitize(wdg(p1, p2));
-        auto lu12r = unitize(wdg(p1r, p2r));
+        auto l12 = join(p1, p2);
+        auto l12r = join(p1r, p2r);
+        auto lu12 = unitize(join(p1, p2));
+        auto lu12r = unitize(join(p1r, p2r));
 
         // fmt::println("");
         // fmt::println("l12 = {}, att(l12) = {}", l12, att(l12));
@@ -889,8 +889,8 @@ TEST_SUITE("PGA 3DP Tests")
         // plane to reflect
         p3 = vec3dp{1, 1, 1, 1};
         auto p3r = vec3dp{1, -1, 1, 1};
-        auto p123 = unitize(wdg(-l12, p3));
-        auto p123r = unitize(wdg(l12r, p3r));
+        auto p123 = unitize(join(-l12, p3));
+        auto p123r = unitize(join(l12r, p3r));
 
         // fmt::println("");
         // fmt::println("p123 = {}, att(p123) = {}", p123, att(p123));
@@ -913,10 +913,10 @@ TEST_SUITE("PGA 3DP Tests")
         // remain parallel, have same orientation, but are on other side of axis
         p1 = vec3dp{0, 1, 1, 1};
         p2 = vec3dp{1, 1, 1, 1};
-        l12 = unitize(wdg(p1, p2)); // l12 = BiVec3dp(1, 0, 0, 0, 1, -1)
+        l12 = unitize(join(p1, p2)); // l12 = BiVec3dp(1, 0, 0, 0, 1, -1)
         p1r = reflect_on(p1, zx_3dp);
         p2r = reflect_on(p2, zx_3dp);
-        l12r = unitize(wdg(p1r, p2r)); // l12r = BiVec3dp(1, 0, 0, 0, 1, 1)
+        l12r = unitize(join(p1r, p2r)); // l12r = BiVec3dp(1, 0, 0, 0, 1, 1)
         auto basept = unitize(rwdg(l12, yz_3dp));
         auto baseptr = unitize(rwdg(l12r, yz_3dp));
 
@@ -948,8 +948,8 @@ TEST_SUITE("PGA 3DP Tests")
         // itself containing the origin, changes orientation and has the same distance to
         // the origin after the reflection
         p3 = {1, 1, 0, 1};
-        p123 = unitize(wdg(wdg(p1, p2), p3)); // TriVec3dp(0, 1, 0, -1)
-        p123r = reflect_on(p123, zx_3dp);     // TriVec3dp(-0, -1, -0, -1)
+        p123 = unitize(join(p1, p2, p3)); // TriVec3dp(0, 1, 0, -1)
+        p123r = reflect_on(p123, zx_3dp); // TriVec3dp(-0, -1, -0, -1)
 
         auto s123 = sup(p123);   // point in p123 that is closest to the origin
         auto s123r = sup(p123r); // point in p123r that is closest to the origin
@@ -1073,7 +1073,7 @@ TEST_SUITE("PGA 3DP Tests")
         fmt::println("Vec3dp: operations - simple rotation");
 
         // rotation in e431 plane, normalized rotation axis is showing in e2 direction
-        auto const axis = unitize(wdg(vec3dp{1, 0, 1, 1}, vec3dp{1, 1, 1, 1}));
+        auto const axis = unitize(join(vec3dp{1, 0, 1, 1}, vec3dp{1, 1, 1, 1}));
         auto const phi = deg2rad(90);
         auto const X0 = vec3dp{0, 0, 2, 1};
         auto const dx = vec3dp{1, 0, -1, 0};
@@ -1116,7 +1116,7 @@ TEST_SUITE("PGA 3DP Tests")
         fmt::println("Vec3dp: operations - vanishing points, plane at infinity");
 
         // simple line
-        auto const line = unitize(wdg(vec3dp{1, 0, 1, 1}, vec3dp{1, 1, 1, 1}));
+        auto const line = unitize(join(vec3dp{1, 0, 1, 1}, vec3dp{1, 1, 1, 1}));
 
         // horizon = plane at infinity (H_3dp = rmpl(O_3dp) = e321_3dp)
 
@@ -1139,14 +1139,14 @@ TEST_SUITE("PGA 3DP Tests")
         fmt::println("Vec3dp: operations - different kinds of lines");
 
         // simple line defined by two points in e1 direction
-        auto const l1 = unitize(wdg(vec3dp{0, 1, -1, 1}, vec3dp{1, 1, -1, 1}));
+        auto const l1 = unitize(join(vec3dp{0, 1, -1, 1}, vec3dp{1, 1, -1, 1}));
 
         // line defined by containing the first point and the direction is identical
         // (what Dorst calls a "vanishing line", because it contains a point at infinity)
         CHECK(unitize(wdg(vec3dp{0, 1, -1, 1}, e1_3dp)) == l1);
 
         // simple line in e2 direction
-        auto const l2 = unitize(wdg(vec3dp{1, 0, 1, 1}, vec3dp{1, 1, 1, 1}));
+        auto const l2 = unitize(join(vec3dp{1, 0, 1, 1}, vec3dp{1, 1, 1, 1}));
         CHECK(unitize(wdg(vec3dp{1, 0, 1, 1}, e2_3dp)) == l2);
 
         // line l1 + l2
@@ -1216,8 +1216,8 @@ TEST_SUITE("PGA 3DP Tests")
         // plane is e431 plane (bivector of the plane is e31)
         auto const plane1 = e431_3dp;
         // plane is parallel to e431 plane (defined by three points in the new plane)
-        auto const plane2 = unitize(
-            wdg(wdg(vec3dp{0, 1, 0, 1}, vec3dp{1, 1, 0, 1}), vec3dp{1, 1, -1, 1}));
+        auto const plane2 =
+            unitize(join(vec3dp{0, 1, 0, 1}, vec3dp{1, 1, 0, 1}, vec3dp{1, 1, -1, 1}));
 
         // alternative way to shift the plane:
         // shift a plane with its reference point in a direction x,
@@ -2643,8 +2643,8 @@ TEST_SUITE("PGA 3DP Tests")
             auto p3 = vec3dp{0, 0, 1, 1};
             auto p = vec3dp{1, -0.5, 0, 1};
 
-            auto pl1 = unitize(wdg(wdg(p0, p3), p1));
-            auto pl2 = unitize(wdg(wdg(p0, p3), p2));
+            auto pl1 = unitize(join(p0, p3, p1));
+            auto pl2 = unitize(join(p0, p3, p2));
 
             // reflect p on pl1 -> pr and reflect pr on pl2 -> prr
             auto pr = -gr1(rgpr(rgpr(pl1, p), pl1));
@@ -2703,10 +2703,10 @@ TEST_SUITE("PGA 3DP Tests")
             auto p3 = vec3dp{0, 0, 1, 1};
             auto p = vec3dp{1, -0.5, 0, 1};
 
-            auto pl1 = unitize(wdg(wdg(p0, p3), p1));
-            auto pl2 = unitize(wdg(wdg(p0, p3), p2));
+            auto pl1 = unitize(join(p0, p3, p1));
+            auto pl2 = unitize(join(p0, p3, p2));
 
-            auto l = wdg(p0, p);
+            auto l = join(p0, p);
 
             // reflect l on pl1 -> lr and reflect lr on pl2 -> lrr
             auto lr = -gr2(rgpr(rgpr(pl1, l), pl1));
@@ -2754,8 +2754,8 @@ TEST_SUITE("PGA 3DP Tests")
             auto p3 = vec3dp{0, 0, 1, 1} + delta;
             auto p = vec3dp{1, -0.5, 0, 1} + delta;
 
-            auto pl1 = unitize(wdg(wdg(p0, p3), p1));
-            auto pl2 = unitize(wdg(wdg(p0, p3), p2));
+            auto pl1 = unitize(join(p0, p3, p1));
+            auto pl2 = unitize(join(p0, p3, p2));
 
             // reflect p on pl1 -> pr and reflect pr on pl2 -> prr
             auto pr = -gr1(rgpr(rgpr(pl1, p), pl1));
@@ -2799,10 +2799,10 @@ TEST_SUITE("PGA 3DP Tests")
             auto p3 = vec3dp{0, 0, 1, 1} + delta;
             auto p = vec3dp{1, -0.5, 0, 1} + delta;
 
-            auto pl1 = unitize(wdg(wdg(p0, p3), p1));
-            auto pl2 = unitize(wdg(wdg(p0, p3), p2));
+            auto pl1 = unitize(join(p0, p3, p1));
+            auto pl2 = unitize(join(p0, p3, p2));
 
-            auto l = wdg(p0, p);
+            auto l = join(p0, p);
 
             // reflect l on pl1 -> lr and reflect lr on pl2 -> lrr
             auto lr = -gr2(rgpr(rgpr(pl1, l), pl1));
@@ -2854,10 +2854,10 @@ TEST_SUITE("PGA 3DP Tests")
             auto p3 = vec3dp{0, 0, 1, 1} + delta;
             auto p = vec3dp{1, -0.5, 0, 1} + delta;
 
-            auto pl1 = unitize(wdg(wdg(p0, p3), p1));
-            auto pl2 = unitize(wdg(wdg(p0, p3), p2));
+            auto pl1 = unitize(join(p0, p3, p1));
+            auto pl2 = unitize(join(p0, p3, p2));
 
-            auto l = wdg(p0, p);
+            auto l = join(p0, p);
 
             auto R = get_motor_from_planes(pl1, pl2);
             CHECK(R == unitize(rgpr(pl2, pl1)));
@@ -2930,10 +2930,10 @@ TEST_SUITE("PGA 3DP Tests")
             auto p = vec3dp{1, -0.5, 0, 1} + delta;
             auto pt = vec3dp{0.5, 1, 0, 1} + delta; // target point after applying motor
 
-            auto pl1 = unitize(wdg(wdg(p0, p3), p1));
-            auto pl2 = unitize(wdg(wdg(p0, p3), p2));
+            auto pl1 = unitize(join(p0, p3, p1));
+            auto pl2 = unitize(join(p0, p3, p2));
 
-            auto l = wdg(p0, p);
+            auto l = join(p0, p);
 
             auto lis = unitize(rwdg(pl2, pl1)); // intersection line of planes
                                                 // consistent orientation of line
@@ -2992,7 +2992,7 @@ TEST_SUITE("PGA 3DP Tests")
 
             CHECK(R == S);
             CHECK(ps == pt);
-            CHECK(move3dp(l, S) == wdg(p0, pt));
+            CHECK(move3dp(l, S) == join(p0, pt));
 
             auto T = get_motor(delta);
             auto pst = move3dp(p, T);
@@ -3196,7 +3196,7 @@ TEST_SUITE("PGA 3DP Tests")
 
         auto l1 = bivec3dp{2.0, 1.0, -1.0, 20.0, 10.0, -10.0};
         auto l2 = bivec3dp{-2.0, -1.0, 3.0, -20.0, -10.0, 30.0};
-        auto l3 = wdg(p1, p3);
+        auto l3 = join(p1, p3);
 
         auto t1 = trivec3dp{-6.0, 3.0, 3.0, 3.0};
         auto t2 = trivec3dp{6.0, 3.0, 6.0, 6.0};
@@ -5019,9 +5019,9 @@ TEST_SUITE("PGA 3DP Tests")
         fmt::println("\nG<3,0,1>: case a) rotation:\n");
 
         auto pl1 =
-            unitize(wdg(vec3dp{0, 0, 0, 1}, wdg(vec3dp{0, 0, 1, 1}, vec3dp{1, 2, 0, 1})));
+            unitize(join(vec3dp{0, 0, 0, 1}, vec3dp{0, 0, 1, 1}, vec3dp{1, 2, 0, 1}));
         auto pl2 =
-            unitize(wdg(vec3dp{0, 0, 0, 1}, wdg(vec3dp{0, 0, 1, 1}, vec3dp{3, 2, 0, 1})));
+            unitize(join(vec3dp{0, 0, 0, 1}, vec3dp{0, 0, 1, 1}, vec3dp{3, 2, 0, 1}));
 
         auto M = get_motor_from_planes(pl1, pl2);
 
@@ -5062,10 +5062,8 @@ TEST_SUITE("PGA 3DP Tests")
         // case b) translation as defined by parallel planes
         fmt::println("\nG<3,0,1>: case b) translation:\n");
 
-        pl1 =
-            unitize(wdg(vec3dp{1, 0, 0, 1}, wdg(vec3dp{1, 0, 1, 1}, vec3dp{0, 0, 0, 1})));
-        pl2 =
-            unitize(wdg(vec3dp{1, 1, 0, 1}, wdg(vec3dp{1, 1, 1, 1}, vec3dp{0, 1, 0, 1})));
+        pl1 = unitize(join(vec3dp{1, 0, 0, 1}, vec3dp{1, 0, 1, 1}, vec3dp{0, 0, 0, 1}));
+        pl2 = unitize(join(vec3dp{1, 1, 0, 1}, vec3dp{1, 1, 1, 1}, vec3dp{0, 1, 0, 1}));
 
         M = get_motor_from_planes(pl1, pl2);
 
@@ -5102,7 +5100,7 @@ TEST_SUITE("PGA 3DP Tests")
         fmt::println("\nG<3,0,1>: case c) combined rotation and translation:\n");
 
         auto l1 = x_axis_3dp;
-        auto l2 = wdg(vec3dp{0, 1, 0, 1}, vec3dp{0, 1, -1, 1});
+        auto l2 = join(vec3dp{0, 1, 0, 1}, vec3dp{0, 1, -1, 1});
         auto l3 = rcmt(l2, rrev(l1)); // rotation axis (shortest dist between l1, l2)
 
         M = get_motor(l3, deg2rad(90), 1.0);
@@ -6035,10 +6033,10 @@ TEST_SUITE("PGA 3DP Tests")
         // rejection (v - projection) then mixed two different scalings and was simply
         // wrong. These checks fail the moment the division is removed again.
 
-        auto const P = vec3dp{2.0, 1.0, 3.0, 1.0};                            // a point
-        auto const L = wdg(point3d{0.3, -0.7, 0.2}, point3d{1.5, 0.9, -0.4}); // a line
+        auto const P = vec3dp{2.0, 1.0, 3.0, 1.0};                             // a point
+        auto const L = join(point3d{0.3, -0.7, 0.2}, point3d{1.5, 0.9, -0.4}); // a line
         auto const T =
-            wdg(wdg(point3d{-1, -1, 0}, point3d{1, -1, 1}), point3d{-1, 1, 1}); // a plane
+            join(point3d{-1, -1, 0}, point3d{1, -1, 1}, point3d{-1, 1, 1}); // a plane
         auto const L3 = 3.0 * L; // the SAME line, three times the representation
         auto const T3 = 3.0 * T; // the SAME plane
 
@@ -6142,7 +6140,7 @@ TEST_SUITE("PGA 3DP Tests")
 
             // a line lying in the plane rejects to zero, one already perpendicular to it
             // rejects to itself
-            auto const L_in = wdg(point3d{-1, -1, 0}, point3d{1, -1, 1}); // two of T's
+            auto const L_in = join(point3d{-1, -1, 0}, point3d{1, -1, 1}); // two of T's
             CHECK(project_onto(L_in, T) == L_in);
             CHECK(reject_from(L_in, T) == bivec3dp{});
             auto const L_perp = r_weight_expand3dp(vec3dp(X), T);
@@ -6153,7 +6151,7 @@ TEST_SUITE("PGA 3DP Tests")
             // degenerates with it: what is left keeps the offset but loses the attitude
             auto const d = att(L_in);                  // a direction IN T
             auto const Q = vec3dp{0.0, 0.0, 5.0, 1.0}; // a point off the plane
-            auto const L_par = wdg(Q, vec3dp(Q + d));
+            auto const L_par = join(Q, vec3dp(Q + d));
             CHECK(weight_nrm(rwdg(L_par, T)) == 0.0); // the meet is an ideal point
             CHECK(att(reject_from(L_par, T)) == vec3dp{});
             CHECK(reject_from(L_par, T) != bivec3dp{}); // but the offset survives
@@ -6172,7 +6170,7 @@ TEST_SUITE("PGA 3DP Tests")
         // orthogonal/central x projection/antiprojection.
 
         auto const P = vec3dp{2.0, 1.0, 3.0, 1.0};
-        auto const T = wdg(wdg(point3d{-1, -1, 0}, point3d{1, -1, 1}), point3d{-1, 1, 1});
+        auto const T = join(point3d{-1, -1, 0}, point3d{1, -1, 1}, point3d{-1, 1, 1});
 
         auto const t_ortho = ortho_antiproj3dp(T, P); // a plane through P
         auto const t_central = central_antiproj3dp(T, P);
@@ -6212,8 +6210,8 @@ TEST_SUITE("PGA 3DP Tests")
         auto const Q1 = point3d{-1.0, 0.5, -1.5};
         auto const Q2 = point3d{1.0, 0.5, 2.5};
 
-        auto const p = wdg(wdg(P1, P2), P3); // the plane, NOT unitized
-        auto const l = wdg(Q1, Q2);          // the line
+        auto const p = join(P1, P2, P3); // the plane, NOT unitized
+        auto const l = join(Q1, Q2);     // the line
 
         CHECK(p == trivec3dp{-2.0, -2.0, 4.0, -4.0});
         CHECK(l == bivec3dp{2.0, 0.0, 4.0, 2.0, 1.0, -1.0});
@@ -6243,7 +6241,7 @@ TEST_SUITE("PGA 3DP Tests")
 
         // the weight of a projected UNIT line is the foreshortening: cos of the angle
         // between the line and the plane. Unitizing the result would throw that away.
-        auto const lu = unitize(wdg(point3d{0.3, -0.7, 0.2}, point3d{1.5, 0.9, -0.4}));
+        auto const lu = unitize(join(point3d{0.3, -0.7, 0.2}, point3d{1.5, 0.9, -0.4}));
         auto const dir = vec3d{lu.vx, lu.vy, lu.vz};
         auto const n = vec3d{p.x, p.y, p.z};
         auto const sin_a = std::abs(value_t(ega::dot(dir, n))) /
@@ -6276,8 +6274,8 @@ TEST_SUITE("PGA 3DP Tests")
         CHECK(try_unitize(D) == D);
 
         // a line and a plane come back with unit weight
-        auto const L = wdg(point3d{0.3, -0.7, 0.2}, point3d{1.5, 0.9, -0.4});
-        auto const T = wdg(wdg(point3d{-1, -1, 0}, point3d{1, -1, 1}), point3d{-1, 1, 1});
+        auto const L = join(point3d{0.3, -0.7, 0.2}, point3d{1.5, 0.9, -0.4});
+        auto const T = join(point3d{-1, -1, 0}, point3d{1, -1, 1}, point3d{-1, 1, 1});
         CHECK(std::abs(value_t(weight_nrm(try_unitize(L))) - 1.0) < eps);
         CHECK(std::abs(value_t(weight_nrm(try_unitize(T))) - 1.0) < eps);
 
@@ -6302,9 +6300,9 @@ TEST_SUITE("PGA 3DP Tests")
         // condition B ^ B == 0. A line built from two points always does; a bivector
         // assembled by hand need not, and then it represents no line.
 
-        auto const L = wdg(point3d{0.3, -0.7, 0.2}, point3d{1.5, 0.9, -0.4});
+        auto const L = join(point3d{0.3, -0.7, 0.2}, point3d{1.5, 0.9, -0.4});
         CHECK(is_simple(bivec3dp(L)));
-        CHECK(is_simple(bivec3dp(wdg(point3d{0, 0, 0}, point3d{1, 0, 0}))));
+        CHECK(is_simple(bivec3dp(join(point3d{0, 0, 0}, point3d{1, 0, 0}))));
         CHECK(is_simple(e41_3dp));    // a basis line
         CHECK(is_simple(bivec3dp{})); // the zero bivector, trivially
 
@@ -6319,8 +6317,8 @@ TEST_SUITE("PGA 3DP Tests")
             // false for a genuine line as soon as the coordinates carry a physical scale
             for (double s : {1.0, 1.0e3, 1.0e6, 6.371e6}) {
                 auto const sc = [s](double a) { return value_t(a * s); };
-                auto const Ls = wdg(point3d{sc(1.1), sc(0.37), sc(2.9)},
-                                    point3d{sc(3.7), sc(1.3), sc(0.57)});
+                auto const Ls = join(point3d{sc(1.1), sc(0.37), sc(2.9)},
+                                     point3d{sc(3.7), sc(1.3), sc(0.57)});
                 INFO("scale = ", s, "  |B^B| = ", std::abs(value_t(wdg(Ls, Ls))));
                 CHECK(is_simple(bivec3dp(Ls)));
             }
@@ -6435,7 +6433,7 @@ TEST_SUITE("PGA 3DP Tests")
             worst_below = std::max(worst_below, d - sampled);
             worst_above =
                 std::max(worst_above, (sampled - d) / ((L1 + L2) / value_t(400.0)));
-            auto const dl = dist3dp(wdg(A1, B1), wdg(A2, B2));
+            auto const dl = dist3dp(join(A1, B1), join(A2, B2));
             value_t const lines = std::abs(value_t(dl.c0) / value_t(dl.c1));
             worst_line = std::max(worst_line, lines - d);
             if (d > lines + 1.0e-9) ++clamped;
@@ -6534,7 +6532,7 @@ TEST_SUITE("PGA 3DP Tests")
         // A FACE IS CARRIED BY A MOTOR: the box moved by M reads a moved point as the
         // box at rest reads the point
         auto const M = get_motor(
-            unitize(wdg(vec3dp{0.3, -0.2, 0.1, 1.0}, vec3dp{0.5, 0.4, 1.0, 1.0})),
+            unitize(join(vec3dp{0.3, -0.2, 0.1, 1.0}, vec3dp{0.5, 0.4, 1.0, 1.0})),
             value_t(0.7), value_t(0.25));
         std::vector<trivec3dp> moved;
         for (auto const& f : box)
@@ -6544,10 +6542,9 @@ TEST_SUITE("PGA 3DP Tests")
               doctest::Approx(convex_distance(box, Q)).epsilon(scaled_tol(1.0e-13)));
         // ...and a face through three points: its normal on the side from which they
         // run counter-clockwise (the right-hand rule), here the box's top
-        trivec3dp const top =
-            unitize(wdg(wdg(P(0, 0, 0.25), P(1, 0, 0.25)), P(0, 1, 0.25)));
+        trivec3dp const top = unitize(join(P(0, 0, 0.25), P(1, 0, 0.25), P(0, 1, 0.25)));
         CHECK(is_close(top, box[4]));
-        CHECK(is_close(unitize(wdg(wdg(P(0, 0, 0.25), P(0, 1, 0.25)), P(1, 0, 0.25))),
+        CHECK(is_close(unitize(join(P(0, 0, 0.25), P(0, 1, 0.25), P(1, 0, 0.25))),
                        trivec3dp(-box[4])));
         fmt::println("");
     }
@@ -6606,7 +6603,7 @@ TEST_SUITE("PGA 3DP Tests")
             CHECK(r_bulk_dual(c.ideal) == -c.line);
 
             // geometry: the axis through the origin, the line at infinity
-            CHECK(wdg(O_3dp, O_3dp + c.dir) == c.line);
+            CHECK(join(O_3dp, O_3dp + c.dir) == c.line);
             CHECK(att(c.line) == c.dir);
             CHECK(is_close(unitize(rwdg(c.line, plane5)), vec3dp(O_3dp + 5.0 * c.dir)));
             CHECK(dist3dp(O_3dp, c.line).c0 == 0.0); // through the origin
@@ -6682,7 +6679,7 @@ TEST_SUITE("PGA 3DP Tests")
         // a general bivector: a line when weight and bulk are perpendicular ...
         bivec3dp const L = e43_3dp + e23_3dp;
         CHECK(is_simple(L));
-        CHECK(L == wdg(pt(0, 1, 0), pt(0, 1, 1))); // parallel to z through (0, 1, 0)
+        CHECK(L == join(pt(0, 1, 0), pt(0, 1, 1))); // parallel to z through (0, 1, 0)
         auto const d = dist3dp(O_3dp, L);
         CHECK(d.c0 / d.c1 == doctest::Approx(1.0)); // bulk norm over weight norm
         // ... otherwise no line, but a screw: e41 + e23 has pitch 1 about the x-axis

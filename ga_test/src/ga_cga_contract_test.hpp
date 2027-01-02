@@ -1079,6 +1079,87 @@ TEST_SUITE("CGA contracts")
         }
     }
 
+    TEST_CASE("cga3dc: the join of three points, exactly and far from the origin")
+    {
+        // on integers it is the wedge product, number by number, for any weights, zero
+        // and negative ones included, and for round points of any radius
+        sandwich_forms::draws d;
+        auto const r = [&] { return d.integer(); };
+        auto const w = [&] {
+            return value_t(int(double(d.integer()) / 3.0));
+        }; // -3 ... 3
+        std::size_t off = 0;
+        for (int k = 0; k < 3000; ++k) {
+            vec3dc const P(r(), r(), r(), w(), r()), Q(r(), r(), r(), w(), r()),
+                R(r(), r(), r(), w(), r());
+            off += !sandwich_forms::same_numbers(join(P, Q, R), wdg(wdg(P, Q), R));
+            // with the point at infinity: the line, by its points or by a direction
+            vec3d const p(r(), r(), r()), v(r(), r(), r());
+            vec3dc const A = round_point3dc(p, value_t(0.0));
+            vec3dc const B =
+                round_point3dc(vec3d(p.x + v.x, p.y + v.y, p.z + v.z), value_t(0.0));
+            off += !sandwich_forms::same_numbers(
+                join(A, B, vec3dc(0.0, 0.0, 0.0, 0.0, 1.0)), line3dc(p, v));
+        }
+        CHECK(off == 0);
+
+        // Points 1 apart, far away: the circle's distance from its points, in float, read
+        // in double, in units of rounding times the square of the distance, which is
+        // what the coefficients can hold; the two products one after the other miss them
+        // by more, and some give no real circle
+        double const eps_f = double(std::numeric_limits<float>::epsilon());
+        auto const u = [&] { return d.real(); };
+        struct number3 {
+            double x, y, z;
+        };
+        for (double const dist : {1.0e2, 1.0e3}) {
+            CAPTURE(dist);
+            double worst = 0.0, worst_wdg = 0.0;
+            int none = 0, none_wdg = 0;
+            for (int k = 0; k < 300; ++k) {
+                double const o[3] = {dist * u(), dist * u(), dist * u()};
+                auto const point = [&](double x, double y, double z) {
+                    return Vec3d<float>(float(o[0] + x + 0.2 * u()),
+                                        float(o[1] + y + 0.2 * u()),
+                                        float(o[2] + z + 0.2 * u()));
+                };
+                Vec3d<float> const p[3] = {point(1.0, 0.0, 0.0), point(0.0, 1.0, 0.0),
+                                           point(0.0, 0.0, 1.0)};
+                auto const A = round_point3dc(p[0], 0.0f), B = round_point3dc(p[1], 0.0f),
+                           C = round_point3dc(p[2], 0.0f);
+                auto const beside = [&](TriVec3dc<float> const& circle, int& without) {
+                    TriVec3dc<double> const c(circle);
+                    double const r_sq = radius_sq(c);
+                    if (!(r_sq > 0.0)) {
+                        ++without;
+                        return 0.0;
+                    }
+                    Vec3dc<double> const m = cen(c);
+                    double const n = std::sqrt(c.px * c.px + c.py * c.py + c.pz * c.pz);
+                    double most = 0.0;
+                    for (Vec3d<float> const& q : p) {
+                        number3 const e{double(q.x) - m.x / m.w, double(q.y) - m.y / m.w,
+                                        double(q.z) - m.z / m.w};
+                        double const up = (c.px * e.x + c.py * e.y + c.pz * e.z) / n;
+                        double const out = std::sqrt(
+                            std::max(0.0, e.x * e.x + e.y * e.y + e.z * e.z - up * up));
+                        most = std::max(most, std::hypot(up, out - std::sqrt(r_sq)));
+                    }
+                    return most / (eps_f * dist * dist);
+                };
+                worst = std::max(worst, beside(join(A, B, C), none));
+                worst_wdg = std::max(
+                    worst_wdg, beside(TriVec3dc<float>(wdg(wdg(A, B), C)), none_wdg));
+            }
+            INFO("join " << worst << ", without a radius " << none << "; wdg "
+                         << worst_wdg << ", without a radius " << none_wdg);
+            CHECK(none == 0);
+            CHECK(worst < 5.0);
+            CHECK(worst_wdg > 0.1 * dist);
+            if (dist > 5.0e2) CHECK(none_wdg > 0);
+        }
+    }
+
     TEST_CASE("cga2dc / cga3dc: every form of a transformation is the sandwich, exactly")
     {
         // for any numbers in the motor, no versors, and in the object

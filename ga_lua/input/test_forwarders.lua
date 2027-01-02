@@ -35,7 +35,7 @@ print("\n1. pga 2dp contractions / expansions:")
 print("-------------------------------------")
 
 local p2 = point2dp.new(1.0, 2.0, 1.0)
-local l2 = pga.wdg(point2dp.new(0.0, 0.0, 1.0), point2dp.new(1.0, 0.0, 1.0)) -- x-axis
+local l2 = pga.join(point2dp.new(0.0, 0.0, 1.0), point2dp.new(1.0, 0.0, 1.0)) -- x-axis
 
 check("l_bulk_contract2dp", pga.l_bulk_contract2dp(l2, p2))
 check("l_weight_contract2dp", pga.l_weight_contract2dp(l2, p2))
@@ -51,7 +51,7 @@ print("\n2. pga 3dp contractions / expansions:")
 print("-------------------------------------")
 
 local p3 = point3dp.new(1.0, 2.0, 3.0, 1.0)
-local l3 = pga.wdg(point3dp.new(0.0, 0.0, 0.0, 1.0), point3dp.new(1.0, 0.0, 0.0, 1.0))
+local l3 = pga.join(point3dp.new(0.0, 0.0, 0.0, 1.0), point3dp.new(1.0, 0.0, 0.0, 1.0))
 
 check("l_bulk_contract3dp", pga.l_bulk_contract3dp(l3, p3))
 check("l_weight_contract3dp", pga.l_weight_contract3dp(l3, p3))
@@ -104,7 +104,7 @@ print(string.format("  dist3dp(point, point)   = %s -> %g", tostring(d3_pp), d3_
 assert(approx(d3_pp.c0 / d3_pp.c1, 5.0))
 checked = checked + 1
 
-local pl3 = pga.wdg(l3, point3dp.new(0.0, 1.0, 0.0, 1.0)) -- xy-plane
+local pl3 = pga.join(l3, point3dp.new(0.0, 1.0, 0.0, 1.0)) -- xy-plane
 local d3_pp2 = pga.dist3dp(point3dp.new(0.0, 0.0, 2.0, 1.0), pl3)
 print(string.format("  dist3dp(point, plane)   = %s -> %g", tostring(d3_pp2), d3_pp2.c0 / d3_pp2.c1))
 assert(approx(math.abs(d3_pp2.c0 / d3_pp2.c1), 2.0))

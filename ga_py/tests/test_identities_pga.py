@@ -15,7 +15,7 @@ PGA-specific gotchas:
   * `dist3dp` returns a `dualnum3dp` with `.c0` (bulk) and `.c1` (weight);
     the actual distance is `c0 / c1`.
   * Motor construction: a unit motor M comes from `rgpr(plane2_unit, plane1_unit)`
-    where each plane is `unitize(wdg(wdg(p0, p1), p2))`. Then
+    where each plane is `unitize(join(p0, p1, p2))`. Then
     `rgpr(rgpr(M, X), rrev(M))` sandwiches X through the rigid motion
     encoded by M (equivalent to `move3dp(X, M)` for points).
 """
@@ -310,8 +310,8 @@ def _build_unit_motor():
     p1 = pga.vec3dp(1.0, 0.0, 0.0, 1.0)
     p2 = pga.vec3dp(1.0, 1.0, 0.0, 1.0)
     p3 = pga.vec3dp(0.0, 0.0, 1.0, 1.0)
-    pl1 = pga.unitize(pga.wdg(pga.wdg(p0, p3), p1))
-    pl2 = pga.unitize(pga.wdg(pga.wdg(p0, p3), p2))
+    pl1 = pga.unitize(pga.join(p0, p3, p1))
+    pl2 = pga.unitize(pga.join(p0, p3, p2))
     return pga.rgpr(pl2, pl1)
 
 

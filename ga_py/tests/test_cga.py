@@ -45,7 +45,7 @@ def test_round_objects_are_joins_of_their_points():
     assert cga.is_congruent(cga.wdg(cga.wdg(cga.wdg(a, b), c), d), unit_sphere, TOL)
 
     unit_circle = cga.circle3dc(0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0)
-    assert cga.is_congruent(cga.wdg(cga.wdg(a, b), d), unit_circle, TOL)
+    assert cga.is_congruent(cga.join(a, b, d), unit_circle, TOL)
 
 
 def test_flats_are_rounds_through_infinity():

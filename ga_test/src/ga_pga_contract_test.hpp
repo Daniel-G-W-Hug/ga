@@ -663,6 +663,7 @@ TEST_SUITE("PGA contracts")
             off += !sandwich_forms::same_numbers(join(P, Q), L);
             off += !sandwich_forms::same_numbers(join(L, R), wdg(L, R));
             off += !sandwich_forms::same_numbers(join(R, L), wdg(R, L));
+            off += !sandwich_forms::same_numbers(join(P, Q, R), wdg(L, R));
             point3d const p(r(), r(), r()), q(r(), r(), r()), s(r(), r(), r());
             line3d const l = wdg(p, q);
             off += !sandwich_forms::same_numbers(bivec3dp(join(p, q)), bivec3dp(l));
@@ -671,6 +672,8 @@ TEST_SUITE("PGA contracts")
             off += !sandwich_forms::same_numbers(trivec3dp(join(s, l)),
                                                  trivec3dp(wdg(s, l)));
             off += !sandwich_forms::same_numbers(trivec3dp(plane3d(p, q, s)),
+                                                 trivec3dp(wdg(l, s)));
+            off += !sandwich_forms::same_numbers(trivec3dp(join(p, q, s)),
                                                  trivec3dp(wdg(l, s)));
         }
         CHECK(off == 0);
@@ -726,7 +729,7 @@ TEST_SUITE("PGA contracts")
                                           : value_t(1.25 + 0.75 * u());
                 };
                 double line = 0.0, line_wdg = 0.0, plane = 0.0, plane_wdg = 0.0;
-                double line2 = 0.0, line2_wdg = 0.0;
+                double line2 = 0.0, line2_wdg = 0.0, three = 0.0, tilt = 0.0;
                 for (int k = 0; k < 200; ++k) {
                     // three points about 1 apart that are not nearly on one line
                     double const o[3] = {dist * u(), dist * u(), dist * u()};
@@ -749,6 +752,21 @@ TEST_SUITE("PGA contracts")
                         plane_wdg =
                             std::max(plane_wdg, beside_plane(wdg(wdg(A, B), C), P));
                     }
+                    // through three points at once: the normal too, for weights of one,
+                    // where the points' differences are exact
+                    auto const t3 = join(A, B, C);
+                    for (vec3dp const& P : {A, B, C})
+                        three = std::max(three, beside_plane(t3, P));
+                    number3 const a = at(A), b = at(B), c = at(C);
+                    number3 const ab{b.x - a.x, b.y - a.y, b.z - a.z};
+                    number3 const ac{c.x - a.x, c.y - a.y, c.z - a.z};
+                    number3 const n{ab.y * ac.z - ab.z * ac.y, ab.z * ac.x - ab.x * ac.z,
+                                    ab.x * ac.y - ab.y * ac.x};
+                    double const dx = double(t3.x) / double(A.w * B.w * C.w) - n.x;
+                    double const dy = double(t3.y) / double(A.w * B.w * C.w) - n.y;
+                    double const dz = double(t3.z) / double(A.w * B.w * C.w) - n.z;
+                    tilt = std::max(tilt, std::sqrt((dx * dx + dy * dy + dz * dz) /
+                                                    (n.x * n.x + n.y * n.y + n.z * n.z)));
                     vec2dp const A2(A.x, A.y, A.w), B2(B.x, B.y, B.w);
                     for (vec2dp const& P : {A2, B2}) {
                         line2 = std::max(line2, beside_line2d(join(A2, B2), P));
@@ -759,7 +777,10 @@ TEST_SUITE("PGA contracts")
                 INFO("line " << line / unit << " (wdg " << line_wdg / unit << "), plane "
                              << plane / unit << " (wdg " << plane_wdg / unit
                              << "), 2D line " << line2 / unit << " (wdg "
-                             << line2_wdg / unit << ")");
+                             << line2_wdg / unit << "), plane of three " << three / unit
+                             << ", its normal off by " << tilt / eps_v << " eps");
+                CHECK(three < 5.0 * unit);
+                if (weights == 0) CHECK(tilt < 10.0 * eps_v);
                 CHECK(line < 5.0 * unit);
                 CHECK(plane < 10.0 * unit);
                 CHECK(line2 < 5.0 * unit);
@@ -774,8 +795,8 @@ TEST_SUITE("PGA contracts")
         point3d const p(away + value_t(1.0), away, away),
             q(away, away + value_t(1.0), away), s(away, away, away + value_t(1.0));
         CHECK(bivec3dp(join(p, q)) == join(point3dp(p), point3dp(q)));
-        CHECK(trivec3dp(plane3d(p, q, s)) ==
-              join(join(point3dp(p), point3dp(q)), point3dp(s)));
+        CHECK(trivec3dp(plane3d(p, q, s)) == join(point3dp(p), point3dp(q), point3dp(s)));
+        CHECK(trivec3dp(join(p, q, s)) == join(point3dp(p), point3dp(q), point3dp(s)));
         point2d const a(away + value_t(1.0), away), b(away, away + value_t(1.0));
         CHECK(bivec2dp(line2d(a, b)) == join(point2dp(a), point2dp(b)));
         CHECK(bivec2dp(join(a, b)) == join(point2dp(a), point2dp(b)));
@@ -1230,10 +1251,11 @@ TEST_SUITE("PGA contracts")
         CHECK(is_close(unitize(move2dp(vec2dp{2.0, 2.0, 1.0}, get_motor(P, pi / 2))),
                        vec2dp{1.0, 3.0, 1.0}));
 
-        bivec3dp const shortx = wdg(vec3dp{0.0, 0.0, 0.0, 1.0},
-                                    vec3dp{per_precision(1.0e-8, 1.0e-4), 0.0, 0.0, 1.0});
+        bivec3dp const shortx =
+            join(vec3dp{0.0, 0.0, 0.0, 1.0},
+                 vec3dp{per_precision(1.0e-8, 1.0e-4), 0.0, 0.0, 1.0});
         bivec3dp const y_axis =
-            wdg(vec3dp{0.0, 0.0, 0.0, 1.0}, vec3dp{0.0, 1.0, 0.0, 1.0});
+            join(vec3dp{0.0, 0.0, 0.0, 1.0}, vec3dp{0.0, 1.0, 0.0, 1.0});
         CHECK(is_same_motion(get_motor_from_lines(shortx, y_axis),
                              get_motor_from_lines(unitize(shortx), y_axis)));
         CHECK(is_same_motion(get_motor(shortx, 0.7), get_motor(unitize(shortx), 0.7)));
@@ -1256,7 +1278,7 @@ TEST_SUITE("PGA contracts")
         // it found the far sheet wrong in the pga2dp rlog, in sta4ds for boosts and null
         // rotors, and in both cga rlogs, and a screw near a full turn 1e-7 off in pga3dp.
         bivec3dp const L =
-            unitize(wdg(vec3dp{1.0, 2.0, 0.5, 1.0}, vec3dp{1.3, 1.6, 1.4, 1.0}));
+            unitize(join(vec3dp{1.0, 2.0, 0.5, 1.0}, vec3dp{1.3, 1.6, 1.4, 1.0}));
         for (double const s : {1.0, -1.0}) {
             CAPTURE(s);
             for (double const a :
@@ -1279,9 +1301,9 @@ TEST_SUITE("PGA contracts")
                                      get_motor(vec2dp{0.0, 0.0, 1.0}, pi));
             CHECK(is_same_motion(rexp(rlog(H2)), H2));
             auto const L1 =
-                unitize(wdg(vec3dp{0.0, 0.0, 0.0, 1.0}, vec3dp{0.0, 0.0, 1.0, 1.0}));
+                unitize(join(vec3dp{0.0, 0.0, 0.0, 1.0}, vec3dp{0.0, 0.0, 1.0, 1.0}));
             auto const L2 =
-                unitize(wdg(vec3dp{1.0, 0.0, 0.0, 1.0}, vec3dp{1.0, 0.0, 1.0, 1.0}));
+                unitize(join(vec3dp{1.0, 0.0, 0.0, 1.0}, vec3dp{1.0, 0.0, 1.0, 1.0}));
             auto const H3 = s * rgpr(get_motor(L2, pi), get_motor(L1, pi));
             CHECK(is_same_motion(rexp(rlog(H3)), H3));
         }
@@ -1301,9 +1323,8 @@ TEST_SUITE("PGA contracts")
         CHECK(is_close(inv(Bs), bivec3dp(1.0e4 * inv(B))));
         // a projection onto a plane scaled by 1e-8 is the projection onto the plane (by
         // 1e-4 in float, whose floor of 5 eps refuses a weight of 1e-8 as ideal)
-        trivec3dp const pl =
-            wdg(wdg(vec3dp{0.0, 0.0, 1.0, 1.0}, vec3dp{1.0, 0.0, 1.0, 1.0}),
-                vec3dp{0.0, 1.0, 1.2, 1.0});
+        trivec3dp const pl = join(vec3dp{0.0, 0.0, 1.0, 1.0}, vec3dp{1.0, 0.0, 1.0, 1.0},
+                                  vec3dp{0.0, 1.0, 1.2, 1.0});
         vec3dp const X{0.4, -0.3, 2.0, 1.0};
         CHECK(is_close(
             unitize(project_onto(X, trivec3dp(per_precision(1.0e-8, 1.0e-4) * pl))),
@@ -1340,7 +1361,7 @@ TEST_SUITE("PGA contracts")
         }
         // the shortest generator still generates the motion, a screw included
         bivec3dp const L =
-            unitize(wdg(vec3dp{1.0, 2.0, 0.5, 1.0}, vec3dp{1.3, 1.6, 1.4, 1.0}));
+            unitize(join(vec3dp{1.0, 2.0, 0.5, 1.0}, vec3dp{1.3, 1.6, 1.4, 1.0}));
         for (value_t const a : {0.4, 2.0, 3.5, 6.0, 9.0}) {
             auto const S = get_motor(L, a, 0.7);
             CHECK(is_same_motion(rexp(rlog_shortest(S)), S));
@@ -1389,9 +1410,9 @@ TEST_SUITE("PGA contracts")
         // body error does not change, the world error turns with the scene; the
         // difference of absolute logarithms does neither.
         bivec3dp const L1 =
-            unitize(wdg(vec3dp{1.0, 2.0, 0.5, 1.0}, vec3dp{1.3, 1.6, 1.4, 1.0}));
+            unitize(join(vec3dp{1.0, 2.0, 0.5, 1.0}, vec3dp{1.3, 1.6, 1.4, 1.0}));
         bivec3dp const L2 =
-            unitize(wdg(vec3dp{-0.5, 0.2, 0.0, 1.0}, vec3dp{0.1, 0.9, 0.3, 1.0}));
+            unitize(join(vec3dp{-0.5, 0.2, 0.0, 1.0}, vec3dp{0.1, 0.9, 0.3, 1.0}));
         std::vector<mvec3dp_e> const scene3{get_motor(L1, 0.8, 0.3),
                                             get_motor(L2, 2.6, -0.4)};
         auto body3 = [](std::vector<mvec3dp_e> const& m) {
@@ -1441,7 +1462,7 @@ TEST_SUITE("PGA contracts")
         // angle; rlog alone wraps (the falsification). A screw keeps its axis and pitch.
         value_t const deg = pi / 180.0;
         bivec3dp const Lz =
-            unitize(wdg(vec3dp{0.7, -0.4, 0.0, 1.0}, vec3dp{0.7, -0.4, 1.0, 1.0}));
+            unitize(join(vec3dp{0.7, -0.4, 0.0, 1.0}, vec3dp{0.7, -0.4, 1.0, 1.0}));
         for (value_t const step : {37.0, -23.0}) {
             CAPTURE(step);
             bivec3dp L3{};
@@ -1498,7 +1519,7 @@ TEST_SUITE("PGA contracts")
         // and the carried axis is where the swing alone puts it.
         vec3dp const a{0.0, 0.0, 1.0, 0.0};
         auto axis_line = [](vec3dp const& dir) {
-            return unitize(wdg(O_3dp, O_3dp + dir));
+            return unitize(join(O_3dp, O_3dp + dir));
         };
         value_t worst = 0.0, worst_swing = 0.0;
         for (value_t twist : {-3.0, -1.7, -0.4, 0.0, 0.3, 1.2, 2.9})
@@ -1548,9 +1569,9 @@ TEST_SUITE("PGA contracts")
         // frame 0's own axis is a body-frame reading and does not change when the
         // whole scene is turned; the turn of the absolute motor does.
         bivec3dp const L1 =
-            unitize(wdg(vec3dp{1.0, 2.0, 0.5, 1.0}, vec3dp{1.3, 1.6, 1.4, 1.0}));
+            unitize(join(vec3dp{1.0, 2.0, 0.5, 1.0}, vec3dp{1.3, 1.6, 1.4, 1.0}));
         bivec3dp const L2 =
-            unitize(wdg(vec3dp{-0.5, 0.2, 0.0, 1.0}, vec3dp{0.1, 0.9, 0.3, 1.0}));
+            unitize(join(vec3dp{-0.5, 0.2, 0.0, 1.0}, vec3dp{0.1, 0.9, 0.3, 1.0}));
         std::vector<mvec3dp_e> const scene{get_motor(L1, 0.8, 0.3),
                                            get_motor(L2, 2.6, -0.4)};
         auto relative = [&](std::vector<mvec3dp_e> const& m) {
@@ -1798,7 +1819,7 @@ TEST_SUITE("PGA contracts")
             return;
         }
         bivec3dp const L =
-            unitize(wdg(vec3dp{1.0, 2.0, 0.5, 1.0}, vec3dp{1.3, 1.6, 1.4, 1.0}));
+            unitize(join(vec3dp{1.0, 2.0, 0.5, 1.0}, vec3dp{1.3, 1.6, 1.4, 1.0}));
         vec2dp const P{1.0, 2.0, 1.0};
         for (double const s : {1.0, -1.0}) {
             CAPTURE(s);
@@ -2065,7 +2086,7 @@ TEST_SUITE("PGA contracts")
               5.0 * std::numeric_limits<double>::epsilon());
         // the line through (1, 2, 3) along e3, and the point (1, 2)
         bivec3dp const L =
-            unitize(wdg(vec3dp{1.0, 2.0, 3.0, 1.0}, vec3dp{1.0, 2.0, 4.0, 1.0}));
+            unitize(join(vec3dp{1.0, 2.0, 3.0, 1.0}, vec3dp{1.0, 2.0, 4.0, 1.0}));
         vec2dp const P{1.0, 2.0, 1.0};
 
         // AT AND ABOVE THE THRESHOLD every rotation is kept, in float as in double
@@ -2273,8 +2294,8 @@ TEST_SUITE("PGA contracts")
             return;
         }
         // the lines x = 1 and y = x/2 in z = 0, meeting in (1, 0.5, 0)
-        bivec3dp const L1 = wdg(vec3dp{1.0, 1.0, 0.0, 1.0}, vec3dp{1.0, 0.0, 0.0, 1.0});
-        bivec3dp const L2 = wdg(vec3dp{0.0, 0.0, 0.0, 1.0}, vec3dp{2.0, 1.0, 0.0, 1.0});
+        bivec3dp const L1 = join(vec3dp{1.0, 1.0, 0.0, 1.0}, vec3dp{1.0, 0.0, 0.0, 1.0});
+        bivec3dp const L2 = join(vec3dp{0.0, 0.0, 0.0, 1.0}, vec3dp{2.0, 1.0, 0.0, 1.0});
         CHECK(rwdg(L1, L2) == scalar3dp(0.0));
         vec3dp const X{0.0, 0.0, 1.0, 1.0};
         vec3dp const S = unitize(rwdg(L1, wdg(L2, X)));
@@ -2286,8 +2307,8 @@ TEST_SUITE("PGA contracts")
         vec3d const C{0.4, -1.2, 2.5};
         vec3d const d1{0.6, 0.3, -0.2}, d2{-0.1, 0.7, 0.5};
         auto point = [](vec3d const& v) { return vec3dp(v, 1.0); };
-        bivec3dp const K1 = wdg(point(C + 0.7 * d1), point(C - 1.3 * d1));
-        bivec3dp const K2 = wdg(point(C + 0.4 * d2), point(C + 2.1 * d2));
+        bivec3dp const K1 = join(point(C + 0.7 * d1), point(C - 1.3 * d1));
+        bivec3dp const K2 = join(point(C + 0.4 * d2), point(C + 2.1 * d2));
         value_t const scale = value_t(weight_nrm(K1)) * value_t(weight_nrm(K2));
         value_t const skew = std::abs(value_t(rwdg(K1, K2))) / scale;
         vec3dp const Y = point(C + ega::cross(d1, d2) + 0.3 * d1);
@@ -2337,8 +2358,8 @@ TEST_SUITE("PGA contracts")
         // a motor fitted to five points (one carried by a screw about a line off the
         // origin and a translation); weights do not change an exact fit
         auto const Mt = rgpr(get_motor(vec3dp{0.5, -1.0, 2.0, 0.0}),
-                             get_motor(unitize(wdg(vec3dp{1.0, 2.0, 0.5, 1.0},
-                                                   vec3dp{1.3, 1.6, 1.4, 1.0})),
+                             get_motor(unitize(join(vec3dp{1.0, 2.0, 0.5, 1.0},
+                                                    vec3dp{1.3, 1.6, 1.4, 1.0})),
                                        2.0));
         std::vector<vec3dp> const p{{0.0, 0.0, 0.0, 1.0},
                                     {1.0, 0.0, 0.0, 1.0},
@@ -2421,8 +2442,8 @@ TEST_SUITE("PGA contracts")
 
         // the residual in the body frame is the world residual moved back by the pose
         auto const M = rgpr(get_motor(vec3dp{1.0, -0.5, 0.3, 0.0}),
-                            get_motor(unitize(wdg(vec3dp{0.2, 0.1, 0.0, 1.0},
-                                                  vec3dp{0.5, 0.9, 1.1, 1.0})),
+                            get_motor(unitize(join(vec3dp{0.2, 0.1, 0.0, 1.0},
+                                                   vec3dp{0.5, 0.9, 1.1, 1.0})),
                                       2.2));
         vec3dp const L{1.0, 2.0, 0.5, 1.0};             // a landmark, world frame
         vec3dp const Pb = unitize(move3dp(L, rrev(M))); // the landmark, body frame
@@ -2483,7 +2504,7 @@ TEST_SUITE("PGA contracts")
         value_t const h = 1.0e-3;                             // 1 kHz
         auto const dM = rexp(value_t(0.5) * h * Omega);
         auto const M0 = get_motor(
-            unitize(wdg(vec3dp{1.0, 2.0, 0.5, 1.0}, vec3dp{1.3, 1.6, 1.4, 1.0})), 0.8,
+            unitize(join(vec3dp{1.0, 2.0, 0.5, 1.0}, vec3dp{1.3, 1.6, 1.4, 1.0})), 0.8,
             0.3);
         mvec3dp_e M = M0, Mu = M0;
         int const n = 100000; // 100 s at 1 kHz
@@ -2532,7 +2553,7 @@ TEST_SUITE("PGA contracts")
                                         e23_3dp, e31_3dp, e12_3dp};
         xcheck::rng rnd(71);
         auto const M_hat = get_motor(
-            unitize(wdg(vec3dp{1.0, 2.0, 0.5, 1.0}, vec3dp{1.3, 1.6, 1.4, 1.0})), 0.8,
+            unitize(join(vec3dp{1.0, 2.0, 0.5, 1.0}, vec3dp{1.3, 1.6, 1.4, 1.0})), 0.8,
             0.3);
         std::vector<mvec3dp_e> M; // poses around the estimate, body errors of ~0.01
         for (int i = 0; i < 40; ++i) {
@@ -2621,10 +2642,11 @@ TEST_SUITE("PGA contracts")
         int reflections = 0, fit_reflections = 0;
         value_t worst_R = 0.0, worst_t = 0.0;
         for (int t = 0; t < sets; ++t) {
-            auto const Mt = rgpr(get_motor(vec3dp{rnd(), rnd(), rnd(), 0.0}),
-                                 get_motor(unitize(wdg(vec3dp{0.0, 0.0, 0.0, 1.0},
-                                                       vec3dp{rnd(), rnd(), rnd(), 1.0})),
-                                           value_t(pi) * (value_t(1.0) + rnd())));
+            auto const Mt =
+                rgpr(get_motor(vec3dp{rnd(), rnd(), rnd(), 0.0}),
+                     get_motor(unitize(join(vec3dp{0.0, 0.0, 0.0, 1.0},
+                                            vec3dp{rnd(), rnd(), rnd(), 1.0})),
+                               value_t(pi) * (value_t(1.0) + rnd())));
             std::vector<vec3dp> p, q;
             for (int i = 0; i < 4; ++i) {
                 // measured points near the plane z = 0, and their images, both with
@@ -3186,7 +3208,7 @@ TEST_SUITE("PGA contracts")
         // 32 leaves room for another math library's rounding (MSVC gives 3.8e-10 at d =
         // 8e-7, where this one gives 1.8e-10).
         bivec3dp const l =
-            unitize(wdg(vec3dp{0.3, -0.2, 0.0, 1.0}, vec3dp{0.5, 0.4, 1.0, 1.0}));
+            unitize(join(vec3dp{0.3, -0.2, 0.0, 1.0}, vec3dp{0.5, 0.4, 1.0, 1.0}));
         auto err = [](mvec3dp_e const& M, bivec3dp const& B) { // the motion read back
             bivec3dp const e = motion_error_body(M, rexp(B));
             return std::sqrt(value_t(bulk_nrm_sq(e) + weight_nrm_sq(e)));
@@ -3453,7 +3475,8 @@ TEST_SUITE("PGA contracts")
         CHECK(relative > 0); // FALSIFICATION: the rule relative to the object's size
 
         // a small triangle: the wedge of its points is refused, its normal rounding for
-        // the most part; from the edges, whose differences are exact, the plane is good
+        // the most part; from the edges, whose differences are exact, the plane is good,
+        // and join() takes them by itself
         value_t const h =
             value_t(0.03125) * std::sqrt(std::numeric_limits<value_t>::epsilon());
         vec3dp const P{value_t(0.75), value_t(-0.5), value_t(0.625), 1};
@@ -3469,6 +3492,9 @@ TEST_SUITE("PGA contracts")
         CHECK(std::abs(value_t(ega::dot(n, to_vec3d(a)))) < scaled_tol(1.0e-15));
         CHECK(std::abs(value_t(ega::dot(n, to_vec3d(b)))) < scaled_tol(1.0e-15));
         CHECK(std::abs(value_t(wdg(P, plane))) < scaled_tol(1.0e-15));
+        trivec3dp const joined = join(P, Q, T);
+        CHECK(is_close((value_t(1.0) / value_t(weight_nrm(joined))) * joined,
+                       (value_t(1.0) / value_t(weight_nrm(plane))) * plane));
     }
 
     TEST_CASE("pga2dp / pga3dp: a product evaluates the terms of its algebra and no more")

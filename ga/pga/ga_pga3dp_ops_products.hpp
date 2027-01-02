@@ -1403,6 +1403,47 @@ constexpr BiVec3dp<std::common_type_t<T, U>> join(Vec3dp<T> const& v1,
     return BiVec3dp<ctype>(l.vx, l.vy, l.vz, l.mx, l.my, l.mz);
 }
 
+// the plane through three points, join(join(v1, v2), v3): with a normal that is exact to
+// rounding of itself, at any distance from the origin
+template <typename T, typename U, typename V>
+    requires(numeric_type<T> && numeric_type<U> && numeric_type<V>)
+constexpr TriVec3dp<std::common_type_t<T, U, V>>
+join(Vec3dp<T> const& v1, Vec3dp<U> const& v2, Vec3dp<V> const& v3)
+{
+    // v1 ^ v2 ^ v3
+    using ctype = std::common_type_t<T, U, V>;
+    Vec3dp<ctype> const p(v1), q(v2), r(v3);
+    // the same product for every cyclic order, so the nearest point comes first
+    auto const plane = [](auto const& a, auto const& b, auto const& c) {
+        hd::ga::detail::joined_three_points3dp<ctype> const t(a, b, c);
+        return TriVec3dp<ctype>(t.x, t.y, t.z, t.w);
+    };
+    switch (hd::ga::detail::nearest_of(hd::ga::detail::distance_sq(p.x, p.y, p.z, p.w),
+                                       hd::ga::detail::distance_sq(q.x, q.y, q.z, q.w),
+                                       hd::ga::detail::distance_sq(r.x, r.y, r.z, r.w))) {
+        case 0:
+            return plane(p, q, r);
+        case 1:
+            return plane(q, r, p);
+        case 2:
+            return plane(r, p, q);
+        default:
+            return wdg(wdg(p, q), r); // three directions: the plane at infinity
+    }
+}
+
+template <typename T, typename U, typename V>
+    requires(numeric_type<T> && numeric_type<U> && numeric_type<V>)
+constexpr Plane3d<std::common_type_t<T, U, V>>
+join(Point3d<T> const& p, Point3d<U> const& q, Point3d<V> const& r)
+{
+    // p ^ q ^ r
+    using ctype = std::common_type_t<T, U, V>;
+    return Plane3d<ctype>(join(Vec3dp<ctype>(p.x, p.y, p.z, ctype(1)),
+                               Vec3dp<ctype>(q.x, q.y, q.z, ctype(1)),
+                               Vec3dp<ctype>(r.x, r.y, r.z, ctype(1))));
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////
 // regressive wedge product (= outer product for complements) and meet operations

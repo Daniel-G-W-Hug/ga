@@ -369,8 +369,8 @@ local p1_3d = vec3dp.new(2, 0.5, 0, 1)
 local p2_3d = vec3dp.new(2, 1.5, 0, 1)
 local p3_3d = vec3dp.new(1, 0.5, 1, 1)
 
-local pl1 = pga.unitize(pga.wdg(pga.wdg(p0_3d, p3_3d), p1_3d)) -- plane
-local pl2 = pga.unitize(pga.wdg(pga.wdg(p0_3d, p3_3d), p2_3d)) -- plane
+local pl1 = pga.unitize(pga.join(p0_3d, p3_3d, p1_3d)) -- plane
+local pl2 = pga.unitize(pga.join(p0_3d, p3_3d, p2_3d)) -- plane
 print("plane pl1 =", pl1)
 print("plane pl2 =", pl2)
 
@@ -462,10 +462,11 @@ local p0_nest = vec3dp.new(1, 0, 0, 1)
 local p1_nest = vec3dp.new(2, 0, 0, 1)
 local p2_nest = vec3dp.new(1, 1, 0, 1)
 
--- Create simpler nested wdg calls
-local line_nest = pga.wdg(p0_nest, p1_nest) -- line between two points
-local plane_nest = pga.wdg(line_nest, p2_nest) -- plane through line and point
-print("nested wdg result =", plane_nest)
+-- a line through two points, then a plane through it and a third, and both at once
+local line_nest = pga.join(p0_nest, p1_nest) -- line between two points
+local plane_nest = pga.join(line_nest, p2_nest) -- plane through line and point
+print("nested join result =", plane_nest)
+assert(pga.join(p0_nest, p1_nest, p2_nest) == plane_nest)
 
 -- Test to_val operations
 print("\n24. Testing to_val operations:")
@@ -496,8 +497,8 @@ print("-------------------------------------------------")
 
 local O_pf = vec3dp.new(0, 0, 0, 1)
 local P_pf = vec3dp.new(1, 2, 3, 1)
-local L_pf = pga.wdg(O_pf, vec3dp.new(1, 1, 0, 1))
-local T_pf = pga.wdg(L_pf, vec3dp.new(0, 0, 1, 1))
+local L_pf = pga.join(O_pf, vec3dp.new(1, 1, 0, 1))
+local T_pf = pga.join(L_pf, vec3dp.new(0, 0, 1, 1))
 print("pga.ortho_proj3dp(P, L)   =", pga.ortho_proj3dp(P_pf, L_pf))
 print("pga.ortho_proj3dp(P, T)   =", pga.ortho_proj3dp(P_pf, T_pf))
 print("pga.central_proj3dp(P, T) =", pga.central_proj3dp(P_pf, T_pf))
@@ -511,8 +512,8 @@ print("ideal target, ortho_proj  =", pga.ortho_proj3dp(P_pf, T_ideal))
 print("ideal target, project_onto=", pga.project_onto(P_pf, T_ideal))
 
 -- a NON-BLADE target represents no subspace, so it throws instead of answering
-local NB_pf = pga.wdg(O_pf, vec3dp.new(1, 0, 0, 1))
-    + pga.wdg(vec3dp.new(0, 1, 0, 1), vec3dp.new(0, 0, 1, 1))
+local NB_pf = pga.join(O_pf, vec3dp.new(1, 0, 0, 1))
+    + pga.join(vec3dp.new(0, 1, 0, 1), vec3dp.new(0, 0, 1, 1))
 print("is_simple(non-blade)      =", pga.is_simple(NB_pf))
 local ok_pf = pcall(function() return pga.ortho_proj3dp(P_pf, NB_pf) end)
 print("projecting onto it throws =", not ok_pf)
@@ -559,8 +560,8 @@ assert(math.abs(d_seg + 0.1) < 1e-14 and math.abs(t_seg - 0.5) < 1e-14)
 assert(f_seg == 1 or f_seg == 2)
 
 -- a motor's turn about a direction: a twist of 0.4 about z, then a swing about x
-local z_line = pga.unitize(pga.wdg(P3(0, 0, 0), P3(0, 0, 1)))
-local x_line = pga.unitize(pga.wdg(P3(0, 0, 0), P3(1, 0, 0)))
+local z_line = pga.unitize(pga.join(P3(0, 0, 0), P3(0, 0, 1)))
+local x_line = pga.unitize(pga.join(P3(0, 0, 0), P3(1, 0, 0)))
 local swing_twist = pga.rgpr(pga.get_motor(x_line, 1.1), pga.get_motor(z_line, 0.4))
 print("pga.turn_about(swing after twist, z) =",
     pga.turn_about(swing_twist, vec3dp.new(0, 0, 1, 0)))

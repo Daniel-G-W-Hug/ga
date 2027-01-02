@@ -4,9 +4,9 @@
 // Licensed under the terms specified in LICENSE.txt file.
 
 /////////////////////////////////////////////////////////////////////////////////////////
-// The arithmetic of join() in PGA: the line through two points, and the plane through a
-// line and a point. Both are the wedge product, up to rounding; what differs is where the
-// rounding goes.
+// The arithmetic of join(): in PGA the line through two points, the plane through a line
+// and a point and through three points, in CGA3DC the circle through three points. All
+// are the wedge product, up to rounding; what differs is where the rounding goes.
 //
 // The moment of the line through the points P = (p, a) and Q = (q, b), a and b their
 // weights, is p x q. Where the points lie close together far from the origin, that is a
@@ -25,6 +25,20 @@
 // and the offset -m . p = -(n . p) / a, whose second form is the one with the small
 // products where |n| < |a| |m|: the plane then passes the point by rounding of its
 // distance, whatever rounding has left in n.
+//
+// Of three points, P = (p, a) the one nearest to the origin, P ^ Q ^ R is P ^ D1 ^ D2 /
+// a^2 with the differences D1 = a Q - b P and D2 = a R - c P of weight zero. The plane's
+// normal is then (d1 x d2) / a, exact to rounding of ITSELF, where a line joined first
+// has lost the digits of the points' distance; its offset is -(n . p) / a as above. In
+// CGA3DC the differences have a component h along the point at infinity too, and the
+// circle is, with n = (d1 x d2) / a and g = (h2 d1 - h1 d2) / a,
+//
+//     g (e415, e425, e435) + (p x g + u n) / a (e235, e315, e125)
+//                          + n (e423, e431, e412) - (p . n) / a e321,
+//
+// u the last component of P. It passes the points by rounding times the square of their
+// distance from the origin, which is what its coefficients can hold, where the products
+// one after the other miss them with the cube.
 //
 // The divisions are exact where the products are, so on integers every form gives the
 // wedge product's numbers.
@@ -89,6 +103,66 @@ template <typename T> struct joined_line_and_point3dp {
     {
         if (x * x + y * y + z * z < (mx * mx + my * my + mz * mz) * (a * a))
             w = -(x * px + y * py + z * pz) / a;
+    }
+};
+
+// the squared distance of a point from the origin, for choosing the nearest; negative for
+// a direction, which is none
+template <typename T> constexpr T distance_sq(T x, T y, T z, T w)
+{
+    return (w == T(0)) ? T(-1) : (x * x + y * y + z * z) / (w * w);
+}
+
+// which of three points is nearest to the origin: 0, 1 or 2; 3 where all are directions
+template <typename T> constexpr int nearest_of(T d0, T d1, T d2)
+{
+    int k = (d0 < T(0)) ? 3 : 0;
+    if (!(d1 < T(0)) && (k == 3 || d1 < d0)) k = 1;
+    if (!(d2 < T(0)) && (k == 3 || d2 < (k == 0 ? d0 : d1))) k = 2;
+    return k;
+}
+
+// the plane through the points P, Q and R of pga3dp, P of weight a != 0
+template <typename T> struct joined_three_points3dp {
+    T x, y, z, w;
+
+    template <typename P>
+    constexpr joined_three_points3dp(P const& p, P const& q, P const& r)
+    {
+        T const a = p.w;
+        T const d1x = a * q.x - q.w * p.x, d1y = a * q.y - q.w * p.y,
+                d1z = a * q.z - q.w * p.z;
+        T const d2x = a * r.x - r.w * p.x, d2y = a * r.y - r.w * p.y,
+                d2z = a * r.z - r.w * p.z;
+        x = (d1y * d2z - d1z * d2y) / a;
+        y = (d1z * d2x - d1x * d2z) / a;
+        z = (d1x * d2y - d1y * d2x) / a;
+        w = -(x * p.x + y * p.y + z * p.z) / a;
+    }
+};
+
+// the circle through the points P, Q and R of cga3dc, P of weight a != 0
+template <typename T> struct joined_three_points3dc {
+    T vx, vy, vz, mx, my, mz, px, py, pz, pw;
+
+    template <typename P>
+    constexpr joined_three_points3dc(P const& p, P const& q, P const& r)
+    {
+        T const a = p.w;
+        T const d1x = a * q.x - q.w * p.x, d1y = a * q.y - q.w * p.y,
+                d1z = a * q.z - q.w * p.z, h1 = a * q.u - q.w * p.u;
+        T const d2x = a * r.x - r.w * p.x, d2y = a * r.y - r.w * p.y,
+                d2z = a * r.z - r.w * p.z, h2 = a * r.u - r.w * p.u;
+        px = (d1y * d2z - d1z * d2y) / a;
+        py = (d1z * d2x - d1x * d2z) / a;
+        pz = (d1x * d2y - d1y * d2x) / a;
+        vx = (h2 * d1x - h1 * d2x) / a;
+        vy = (h2 * d1y - h1 * d2y) / a;
+        vz = (h2 * d1z - h1 * d2z) / a;
+        mx = (p.y * vz - p.z * vy + p.u * px) / a;
+        my = (p.z * vx - p.x * vz + p.u * py) / a;
+        mz = (p.x * vy - p.y * vx + p.u * pz) / a;
+        pw = -(p.x * px + p.y * py + p.z * pz) / a;
     }
 };
 

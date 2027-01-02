@@ -44,7 +44,7 @@ TEST_SUITE("PGA2DP: application tests")
         auto p_fr = point2dp{0.5 * track, wheelbase, 1};
 
         // rear axis - connecting left and right rear wheels
-        auto axis_r = unitize(wdg(p_rl, p_rr));
+        auto axis_r = unitize(join(p_rl, p_rr));
 
         const int step_max = 10;
         const double max_angle_deg = 25;
@@ -66,7 +66,7 @@ TEST_SUITE("PGA2DP: application tests")
             }
 
             // now create axis_fl from turning point and position of left front wheel
-            auto axis_fl = unitize(wdg(turn_ctr, p_fl));
+            auto axis_fl = unitize(join(turn_ctr, p_fl));
 
             fmt::print("n = {:>3}", n);
             if (phi_fr <= 0.0) {
@@ -118,9 +118,9 @@ TEST_SUITE("PGA2DP: application tests")
             }
 
             // now create axis from turning point and position of remaining wheels
-            auto axis_fl = unitize(wdg(turn_ctr, p_fl));
-            auto axis_rl = unitize(wdg(turn_ctr, p_rl));
-            auto axis_rr = unitize(wdg(turn_ctr, p_rr));
+            auto axis_fl = unitize(join(turn_ctr, p_fl));
+            auto axis_rl = unitize(join(turn_ctr, p_rl));
+            auto axis_rr = unitize(join(turn_ctr, p_rr));
 
             fmt::print("n = {:>3}", n);
             if (phi_fr <= 0.0) {
@@ -234,7 +234,7 @@ TEST_SUITE("PGA2DP: application tests")
         // The outer front wheel turns less than the inner one, the inner rear wheel more
         // than the outer one.
         auto const steering_angle = [&](point2dp const& P, vec2dp const& ctr) {
-            auto const a = att(wdg(ctr, P)); // from the center to the wheel
+            auto const a = att(join(ctr, P)); // from the center to the wheel
             return rad2deg(std::atan2(a.y, a.x));
         };
         double const deg_fl = steering_angle(p_fl, ctr_opposite);

@@ -4387,8 +4387,8 @@ TEST_SUITE("PGA3DP: dynamic_system3dp (M3)")
         CHECK(apart(Zn, Z) < 1e-12);
 
         // a 15 degree slope: the whole stance turned about the x axis
-        bivec3dp const x_axis = unitize(wdg(vec3dp{0.0, 0.0, 0.0, 1.0}, //
-                                            vec3dp{1.0, 0.0, 0.0, 1.0}));
+        bivec3dp const x_axis = unitize(join(vec3dp{0.0, 0.0, 0.0, 1.0}, //
+                                             vec3dp{1.0, 0.0, 0.0, 1.0}));
         mvec3dp_e const slope = get_motor(x_axis, 15.0 * pi / 180.0);
         vec3dp const Zs = meet(slope, true, bivec3dp{});
         CHECK(apart(Zs, move3dp(Z, slope)) < 1e-12); // the meet turns with the stance
@@ -4813,7 +4813,7 @@ TEST_SUITE("PGA3DP: dynamic_system3dp (M3)")
         // negative: the SAME two poses.
         value_t const deg = pi / 180.0;
         bivec3dp const axis =
-            unitize(wdg(vec3dp{0.3, -0.2, 0.0, 1.0}, vec3dp{0.3, -0.2, 1.0, 1.0}));
+            unitize(join(vec3dp{0.3, -0.2, 0.0, 1.0}, vec3dp{0.3, -0.2, 1.0, 1.0}));
         mvec3dp_e const M0 =
             rgpr(get_motor(vec3dp{2.0, 1.0, 0.0, 0.0}), get_motor(axis, 30.0 * deg));
         mvec3dp_e const M1a = rgpr(M0, get_motor(axis, 90.0 * deg));
@@ -5019,7 +5019,7 @@ TEST_SUITE("PGA3DP: dynamic_system3dp (M3)")
         // and a full POSE servo, translation included: Omega_b = -k B_b, M <- M (x)
         // rexp(1/2 dt Omega_b), the form a body-Jacobian controller takes. Started 150
         // deg and 0.55 m off, at references heading 0 .. 359 deg
-        bivec3dp const z_axis = unitize(wdg(O_3dp, vec3dp{0.0, 0.0, 1.0, 1.0}));
+        bivec3dp const z_axis = unitize(join(O_3dp, vec3dp{0.0, 0.0, 1.0, 1.0}));
         value_t const k = 5.0, dt = 0.01;
         mvec3dp_e const offset =
             rgpr(get_motor(vec3dp{0.5, -0.2, 0.1, 0.0}),
@@ -5088,14 +5088,14 @@ TEST_SUITE("PGA3DP: dynamic_system3dp (M3)")
 
         // the two errors are one twist in two frames: B_w = M_0 B_b rrev(M_0)
         bivec3dp const L =
-            unitize(wdg(vec3dp{1.0, 2.0, 0.5, 1.0}, vec3dp{1.3, 1.6, 1.4, 1.0}));
+            unitize(join(vec3dp{1.0, 2.0, 0.5, 1.0}, vec3dp{1.3, 1.6, 1.4, 1.0}));
         mvec3dp_e const M0 = get_motor(L, 2.3, 0.4);
         mvec3dp_e const M = rgpr(M0, get_motor(vec3dp{0.2, -0.1, 0.3, 0.0}));
         CHECK(is_close(motion_error_world(M0, M), move3dp(motion_error_body(M0, M), M0)));
 
         // and the full POSE servo in world frame: Omega_w = -k B_w, M <- rexp(1/2 dt
         // Omega_w) (x) M, the form a space-Jacobian controller takes
-        bivec3dp const z_axis = unitize(wdg(O_3dp, vec3dp{0.0, 0.0, 1.0, 1.0}));
+        bivec3dp const z_axis = unitize(join(O_3dp, vec3dp{0.0, 0.0, 1.0, 1.0}));
         value_t const k = 5.0, dt = 0.01;
         mvec3dp_e const offset =
             rgpr(get_motor(vec3dp{0.5, -0.2, 0.1, 0.0}),
@@ -5409,7 +5409,7 @@ TEST_SUITE("PGA3DP: dynamic_system3dp (M3)")
         // 41 reads: 10.25 revolutions. The motor holds the pose, not the turns.
         value_t const deg = pi / 180.0;
         bivec3dp const table =
-            unitize(wdg(vec3dp{0.3, 0.2, 0.0, 1.0}, vec3dp{0.3, 0.2, 1.0, 1.0}));
+            unitize(join(vec3dp{0.3, 0.2, 0.0, 1.0}, vec3dp{0.3, 0.2, 1.0, 1.0}));
         bivec3dp L{};
         mvec3dp_e M{};
         value_t worst = 0.0;

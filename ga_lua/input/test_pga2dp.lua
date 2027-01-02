@@ -316,8 +316,8 @@ local p0 = vec2dp.new(1, 0.5, 1)
 local p1 = vec2dp.new(2, 0.5, 1)
 local p2 = vec2dp.new(2, 1.5, 1)
 
-local l1 = pga.unitize(pga.wdg(p0, p1)) -- horizontal line
-local l2 = pga.unitize(pga.wdg(p0, p2)) -- diagonal line
+local l1 = pga.unitize(pga.join(p0, p1)) -- horizontal line
+local l2 = pga.unitize(pga.join(p0, p2)) -- diagonal line
 print("line l1 =", l1)
 print("line l2 =", l2)
 
@@ -431,7 +431,7 @@ print("\n25. Testing the projection family, bound from C++:")
 print("-------------------------------------------------")
 
 local p_pf = vec2dp.new(2, 1, 1)
-local l_pf = pga.wdg(vec2dp.new(0, 0, 1), vec2dp.new(1, 1, 1))
+local l_pf = pga.join(vec2dp.new(0, 0, 1), vec2dp.new(1, 1, 1))
 print("pga.ortho_proj2dp(p, l)   =", pga.ortho_proj2dp(p_pf, l_pf))
 print("pga.central_proj2dp(p, l) =", pga.central_proj2dp(p_pf, l_pf))
 print("pga.ortho_antiproj2dp     =", pga.ortho_antiproj2dp(l_pf, p_pf))

@@ -609,6 +609,9 @@ void register_functions_cga(nb::module_& m)
             return is_same_transform(a0, a1, a2);
         },
         nb::arg("M1"), nb::arg("M2"), nb::arg("rel_tol") = double(eps_congruent));
+    m.def("join", [](vec3dc const& a0, vec3dc const& a1, vec3dc const& a2) {
+        return join(a0, a1, a2);
+    });
     m.def("l_antidual", [](scalar2dc const& a0) { return l_antidual(a0); });
     m.def("l_antidual", [](vec2dc const& a0) { return l_antidual(a0); });
     m.def("l_antidual", [](bivec2dc const& a0) { return l_antidual(a0); });

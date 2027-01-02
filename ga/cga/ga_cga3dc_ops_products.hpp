@@ -6,6 +6,7 @@
 #include "ga_cga3dc_ops_basics.hpp"
 
 #include "../detail/ga_error_handling.hpp" // inv()/rinv() null checks
+#include "../detail/ga_join.hpp"           // the circle through three points
 
 ////////////////////////////////////////////////////////////////////////////////
 // provides cga3dc product operations:
@@ -14,6 +15,7 @@
 // - rdot()                  -> regressive dot product
 //
 // - wdg()                   -> wedge product
+// - join()                  -> of three round points: the circle through them
 // - rwdg()                  -> regressive wedge product
 //
 // - operator<<()            -> left contraction
@@ -2344,6 +2346,45 @@ constexpr Scalar3dc<std::common_type_t<T, U>> wdg(Scalar3dc<T> s1, Scalar3dc<U> 
     using ctype = std::common_type_t<T, U>;
     return Scalar3dc<ctype>(ctype(s1) * ctype(s2));
 }
+
+////////////////////////////////////////////////////////////////////////////////
+// join of three round points: the circle through them, wdg(wdg(v1, v2), v3); with e5_3dc,
+// the point at infinity, as one of them the line through the other two.
+//
+// It keeps the digits that a circle's coefficients can hold: for points that lie close
+// together at the distance D from the origin it passes them by rounding times D^2 / r,
+// where the two products miss them with D^3 and give a circle without a real radius at
+// last, in float from D = 1e3 for points 1 apart (detail/ga_join.hpp).
+////////////////////////////////////////////////////////////////////////////////
+
+template <typename T, typename U, typename V>
+    requires(numeric_type<T> && numeric_type<U> && numeric_type<V>)
+constexpr TriVec3dc<std::common_type_t<T, U, V>>
+join(Vec3dc<T> const& v1, Vec3dc<U> const& v2, Vec3dc<V> const& v3)
+{
+    // v1 ^ v2 ^ v3
+    using ctype = std::common_type_t<T, U, V>;
+    Vec3dc<ctype> const p(v1), q(v2), r(v3);
+    // the same product for every cyclic order, so the nearest point comes first
+    auto const circle = [](auto const& a, auto const& b, auto const& c) {
+        hd::ga::detail::joined_three_points3dc<ctype> const t(a, b, c);
+        return TriVec3dc<ctype>(t.vx, t.vy, t.vz, t.mx, t.my, t.mz, t.px, t.py, t.pz,
+                                t.pw);
+    };
+    switch (hd::ga::detail::nearest_of(hd::ga::detail::distance_sq(p.x, p.y, p.z, p.w),
+                                       hd::ga::detail::distance_sq(q.x, q.y, q.z, q.w),
+                                       hd::ga::detail::distance_sq(r.x, r.y, r.z, r.w))) {
+        case 0:
+            return circle(p, q, r);
+        case 1:
+            return circle(q, r, p);
+        case 2:
+            return circle(r, p, q);
+        default:
+            return wdg(wdg(p, q), r); // none of them has a place
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////
 // regressive wedge product (= outer product for complements)

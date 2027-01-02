@@ -456,7 +456,7 @@ TEST_SUITE("PGA3DP: mass properties of a closed mesh")
             hd::ga::pga::rexp(hd::ga::bivec3dp{0.3, -0.5, 0.2, 0.7, -0.1, 0.4}),
             hd::ga::pga::rexp(hd::ga::bivec3dp{-0.9, 0.1, 0.6, -0.2, 0.8, 0.3}),
             hd::ga::pga::get_motor(
-                hd::ga::pga::wdg(vec3dp{1, 2, 0, 1}, vec3dp{1, 2, 3, 1}),
+                hd::ga::pga::join(vec3dp{1, 2, 0, 1}, vec3dp{1, 2, 3, 1}),
                 std::numbers::pi_v<value_t>)};
         vec3dp const X{0.4, -1.2, 0.7, 1};
         value_t const m = 2.3;
@@ -503,9 +503,9 @@ TEST_SUITE("PGA3DP: mass properties of a closed mesh")
         std::vector<hd::ga::mvec3dp_e> const motors = {
             hd::ga::pga::rexp(hd::ga::bivec3dp{0.3, -0.5, 0.2, 0.7, -0.1, 0.4}),
             hd::ga::pga::rexp(hd::ga::bivec3dp{-0.9, 0.1, 0.6, -0.2, 0.8, 0.3}),
-            get_motor(hd::ga::pga::wdg(vec3dp{1, 2, 0, 1}, vec3dp{1, 2, 3, 1}),
+            get_motor(hd::ga::pga::join(vec3dp{1, 2, 0, 1}, vec3dp{1, 2, 3, 1}),
                       std::numbers::pi_v<value_t>),
-            get_motor(hd::ga::pga::wdg(vec3dp{0, 0, 0, 1}, vec3dp{0, 0, 1, 1}),
+            get_motor(hd::ga::pga::join(vec3dp{0, 0, 0, 1}, vec3dp{0, 0, 1, 1}),
                       value_t(0.5) * std::numbers::pi_v<value_t>)};
         for (size_t k = 0; k < motors.size(); ++k) {
             CAPTURE(k);

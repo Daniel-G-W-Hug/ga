@@ -128,9 +128,8 @@ def test_sta4ds_hyperplane_projection(a, b, t):
 
 def test_pga3dp_line_rejected_from_plane():
     """the rejection is the perpendicular through the piercing point"""
-    T = pga.wdg(pga.wdg(pga.vec3dp(-1, -1, 0, 1), pga.vec3dp(1, -1, 1, 1)),
-                pga.vec3dp(-1, 1, 1, 1))
-    L = pga.wdg(pga.vec3dp(-1, 0.5, -1.5, 1), pga.vec3dp(1, 0.5, 2.5, 1))
+    T = pga.join(pga.vec3dp(-1, -1, 0, 1), pga.vec3dp(1, -1, 1, 1), pga.vec3dp(-1, 1, 1, 1))
+    L = pga.join(pga.vec3dp(-1, 0.5, -1.5, 1), pga.vec3dp(1, 0.5, 2.5, 1))
     par = pga.project_onto(L, T)
     rej = pga.reject_from(L, T)
     assert par + rej == L
@@ -162,14 +161,13 @@ def test_project_onto_delegates_to_ortho_proj():
     in C++ now, so what is left to assert is the library's own delegation:
     project_onto calls ortho_proj* wherever the grades differ.
     """
-    T = pga.wdg(pga.wdg(pga.vec3dp(-1, -1, 0, 1), pga.vec3dp(1, -1, 1, 1)),
-                pga.vec3dp(-1, 1, 1, 1))
+    T = pga.join(pga.vec3dp(-1, -1, 0, 1), pga.vec3dp(1, -1, 1, 1), pga.vec3dp(-1, 1, 1, 1))
     P = pga.vec3dp(2, 1, 3, 1)
-    L = pga.wdg(pga.vec3dp(-1, 0.5, -1.5, 1), pga.vec3dp(1, 0.5, 2.5, 1))
+    L = pga.join(pga.vec3dp(-1, 0.5, -1.5, 1), pga.vec3dp(1, 0.5, 2.5, 1))
     assert pga.ortho_proj3dp(P, T) == pga.project_onto(P, T)
     assert pga.ortho_proj3dp(L, T) == pga.project_onto(L, T)
 
-    l2 = pga.wdg(pga.vec2dp(0.3, -0.7, 1), pga.vec2dp(1.5, 0.9, 1))
+    l2 = pga.join(pga.vec2dp(0.3, -0.7, 1), pga.vec2dp(1.5, 0.9, 1))
     p2 = pga.vec2dp(2.0, 1.0, 1.0)
     assert pga.ortho_proj2dp(p2, l2) == pga.project_onto(p2, l2)
 
@@ -212,8 +210,8 @@ def test_non_blade_target_throws():
     guard; the Python reimplementation did not have it.
     """
     O = pga.vec3dp(0.0, 0.0, 0.0, 1.0)
-    NB = (pga.wdg(O, pga.vec3dp(1.0, 0.0, 0.0, 1.0))
-          + pga.wdg(pga.vec3dp(0.0, 1.0, 0.0, 1.0), pga.vec3dp(0.0, 0.0, 1.0, 1.0)))
+    NB = (pga.join(O, pga.vec3dp(1.0, 0.0, 0.0, 1.0))
+          + pga.join(pga.vec3dp(0.0, 1.0, 0.0, 1.0), pga.vec3dp(0.0, 0.0, 1.0, 1.0)))
     assert not pga.is_simple(NB)
     P = pga.vec3dp(2.0, 3.0, 5.0, 1.0)
     for f in (pga.ortho_proj3dp, pga.central_proj3dp, pga.project_onto):
@@ -245,7 +243,7 @@ def test_is_simple_tolerance_defaults():
     defaults to eps_congruent as in C++ (until 2026-12-24 by a hand-written
     overload, since the generator dropped default arguments).
     """
-    L = pga.wdg(pga.vec3dp(0.0, 0.0, 0.0, 1.0), pga.vec3dp(1.0, 2.0, 3.0, 1.0))
+    L = pga.join(pga.vec3dp(0.0, 0.0, 0.0, 1.0), pga.vec3dp(1.0, 2.0, 3.0, 1.0))
     assert pga.is_simple(L)
     assert pga.is_simple(L, 1.0e-12)
     assert not sta.is_simple(sta.bivec4ds(1.0, 0.5, 2.0, 0.25, 3.0, 1.0))
@@ -258,15 +256,15 @@ def test_the_four_way_family_is_reachable():
     bound. All four are present in both PGA algebras now.
     """
     P = pga.vec3dp(1.0, 2.0, 3.0, 1.0)
-    L = pga.wdg(pga.vec3dp(-1.0, 0.5, -1.5, 1.0), pga.vec3dp(1.0, 0.5, 2.5, 1.0))
-    T = pga.wdg(L, pga.vec3dp(0.0, 3.0, 0.0, 1.0))
+    L = pga.join(pga.vec3dp(-1.0, 0.5, -1.5, 1.0), pga.vec3dp(1.0, 0.5, 2.5, 1.0))
+    T = pga.join(L, pga.vec3dp(0.0, 3.0, 0.0, 1.0))
     for f in (pga.ortho_proj3dp, pga.central_proj3dp):
         assert f(P, T) is not None
     for f in (pga.ortho_antiproj3dp, pga.central_antiproj3dp):
         assert f(T, P) is not None
 
     p2 = pga.vec2dp(2.0, 1.0, 1.0)
-    l2 = pga.wdg(pga.vec2dp(0.3, -0.7, 1.0), pga.vec2dp(1.5, 0.9, 1.0))
+    l2 = pga.join(pga.vec2dp(0.3, -0.7, 1.0), pga.vec2dp(1.5, 0.9, 1.0))
     assert pga.ortho_proj2dp(p2, l2) is not None
     assert pga.central_proj2dp(p2, l2) is not None
     assert pga.ortho_antiproj2dp(l2, p2) is not None

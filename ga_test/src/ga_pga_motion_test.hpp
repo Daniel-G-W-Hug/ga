@@ -379,8 +379,8 @@ TEST_SUITE("PGA motion: rates, velocities and generators")
 
             // X_dot = rcmt(Omega_w, X_w) for a point, a line and a plane of the body
             vec3dp const P_b(1.0, -0.42, 0.6, 1.0);
-            bivec3dp const L_b = wdg(P_b, vec3dp(0.3, 1.2, -0.5, 1.0));
-            trivec3dp const T_b = wdg(L_b, vec3dp(-0.6, 0.1, 0.9, 1.0));
+            bivec3dp const L_b = join(P_b, vec3dp(0.3, 1.2, -0.5, 1.0));
+            trivec3dp const T_b = join(L_b, vec3dp(-0.6, 0.1, 0.9, 1.0));
             auto const check_moved = [&](auto const& X_b) {
                 auto const X_dot =
                     rate_of([&](value_t t) { return move3dp(X_b, M_at(t)); }, h);
@@ -425,7 +425,7 @@ TEST_SUITE("PGA motion: rates, velocities and generators")
             CHECK(off(Omega_b, move2dp(Omega_w, mvec2dp_u(rrev(M)))) < tol);
 
             vec2dp const P_b(1.0, -0.42, 1.0), v_b(0.6, 0.2, 0.0);
-            bivec2dp const L_b = wdg(P_b, vec2dp(0.3, 1.2, 1.0));
+            bivec2dp const L_b = join(P_b, vec2dp(0.3, 1.2, 1.0));
             vec2dp const P_dot =
                 rate_of([&](value_t t) { return move2dp(P_b, M_at(t)); }, h);
             bivec2dp const L_dot =
@@ -569,8 +569,8 @@ TEST_SUITE("PGA motion: rates, velocities and generators")
         mvec3dp_e const M = rexp(bivec3dp{0.4, -0.7, 0.9, 1.1, 0.2, -0.6});
         mvec2dp_u const N = rexp(vec2dp{0.4, -0.7, 0.9});
         vec3dp const P(1.0, 2.0, -0.5, 1.0);
-        bivec3dp const L = wdg(P, vec3dp(0.3, 1.2, -0.5, 1.0));
-        trivec3dp const T = wdg(L, vec3dp(-0.6, 0.1, 0.9, 1.0));
+        bivec3dp const L = join(P, vec3dp(0.3, 1.2, -0.5, 1.0));
+        trivec3dp const T = join(L, vec3dp(-0.6, 0.1, 0.9, 1.0));
         CHECK(off(move3dp(P, mvec3dp_e(s * M)), s * s * move3dp(P, M)) < tol);
         CHECK(off(move3dp(L, mvec3dp_e(s * M)), s * s * move3dp(L, M)) < tol);
         CHECK(off(move3dp(T, mvec3dp_e(s * M)), s * s * move3dp(T, M)) < tol);
@@ -1278,22 +1278,23 @@ TEST_SUITE("PGA motion: estimating a pose, linear maps and the camera")
         CHECK(std::abs(value_t(
                   dot(vec3dp(new_face.x, new_face.y, new_face.z, 0.0), along))) < tol);
         CHECK(std::abs(value_t(dot(moved_normal, along))) > 1.0);
-        bivec3dp const edge = wdg(vec3dp(1.0, 0.0, 0.0, 1.0), vec3dp(1.0, 0.0, 2.0, 1.0));
+        bivec3dp const edge =
+            join(vec3dp(1.0, 0.0, 0.0, 1.0), vec3dp(1.0, 0.0, 2.0, 1.0));
         CHECK(is_close(
             bivec3dp(apply(stretch, edge)),
-            bivec3dp(wdg(vec3dp(2.0, 0.0, 0.0, 1.0), vec3dp(2.0, 0.0, 2.0, 1.0))), tol));
+            bivec3dp(join(vec3dp(2.0, 0.0, 0.0, 1.0), vec3dp(2.0, 0.0, 2.0, 1.0))), tol));
 
         // the shadow of a lamp at the height 4: join with the lamp, meet with the ground
         vec3dp const lamp(0.0, 0.0, 4.0, 1.0);
         trivec3dp const ground(0.0, 0.0, 1.0, 0.0);
-        auto on_ground = [&](vec3dp const& X) { return rwdg(wdg(lamp, X), ground); };
+        auto on_ground = [&](vec3dp const& X) { return rwdg(join(lamp, X), ground); };
         linear_map3dp const shadow(
             {on_ground(e1_3dp), on_ground(e2_3dp), on_ground(e3_3dp), on_ground(e4_3dp)});
         vec3dp const top(1.0, 0.0, 2.0, 1.0), other(1.0, 1.0, 1.0, 1.0);
         CHECK(is_close(vec3dp(unitize(apply(shadow, top))), vec3dp(2.0, 0.0, 0.0, 1.0),
                        tol));
-        CHECK(is_congruent(bivec3dp(apply(shadow, wdg(top, other))),
-                           bivec3dp(wdg(on_ground(top), on_ground(other))), tol));
+        CHECK(is_congruent(bivec3dp(apply(shadow, join(top, other))),
+                           bivec3dp(join(on_ground(top), on_ground(other))), tol));
         CHECK(std::abs(shadow.det()) < tol);
         CHECK_THROWS(inverse(shadow)); // the height is lost
 
@@ -1313,9 +1314,10 @@ TEST_SUITE("PGA motion: estimating a pose, linear maps and the camera")
         CHECK(is_close(vec2dp(unitize(apply(inverse(H), pixel))), vec2dp(0.3, 0.25, 1.0),
                        value_t(50.0) * tol));
         bivec2dp const image_line = project(
-            cam, bivec3dp(wdg(vec3dp(0.3, 0.25, 0.0, 1.0), vec3dp(0.5, 0.35, 0.0, 1.0))));
+            cam,
+            bivec3dp(join(vec3dp(0.3, 0.25, 0.0, 1.0), vec3dp(0.5, 0.35, 0.0, 1.0))));
         CHECK(is_congruent(bivec2dp(apply(inverse(H), image_line)),
-                           bivec2dp(wdg(vec2dp(0.3, 0.25, 1.0), vec2dp(0.5, 0.35, 1.0))),
+                           bivec2dp(join(vec2dp(0.3, 0.25, 1.0), vec2dp(0.5, 0.35, 1.0))),
                            value_t(50.0) * tol));
     }
 
@@ -1383,7 +1385,7 @@ TEST_SUITE("PGA motion: estimating a pose, linear maps and the camera")
         bivec3dp const ray = back_project(cam, p);
         CHECK(rel(ray, bivec3dp{0.5, 0.25, 1.0, 1.5, -1.0, -0.5}) < tol);
         CHECK(cn(trivec3dp(wdg(ray, X))) < tol);
-        trivec3dp const plane = back_project(cam, bivec2dp(wdg(p, p2)));
+        trivec3dp const plane = back_project(cam, bivec2dp(join(p, p2)));
         CHECK(rel(plane, trivec3dp(-0.25, -0.75, 0.3125, 1.375)) < tol);
         CHECK(cn(vec3dp(rwdg(plane, ray))) < tol);
         CHECK(std::abs(value_t(project(cam, plane))) < tol);

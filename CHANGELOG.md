@@ -2101,3 +2101,13 @@
            offset from its normal, wherever that loses less than the product does.
            Line2d(p, q) and Plane3d(p, q, r) too. wdg stays the product as it stands: half
            the time of a join. New: ga/detail/ga_join.hpp.
+- 2027/01: NEW: join of three points at once. In pga3dp join(P, Q, R) is the plane through
+           them, for vec3dp and point3d, and Plane3d(p, q, r) is built by it: its normal
+           is exact to rounding of itself at any distance from the origin, where
+           join(join(P, Q), R) tilts it. In cga3dc, which had no join, join(a, b, c) is
+           the circle through three round points, with e5_3dc as one of them the line
+           through the others: it passes its points by rounding times the square of their
+           distance from the origin, where wdg(wdg(a, b), c) misses them with the cube and
+           ends in circles without a real radius (in float from 1000 on, for points 1
+           apart). In C++, Python and Lua. The tests, the Lua and Python examples join
+           points with join now, where they used wdg.
